@@ -459,6 +459,12 @@ def test_ha_housing_prh_hos_gsh_gates_and_boundaries() -> None:
 
 
 def test_cap117_scale1_part2_rates_and_boundaries() -> None:
+    suite_doc = json.loads((REPO_ROOT / "vectors" / "suites" / "cap117_scale1_part2.json").read_text(encoding="utf-8"))
+    for vec in suite_doc["vectors"]:
+        actual = execute_tool(vec["tool"], vec["input"])
+        assert actual["ok"] is True
+        for k, expected_val in vec["expect"].items():
+            assert actual[k] == expected_val, f"Vector {vec['id']} key {k}: expected {expected_val}, got {actual.get(k)}"
     from server import engine
 
     RATE_LIMITER.configure(limit_rpm=300)
