@@ -1,7 +1,9 @@
 /-
   HKRules.Rules.IRD.Tax2026
   Clean-room formalization of published Hong Kong Inland Revenue Department (IRD)
-  2025/26 & 2026/27 Salaries Tax and Two-Tiered Profits Tax rate tables.
+  2025/26 & 2026/27 Salaries Tax and Two-Tiered Profits Tax rate tables, plus
+  Cap. 112 s.26O / s.26S shared HK$60,000 QDAP + TVC deduction cap and s.10(2)
+  married-couple joint vs. separate Salaries Tax election optimality.
 -/
 
 import HKRules.Kernel.Money
@@ -11,6 +13,9 @@ namespace HKRules.Rules.IRD.Tax2026
 open HKRules.Kernel.Money
 
 def mpfAnnualDeductionCapCents : Nat := 1800000
+def qdapTvcSharedCapCents : Nat := 6000000
+def basicAllowanceCents : Nat := 13200000
+def marriedAllowanceCents : Nat := 26400000
 def sB1 : Nat := 5000000
 def sB2 : Nat := 10000000
 def sB3 : Nat := 15000000
@@ -54,6 +59,79 @@ def evalCorpProfitsTaxCents (assessableProfitsCents : Nat) (twoTierElected : Boo
     (assessableProfitsCents * 825) / 10000
   else
     baseCorpTax + ((assessableProfitsCents - corpCap) * 165) / 1000
+
+/-- Cap. 112 s.26O / s.26S aggregate per-taxpayer HK$60,000 deduction ceiling across QDAP + TVC. -/
+def evalCappedQdapTvcCents (qdapCents tvcCents : Nat) : Nat :=
+  let raw := qdapCents + tvcCents
+  if raw ≤ qdapTvcSharedCapCents then raw else qdapTvcSharedCapCents
+
+structure SpouseSalariesProfile where
+  grossIncomeCents : Nat
+  mpfPaidCents : Nat := 0
+  qdapCents : Nat := 0
+  tvcCents : Nat := 0
+  otherDeductionsCents : Nat := 0
+  extraAllowancesCents : Nat := 0
+  deriving Repr, DecidableEq
+
+structure MarriedSalariesElectionResult where
+  spouse1CappedQdapTvcCents : Nat
+  spouse2CappedQdapTvcCents : Nat
+  spouse1SeparateTaxCents : Nat
+  spouse2SeparateTaxCents : Nat
+  separateTotalTaxCents : Nat
+  jointNetIncomeCents : Nat
+  jointProgressiveTaxCents : Nat
+  jointStandardTaxCents : Nat
+  jointTotalTaxCents : Nat
+  optimalTaxCents : Nat
+  jointAssessmentRecommended : Bool
+  electionSavingsCents : Nat
+  deriving Repr, DecidableEq
+
+/-- Net income after mandatory MPF (`HK$18,000` cap), shared `QDAP + TVC` (`HK$60,000` cap), and other deductions. -/
+def evalSpouseNetIncomeCents (p : SpouseSalariesProfile) : Nat :=
+  let mpfDed := if p.mpfPaidCents ≤ mpfAnnualDeductionCapCents then p.mpfPaidCents else mpfAnnualDeductionCapCents
+  let qdapTvcDed := evalCappedQdapTvcCents p.qdapCents p.tvcCents
+  p.grossIncomeCents - (mpfDed + qdapTvcDed + p.otherDeductionsCents)
+
+/-- Compare Cap. 112 s.10(1) separate taxation vs. s.10(2) married joint assessment election. -/
+def evalMarriedSalariesElection (s1 s2 : SpouseSalariesProfile) : MarriedSalariesElectionResult :=
+  let q1 := evalCappedQdapTvcCents s1.qdapCents s1.tvcCents
+  let q2 := evalCappedQdapTvcCents s2.qdapCents s2.tvcCents
+  let net1 := evalSpouseNetIncomeCents s1
+  let net2 := evalSpouseNetIncomeCents s2
+  let allow1 := basicAllowanceCents + s1.extraAllowancesCents
+  let allow2 := basicAllowanceCents + s2.extraAllowancesCents
+  let prog1 := evalSalariesProgressiveCents (net1 - allow1)
+  let std1 := evalSalariesStandardCents net1
+  let tax1 := if prog1 ≤ std1 then prog1 else std1
+  let prog2 := evalSalariesProgressiveCents (net2 - allow2)
+  let std2 := evalSalariesStandardCents net2
+  let tax2 := if prog2 ≤ std2 then prog2 else std2
+  let sepTotal := tax1 + tax2
+  let jointNet := net1 + net2
+  let jointAllow := marriedAllowanceCents + s1.extraAllowancesCents + s2.extraAllowancesCents
+  let jointProg := evalSalariesProgressiveCents (jointNet - jointAllow)
+  let jointStd := evalSalariesStandardCents jointNet
+  let jointTotal := if jointProg ≤ jointStd then jointProg else jointStd
+  let useJoint := decide (jointTotal < sepTotal)
+  let optTax := if jointTotal < sepTotal then jointTotal else sepTotal
+  let savings := if jointTotal < sepTotal then sepTotal - jointTotal else jointTotal - sepTotal
+  {
+    spouse1CappedQdapTvcCents := q1
+    spouse2CappedQdapTvcCents := q2
+    spouse1SeparateTaxCents := tax1
+    spouse2SeparateTaxCents := tax2
+    separateTotalTaxCents := sepTotal
+    jointNetIncomeCents := jointNet
+    jointProgressiveTaxCents := jointProg
+    jointStandardTaxCents := jointStd
+    jointTotalTaxCents := jointTotal
+    optimalTaxCents := optTax
+    jointAssessmentRecommended := useJoint
+    electionSavingsCents := savings
+  }
 
 private theorem min_le_right_nat (a b : Nat) : (if a ≤ b then a else b) ≤ b := by
   by_cases h : a ≤ b
@@ -146,5 +224,53 @@ theorem corp_profits_two_tier_le_flat (p : Nat) :
       Nat.add_le_add_right (by decide : halfCorpCap ≤ corpCap) _
     rw [Nat.add_sub_of_le hp] at h3
     exact h3
+
+/-- Shared `HK$60,000` `QDAP + TVC` cap-preservation and raw-sum upper bound theorem. -/
+theorem qdap_tvc_shared_cap_bounded (qdapCents tvcCents : Nat) :
+    evalCappedQdapTvcCents qdapCents tvcCents ≤ qdapTvcSharedCapCents ∧
+      evalCappedQdapTvcCents qdapCents tvcCents ≤ qdapCents + tvcCents := by
+  unfold evalCappedQdapTvcCents
+  dsimp
+  by_cases h : qdapCents + tvcCents ≤ qdapTvcSharedCapCents
+  · simp [h]
+  · simp [h]; omega
+
+/-- Monotonicity of the shared `QDAP + TVC` deduction in both components. -/
+theorem qdap_tvc_shared_cap_monotone {q1 q2 t1 t2 : Nat} (hq : q1 ≤ q2) (ht : t1 ≤ t2) :
+    evalCappedQdapTvcCents q1 t1 ≤ evalCappedQdapTvcCents q2 t2 := by
+  unfold evalCappedQdapTvcCents
+  dsimp
+  by_cases h1 : q1 + t1 ≤ qdapTvcSharedCapCents <;>
+    by_cases h2 : q2 + t2 ≤ qdapTvcSharedCapCents
+  · simp [h1, h2]; omega
+  · simp [h1, h2]
+  · exfalso; omega
+  · simp [h1, h2]
+
+/-- Two-spouse aggregate `QDAP + TVC` ceiling (`<= HK$120,000` across both spouses). -/
+theorem married_couple_combined_qdap_tvc_le_120k (q1 t1 q2 t2 : Nat) :
+    evalCappedQdapTvcCents q1 t1 + evalCappedQdapTvcCents q2 t2 ≤ 2 * qdapTvcSharedCapCents := by
+  have h1 := (qdap_tvc_shared_cap_bounded q1 t1).1
+  have h2 := (qdap_tvc_shared_cap_bounded q2 t2).1
+  omega
+
+/--
+  Cap. 112 s.10(3) married election optimality theorem:
+  Selecting the recommended joint vs. separate Salaries Tax assessment never exceeds
+  separate taxation (preventing joint-assessment backfire when both spouses earn full incomes)
+  and never exceeds joint taxation.
+-/
+private theorem min_lt_bounds (j s : Nat) :
+    (if j < s then j else s) ≤ s ∧ (if j < s then j else s) ≤ j := by
+  by_cases h : j < s
+  · simp only [h, ↓reduceIte]; omega
+  · simp only [h, ↓reduceIte]; omega
+
+theorem optimal_joint_or_separate_le_separate (s1 s2 : SpouseSalariesProfile) :
+    let r := evalMarriedSalariesElection s1 s2
+    r.optimalTaxCents ≤ r.separateTotalTaxCents ∧
+      r.optimalTaxCents ≤ r.jointTotalTaxCents := by
+  unfold evalMarriedSalariesElection
+  exact min_lt_bounds _ _
 
 end HKRules.Rules.IRD.Tax2026
