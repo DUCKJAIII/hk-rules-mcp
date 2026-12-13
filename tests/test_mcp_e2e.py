@@ -225,7 +225,79 @@ def test_per_ip_rate_limiter_enforces_429_and_exempts_health() -> None:
     RATE_LIMITER.configure(limit_rpm=None)
 
 
-def test_mcp_registry_manifest_and_well_known_discovery() -> None:
+def test_jsonrpc_batch_limits_and_rate_limit_cost() -> None:
+    RATE_LIMITER.configure(limit_rpm=3)
+    TELEMETRY.reset()
+    client = TestClient(app)
+    headers = {"X-Forwarded-For": "198.51.100.90"}
+    try:
+        empty_batch = client.post("/mcp", headers=headers, json=[])
+        assert empty_batch.status_code == 400
+        assert empty_batch.json()["error"]["code"] == -32600
+
+        oversized = client.post(
+            "/mcp",
+            headers=headers,
+            json=[{"jsonrpc": "2.0", "id": i, "method": "ping"} for i in range(21)],
+        )
+        assert oversized.status_code == 400
+        assert oversized.json()["error"]["code"] == -32600
+
+        # Above invalid-batch checks consumed 2 slots; reset so a 3-item batch fits cleanly
+        RATE_LIMITER.configure(limit_rpm=3)
+        batch3 = client.post(
+            "/mcp",
+            headers=headers,
+            json=[{"jsonrpc": "2.0", "id": i, "method": "ping"} for i in range(3)],
+        )
+        assert batch3.status_code == 200
+        assert len(batch3.json()) == 3
+
+        # Batch of 3 exhausted the 3-RPM cap, so the very next call is 429
+        next_call = client.post(
+            "/mcp",
+            headers=headers,
+            json={"jsonrpc": "2.0", "id": 99, "method": "ping"},
+        )
+        assert next_call.status_code == 429
+        assert next_call.json()["error"]["code"] == -32029
+    finally:
+        RATE_LIMITER.configure(limit_rpm=None)
+
+
+def test_malformed_json_and_invalid_params_rejected_cleanly() -> None:
+    RATE_LIMITER.configure(limit_rpm=100)
+    client = TestClient(app)
+    try:
+        bad_mcp = client.post(
+            "/mcp",
+            content="{not-json",
+            headers={"Content-Type": "application/json"},
+        )
+        assert bad_mcp.status_code == 400
+        assert bad_mcp.json()["error"]["code"] == -32700
+
+        bad_params = client.post(
+            "/mcp",
+            json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["not-a-dict"]},
+        )
+        assert bad_params.status_code == 200
+        assert bad_params.json()["error"]["code"] == -32602
+
+        bad_rest_json = client.post(
+            "/v1/eval/hk_stamp_duty_eval",
+            content="{bad",
+            headers={"Content-Type": "application/json"},
+        )
+        assert bad_rest_json.status_code == 400
+
+        non_obj_rest = client.post("/v1/eval/hk_stamp_duty_eval", json=[1, 2, 3])
+        assert non_obj_rest.status_code == 422
+    finally:
+        RATE_LIMITER.configure(limit_rpm=None)
+
+
+def test_mcp_registry_manifest_and_well_known_discovery(monkeypatch: pytest.MonkeyPatch) -> None:
     proc = subprocess.run(
         [sys.executable, str(REPO_ROOT / "scripts" / "stamp_registry_url.py"), "--check"],
         cwd=str(REPO_ROOT),
@@ -245,6 +317,27 @@ def test_mcp_registry_manifest_and_well_known_discovery() -> None:
     assert doc["name"] == "io.github.DUCKJAIII/hk-rules-mcp"
     assert len(doc["description"]) <= 100
     assert doc["remotes"] == [{"type": "streamable-http", "url": "https://mcp.example.org/mcp"}]
+
+    # Reject spoofed proto/host headers and fall back to server.json default
+    spoofed = client.get(
+        "/.well-known/mcp.json",
+        headers={"X-Forwarded-Proto": "javascript", "Host": "evil.com/path#x"},
+    )
+    assert spoofed.status_code == 200
+    assert spoofed.json()["remotes"] == [
+        {"type": "streamable-http", "url": "https://hk-rules-mcp.example.com/mcp"}
+    ]
+
+    # HK_RULES_PUBLIC_URL overrides header-based URL derivation
+    monkeypatch.setenv("HK_RULES_PUBLIC_URL", "https://hk-rules.asia-east2.run.app/")
+    pinned = client.get(
+        "/.well-known/mcp.json",
+        headers={"X-Forwarded-Proto": "http", "Host": "untrusted.local"},
+    )
+    assert pinned.status_code == 200
+    assert pinned.json()["remotes"] == [
+        {"type": "streamable-http", "url": "https://hk-rules.asia-east2.run.app/mcp"}
+    ]
 
 
 def test_mcp_stdio_transport() -> None:

@@ -52,15 +52,23 @@ pip install -e ".[dev]"
 }
 ```
 
-### 4. Zero-Burn Cloud Run (`asia-east2` Hong Kong) + Official MCP Registry
+### 4. Zero-Burn Cloud Run (`asia-east2` Hong Kong) + GitHub Actions OIDC + Official MCP Registry
 
-Deploy the hardened non-root container (`Dockerfile` / `Containerfile`) to Google Cloud Run in Hong Kong (`asia-east2`) with `--min-instances=0`, `--max-instances=2`, `--cpu-throttling`, per-IP sliding-window rate limiting (`HK_RULES_RATE_LIMIT_RPM=60`), and PII-free structured demand telemetry (`GET /v1/telemetry/summary`, zero payload values logged):
+Deploy the hardened non-root container (`Dockerfile` / `Containerfile`) strictly inside Hong Kong (`asia-east2` Cloud Run + `asia-east2-docker.pkg.dev` Artifact Registry, zero cross-region build/storage egress) with `--min-instances=0`, `--max-instances=2`, `--cpu-throttling`, per-IP sliding-window rate limiting (`HK_RULES_RATE_LIMIT_RPM=60`), and PII-free structured demand telemetry (`GET /v1/telemetry/summary`, zero payload values logged):
 
 ```bash
+# One-time HK GCP + Artifact Registry cleanup + GitHub OIDC bootstrap
+GCP_PROJECT_ID="<your-gcp-project-id>" ./scripts/setup_gcp_hk.sh
+
+# Manual deploy (builds & pushes directly to asia-east2 Artifact Registry)
 GCP_PROJECT_ID="<your-gcp-project-id>" ./scripts/deploy_cloudrun_hk.sh --stamp
+
+# Publish to Official MCP Registry
 mcp-publisher login github
 mcp-publisher validate && mcp-publisher publish
 ```
+
+Once `GCP_PROJECT_ID`, `GCP_WIF_PROVIDER`, and `GCP_DEPLOY_SA` are set as GitHub repository variables, `.github/workflows/deploy-cloudrun-hk.yml` builds and deploys automatically to `asia-east2` on merges to `main`.
 
 ### 5. Free Static Hosting via GitHub Pages (`docs/`)
 

@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import argparse
 import collections
+import copy
 import datetime as dt
 import hashlib
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import time
@@ -35,6 +37,9 @@ SERVER_JSON_PATH = REPO_ROOT / "server.json"
 PROTOCOL_VERSION = "2025-03-26"
 SERVER_INFO = {"name": "hk-rules-mcp", "version": "0.1.0"}
 SLUG_CLEAN_RE = re.compile(r"[^A-Za-z0-9_.-]")
+HOST_HEADER_RE = re.compile(r"^[A-Za-z0-9.-]+(?::\d{1,5})?$")
+MAX_JSONRPC_BATCH = 20
+_SERVER_JSON_CACHE: dict[str, Any] | None = None
 
 
 def resolve_binary() -> Path:
@@ -280,6 +285,7 @@ class SlidingWindowRateLimiter:
     def __init__(self, max_tracked_keys: int = 4096) -> None:
         self.max_tracked_keys = max_tracked_keys
         self._limit_override: int | None = None
+        self._salt = secrets.token_bytes(16)
         self._buckets: collections.OrderedDict[str, collections.deque[int]] = collections.OrderedDict()
 
     def current_limit_rpm(self) -> int:
@@ -291,13 +297,14 @@ class SlidingWindowRateLimiter:
         self._limit_override = limit_rpm
         self._buckets.clear()
 
-    def allow(self, client_ip: str) -> bool:
+    def allow(self, client_ip: str, cost: int = 1) -> bool:
         limit = self.current_limit_rpm()
         if limit <= 0:
             return True
+        cost = max(1, cost)
         now_ns = time.monotonic_ns()
         cutoff_ns = now_ns - self.WINDOW_NS
-        hashed_key = hashlib.sha256(client_ip.encode("utf-8")).hexdigest()[:16]
+        hashed_key = hashlib.sha256(self._salt + client_ip.encode("utf-8")).hexdigest()[:16]
 
         q = self._buckets.get(hashed_key)
         if q is None:
@@ -310,9 +317,9 @@ class SlidingWindowRateLimiter:
             while q and q[0] <= cutoff_ns:
                 q.popleft()
 
-        if len(q) >= limit:
+        if len(q) + cost > limit:
             return False
-        q.append(now_ns)
+        q.extend([now_ns] * cost)
         return True
 
 
@@ -605,7 +612,14 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     raise KeyError(f"Unknown tool: {name}")
 
 
-def handle_jsonrpc_message(msg: dict[str, Any], *, transport: str = "http_mcp") -> dict[str, Any] | None:
+def handle_jsonrpc_message(msg: Any, *, transport: str = "http_mcp") -> dict[str, Any] | None:
+    if not isinstance(msg, dict):
+        return {
+            "jsonrpc": "2.0",
+            "id": None,
+            "error": {"code": -32600, "message": "Invalid Request"},
+        }
+
     method = msg.get("method")
     req_id = msg.get("id")
 
@@ -614,7 +628,10 @@ def handle_jsonrpc_message(msg: dict[str, Any], *, transport: str = "http_mcp") 
         return None
 
     if method == "initialize":
-        client_ver = (msg.get("params") or {}).get("protocolVersion") or PROTOCOL_VERSION
+        raw_params = msg.get("params")
+        client_ver = (
+            raw_params.get("protocolVersion") if isinstance(raw_params, dict) else None
+        ) or PROTOCOL_VERSION
         return {
             "jsonrpc": "2.0",
             "id": req_id,
@@ -632,9 +649,25 @@ def handle_jsonrpc_message(msg: dict[str, Any], *, transport: str = "http_mcp") 
         return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": TOOLS}}
 
     if method == "tools/call":
-        params = msg.get("params") or {}
-        t_name = str(params.get("name", ""))
-        t_args = params.get("arguments") or {}
+        raw_params = msg.get("params")
+        if not isinstance(raw_params, dict):
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {"code": -32602, "message": "Invalid params: expected object"},
+            }
+        t_name = str(raw_params.get("name", ""))
+        raw_args = raw_params.get("arguments")
+        if raw_args is None:
+            t_args: dict[str, Any] = {}
+        elif not isinstance(raw_args, dict):
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {"code": -32602, "message": "Invalid params: arguments must be an object"},
+            }
+        else:
+            t_args = raw_args
         t0_ns = time.monotonic_ns()
         try:
             payload = execute_tool(t_name, t_args)
@@ -706,12 +739,24 @@ def health() -> dict[str, Any]:
     return {"ok": True, **SERVER_INFO}
 
 
+def get_server_json_template() -> dict[str, Any]:
+    global _SERVER_JSON_CACHE
+    if _SERVER_JSON_CACHE is None:
+        _SERVER_JSON_CACHE = json.loads(SERVER_JSON_PATH.read_text(encoding="utf-8"))
+    return copy.deepcopy(_SERVER_JSON_CACHE)
+
+
 @app.get("/.well-known/mcp.json")
 def well_known_mcp_manifest(request: Request) -> dict[str, Any]:
-    doc = json.loads(SERVER_JSON_PATH.read_text(encoding="utf-8"))
-    proto = request.headers.get("x-forwarded-proto", request.url.scheme)
-    host = request.headers.get("host", request.url.netloc)
-    if host:
+    doc = get_server_json_template()
+    public_url = os.environ.get("HK_RULES_PUBLIC_URL", "").strip()
+    if public_url.startswith("https://"):
+        doc["remotes"] = [{"type": "streamable-http", "url": f"{public_url.rstrip('/')}/mcp"}]
+        return doc
+
+    proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip().lower()
+    host = request.headers.get("host", request.url.netloc).split(",")[0].strip()
+    if proto in ("http", "https") and host and HOST_HEADER_RE.fullmatch(host):
         doc["remotes"] = [{"type": "streamable-http", "url": f"{proto}://{host}/mcp"}]
     return doc
 
@@ -735,7 +780,12 @@ async def rest_eval(tool_name: str, request: Request) -> JSONResponse:
             status_code=429,
             headers={"Retry-After": "60"},
         )
-    body = await request.json()
+    try:
+        body = await request.json()
+    except (ValueError, UnicodeDecodeError):
+        return JSONResponse({"ok": False, "detail": "Invalid JSON body."}, status_code=400)
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=422, detail="Request body must be a JSON object.")
     t0_ns = time.monotonic_ns()
     try:
         payload = execute_tool(tool_name, body)
@@ -770,20 +820,65 @@ async def rest_eval(tool_name: str, request: Request) -> JSONResponse:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+def _rate_limit_mcp_response() -> JSONResponse:
+    TELEMETRY.record_rate_limited("http_mcp")
+    return JSONResponse(
+        {
+            "jsonrpc": "2.0",
+            "id": None,
+            "error": {"code": -32029, "message": "Rate limit exceeded. Retry after 60 seconds."},
+        },
+        status_code=429,
+        headers={"Retry-After": "60"},
+    )
+
+
 @app.post("/mcp")
 async def mcp_endpoint(request: Request) -> JSONResponse:
-    if not RATE_LIMITER.allow(extract_client_ip(request)):
-        TELEMETRY.record_rate_limited("http_mcp")
+    client_ip = extract_client_ip(request)
+    try:
+        payload = await request.json()
+    except (ValueError, UnicodeDecodeError):
+        if not RATE_LIMITER.allow(client_ip, cost=1):
+            return _rate_limit_mcp_response()
         return JSONResponse(
-            {
-                "jsonrpc": "2.0",
-                "id": None,
-                "error": {"code": -32029, "message": "Rate limit exceeded. Retry after 60 seconds."},
-            },
-            status_code=429,
-            headers={"Retry-After": "60"},
+            {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}},
+            status_code=400,
         )
-    payload = await request.json()
+
+    if isinstance(payload, list):
+        if (
+            len(payload) == 0
+            or len(payload) > MAX_JSONRPC_BATCH
+            or not all(isinstance(item, dict) for item in payload)
+        ):
+            if not RATE_LIMITER.allow(client_ip, cost=1):
+                return _rate_limit_mcp_response()
+            return JSONResponse(
+                {
+                    "jsonrpc": "2.0",
+                    "id": None,
+                    "error": {
+                        "code": -32600,
+                        "message": f"Invalid Request: batch must contain 1..{MAX_JSONRPC_BATCH} JSON-RPC objects",
+                    },
+                },
+                status_code=400,
+            )
+        cost = len(payload)
+    elif isinstance(payload, dict):
+        cost = 1
+    else:
+        if not RATE_LIMITER.allow(client_ip, cost=1):
+            return _rate_limit_mcp_response()
+        return JSONResponse(
+            {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}},
+            status_code=400,
+        )
+
+    if not RATE_LIMITER.allow(client_ip, cost=cost):
+        return _rate_limit_mcp_response()
+
     if isinstance(payload, list):
         responses = [
             r
