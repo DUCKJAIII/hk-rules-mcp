@@ -1,0 +1,8 @@
+{
+  "schema_version": "1.0.0",
+  "issues": {
+    "mcp_progressive_router_audit": {
+      "lean_issue": 72
+    }
+  }
+}
