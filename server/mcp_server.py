@@ -157,7 +157,9 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Deterministic Hong Kong 2025/26 & 2026/27 Salaries Tax and Corporate Profits Tax calculator "
             "from published IRD schedules. Computes lower-of progressive (2%-17%) vs two-tiered standard rate "
-            "(15%/16%), HK$18,000 mandatory MPF deduction cap, and two-tiered Profits Tax (8.25% first HK$2M / 16.5% excess)."
+            "(15%/16%), HK$18,000 mandatory MPF deduction cap, two-tiered Profits Tax (8.25% first HK$2M / 16.5% excess), "
+            "and shared-cap Salaries Tax deductions: QDAP + TVC (HK$60,000 aggregate), VHIS (HK$8,000 per insured "
+            "person), Self-Education Expenses (HK$100,000), and Domestic Rent (HK$100,000 / HK$120,000)."
         ),
         "inputSchema": {
             "type": "object",
@@ -188,6 +190,35 @@ TOOLS: list[dict[str, Any]] = [
                 "two_tier_elected": {
                     "type": "boolean",
                     "description": "For profits_corp: whether connected-entity two-tiered 8.25% election applies.",
+                },
+                "qdap_tvc_paid_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "For salaries: Qualifying Deferred Annuity Premiums + MPF Tax Deductible Voluntary Contributions paid in cents, shared aggregate cap HK$60,000 = 6000000.",
+                },
+                "vhis_paid_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "For salaries: total Voluntary Health Insurance Scheme premiums paid in cents, capped at HK$8,000 = 800000 per insured person.",
+                },
+                "vhis_insured_persons": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "For salaries: number of distinct VHIS-insured persons (self and/or specified relatives) covered by vhis_paid_cents.",
+                },
+                "self_education_paid_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "For salaries: self-education expenses paid in cents, capped at HK$100,000 = 10000000.",
+                },
+                "domestic_rent_paid_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "For salaries: domestic rent paid in cents, capped at HK$100,000 = 10000000 (or HK$120,000 = 12000000 if domestic_rent_additional_eligible).",
+                },
+                "domestic_rent_additional_eligible": {
+                    "type": "boolean",
+                    "description": "For salaries: whether the taxpayer qualifies for the HK$20,000 additional domestic rent deduction ceiling (e.g. residing >=6 months with a child born on or after 2023-10-25).",
                 },
             },
             "required": ["tax_type", "gross_or_profits_cents"],
@@ -484,7 +515,26 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         ded = int(arguments.get("other_deductions_cents", 0))
         allow = int(arguments.get("allowances_cents", 0))
         two_tier = bool(arguments.get("two_tier_elected", True))
-        return engine.eval_tax(kind, gross, mpf, ded, allow, two_tier)
+        qdap_tvc_paid = int(arguments.get("qdap_tvc_paid_cents", 0))
+        vhis_paid = int(arguments.get("vhis_paid_cents", 0))
+        vhis_insured_persons = int(arguments.get("vhis_insured_persons", 0))
+        self_education_paid = int(arguments.get("self_education_paid_cents", 0))
+        domestic_rent_paid = int(arguments.get("domestic_rent_paid_cents", 0))
+        domestic_rent_additional_eligible = bool(arguments.get("domestic_rent_additional_eligible", False))
+        return engine.eval_tax(
+            kind,
+            gross,
+            mpf,
+            ded,
+            allow,
+            two_tier,
+            qdap_tvc_paid,
+            vhis_paid,
+            vhis_insured_persons,
+            self_education_paid,
+            domestic_rent_paid,
+            domestic_rent_additional_eligible,
+        )
 
     if name == "hk_visa_eval":
         scheme = str(arguments["scheme"])

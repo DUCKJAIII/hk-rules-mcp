@@ -122,6 +122,56 @@
       "expect": { "tax_payable_cents": 5850000, "standard_rate_capped": false }
     },
     {
+      "id": "ird_salaries_qdap_tvc_shared_cap_60k",
+      "tool": "hk_tax_eval",
+      "input": {
+        "tax_type": "salaries",
+        "gross_or_profits_cents": 60000000,
+        "mpf_paid_cents": 1800000,
+        "allowances_cents": 13200000,
+        "qdap_tvc_paid_cents": 7000000
+      },
+      "expect": { "qdap_tvc_deduction_cents": 6000000, "capped_deductions_total_cents": 6000000, "tax_payable_cents": 4830000 }
+    },
+    {
+      "id": "ird_salaries_vhis_per_insured_cap_8k",
+      "tool": "hk_tax_eval",
+      "input": {
+        "tax_type": "salaries",
+        "gross_or_profits_cents": 60000000,
+        "mpf_paid_cents": 1800000,
+        "allowances_cents": 13200000,
+        "vhis_paid_cents": 2000000,
+        "vhis_insured_persons": 2
+      },
+      "expect": { "vhis_deduction_cents": 1600000, "tax_payable_cents": 5578000 }
+    },
+    {
+      "id": "ird_salaries_self_education_cap_100k",
+      "tool": "hk_tax_eval",
+      "input": {
+        "tax_type": "salaries",
+        "gross_or_profits_cents": 60000000,
+        "mpf_paid_cents": 1800000,
+        "allowances_cents": 13200000,
+        "self_education_paid_cents": 15000000
+      },
+      "expect": { "self_education_deduction_cents": 10000000, "tax_payable_cents": 4150000 }
+    },
+    {
+      "id": "ird_salaries_domestic_rent_additional_cap_120k",
+      "tool": "hk_tax_eval",
+      "input": {
+        "tax_type": "salaries",
+        "gross_or_profits_cents": 60000000,
+        "mpf_paid_cents": 1800000,
+        "allowances_cents": 13200000,
+        "domestic_rent_paid_cents": 12000000,
+        "domestic_rent_additional_eligible": true
+      },
+      "expect": { "domestic_rent_deduction_cents": 12000000, "tax_payable_cents": 3810000 }
+    },
+    {
       "id": "ird_profits_tax_corp_3m_two_tier",
       "tool": "hk_tax_eval",
       "input": {

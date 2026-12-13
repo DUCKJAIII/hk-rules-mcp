@@ -271,6 +271,13 @@ def eval_emp468(weekly_records: list[dict[str, Any]], prior_weeks: int = 0) -> d
     }
 
 
+QDAP_TVC_AGGREGATE_CAP_CENTS = 6_000_000
+VHIS_CAP_PER_INSURED_CENTS = 800_000
+SELF_EDUCATION_CAP_CENTS = 10_000_000
+DOMESTIC_RENT_BASIC_CAP_CENTS = 10_000_000
+DOMESTIC_RENT_ADDITIONAL_CAP_CENTS = 2_000_000
+
+
 def eval_tax(
     kind: str,
     gross: int,
@@ -278,10 +285,25 @@ def eval_tax(
     ded: int = 0,
     allow: int = 0,
     two_tier: bool = True,
+    qdap_tvc_paid: int = 0,
+    vhis_paid: int = 0,
+    vhis_insured_persons: int = 0,
+    self_education_paid: int = 0,
+    domestic_rent_paid: int = 0,
+    domestic_rent_additional_eligible: bool = False,
 ) -> dict[str, Any]:
     if kind == "salaries":
         mpf_ded = mpf if mpf <= 1_800_000 else 1_800_000
-        net_inc = max(0, gross - (mpf_ded + ded))
+        qdap_tvc_ded = min(qdap_tvc_paid, QDAP_TVC_AGGREGATE_CAP_CENTS)
+        vhis_cap = VHIS_CAP_PER_INSURED_CENTS * max(vhis_insured_persons, 0)
+        vhis_ded = min(vhis_paid, vhis_cap)
+        self_education_ded = min(self_education_paid, SELF_EDUCATION_CAP_CENTS)
+        domestic_rent_cap = DOMESTIC_RENT_BASIC_CAP_CENTS + (
+            DOMESTIC_RENT_ADDITIONAL_CAP_CENTS if domestic_rent_additional_eligible else 0
+        )
+        domestic_rent_ded = min(domestic_rent_paid, domestic_rent_cap)
+        capped_ded_total = qdap_tvc_ded + vhis_ded + self_education_ded + domestic_rent_ded
+        net_inc = max(0, gross - (mpf_ded + ded + capped_ded_total))
         nci = max(0, net_inc - allow)
         if nci <= 5_000_000:
             prog = (nci * 2) // 100
@@ -310,6 +332,11 @@ def eval_tax(
             "progressive_cents": prog,
             "standard_rate_cents": std,
             "standard_rate_capped": std < prog,
+            "qdap_tvc_deduction_cents": qdap_tvc_ded,
+            "vhis_deduction_cents": vhis_ded,
+            "self_education_deduction_cents": self_education_ded,
+            "domestic_rent_deduction_cents": domestic_rent_ded,
+            "capped_deductions_total_cents": capped_ded_total,
             "lean_theorems": [
                 "HKRules.Rules.IRD.Tax2026.salaries_tax_never_exceeds_standard_rate",
                 "HKRules.Rules.IRD.Tax2026.salaries_progressive_monotone",

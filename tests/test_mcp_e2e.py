@@ -396,3 +396,31 @@ def test_python_engine_zero_float_and_tier2_boundary_sweep() -> None:
             assert d_cur % 100 == 0
             assert d_cur <= d_next, f"Monotonicity cliff at {p} -> {p + 1}"
             assert engine.eval_scale3_post2026(p) <= d_cur
+
+
+def test_salaries_shared_cap_deductions_boundary_sweep() -> None:
+    from server import engine
+
+    base = dict(kind="salaries", gross=100_000_000, mpf=0, ded=0, allow=0, two_tier=True)
+
+    for cap, kwarg, result_key in (
+        (engine.QDAP_TVC_AGGREGATE_CAP_CENTS, "qdap_tvc_paid", "qdap_tvc_deduction_cents"),
+        (engine.SELF_EDUCATION_CAP_CENTS, "self_education_paid", "self_education_deduction_cents"),
+    ):
+        for paid in (cap - 1, cap, cap + 1):
+            r = engine.eval_tax(**base, **{kwarg: paid})
+            assert r[result_key] == min(paid, cap)
+
+    for persons in (1, 2, 3):
+        cap = engine.VHIS_CAP_PER_INSURED_CENTS * persons
+        for paid in (cap - 1, cap, cap + 1):
+            r = engine.eval_tax(**base, vhis_paid=paid, vhis_insured_persons=persons)
+            assert r["vhis_deduction_cents"] == min(paid, cap)
+
+    for eligible, cap in (
+        (False, engine.DOMESTIC_RENT_BASIC_CAP_CENTS),
+        (True, engine.DOMESTIC_RENT_BASIC_CAP_CENTS + engine.DOMESTIC_RENT_ADDITIONAL_CAP_CENTS),
+    ):
+        for paid in (cap - 1, cap, cap + 1):
+            r = engine.eval_tax(**base, domestic_rent_paid=paid, domestic_rent_additional_eligible=eligible)
+            assert r["domestic_rent_deduction_cents"] == min(paid, cap)
