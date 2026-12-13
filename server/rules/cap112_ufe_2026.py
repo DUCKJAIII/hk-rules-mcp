@@ -81,6 +81,12 @@ TOOLS: list[dict[str, Any]] = [
                     "maximum": 10000,
                     "description": "For 'perpetual_qif': capital commitments from non-originator external investors within 24 months in bps (default 0).",
                 },
+                "originator_net_proceeds_bps": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000,
+                    "description": "For 'perpetual_qif': originator and associates' net proceeds share in bps (must be <= 3000 under Cap. 112 s.20AN(6); default 0).",
+                },
                 "hk_qualified_employees": {
                     "type": "integer",
                     "minimum": 0,
@@ -169,6 +175,7 @@ def eval_ufe_fund(
     prior_2yr_max_savr_nav_cents: int = 0,
     perpetual_24m_investor_count: int = 0,
     perpetual_24m_external_commitment_bps: int = 0,
+    originator_net_proceeds_bps: int = 0,
     hk_qualified_employees: int = 0,
     hk_annual_opex_cents: int = 0,
     physical_commodity_profit_cents: int = 0,
@@ -181,7 +188,11 @@ def eval_ufe_fund(
 ) -> dict[str, Any]:
     if vehicle_type not in VEHICLE_TYPES:
         raise ValueError(f"Unsupported vehicle_type: {vehicle_type!r}")
-    if not (0 <= fund_spe_ownership_bps <= 10_000) or not (0 <= perpetual_24m_external_commitment_bps <= 10_000):
+    if (
+        not (0 <= fund_spe_ownership_bps <= 10_000)
+        or not (0 <= perpetual_24m_external_commitment_bps <= 10_000)
+        or not (0 <= originator_net_proceeds_bps <= 10_000)
+    ):
         raise ValueError("Basis-point fields must be in 0..10000.")
     if any(
         x < 0
@@ -219,9 +230,7 @@ def eval_ufe_fund(
     perpetual_qif_passed = (
         perpetual_24m_investor_count >= int(schedule["perpetual_qif_24m_tier1_min_investors"])
         and perpetual_24m_external_commitment_bps > int(schedule["perpetual_qif_24m_tier1_external_commitment_gt_bps"])
-    ) or (
-        perpetual_24m_investor_count >= int(schedule["perpetual_qif_24m_tier2_min_investors"])
-        and perpetual_24m_external_commitment_bps > int(schedule["perpetual_qif_24m_tier2_external_commitment_gt_bps"])
+        and originator_net_proceeds_bps <= int(schedule["qif_max_originator_net_proceeds_bps"])
     )
 
     substance_required = yoa_start >= 2027
@@ -249,7 +258,7 @@ def eval_ufe_fund(
     else:
         is_valid_fund = True
         is_excepted_fund = (
-            savr_passed
+            (vehicle_type == "fund_of_one" and savr_passed)
             or vehicle_type == "pension_or_endowment_or_sovereign"
             or (vehicle_type == "perpetual_qif" and perpetual_qif_passed)
         )
@@ -333,7 +342,7 @@ def eval_ufe_fund(
 
 def handle_hk_ufe_fund_eval(arguments: dict[str, Any]) -> dict[str, Any]:
     v_type = req_enum(arguments, "vehicle_type", VEHICLE_TYPES)
-    if "investors_have_day_to_day_control" not in arguments or "managed_by_sfo_specified_person" not in arguments:
+    if arguments.get("investors_have_day_to_day_control") is None or arguments.get("managed_by_sfo_specified_person") is None:
         raise ValueError("Missing required boolean fields: 'investors_have_day_to_day_control' and 'managed_by_sfo_specified_person'.")
     inv_ctrl = req_bool(arguments, "investors_have_day_to_day_control", default=False)
     sfo_mgr = req_bool(arguments, "managed_by_sfo_specified_person", default=False)
@@ -352,6 +361,9 @@ def handle_hk_ufe_fund_eval(arguments: dict[str, Any]) -> dict[str, Any]:
         perpetual_24m_investor_count=req_int(arguments, "perpetual_24m_investor_count", default=0, min_val=0),
         perpetual_24m_external_commitment_bps=req_int(
             arguments, "perpetual_24m_external_commitment_bps", default=0, min_val=0, max_val=10_000
+        ),
+        originator_net_proceeds_bps=req_int(
+            arguments, "originator_net_proceeds_bps", default=0, min_val=0, max_val=10_000
         ),
         hk_qualified_employees=req_int(arguments, "hk_qualified_employees", default=0, min_val=0),
         hk_annual_opex_cents=req_int(arguments, "hk_annual_opex_cents", default=0, min_val=0),
