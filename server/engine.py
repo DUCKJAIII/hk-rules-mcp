@@ -8,6 +8,7 @@ kernel binary (`.lake/build/bin/hk-rules`).
 
 from __future__ import annotations
 
+import calendar
 import datetime as dt
 from typing import Any
 
@@ -644,6 +645,7 @@ def eval_leave_smw(
     meal_break_hours_tenths: int = 0,
     meal_break_on_duty_or_contractual: bool = False,
     is_monthly_wage_period: bool = True,
+    wage_period_days: int | None = None,
     exemption_type: str = "none",
 ) -> dict[str, Any]:
     if exemption_type not in LEAVE_SMW_EXEMPTIONS:
@@ -655,11 +657,23 @@ def eval_leave_smw(
         or wages_payable_for_period_cents < 0
     ):
         raise ValueError("Service years, hours_tenths, and wages must be non-negative.")
+    if wage_period_days is not None and (
+        isinstance(wage_period_days, bool)
+        or not isinstance(wage_period_days, int)
+        or not (1 <= wage_period_days <= 31)
+    ):
+        raise ValueError("wage_period_days must be an integer between 1 and 31.")
+    if not is_monthly_wage_period and wage_period_days is None:
+        raise ValueError(
+            "wage_period_days (1-31) is required when is_monthly_wage_period is False "
+            "(Cap. 57 s.49A(3A) pro-rata recording cap)"
+        )
 
     d_key, d_iso = parse_ymd_key(evaluation_date)
     if d_key < 20230501:
         raise ValueError("Pinned Cap. 608 SMW schedule requires evaluation_date >= 2023-05-01.")
-    year = d_key // 10000
+    as_of = dt.date.fromisoformat(d_iso)
+    year = as_of.year
 
     if d_key < 20250501:
         smw_rate_cents = 4_000
@@ -670,6 +684,13 @@ def eval_leave_smw(
     else:
         smw_rate_cents = 4_310
         rec_cap_cents = 1_760_000
+
+    days_in_month = calendar.monthrange(as_of.year, as_of.month)[1]
+    if is_monthly_wage_period:
+        pro_rata_cap_cents = rec_cap_cents
+    else:
+        assert wage_period_days is not None
+        pro_rata_cap_cents = (rec_cap_cents * wage_period_days) // days_in_month
 
     holiday_count = _cap57_statutory_holiday_count(year)
     annual_leave_days = _cap57_annual_leave_days(completed_years_of_service)
@@ -686,7 +707,13 @@ def eval_leave_smw(
         smw_floor_cents = (countable_hours_tenths * smw_rate_cents + 5) // 10
         top_up_cents = max(0, smw_floor_cents - wages_payable_for_period_cents)
         is_compliant = wages_payable_for_period_cents >= smw_floor_cents
-        must_record = (not is_monthly_wage_period) or (wages_payable_for_period_cents < rec_cap_cents)
+        if is_monthly_wage_period:
+            must_record = wages_payable_for_period_cents < rec_cap_cents
+        else:
+            assert wage_period_days is not None
+            must_record = (
+                wages_payable_for_period_cents * days_in_month < rec_cap_cents * wage_period_days
+            )
 
     return {
         "ok": True,
@@ -708,7 +735,10 @@ def eval_leave_smw(
         "wages_payable_for_period_cents": wages_payable_for_period_cents,
         "smw_top_up_required_cents": top_up_cents,
         "is_smw_compliant": is_compliant,
+        "is_monthly_wage_period": is_monthly_wage_period,
+        "wage_period_days": wage_period_days,
         "hours_recording_monthly_cap_cents": rec_cap_cents,
+        "recording_cap_effective_cents": pro_rata_cap_cents,
         "employer_must_record_hours": must_record,
     }
 

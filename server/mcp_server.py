@@ -329,6 +329,15 @@ TOOLS: list[dict[str, Any]] = [
                 "meal_break_on_duty_or_contractual": {"type": "boolean"},
                 "wages_payable_for_period_cents": {"type": "integer", "minimum": 0},
                 "is_monthly_wage_period": {"type": "boolean"},
+                "wage_period_days": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 31,
+                    "description": (
+                        "For leave_smw when is_monthly_wage_period=false: number of days in the wage period "
+                        "(1-31) for Cap. 57 s.49A(3A) pro-rata hours-recording exemption cap."
+                    ),
+                },
                 "exemption_type": {
                     "type": "string",
                     "enum": ["none", "live_in_domestic_worker", "specified_student_intern"],
@@ -351,7 +360,7 @@ TOOLS: list[dict[str, Any]] = [
                     "description": "Number of weeks already employed by the same employer prior to weekly_records[0].",
                 },
             },
-            "required": ["weekly_records"],
+            "required": [],
         },
     },
     {
@@ -1044,9 +1053,20 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     if name == "hk_employment_eval":
         default_emp_mode = (
             "leave_smw"
-            if ("weekly_records" not in arguments and any(
-                k in arguments for k in ("evaluation_date", "duty_hours_tenths", "wages_payable_for_period_cents")
-            ))
+            if (
+                "weekly_records" not in arguments
+                and any(
+                    k in arguments
+                    for k in (
+                        "evaluation_date",
+                        "duty_hours_tenths",
+                        "wages_payable_for_period_cents",
+                        "wage_period_days",
+                        "is_monthly_wage_period",
+                        "exemption_type",
+                    )
+                )
+            )
             else "continuous_468"
         )
         emp_mode = _req_enum(arguments, "mode", ("continuous_468", "leave_smw"), default=default_emp_mode)
@@ -1058,6 +1078,11 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             meal_counted = _req_bool(arguments, "meal_break_on_duty_or_contractual", default=False)
             wages_cents = _req_int(arguments, "wages_payable_for_period_cents", min_val=0)
             is_monthly = _req_bool(arguments, "is_monthly_wage_period", default=True)
+            wage_days = (
+                _req_int(arguments, "wage_period_days", min_val=1, max_val=31)
+                if arguments.get("wage_period_days") is not None
+                else None
+            )
             ex_type = _req_enum(arguments, "exemption_type", engine.LEAVE_SMW_EXEMPTIONS, default="none")
             res_smw = engine.eval_leave_smw(
                 evaluation_date=eval_iso,
@@ -1067,6 +1092,7 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
                 meal_break_on_duty_or_contractual=meal_counted,
                 wages_payable_for_period_cents=wages_cents,
                 is_monthly_wage_period=is_monthly,
+                wage_period_days=wage_days,
                 exemption_type=ex_type,
             )
             res_smw["fact_provenance"] = [fact_pin_for("facts/cap57_leave_smw.json")]
