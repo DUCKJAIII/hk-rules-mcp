@@ -512,8 +512,11 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Deterministic Hong Kong statutory filing deadline & late-fee evaluator bound to live DATA.GOV.HK "
             "(1823) gazetted public holidays (2025-2027). Enforces Cap. 622 Form NAR1 escalating fee tiers "
-            "(HK$105 to HK$3,480 / HK$4,800) including the NAR1 Saturday non-extension trap, and Cap. 117 "
-            "30-day stamping deadline rollovers across Sundays, public holidays, and T8/Black Rainstorm closures."
+            "(HK$105 to HK$3,480 / HK$4,800) including the NAR1 Saturday non-extension trap, Cap. 117 "
+            "30-day stamping deadline rollovers across Sundays, public holidays, and T8/Black Rainstorm closures, "
+            "and Cap. 622 s.610 AGM / s.431 financial-statement laying deadlines (cap622_agm: 9-month "
+            "private/guarantee vs 6-month public / public-subsidiary window, s.610(2) first-ARP >=12m "
+            "max-rule, and s.611/s.612/s.613 exemptions)."
         ),
         "inputSchema": {
             "type": "object",
@@ -557,7 +560,7 @@ TOOLS: list[dict[str, Any]] = [
                     "description": "Optional ISO dates with HKO Gale (T8+) or Black Rainstorm warnings.",
                 },
             },
-            "required": ["regime", "anchor_date", "submission_date"],
+            "required": ["regime"],
         },
     },
     {

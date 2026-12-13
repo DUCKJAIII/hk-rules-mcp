@@ -1169,7 +1169,7 @@ def eval_cap622_agm(
     first_arp_over_12m = False
     if is_first_accounting_period and inc_dt is not None:
         first_anniv = _add_calendar_months_clamped(inc_dt, 12)
-        if arp_dt > first_anniv:
+        if arp_dt >= first_anniv:
             first_arp_over_12m = True
             opt_anniv = _add_calendar_months_clamped(first_anniv, prescribed_months)
             opt_3m = _add_calendar_months_clamped(arp_dt, 3)
