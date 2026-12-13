@@ -7,7 +7,7 @@
 
 ## Contributor Pre-Flight Checklist
 
-Please review [CONTRIBUTING.md](../CONTRIBUTING.md) and confirm each applicable item before requesting review:
+Please review [CONTRIBUTING.md](https://github.com/DUCKJAIII/hk-rules-mcp/blob/main/CONTRIBUTING.md) and confirm each applicable item before requesting review:
 
 - [ ] **No duplicate active PR & MIT terms:** Checked open PRs for overlap and confirm this is an unpaid clean-room contribution under the MIT License.
 - [ ] **Exact integer arithmetic (`0` floats):** All HKD amounts use integer cents (`1 HKD = 100`), hours use integer tenths, and `server/engine.py` raises `ValueError` on negative or invalid domain inputs.
