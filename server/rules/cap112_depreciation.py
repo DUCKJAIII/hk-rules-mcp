@@ -23,8 +23,10 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Deterministic Hong Kong Cap. 112 Part 6 (s.39B-s.39D) & Cap. 112A Rule 2 Profits Tax "
             "Plant & Machinery Pooling calculator (60% Initial Allowance + 10%/20%/30% Annual Allowance "
-            "on reduced balance, giving 64%/68%/72% Year-1 total rather than 70%/80%/90%), s.16G/s.16I "
-            "100% immediate write-offs (enforcing the leased-out asset exclusion), and disposal balancing charges."
+            "on reduced balance, giving 64%/68%/72% Year-1 total rather than 70%/80%/90%), s.16G "
+            "prescribed fixed assets & s.16H(1)/s.16I environmental protection machinery / environment-friendly "
+            "vehicles (Sch. 17 Pt 1 & Pt 3, excluding Sch. 17 Pt 2 building installations) 100% immediate "
+            "write-offs (enforcing the leased-out exclusion), and disposal balancing charges."
         ),
         "inputSchema": {
             "type": "object",
@@ -32,16 +34,19 @@ TOOLS: list[dict[str, Any]] = [
                 "asset_treatment": {
                     "type": "string",
                     "enum": list(ASSET_TREATMENTS),
-                    "description": "Cap. 112 depreciation pool or s.16G / s.16I immediate deduction category.",
+                    "description": (
+                        "Cap. 112 depreciation pool, s.16G prescribed fixed asset, or s.16H(1)/s.16I "
+                        "environmental protection machinery / environment-friendly vehicle (Sch. 17 Pt 1 & Pt 3)."
+                    ),
                 },
                 "is_leased_out": {
                     "type": "boolean",
-                    "description": "True if the asset is leased out (disqualifies s.16G/s.16I immediate write-off and routes to Part 6 pooling).",
+                    "description": "True if the asset is leased out (disqualifies s.16G / s.16H(1) & s.16I immediate write-off and routes to Part 6 pooling).",
                 },
                 "fallback_pool_rate_pct": {
                     "type": "integer",
                     "enum": [10, 20, 30],
-                    "description": "Fallback Cap. 112A Rule 2 AA pool rate (10, 20, or 30; default 30) when a leased-out asset is excluded from s.16G/s.16I.",
+                    "description": "Fallback Cap. 112A Rule 2 AA pool rate (10, 20, or 30; default 30) when a leased-out asset is excluded from s.16G / s.16H(1) & s.16I.",
                 },
                 "opening_wdv_cents": {
                     "type": "integer",
@@ -80,6 +85,15 @@ def eval_depreciation(
         raise ValueError(f"fallback_pool_rate_pct must be one of {ALLOWED_POOL_RATES}.")
     if opening_wdv_cents < 0 or qualifying_additions_cents < 0 or disposal_proceeds_cents < 0:
         raise ValueError("WDV, additions, and disposal proceeds must be non-negative.")
+    if (
+        asset_treatment in ("s16g_prescribed_fixed_asset", "s16i_environmental")
+        and not is_leased_out
+        and opening_wdv_cents > 0
+    ):
+        raise ValueError(
+            "Immediate 100% write-off assets under s.16G / s.16I carry no Part 6 pool opening_wdv_cents "
+            "(set opening_wdv_cents=0 or is_leased_out=True for Part 6 fallback)."
+        )
 
     schedule = load_fact_json(FACT_FILE)
     ia_pct = int(schedule["initial_allowance_rate_pct"])
@@ -99,7 +113,10 @@ def eval_depreciation(
         regime_applied = (
             "Cap. 112 s.16G 100% Immediate Write-Off for Prescribed Fixed Assets"
             if asset_treatment == "s16g_prescribed_fixed_asset"
-            else "Cap. 112 s.16I 100% Immediate Deduction for Environmental Protection Installations"
+            else (
+                "Cap. 112 s.16H(1) / s.16I 100% Immediate Deduction for Environmental Protection Machinery "
+                "& Environment-Friendly Vehicles (Sch. 17 Pt 1 & Pt 3)"
+            )
         )
     else:
         if asset_treatment == "pool_10pct":
@@ -124,11 +141,20 @@ def eval_depreciation(
             reduced_pool = pool_after_ia - disposal_proceeds_cents
             annual_allowance_cents = (reduced_pool * pool_rate_used) // 100
             closing_wdv_cents = reduced_pool - annual_allowance_cents
-        regime_applied = (
-            f"Cap. 112 Part 6 s.39B Pooling System (60% IA + {pool_rate_used}% AA on reduced balance)"
-            if not leased_fallback_triggered
-            else f"Cap. 112 s.16G Leased-Out Exclusion -> Part 6 s.39B {pool_rate_used}% Pool (60% IA + {pool_rate_used}% AA)"
-        )
+        if not leased_fallback_triggered:
+            regime_applied = (
+                f"Cap. 112 Part 6 s.39B Pooling System (60% IA + {pool_rate_used}% AA on reduced balance)"
+            )
+        elif asset_treatment == "s16g_prescribed_fixed_asset":
+            regime_applied = (
+                f"Cap. 112 s.16G Leased-Out Exclusion -> Part 6 s.39B {pool_rate_used}% Pool "
+                f"(60% IA + {pool_rate_used}% AA)"
+            )
+        else:
+            regime_applied = (
+                f"Cap. 112 s.16H(1) / s.16I Leased-Out Exclusion -> Part 6 s.39B {pool_rate_used}% Pool "
+                f"(60% IA + {pool_rate_used}% AA)"
+            )
 
     total_deductible_allowance_cents = (
         immediate_writeoff_cents + initial_allowance_cents + annual_allowance_cents
@@ -153,8 +179,9 @@ def eval_depreciation(
         "fact_provenance": [fact_pin_for(FACT_FILE)],
     }
     if leased_fallback_triggered:
+        section_ref = "s.16G" if asset_treatment == "s16g_prescribed_fixed_asset" else "s.16H(1) / s.16I"
         res["stale_weight_warning"] = (
-            "Leased-out machinery/hardware is excluded from Cap. 112 s.16G / s.16I 100% immediate write-off "
+            f"Leased-out machinery/hardware/vehicles are excluded from Cap. 112 {section_ref} 100% immediate write-off "
             f"and routed to Part 6 pooling (60% IA + {pool_rate_used}% AA on reduced pool)."
         )
     elif pool_rate_used is not None and qualifying_additions_cents > 0 and opening_wdv_cents == 0 and disposal_proceeds_cents == 0:
