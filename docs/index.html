@@ -3,197 +3,823 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>hk-rules-mcp · Verifiable Hong Kong Statutory Rules &amp; Live Govt Fact Bridge</title>
-  <style>
-    :root {
-      color-scheme: light dark;
-      --bg: #f8fafc;
-      --card: #ffffff;
-      --text: #0f172a;
-      --muted: #475569;
-      --border: #cbd5e1;
-      --accent: #1d4ed8;
-      --accent-bg: #eff6ff;
-      --code-bg: #f1f5f9;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #0b1120;
-        --card: #111827;
-        --text: #f1f5f9;
-        --muted: #94a3b8;
-        --border: #334155;
-        --accent: #60a5fa;
-        --accent-bg: #172554;
-        --code-bg: #1e293b;
-      }
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.55;
-    }
-    main { max-width: 920px; margin: 0 auto; padding: 24px 16px 56px; }
-    .badge {
-      display: inline-block;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: var(--accent-bg);
-      color: var(--accent);
-      font-size: 12.5px;
-      font-weight: 600;
-      margin-bottom: 10px;
-    }
-    h1 { font-size: 1.75rem; margin: 0 0 8px; line-height: 1.25; }
-    h2 { font-size: 1.2rem; margin: 28px 0 10px; }
-    p.sub { color: var(--muted); margin: 0 0 20px; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 18px;
-      margin-bottom: 18px;
-    }
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 14px;
-    }
-    label { display: block; font-size: 0.86rem; color: var(--muted); margin-bottom: 6px; }
-    input, select {
-      width: 100%;
-      padding: 9px 11px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--text);
-      font-size: 0.95rem;
-    }
-    .result-box {
-      margin-top: 14px;
-      padding: 13px;
-      border-radius: 10px;
-      background: var(--accent-bg);
-      border: 1px solid var(--accent);
-    }
-    .result-big { font-size: 1.35rem; font-weight: 700; color: var(--accent); }
-    .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-    th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; }
-    th { color: var(--muted); font-weight: 600; background: var(--code-bg); }
-    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    td.strong { font-weight: 600; color: var(--accent); }
-    pre {
-      background: var(--code-bg);
-      padding: 12px;
-      border-radius: 10px;
-      overflow-x: auto;
-      font-size: 0.82rem;
-      margin: 8px 0 0;
-    }
-    .meta { font-size: 0.8rem; color: var(--muted); margin-top: 8px; }
-    a { color: var(--accent); text-decoration: none; }
-    a:hover { text-decoration: underline; }
-  </style>
+  <title>hk-rules-mcp — The verified statutory decision layer for Hong Kong AI (香港法定規則形式化驗證引擎)</title>
+  <meta name="description" content="Lean 4.36.0 verified Hong Kong statutory decision layer and SHA-256 DATA.GOV.HK fact bridge for Cap. 117 Stamp Duty (2026 6.5%), Cap. 57 468 Continuous Contract, IRD Tax, ImmD TTPS/QMAS, and Cap. 622 NAR1 deadlines.">
+  <meta name="theme-color" content="#f7f3ea">
+  <script type="application/ld+json">
+  {
+ "@context": "https://schema.org",
+ "@type": "SoftwareApplication",
+ "name": "hk-rules-mcp",
+ "applicationCategory": "DeveloperApplication",
+ "operatingSystem": "Web, Linux, macOS, Windows",
+ "inLanguage": ["en", "zh-HK"],
+ "description": "Proof-carrying Hong Kong statutory rules and DATA.GOV.HK fact bridge in Lean 4.36.0 + Model Context Protocol (Cap. 117 Stamp Duty 6.5%, Cap. 57 468 Continuous Contract, IRD Tax, ImmD TTPS/QMAS, Cap. 622 NAR1).",
+ "offers": { "@type": "Offer", "price": "0", "priceCurrency": "HKD" }
+  }
+  </script>
+  <link rel="stylesheet" href="./site.css">
+
 </head>
 <body>
-<main>
-  <span class="badge">Lean 4.36.0 Kernel Verified · MCP + llms.txt</span>
-  <h1>hk-rules-mcp</h1>
-  <p class="sub">
-    Open-source bridge between live published Hong Kong government facts (<code>DATA.GOV.HK</code>)
-    and machine-checked statutory decision rules (<code>Cap. 117</code>, <code>Cap. 57</code>,
-    <code>Cap. 622</code>, <code>IRD</code>, <code>ImmD</code>) for AI agents and humans.
-     Independent open-source software; not an official HKSAR Government service.
+
+  <header class="nav">
+ <div class="wrap">
+  <div class="nav-row">
+  <a href="#top" class="logo-seal" aria-label="hk-rules-mcp home">
+  <svg viewBox="0 0 100 100" fill="none" aria-hidden="true">
+  <rect x="10" y="10" width="80" height="80" rx="20" stroke="#1C1A17" stroke-width="8"/>
+  <path d="M30 52l13 13 27-29" stroke="#A87D33" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <span>hk-rules-mcp</span>
+  <span class="logo-ver">v0.1.0 · MIT</span>
+  </a>
+
+  <nav class="nav-links" aria-label="Primary">
+  <a href="#architecture" data-i18n="navArch">Architecture</a>
+  <a href="#coverage" data-i18n="navCov">Ordinances</a>
+  <a href="#tools" data-i18n="navTools">Tools</a>
+  <a href="#verifier" class="accent-link" data-i18n="navVer">Live Verifier</a>
+  <a href="#mcp" data-i18n="navMcp">Integration</a>
+  <a href="#proofs" data-i18n="navProofs">Proofs</a>
+  </nav>
+
+  <div class="nav-actions">
+  <div class="lang-switch" role="group" aria-label="Language switcher">
+  <button type="button" id="lang-en" class="active">EN</button>
+  <button type="button" id="lang-zh">繁中</button>
+  </div>
+  <a href="#verifier" class="btn btn-primary btn-sm nav-cta-desktop">
+  <span data-i18n="navCta">Verify live</span> <span class="arrow">→</span>
+  </a>
+  <button type="button" id="btn-mobile-menu" class="menu-toggle" aria-label="Toggle navigation menu" aria-expanded="false">☰</button>
+  </div>
+  </div>
+
+  <div id="mobile-drawer" class="mobile-drawer">
+  <div class="mobile-drawer-links">
+  <a href="#architecture" class="m-nav-link" data-i18n="navArch">Architecture</a>
+  <a href="#coverage" class="m-nav-link" data-i18n="navCov">Ordinances</a>
+  <a href="#tools" class="m-nav-link" data-i18n="navTools">MCP Tools</a>
+  <a href="#verifier" class="m-nav-link" data-i18n="navVer">Live Verifier</a>
+  <a href="#mcp" class="m-nav-link" data-i18n="navMcp">Connect MCP</a>
+  <a href="#proofs" class="m-nav-link" data-i18n="navProofs">Lean Proofs</a>
+  </div>
+  </div>
+ </div>
+  </header>
+
+  <section class="hero" id="top">
+ <div class="wrap">
+  <div class="hero-grid">
+  <div>
+  <div class="hero-eyebrow meta">
+  <span class="dot"></span>
+  <span data-i18n="heroEyebrow">Proof-carrying statutory infrastructure · MIT Open Source</span>
+  </div>
+  <h1 id="hero-h1">The verified statutory <em>decision layer</em> for Hong Kong AI.</h1>
+  <p class="sub" data-i18n="heroSub">
+  Deterministic stamp duty, employment “468”, tax, talent visas, and filing deadlines — formally proved in Lean 4.36.0, cryptographically pinned to DATA.GOV.HK schedules, and delivered natively through the Model Context Protocol.
   </p>
-
-  <div class="card">
-    <h2 style="margin-top:0">Interactive Cap. 117 Stamp Duty Verifier (26 Feb 2026 Scale 1/2 &amp; Scale 3)</h2>
-    <div class="grid-2">
-      <div>
-        <label for="priceInput">Consideration / Property Price (HKD)</label>
-        <input id="priceInput" type="number" min="0" step="10000" value="4600000">
-      </div>
-      <div>
-        <label for="scaleInput">Instrument Scale &amp; Regime</label>
-        <select id="scaleInput">
-          <option value="res2026">Residential Scale 1/2 (On or after 26 Feb 2026)</option>
-          <option value="nonres2026">Non-Residential Scale 3 (On or after 26 Feb 2026 / Pre-2026 Res)</option>
-        </select>
-      </div>
-    </div>
-    <div class="result-box">
-      <div class="result-big" id="dutyOut">HK$77,500</div>
-      <div class="meta" id="bandOut">Marginal relief HK$4,500,001 to HK$4,935,480: HK$67,500 + 10% of excess over HK$4,500,000</div>
-      <div class="meta">Proved invariant: <code>HKRules.Rules.Cap117.StampDuty.scale2Post2026_monotone</code> · GovHK SHA-256: <code>e43402419a12f35c…</code></div>
-    </div>
+  <div class="ctas">
+  <a href="#verifier" class="btn btn-primary">
+  <span data-i18n="heroCtaPrimary">Try live verifier</span> <span class="arrow">→</span>
+  </a>
+  <a href="#mcp" class="btn btn-ghost" data-i18n="heroCtaSecondary">Connect MCP endpoint</a>
   </div>
 
-  <div class="card">
-    <h2 style="margin-top:0">Pre-Solved Post-26-Feb-2026 Stamp Duty Boundary Table (For Search Agents &amp; Audit)</h2>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th class="num">Price (HKD)</th>
-            <th class="num">Residential (&ge;2026-02-26)</th>
-            <th class="num">Scale 3 / Pre-2026</th>
-            <th class="num">2026 Delta</th>
-            <th>Statutory Formula Band</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr><td class='num'>HK$3,000,000</td><td class='num strong'>HK$100</td><td class='num'>HK$100</td><td class='num'>+HK$0</td><td>Up to HK$4,000,000: fixed HK$100</td></tr><tr><td class='num'>HK$4,000,000</td><td class='num strong'>HK$100</td><td class='num'>HK$100</td><td class='num'>+HK$0</td><td>Up to HK$4,000,000: fixed HK$100</td></tr><tr><td class='num'>HK$4,200,000</td><td class='num strong'>HK$40,100</td><td class='num'>HK$40,100</td><td class='num'>+HK$0</td><td>Marginal relief HK$4,000,001 to HK$4,323,780: HK$100 + 20% of excess over HK$4,000,000</td></tr><tr><td class='num'>HK$4,323,780</td><td class='num strong'>HK$64,856</td><td class='num'>HK$64,856</td><td class='num'>+HK$0</td><td>Marginal relief HK$4,000,001 to HK$4,323,780: HK$100 + 20% of excess over HK$4,000,000</td></tr><tr><td class='num'>HK$4,500,000</td><td class='num strong'>HK$67,500</td><td class='num'>HK$67,500</td><td class='num'>+HK$0</td><td>HK$4,323,781 to HK$4,500,000: 1.5% rounded up to nearest HK$1</td></tr><tr><td class='num'>HK$4,600,000</td><td class='num strong'>HK$77,500</td><td class='num'>HK$77,500</td><td class='num'>+HK$0</td><td>Marginal relief HK$4,500,001 to HK$4,935,480: HK$67,500 + 10% of excess over HK$4,500,000</td></tr><tr><td class='num'>HK$4,935,480</td><td class='num strong'>HK$111,048</td><td class='num'>HK$111,048</td><td class='num'>+HK$0</td><td>Marginal relief HK$4,500,001 to HK$4,935,480: HK$67,500 + 10% of excess over HK$4,500,000</td></tr><tr><td class='num'>HK$6,000,000</td><td class='num strong'>HK$135,000</td><td class='num'>HK$135,000</td><td class='num'>+HK$0</td><td>HK$4,935,481 to HK$6,000,000: 2.25% rounded up to nearest HK$1</td></tr><tr><td class='num'>HK$6,642,860</td><td class='num strong'>HK$199,286</td><td class='num'>HK$199,286</td><td class='num'>+HK$0</td><td>Marginal relief HK$6,000,001 to HK$6,642,860: HK$135,000 + 10% of excess over HK$6,000,000</td></tr><tr><td class='num'>HK$9,000,000</td><td class='num strong'>HK$270,000</td><td class='num'>HK$270,000</td><td class='num'>+HK$0</td><td>HK$6,642,861 to HK$9,000,000: 3.0% rounded up to nearest HK$1</td></tr><tr><td class='num'>HK$10,080,000</td><td class='num strong'>HK$378,000</td><td class='num'>HK$378,000</td><td class='num'>+HK$0</td><td>Marginal relief HK$9,000,001 to HK$10,080,000: HK$270,000 + 10% of excess over HK$9,000,000</td></tr><tr><td class='num'>HK$20,000,000</td><td class='num strong'>HK$750,000</td><td class='num'>HK$750,000</td><td class='num'>+HK$0</td><td>HK$10,080,001 to HK$20,000,000: 3.75% rounded up to nearest HK$1</td></tr><tr><td class='num'>HK$21,739,120</td><td class='num strong'>HK$923,912</td><td class='num'>HK$923,912</td><td class='num'>+HK$0</td><td>Marginal relief HK$20,000,001 to HK$21,739,120: HK$750,000 + 10% of excess over HK$20,000,000</td></tr><tr><td class='num'>HK$50,000,000</td><td class='num strong'>HK$2,125,000</td><td class='num'>HK$2,125,000</td><td class='num'>+HK$0</td><td>HK$21,739,121 to HK$100,000,000: 4.25% rounded up to nearest HK$1</td></tr><tr><td class='num'>HK$100,000,000</td><td class='num strong'>HK$4,250,000</td><td class='num'>HK$4,250,000</td><td class='num'>+HK$0</td><td>HK$21,739,121 to HK$100,000,000: 4.25% rounded up to nearest HK$1</td></tr><tr><td class='num'>HK$105,000,000</td><td class='num strong'>HK$5,750,000</td><td class='num'>HK$4,462,500</td><td class='num'>+HK$1,287,500</td><td>Marginal relief HK$100,000,001 to HK$109,574,470: HK$4,250,000 + 30% of excess over HK$100,000,000</td></tr><tr><td class='num'>HK$109,574,470</td><td class='num strong'>HK$7,122,341</td><td class='num'>HK$4,656,915</td><td class='num'>+HK$2,465,426</td><td>Marginal relief HK$100,000,001 to HK$109,574,470: HK$4,250,000 + 30% of excess over HK$100,000,000</td></tr><tr><td class='num'>HK$110,000,000</td><td class='num strong'>HK$7,150,000</td><td class='num'>HK$4,675,000</td><td class='num'>+HK$2,475,000</td><td>Above HK$109,574,470: 6.5% rounded up to nearest HK$1</td></tr>
-        </tbody>
-      </table>
-    </div>
+  <div class="hero-trust">
+  <div>
+  <div class="meta" data-i18n="trust1Lbl">2026 Trap Benchmark</div>
+  <div class="t-val" data-i18n="trust1Val">10 / 10 verified (vs. 1 / 10 raw LLMs)</div>
+  </div>
+  <div>
+  <div class="meta" data-i18n="trust2Lbl">Statutory Kernel</div>
+  <div class="t-val" data-i18n="trust2Val">Lean 4.36.0 · 18 theorems in &lt; 3s</div>
+  </div>
+  <div>
+  <div class="meta" data-i18n="trust3Lbl">Live Cloud Run</div>
+  <div class="t-val" data-i18n="trust3Val">Hong Kong asia-east2 · zero PII</div>
+  </div>
+  </div>
   </div>
 
-  <div class="card">
-    <h2 style="margin-top:0">Connect Any MCP Agent (Claude Code, Cursor, Codex, Gemini)</h2>
-    <p class="meta">6 low-token trap-signaling tools · <code>51</code> live gazetted HK public holidays pinned (<code>2ea44ba57078a6f2…</code>) · Machine index: <a href="./llms.txt">llms.txt</a> · <a href="./llms-full.txt">llms-full.txt</a></p>
-    <pre>{
-  "mcpServers": {
-    "hk-rules": {
-      "command": "python3",
-      "args": ["-m", "server.mcp_server", "--stdio"]
-    }
-  }
-}</pre>
+  <div class="code-card" aria-label="Live MCP JSON-RPC Preview">
+  <div class="code-head">
+  <div class="code-dots">
+  <span class="d"></span><span class="d"></span><span class="d"></span>
+  <span class="tag">MCP · JSON-RPC 2.0</span>
   </div>
-</main>
-<script>
-  function ceilDollar(num, den) {
-    return Math.floor((num + den - 1) / den);
-  }
-  function evalCap117Cents(pCents, isRes2026) {
-    if (pCents <= 400000000) return [100, "Up to HK$4,000,000: fixed HK$100"];
-    if (pCents <= 432378000) return [100 + ceilDollar(pCents - 400000000, 500), "Marginal relief HK$4,000,001..HK$4,323,780: HK$100 + 20% over HK$4M"];
-    if (pCents <= 450000000) return [ceilDollar(pCents * 3, 20000), "HK$4,323,781..HK$4,500,000: 1.5% rounded up to HK$1"];
-    if (pCents <= 493548000) return [67500 + ceilDollar(pCents - 450000000, 1000), "Marginal relief HK$4,500,001..HK$4,935,480: HK$67,500 + 10% over HK$4.5M"];
-    if (pCents <= 600000000) return [ceilDollar(pCents * 9, 40000), "HK$4,935,481..HK$6,000,000: 2.25% rounded up to HK$1"];
-    if (pCents <= 664286000) return [135000 + ceilDollar(pCents - 600000000, 1000), "Marginal relief HK$6,000,001..HK$6,642,860: HK$135,000 + 10% over HK$6M"];
-    if (pCents <= 900000000) return [ceilDollar(pCents * 3, 10000), "HK$6,642,861..HK$9,000,000: 3.0% rounded up to HK$1"];
-    if (pCents <= 1008000000) return [270000 + ceilDollar(pCents - 900000000, 1000), "Marginal relief HK$9,000,001..HK$10,080,000: HK$270,000 + 10% over HK$9M"];
-    if (pCents <= 2000000000) return [ceilDollar(pCents * 3, 8000), "HK$10,080,001..HK$20,000,000: 3.75% rounded up to HK$1"];
-    if (pCents <= 2173912000) return [750000 + ceilDollar(pCents - 2000000000, 1000), "Marginal relief HK$20,000,001..HK$21,739,120: HK$750,000 + 10% over HK$20M"];
-    if (!isRes2026 || pCents <= 10000000000) return [ceilDollar(pCents * 17, 40000), "4.25% rounded up to HK$1"];
-    if (pCents <= 10957447000) return [4250000 + ceilDollar((pCents - 10000000000) * 3, 1000), "Marginal relief HK$100,000,001..HK$109,574,470: HK$4,250,000 + 30% over HK$100M"];
-    return [ceilDollar(pCents * 13, 20000), "Above HK$109,574,470: 6.5% rounded up to HK$1"];
-  }
-  function updateCalc() {
-    const raw = Math.max(0, Number(document.getElementById("priceInput").value || 0));
-    const isRes = document.getElementById("scaleInput").value === "res2026";
-    const [hkd, band] = evalCap117Cents(Math.round(raw * 100), isRes);
-    document.getElementById("dutyOut").textContent = "HK$" + hkd.toLocaleString("en-US");
-    document.getElementById("bandOut").textContent = band;
-  }
-  document.getElementById("priceInput").addEventListener("input", updateCalc);
-  document.getElementById("scaleInput").addEventListener("change", updateCalc);
-  updateCalc();
-</script>
+  <div class="code-tabs" id="hero-rpc-tabs"></div>
+  </div>
+  <pre class="code-pre" id="hero-rpc-pre"></pre>
+  <div class="code-res">
+  <span id="hero-rpc-res"></span>
+  <button type="button" class="code-copy-btn" id="btn-copy-hero-curl">Copy curl</button>
+  </div>
+  </div>
+  </div>
+ </div>
+  </section>
+
+  <section id="why">
+ <div class="wrap">
+  <div class="why-grid">
+  <div class="why-l">
+  <div class="meta" data-i18n="whyMeta">Why this exists</div>
+  <h3 id="why-h3">Every Hong Kong agent hits the same <em>statutory trap.</em></h3>
+  </div>
+  <div class="why-r">
+  <p data-i18n="whyP1">Existing Hong Kong open-data MCP servers are read-only dataset pipes — they fetch bus ETAs or raw ordinance text, leaving LLMs to perform fragile multi-bracket arithmetic from stale pretraining weights.</p>
+  <p>When Hong Kong enacted the <strong>26 February 2026 6.5% luxury residential stamp duty</strong> (with six marginal-relief notches), the <strong>18 January 2026 “468” continuous contract rule</strong> (with Labour Department Note 1 new-hire exclusions), and <strong>Cap. 622 Saturday non-extension rules</strong>, frontier models scored <strong>1 out of 10</strong> — misquoting stamp duty by up to HK$2,475,000.</p>
+  <p><span class="mono">hk-rules-mcp</span> fixes the statutory calculation layer <span class="serif-i">once</span>. Integer-cent exactness, machine-checked monotonicity proofs, and SHA-256 government fact pins — callable in one tool hop.</p>
+  </div>
+  </div>
+ </div>
+  </section>
+
+  <section id="architecture">
+ <div class="wrap">
+  <div class="sec-head">
+  <div class="meta" data-i18n="sec01Num">01 / Architecture</div>
+  <div>
+  <h2 id="sec01-h2">Two halves of <em>one</em> verified stack.</h2>
+  <p class="lede" data-i18n="sec01Lede">Raw legislation text is not an executable specification, and pure code without upstream provenance drifts when gazettes update. hk-rules-mcp ships both halves locked together in CI.</p>
+  </div>
+  </div>
+
+  <div class="pillars">
+  <div class="paper-card pillar">
+  <span class="pill pill-gold pill-live" data-i18n="pil1Pill">SHA-256 Government Facts</span>
+  <h3 id="pil1-h3">Every gazetted schedule — <em>cryptographically</em> pinned.</h3>
+  <p class="desc" data-i18n="pil1Desc">Official thresholds, fee bands, and holiday calendars are snapshotted from primary Hong Kong government endpoints and hash-locked in facts/lock.json.</p>
+  <ul>
+  <li data-i18n="pil1Li1">51 gazetted Hong Kong public holidays (2025–2027) locked from 1823.gov.hk / DATA.GOV.HK.</li>
+  <li data-i18n="pil1Li2">Published rate schedules pinned across GovHK, Inland Revenue Department, Labour Department, ImmD, and Companies Registry.</li>
+  <li data-i18n="pil1Li3">Explicit effective-date cutoffs route pre-cutoff and post-cutoff transactions deterministically.</li>
+  <li>Inspect active digests anytime via <span class="inline-code">hk_rules_manifest</span>.</li>
+  </ul>
+  <div class="foot">
+  <a href="#coverage" class="gold-link" data-i18n="pil1Link">Inspect SHA-256 pins →</a>
+  <span class="meta">facts/lock.json</span>
+  </div>
+  </div>
+
+  <div class="paper-card pillar">
+  <span class="pill pill-gold pill-live" data-i18n="pil2Pill">Lean 4.36.0 + Python Referee</span>
+  <h3 id="pil2-h3">Zero floats. Machine-checked <em>invariants.</em></h3>
+  <p class="desc" data-i18n="pil2Desc">A zero-dependency integer-cent Python runtime ships in milliseconds while differential-testing every rule against a 154 KB compiled Lean 4.36.0 kernel.</p>
+  <ul>
+  <li data-i18n="pil2Li1">Zero Mathlib, zero floating-point rounding drift, and zero unproven axioms — full Lean compilation in under 3 seconds.</li>
+  <li data-i18n="pil2Li2">18 proved theorems guaranteeing bracket monotonicity, HK$1 statutory ceiling rounding, and zero cliff-drops across all 12 Scale 2 handoffs.</li>
+  <li>Chain <span class="inline-code">hk_stamp_duty_eval</span> → <span class="inline-code">hk_deadline_penalty_eval</span> in a single agent turn.</li>
+  <li data-i18n="pil2Li4">Dual distribution: remote Streamable HTTP MCP, local stdio, and static deep-linked HTML + llms.txt.</li>
+  </ul>
+  <div class="foot">
+  <a href="#verifier" class="gold-link" data-i18n="pil2Link">Run live calculations →</a>
+  <span class="meta">tier3_lean4_proved</span>
+  </div>
+  </div>
+  </div>
+ </div>
+  </section>
+
+  <section id="coverage">
+ <div class="wrap">
+  <div class="sec-head">
+  <div class="meta" data-i18n="sec02Num">02 / Coverage</div>
+  <div>
+  <h2 id="sec02-h2">What’s <em>in</em> the statutory kernel.</h2>
+  <p class="lede" data-i18n="sec02Lede">Five high-trap Hong Kong statutory domains are formally verified and live today at v0.1.0, alongside ten community contributor tracks covering MPF brackets, IRD deductions, and deposit protection.</p>
+  </div>
+  </div>
+
+  <div class="coverage-grid">
+  <div>
+  <div class="meta" style="margin-bottom:14px" data-i18n="covLeftTitle">Verified Statutory Domains</div>
+  <div class="ord-list" id="ordinance-ledger"></div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:20px">
+  <div class="paper-card lock-box">
+  <div class="meta" style="margin-bottom:14px" data-i18n="covPinTitle">Cryptographic Fact Lock · facts/lock.json</div>
+  <!-- BEGIN_FACT_PINS -->
+<div class='pin-row'><div class='pin-top'><span class='mono' style='font-size:12px'>facts/hk_public_holidays.json</span><span style='color:var(--gold-deep);font-size:12px'>www.1823.gov.hk (4,852 B)</span></div><div class='pin-sha'>sha256:2ea44ba57078a6f2b509a024c30601852f5a1f81be7aeed2d06a20ea7589907a</div></div>
+<div class='pin-row'><div class='pin-top'><span class='mono' style='font-size:12px'>facts/cap117_stamp_duty_20260226.json</span><span style='color:var(--gold-deep);font-size:12px'>www.gov.hk (693 B)</span></div><div class='pin-sha'>sha256:e43402419a12f35c5f5a73c01ef95b7910ef69db218c2fad016bce648cd08dd1</div></div>
+<div class='pin-row'><div class='pin-top'><span class='mono' style='font-size:12px'>facts/cap57_continuous_468_20260118.json</span><span style='color:var(--gold-deep);font-size:12px'>www.labour.gov.hk (466 B)</span></div><div class='pin-sha'>sha256:c7f2334226fc4a82e8297594a2c1fca55e22e11c66b79cf539750e4d253a3516</div></div>
+<div class='pin-row'><div class='pin-top'><span class='mono' style='font-size:12px'>facts/cap622_nar1_fees.json</span><span style='color:var(--gold-deep);font-size:12px'>www.cr.gov.hk (1,065 B)</span></div><div class='pin-sha'>sha256:b411d92425bf0d00f94d69335015f71d14033cf88be02a23513e731639244cb8</div></div>
+<!-- END_FACT_PINS -->
+  </div>
+
+  <div class="paper-card lock-box">
+  <div class="meta" style="margin-bottom:10px" data-i18n="covTrapTitle">Protected Post-2025/2026 Boundary Traps</div>
+  <p style="font-size:14px;color:var(--ink-3);line-height:1.55" data-i18n="covTrapBody">
+  Covers the HK$100M–HK$109,574,470 30% residential notch, Scale 3 commercial 4.25% separation, Cap. 117 HK$1 ceiling rounding, Cap. 57 Note 1 new-hire lookback exclusion, and Cap. 622 NAR1 Saturday non-extension.
+  </p>
+  </div>
+  </div>
+  </div>
+
+  <div class="numbers-grid">
+  <div class="num-card">
+  <div class="v">10/10<span class="sup">verified</span></div>
+  <div class="lbl" data-i18n="num1Lbl">Score on the 2026 Hong Kong Statutory Trap Benchmark, where unassisted frontier LLMs score 1/10.</div>
+  </div>
+  <div class="num-card">
+  <div class="v">&lt; 3<span class="sup">sec</span></div>
+  <div class="lbl" data-i18n="num2Lbl">End-to-end Lean 4.36.0 kernel build and differential parity verification across all 18 statutory theorems.</div>
+  </div>
+  <div class="num-card">
+  <div class="v"><!-- BEGIN_HOLIDAY_COUNT -->51<!-- END_HOLIDAY_COUNT --><span class="sup">holidays</span></div>
+  <div class="lbl" data-i18n="num3Lbl">Gazetted 2025–2027 Hong Kong public holidays hash-locked from 1823.gov.hk for statutory deadline rollovers.</div>
+  </div>
+  </div>
+ </div>
+  </section>
+
+  <section id="tools">
+ <div class="wrap">
+  <div class="sec-head">
+  <div class="meta" data-i18n="sec03Num">03 / MCP Tools</div>
+  <div>
+  <h2 id="sec03-h2">Deterministic evaluation, <em>callable</em> as tools.</h2>
+  <p class="lede" data-i18n="sec03Lede">Every tool accepts typed integer-cent or ISO-date inputs and returns both a human-formatted HKD verdict and the exact Lean 4.36.0 theorem list certifying the branch.</p>
+  </div>
+  </div>
+
+  <div class="tools-grid" id="tools-catalog"></div>
+ </div>
+  </section>
+
+  <section id="verifier" class="verifier-band">
+ <div class="wrap">
+  <div class="sec-head" style="margin-bottom:32px">
+  <div class="meta" data-i18n="sec04Num">04 / Live Verifier</div>
+  <div>
+  <h2 id="sec04-h2">Verify every ordinance <em>in-browser.</em></h2>
+  <p class="lede" data-i18n="sec04Lede">Runs the exact JavaScript BigInt mirror differential-tested against Python and Lean 4.36.0. Select any ordinance below or copy a deep link for browser agents.</p>
+  </div>
+  </div>
+
+  <nav class="calc-tabs" aria-label="Statutory Calculators">
+  <button class="tab-btn active" data-tool="stamp" type="button">1. Cap. 117 Stamp Duty · 印花稅</button>
+  <button class="tab-btn" data-tool="emp468" type="button">2. Cap. 57 “468” · 連續性合約</button>
+  <button class="tab-btn" data-tool="tax" type="button">3. IRD Tax · 薪俸及利得稅</button>
+  <button class="tab-btn" data-tool="visa" type="button">4. ImmD Visas · 高才通及優才</button>
+  <button class="tab-btn" data-tool="deadline" type="button">5. Cap. 622 NAR1 · 限期順延</button>
+  </nav>
+
+  <div class="verifier-grid">
+  <div class="paper-card form-panel">
+  <div id="panel-stamp" class="tool-panel active">
+  <div class="meta" style="margin-bottom:12px">hk_stamp_duty_eval · Cap. 117</div>
+  <div class="preset-strip">
+  <button type="button" class="preset-chip" data-st-preset="4000000,residential,2026-06-15">HK$4M (HK$100)</button>
+  <button type="button" class="preset-chip" data-st-preset="4600000,residential,2026-06-15">HK$4.6M (10% Notch)</button>
+  <button type="button" class="preset-chip" data-st-preset="105000000,residential,2026-06-15">HK$105M (30% Notch)</button>
+  <button type="button" class="preset-chip" data-st-preset="110000000,non_residential,2026-09-01">HK$110M Scale 3 Office</button>
+  <button type="button" class="preset-chip" data-st-preset="110000005,residential,2026-04-10">HK$110,000,005 (HK$1 Ceil)</button>
+  </div>
+  <div class="field-grid">
+  <div>
+  <label class="field-label" for="stKind">Instrument Type · 文書類別</label>
+  <select id="stKind" class="field-input">
+  <option value="residential">Residential Scale 1/2 · 住宅物業</option>
+  <option value="non_residential">Non-Residential Scale 3 (4.25%) · 非住宅</option>
+  <option value="stock">HK Stock Transfer (0.1% x 2 + HK$5) · 港股</option>
+  <option value="lease">Property Lease (0.25% / 0.5% / 1%) · 租約</option>
+  </select>
+  </div>
+  <div>
+  <label class="field-label" for="stDate">Execution Date · 簽立日期</label>
+  <input id="stDate" type="text" value="2026-06-15" class="field-input mono">
+  </div>
+  </div>
+  <div class="field-grid">
+  <div>
+  <label class="field-label" for="stPrice">Consideration / Rent (HKD) · 樓價或年租</label>
+  <input id="stPrice" type="text" value="105000000" class="field-input mono">
+  </div>
+  <div>
+  <label class="field-label" for="stExtra">Stock NAV or Lease Band (0..3) · 附加參數</label>
+  <input id="stExtra" type="text" value="0" class="field-input mono">
+  </div>
+  </div>
+  </div>
+
+  <div id="panel-emp468" class="tool-panel">
+  <div class="meta" style="margin-bottom:12px">hk_employment_eval · Cap. 57 “468”</div>
+  <div class="preset-strip">
+  <button type="button" class="preset-chip" data-emp-preset="20,20,18,10|2026-02-01|0">68h Rolling Rescue (20,20,18,10)</button>
+  <button type="button" class="preset-chip" data-emp-preset="10,10,50,20|2026-02-01|0">Note 1 New-Hire Trap (10,10,50,20)</button>
+  <button type="button" class="preset-chip" data-emp-preset="17.5,17.5,17.5,17.5|2026-01-17|0">18 Jan 2026 Straddle</button>
+  </div>
+  <div class="field-grid">
+  <div>
+  <label class="field-label" for="empWeeks">Weekly Hours CSV · 連續每週工時</label>
+  <input id="empWeeks" type="text" value="20,20,18,10" class="field-input mono">
+  </div>
+  <div>
+  <label class="field-label" for="empEnd">Week 1 End Date · 首週結束日</label>
+  <input id="empEnd" type="text" value="2026-02-01" class="field-input mono">
+  </div>
+  </div>
+  <div>
+  <label class="field-label" for="empPrior">Prior Employment Weeks · 此前已受僱週數</label>
+  <input id="empPrior" type="number" min="0" value="0" class="field-input mono">
+  </div>
+  </div>
+
+  <div id="panel-tax" class="tool-panel">
+  <div class="meta" style="margin-bottom:12px">hk_tax_eval · IRD 2025/26 &amp; 2026/27</div>
+  <div class="preset-strip">
+  <button type="button" class="preset-chip" data-tx-preset="salaries|600000|30000|0|132000|1">Salaries HK$600k (MPF Cap)</button>
+  <button type="button" class="preset-chip" data-tx-preset="salaries|6000000|18000|0|132000|1">Salaries HK$6M (15%/16% Std)</button>
+  <button type="button" class="preset-chip" data-tx-preset="profits_corp|3000000|0|0|0|1">Corp Two-Tier Profits HK$3M</button>
+  </div>
+  <div class="field-grid">
+  <div>
+  <label class="field-label" for="txType">Tax Schedule · 稅種</label>
+  <select id="txType" class="field-input">
+  <option value="salaries">Salaries Tax · 薪俸稅</option>
+  <option value="profits_corp">Corp Two-Tier Profits · 兩級制利得稅</option>
+  </select>
+  </div>
+  <div>
+  <label class="field-label" for="txIncome">Gross Income / Profits (HKD) · 總入息或利潤</label>
+  <input id="txIncome" type="text" value="600000" class="field-input mono">
+  </div>
+  </div>
+  <div class="field-grid">
+  <div>
+  <label class="field-label" for="txMpf">Mandatory MPF Paid (HKD) · 強積金供款</label>
+  <input id="txMpf" type="text" value="30000" class="field-input mono">
+  </div>
+  <div>
+  <label class="field-label" for="txAllow">Allowances (HKD) · 免稅額</label>
+  <input id="txAllow" type="text" value="132000" class="field-input mono">
+  </div>
+  </div>
+  <div class="field-grid">
+  <div>
+  <label class="field-label" for="txDed">Other Deductions (HKD) · 其他扣除</label>
+  <input id="txDed" type="text" value="0" class="field-input mono">
+  </div>
+  <div>
+  <label class="field-label" for="txTwoTier">Two-Tier Profits Elected · 兩級制選擇</label>
+  <select id="txTwoTier" class="field-input">
+  <option value="1">Elected (8.25% / 16.5%)</option>
+  <option value="0">Flat 16.5% (Connected Entity)</option>
+  </select>
+  </div>
+  </div>
+  </div>
+
+  <div id="panel-visa" class="tool-panel">
+  <div class="meta" style="margin-bottom:12px">hk_visa_eval · ImmD TTPS &amp; QMAS</div>
+  <div class="preset-strip">
+  <button type="button" class="preset-chip" data-vs-preset="ttps|2800000|0|0|0|6">TTPS Cat A (HK$2.8M → 36m)</button>
+  <button type="button" class="preset-chip" data-vs-preset="ttps|900000|1|0|4|6">TTPS Cat B (Top Uni + 4y)</button>
+  <button type="button" class="preset-chip" data-vs-preset="qmas|0|1|0|0|6">QMAS 12-Criterion (6/12 Gate)</button>
+  </div>
+  <div class="field-grid">
+  <div>
+  <label class="field-label" for="vsScheme">Scheme · 入境計劃</label>
+  <select id="vsScheme" class="field-input">
+  <option value="ttps">Top Talent Pass (TTPS) · 高才通</option>
+  <option value="qmas">Enhanced QMAS (12 Criteria) · 優才</option>
+  </select>
+  </div>
+  <div>
+  <label class="field-label" for="vsIncome">Prior-Year Income (HKD) · 全年收入</label>
+  <input id="vsIncome" type="text" value="2800000" class="field-input mono">
+  </div>
+  </div>
+  <div class="field-grid">
+  <div>
+  <label class="field-label" for="vsUni">Eligible Top-Uni Degree · 百強學士</label>
+  <select id="vsUni" class="field-input">
+  <option value="0">No (0)</option>
+  <option value="1">Yes (1)</option>
+  </select>
+  </div>
+  <div>
+  <label class="field-label" for="vsGrad5">Graduated Within 5 Years · 五年內畢業</label>
+  <select id="vsGrad5" class="field-input">
+  <option value="0">No (0)</option>
+  <option value="1">Yes (1)</option>
+  </select>
+  </div>
+  </div>
+  <div class="field-grid">
+  <div>
+  <label class="field-label" for="vsExp">Work Experience Years · 工作年資</label>
+  <input id="vsExp" type="number" min="0" value="0" class="field-input mono">
+  </div>
+  <div>
+  <label class="field-label" for="vsQmas">QMAS Criteria Met (0..12) · 優才達標數</label>
+  <input id="vsQmas" type="number" min="0" max="12" value="6" class="field-input mono">
+  </div>
+  </div>
+  </div>
+
+  <div id="panel-deadline" class="tool-panel">
+  <div class="meta" style="margin-bottom:12px">hk_deadline_penalty_eval · Cap. 622 &amp; 1823 Rollovers</div>
+  <div class="preset-strip">
+  <button type="button" class="preset-chip" data-dl-preset="cap622_nar1|2026-05-02|2026-06-15|private">NAR1 Saturday Trap (HK$870 Late)</button>
+  <button type="button" class="preset-chip" data-dl-preset="cap622_nar1|2026-11-13|2026-12-28|private">1823 Xmas + Sun Rollover (HK$105)</button>
+  <button type="button" class="preset-chip" data-dl-preset="cap117_stamping_30d|2026-11-25|2026-12-28|private">Cap. 117 30d Stamping Rollover</button>
+  </div>
+  <div class="field-grid">
+  <div>
+  <label class="field-label" for="dlRegime">Deadline Regime · 法定限期類別</label>
+  <select id="dlRegime" class="field-input">
+  <option value="cap622_nar1">Cap. 622 Form NAR1 (42 days) · 週年申報表</option>
+  <option value="cap117_stamping_30d">Cap. 117 Stamping (30 days) · 打釐印限期</option>
+  </select>
+  </div>
+  <div>
+  <label class="field-label" for="dlCat">Company Category · 公司類別</label>
+  <select id="dlCat" class="field-input">
+  <option value="private">Private Company · 私人公司</option>
+  <option value="guarantee">Limited by Guarantee · 擔保公司</option>
+  <option value="public">Public Company · 公眾公司</option>
+  </select>
+  </div>
+  </div>
+  <div class="field-grid">
+  <div>
+  <label class="field-label" for="dlAnchor">Return / Execution Date · 基準日期</label>
+  <input id="dlAnchor" type="text" value="2026-05-02" class="field-input mono">
+  </div>
+  <div>
+  <label class="field-label" for="dlSub">Submission Date · 交付日期</label>
+  <input id="dlSub" type="text" value="2026-06-15" class="field-input mono">
+  </div>
+  </div>
+  <div>
+  <label class="field-label" for="dlWeather">T8 / Black Rain Dates CSV (Optional) · 惡劣天氣日</label>
+  <input id="dlWeather" type="text" value="" placeholder="2026-09-14" class="field-input mono">
+  </div>
+  </div>
+
+  <div class="band-note" id="secondaryVerdict"></div>
+  </div>
+
+  <div style="min-width:0">
+  <div class="paper-card receipt-summary">
+  <div class="meta" style="color:var(--gold-deep)">Verified Statutory Verdict · 形式化驗證結果</div>
+  <div class="receipt-big" id="primaryVerdict"></div>
+  <div class="deeplink-bar">Deep link: <a id="deepLinkAnchor" href="#verifier" class="gold-link"><code>?tool=stamp</code></a></div>
+  </div>
+
+  <div class="code-card">
+  <div class="code-head">
+  <div class="code-dots">
+  <span class="d"></span><span class="d"></span><span class="d"></span>
+  <span class="tag">#agent-receipt-json · BigInt == Lean 4.36.0</span>
+  </div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap">
+  <button type="button" class="code-copy-btn" id="copyLinkBtn">Copy Deep Link</button>
+  <button type="button" class="code-copy-btn" id="copyJsonBtn">Copy JSON</button>
+  </div>
+  </div>
+  <pre class="code-pre" id="agent-receipt-json"></pre>
+  </div>
+  </div>
+  </div>
+ </div>
+  </section>
+
+  <section id="mcp">
+ <div class="wrap">
+  <div class="sec-head">
+  <div class="meta" data-i18n="sec05Num">05 / Integration</div>
+  <div>
+  <h2 id="sec05-h2">MCP-native. <em>One</em> endpoint, every model.</h2>
+  <p class="lede" data-i18n="sec05Lede">Connect directly to our zero-burn Hong Kong Cloud Run Streamable HTTP endpoint or run the zero-dependency Python stdio server locally in five seconds.</p>
+  </div>
+  </div>
+
+  <div class="mcp-grid">
+  <div>
+  <h3 style="font-size:28px;line-height:1.18" id="mcp-sub-h3">Plug in once. <em>Verify</em> immediately.</h3>
+  <p style="margin-top:14px;font-size:16px;color:var(--ink-3)" data-i18n="mcpSubP">
+  Compatible out of the box with every MCP host over Streamable HTTP (POST /mcp) and local stdio, plus pre-solved bilingual tables in llms.txt and llms-full.txt.
+  </p>
+  <div class="mcp-clients">
+  <div class="mcp-client"><span class="ico">C</span> Claude Desktop &amp; Claude Code <span class="tail">HTTP / stdio</span></div>
+  <div class="mcp-client"><span class="ico">G</span> Gemini CLI &amp; Custom MCP Agents <span class="tail">Streamable HTTP</span></div>
+  <div class="mcp-client"><span class="ico">O</span> ChatGPT, Codex &amp; OpenAI Agents <span class="tail">MCP native</span></div>
+  <div class="mcp-client"><span class="ico">V</span> Cursor, Windsurf &amp; VS Code Copilot <span class="tail">mcp.json</span></div>
+  </div>
+  </div>
+
+  <div class="code-card">
+  <div class="code-head">
+  <div class="code-dots">
+  <span class="d"></span><span class="d"></span><span class="d"></span>
+  <span class="tag" id="install-file-tag">mcp.json (Streamable HTTP)</span>
+  </div>
+  <div class="code-tabs" id="install-tabs">
+  <button type="button" class="code-tab active" data-install="http">Remote HTTP</button>
+  <button type="button" class="code-tab" data-install="stdio">Local stdio</button>
+  <button type="button" class="code-tab" data-install="curl">curl RPC</button>
+  </div>
+  </div>
+  <pre class="code-pre" id="install-code-pre"></pre>
+  <div class="code-res">
+  <span data-i18n="installReady">→ 6 tools registered · asia-east2 Hong Kong</span>
+  <button type="button" class="code-copy-btn" id="btn-copy-install">Copy snippet</button>
+  </div>
+  </div>
+  </div>
+ </div>
+  </section>
+
+  <section id="proofs" style="background:var(--bone-2)">
+ <div class="wrap">
+  <div class="sec-head">
+  <div class="meta" data-i18n="sec06Num">06 / Trust</div>
+  <div>
+  <h2 id="sec06-h2">Proved by <em>construction.</em></h2>
+  <p class="lede" data-i18n="sec06Lede">A statutory figure without an effective-date gate and boundary proof is a liability. Every evaluation returns the exact ordinance regime, SHA-256 fact pin, and Lean 4.36.0 theorem certifying the calculation.</p>
+  </div>
+  </div>
+
+  <div class="proof-grid">
+  <div class="paper-card citation-card">
+  <div class="meta" style="color:var(--gold-deep);margin-bottom:10px" data-i18n="proofSampleLbl">Sample Grounded Agent Answer</div>
+  <p class="ans">
+  For a first-time HKPR residential Agreement for Sale of <strong>HK$105,000,000</strong> executed on 15 June 2026, ad valorem stamp duty under <span class="anchor">Cap. 117 Scale 2 (effective 26 Feb 2026)</span> is exactly <strong>HK$5,750,000</strong> — falling inside the HK$100M–HK$109,574,470 marginal-relief band rather than the flat 6.5% tier (HK$6,825,000) or repealed 4.25% cap (HK$4,462,500).
+  </p>
+  <div class="cite-block">
+  <div class="meta" style="color:var(--gold-deep);margin-bottom:6px">↳ Kernel Certificate · tier3_lean4_proved</div>
+  <div class="cite-quote">“HK$4,250,000 + 30% × (HK$105,000,000 − HK$100,000,000) = HK$5,750,000 (575,000,000 cents)”</div>
+  <div class="cite-src">HKRules.Rules.Cap117.StampDuty.scale2Post2026_all_12_handoffs_no_drop · gov.hk sha256:e43402419a12f35c</div>
+  </div>
+  </div>
+
+  <div class="principle-list">
+  <div class="principle-item">
+  <div class="principle-num">01</div>
+  <div>
+  <h4 style="font-size:18px" data-i18n="prin1Title">Integer-cent arithmetic</h4>
+  <p style="margin-top:5px;font-size:14.5px;color:var(--ink-3)" data-i18n="prin1Body">Every rate and statutory HK$1 ceiling division runs in exact integer cents across Lean 4.36.0, Python, and BigInt JS — IEEE-754 floats are banned.</p>
+  </div>
+  </div>
+  <div class="principle-item">
+  <div class="principle-num">02</div>
+  <div>
+  <h4 style="font-size:18px" data-i18n="prin2Title">Effective-date time travel</h4>
+  <p style="margin-top:5px;font-size:14.5px;color:var(--ink-3)" data-i18n="prin2Body">An instrument dated 2026-02-25 automatically evaluates under the pre-budget 4.25% schedule; 2026-02-26 routes to the 6.5% marginal-notch regime.</p>
+  </div>
+  </div>
+  <div class="principle-item">
+  <div class="principle-num">03</div>
+  <div>
+  <h4 style="font-size:18px" data-i18n="prin3Title">Differential CI parity gate</h4>
+  <p style="margin-top:5px;font-size:14.5px;color:var(--ink-3)" data-i18n="prin3Body">Every pull request executes boundary sweeps verifying Python runtime receipts match the compiled Lean 4.36.0 referee binary byte-for-byte.</p>
+  </div>
+  </div>
+  </div>
+  </div>
+ </div>
+  </section>
+
+  <section id="open-source">
+ <div class="wrap">
+  <div class="sec-head">
+  <div class="meta" data-i18n="sec07Num">07 / Open Infrastructure</div>
+  <div>
+  <h2 id="sec07-h2">Free, auditable, and <em>MIT-licensed.</em></h2>
+  <p class="lede" data-i18n="sec07Lede">Built as clean-room public statutory infrastructure for Hong Kong developers, legal engineers, and AI agents — zero paywalls, zero query retention.</p>
+  </div>
+  </div>
+
+  <div class="trust-cards">
+  <div class="paper-card sec-card">
+  <div class="sec-ico">HK</div>
+  <h4 data-i18n="secCard1H">Hong Kong asia-east2 hosted</h4>
+  <p data-i18n="secCard1P">Runs in a hardened non-root container strictly inside GCP Hong Kong (asia-east2) with sliding-window per-IP rate limiting (60 RPM).</p>
+  </div>
+  <div class="paper-card sec-card">
+  <div class="sec-ico">∅</div>
+  <h4 data-i18n="secCard2H">Zero payload logging</h4>
+  <p data-i18n="secCard2P">PII-free telemetry records aggregate tool invocation counts only — property prices, salaries, dates, and arguments are never logged or stored.</p>
+  </div>
+  <div class="paper-card sec-card">
+  <div class="sec-ico">∀</div>
+  <h4 data-i18n="secCard3H">3-second local auditability</h4>
+  <p data-i18n="secCard3P">Clone the MIT repository and run ./scripts/check.sh to compile the Lean 4.36.0 kernel and verify every official vector offline.</p>
+  </div>
+  </div>
+
+  <div class="oss-tiers">
+  <div class="tier-card featured">
+  <div class="tier-name" data-i18n="tier1Name">Hosted Cloud Run MCP</div>
+  <div class="tier-price">HK$0<span data-i18n="tier1Sub">/ public endpoint</span></div>
+  <p class="tier-desc" data-i18n="tier1Desc">Connect any MCP client immediately to the live Hong Kong Streamable HTTP endpoint.</p>
+  <ul class="tier-list">
+  <li data-i18n="tier1L1">All 6 Lean-verified statutory MCP tools</li>
+  <li data-i18n="tier1L2">60 requests / min per IP · zero auth friction</li>
+  <li data-i18n="tier1L3">Live SHA-256 DATA.GOV.HK holiday &amp; fee pins</li>
+  </ul>
+  <div class="tier-cta">
+  <button type="button" class="btn btn-primary" id="btn-tier-copy-url">
+  <span data-i18n="tier1Btn">Copy live MCP URL</span> <span class="arrow">→</span>
+  </button>
+  </div>
+  </div>
+
+  <div class="tier-card">
+  <div class="tier-name" data-i18n="tier2Name">Self-Hosted Python / Docker</div>
+  <div class="tier-price">MIT<span data-i18n="tier2Sub">/ air-gapped ready</span></div>
+  <p class="tier-desc" data-i18n="tier2Desc">Run locally over stdio or deploy your own container with zero external runtime dependencies.</p>
+  <ul class="tier-list">
+  <li data-i18n="tier2L1">Pure-Python integer-cent engine (no Lean install needed)</li>
+  <li data-i18n="tier2L2">Optional 154 KB compiled Lean 4.36.0 referee binary</li>
+  <li data-i18n="tier2L3">Static HTML + llms.txt emitter (scripts/emit_pages.py)</li>
+  </ul>
+  <div class="tier-cta">
+  <a href="https://github.com/DUCKJAIII/hk-rules-mcp" target="_blank" rel="noopener" class="btn btn-ghost" data-i18n="tier2Btn">View GitHub Repository ↗</a>
+  </div>
+  </div>
+
+  <div class="tier-card">
+  <div class="tier-name" data-i18n="tier3Name">Community Expansion</div>
+  <div class="tier-price">Issues<span data-i18n="tier3Sub">#2 – #11 open</span></div>
+  <p class="tier-desc" data-i18n="tier3Desc">Contribute bite-sized pure-Python statutory modules or async Lean 4.36.0 proofs under unpaid MIT terms.</p>
+  <ul class="tier-list">
+  <li data-i18n="tier3L1">[Good First Issue]: Cap. 57 SP/LSP, Cap. 485 MPF, Cap. 584 DPS</li>
+  <li data-i18n="tier3L2">[Help Wanted]: Cap. 117 30-day stamping &amp; IRD cap proofs</li>
+  <li data-i18n="tier3L3">Ship Tier 1 Python rules in 5 minutes without installing Lean</li>
+  </ul>
+  <div class="tier-cta">
+  <a href="https://github.com/DUCKJAIII/hk-rules-mcp/issues" target="_blank" rel="noopener" class="btn btn-ghost" data-i18n="tier3Btn">Browse Open Issues ↗</a>
+  </div>
+  </div>
+  </div>
+
+  <div class="ref-drawer" id="reference-tables">
+  <div class="meta" style="margin-bottom:14px">Pre-Solved Bilingual Reference Schedules · 預先驗算雙語法定邊界對照表 (<a href="./llms.txt" class="gold-link">llms.txt</a> · <a href="./llms-full.txt" class="gold-link">llms-full.txt</a>)</div>
+
+  <details>
+  <summary>1. Cap. 117 Stamp Duty Boundary Schedule · 香港印花稅邊界對照表 (&gt;= 2026-02-26)</summary>
+  <div class="table-wrap">
+  <table>
+  <thead><tr><th class="num">Consideration · 樓價</th><th class="num">Scale 2 (&gt;=2026-02-26)</th><th class="num">Scale 3 / Pre-2026</th><th class="num">2026 Delta</th><th>Statutory Formula Band · 法定稅階</th></tr></thead>
+  <tbody><!-- BEGIN_STAMP_ROWS -->
+<tr><td class='num'><a href='?tool=stamp&amp;kind=residential&amp;price=3000000&amp;date=2026-06-15#verifier' class='gold-link'>HK$3,000,000</a></td><td class='num strong'>HK$100</td><td class='num'>HK$100</td><td class='num'>+HK$0</td><td><div>HK$4,000,000 或以下：定額 HK$100</div><div class='subcell'>Up to HK$4,000,000: fixed HK$100</div></td></tr>
+<tr><td class='num'><a href='?tool=stamp&amp;kind=residential&amp;price=4000000&amp;date=2026-06-15#verifier' class='gold-link'>HK$4,000,000</a></td><td class='num strong'>HK$100</td><td class='num'>HK$100</td><td class='num'>+HK$0</td><td><div>HK$4,000,000 或以下：定額 HK$100</div><div class='subcell'>Up to HK$4,000,000: fixed HK$100</div></td></tr>
+<tr><td class='num'><a href='?tool=stamp&amp;kind=residential&amp;price=4200000&amp;date=2026-06-15#verifier' class='gold-link'>HK$4,200,000</a></td><td class='num strong'>HK$40,100</td><td class='num'>HK$40,100</td><td class='num'>+HK$0</td><td><div>邊際寬減（HK$4M–HK$4,323,780）：HK$100 + 超逾 400 萬部分的 20%</div><div class='subcell'>Marginal relief HK$4,000,001 to HK$4,323,780: HK$100 + 20% of excess over HK$4,000,000</div></td></tr>
+<tr><td class='num'><a href='?tool=stamp&amp;kind=residential&amp;price=4323780&amp;date=2026-06-15#verifier' class='gold-link'>HK$4,323,780</a></td><td class='num strong'>HK$64,856</td><td class='num'>HK$64,856</td><td class='num'>+HK$0</td><td><div>邊際寬減（HK$4M–HK$4,323,780）：HK$100 + 超逾 400 萬部分的 20%</div><div class='subcell'>Marginal relief HK$4,000,001 to HK$4,323,780: HK$100 + 20% of excess over HK$4,000,000</div></td></tr>
+<tr><td class='num'><a href='?tool=stamp&amp;kind=residential&amp;price=4500000&amp;date=2026-06-15#verifier' class='gold-link'>HK$4,500,000</a></td><td class='num strong'>HK$67,500</td><td class='num'>HK$67,500</td><td class='num'>+HK$0</td><td><div>HK$4,323,781–HK$4,500,000：1.5%（進位至最接近 HK$1）</div><div class='subcell'>HK$4,323,781 to HK$4,500,000: 1.5% rounded up to nearest HK$1</div></td></tr>
+<tr><td class='num'><a href='?tool=stamp&amp;kind=residential&amp;price=4600000&amp;date=2026-06-15#verifier' class='gold-link'>HK$4,600,000</a></td><td class='num strong'>HK$77,500</td><td class='num'>HK$77,500</td><td class='num'>+HK$0</td><td><div>邊際寬減（HK$4.5M–HK$4,935,480）：HK$67,500 + 超逾 450 萬部分的 10%</div><div class='subcell'>Marginal relief HK$4,500,001 to HK$4,935,480: HK$67,500 + 10% of excess over HK$4,500,000</div></td></tr>
+<tr><td class='num'><a href='?tool=stamp&amp;kind=residential&amp;price=4935480&amp;date=2026-06-15#verifier' class='gold-link'>HK$4,935,480</a></td><td class='num strong'>HK$111,048</td><td class='num'>HK$111,048</td><td class='num'>+HK$0</td><td><div>邊際寬減（HK$4.5M–HK$4,935,480）：HK$67,500 + 超逾 450 萬部分的 10%</div><div class='subcell'>Marginal relief HK$4,500,001 to HK$4,935,480: HK$67,500 + 10% of excess over HK$4,500,000</div></td></tr>
+<tr><td class='num'><a href='?tool=stamp&amp;kind=residential&amp;price=6000000&amp;date=2026-06-15#verifier' class='gold-link'>HK$6,000,000</a></td><td class='num strong'>HK$135,000</td><td class='num'>HK$135,000</td><td class='num'>+HK$0</td><td><div>HK$4,935,481–HK$6,000,000：2.25%（進位至最接近 HK$1）</div><div class='subcell'>HK$4,935,481 to HK$6,000,000: 2.25% rounded up to nearest HK$1</div></td></tr>
+<tr><td class='num'><a href='?tool=stamp&amp;kind=residential&amp;price=6642860&amp;date=2026-06-15#verifier' class='gold-link'>HK$6,642,860</a></td><td class='num strong'>HK$199,286</td><td class='num'>HK$199,286</td><td class='num'>+HK$0</td><td><div>邊際寬減（HK$6M–HK$6,642,860）：HK$135,000 + 超逾 600 萬部分的 10%</div><div class='subcell'>Marginal relief HK$6,000,001 to HK$6,642,860: HK$135,000 + 10% of excess over HK$6,000,000</div></td></tr>
+<tr><td class='num'><a href='?tool=stamp&amp;kind=residential&amp;price=9000000&amp;date=2026-06-15#verifier' class='gold-link'>HK$9,000,000</a></td><td class='num strong'>HK$270,000</td><td class='num'>HK$270,000</td><td class='num'>+HK$0</td><td><div>HK$6,642,861–HK$9,000,000：3.0%（進位至最接近 HK$1）</div><div class='subcell'>HK$6,642,861 to HK$9,000,000: 3.0% rounded up to nearest HK$1</div></td></tr>
+<tr><td class='num'><a href='?tool=stamp&amp;kind=residential&amp;price=10080000&amp;date=2026-06-15#verifier' class='gold-link'>HK$10,080,000</a></td><td class='num strong'>HK$378,000</td><td class='num'>HK$378,000</td><td class='num'>+HK$0</td><td><div>邊際寬減（HK$9M–HK$10,080,000）：HK$270,000 + 超逾 900 萬部分的 10%</div><div class='subcell'>Marginal relief HK$9,000,001 to HK$10,080,000: HK$270,000 + 10% of excess over HK$9,000,000</div></td></tr>
+<tr><td class='num'><a href='?tool=stamp&amp;kind=residential&amp;price=20000000&amp;date=2026-06-15#verifier' class='gold-link'>HK$20,000,000</a></td><td class='num strong'>HK$750,000</td><td class='num'>HK$750,000</td><td class='num'>+HK$0</td><td><div>HK$10,080,001–HK$20,000,000：3.75%（進位至最接近 HK$1）</div><div class='subcell'>HK$10,080,001 to HK$20,000,000: 3.75% rounded up to nearest HK$1</div></td></tr>
+<tr><td class='num'><a href='?tool=stamp&amp;kind=residential&amp;price=21739120&amp;date=2026-06-15#verifier' class='gold-link'>HK$21,739,120</a></td><td class='num strong'>HK$923,912</td><td class='num'>HK$923,912</td><td class='num'>+HK$0</td><td><div>邊際寬減（HK$20M–HK$21,739,120）：HK$750,000 + 超逾 2,000 萬部分的 10%</div><div class='subcell'>Marginal relief HK$20,000,001 to HK$21,739,120: HK$750,000 + 10% of excess over HK$20,000,000</div></td></tr>
+<tr><td class='num'><a href='?tool=stamp&amp;kind=residential&amp;price=50000000&amp;date=2026-06-15#verifier' class='gold-link'>HK$50,000,000</a></td><td class='num strong'>HK$2,125,000</td><td class='num'>HK$2,125,000</td><td class='num'>+HK$0</td><td><div>HK$21,739,121–HK$100,000,000：4.25%（進位至最接近 HK$1）</div><div class='subcell'>HK$21,739,121 to HK$100,000,000: 4.25% rounded up to nearest HK$1</div></td></tr>
+<tr><td class='num'><a href='?tool=stamp&amp;kind=residential&amp;price=100000000&amp;date=2026-06-15#verifier' class='gold-link'>HK$100,000,000</a></td><td class='num strong'>HK$4,250,000</td><td class='num'>HK$4,250,000</td><td class='num'>+HK$0</td><td><div>HK$21,739,121–HK$100,000,000：4.25%（進位至最接近 HK$1）</div><div class='subcell'>HK$21,739,121 to HK$100,000,000: 4.25% rounded up to nearest HK$1</div></td></tr>
+<tr><td class='num'><a href='?tool=stamp&amp;kind=residential&amp;price=105000000&amp;date=2026-06-15#verifier' class='gold-link'>HK$105,000,000</a></td><td class='num strong'>HK$5,750,000</td><td class='num'>HK$4,462,500</td><td class='num'>+HK$1,287,500</td><td><div>2026豪宅邊際寬減（HK$100M–HK$109,574,470）：HK$4,250,000 + 超逾 1 億部分的 30%</div><div class='subcell'>Marginal relief HK$100,000,001 to HK$109,574,470: HK$4,250,000 + 30% of excess over HK$100,000,000</div></td></tr>
+<tr><td class='num'><a href='?tool=stamp&amp;kind=residential&amp;price=109574470&amp;date=2026-06-15#verifier' class='gold-link'>HK$109,574,470</a></td><td class='num strong'>HK$7,122,341</td><td class='num'>HK$4,656,915</td><td class='num'>+HK$2,465,426</td><td><div>2026豪宅邊際寬減（HK$100M–HK$109,574,470）：HK$4,250,000 + 超逾 1 億部分的 30%</div><div class='subcell'>Marginal relief HK$100,000,001 to HK$109,574,470: HK$4,250,000 + 30% of excess over HK$100,000,000</div></td></tr>
+<tr><td class='num'><a href='?tool=stamp&amp;kind=residential&amp;price=110000000&amp;date=2026-06-15#verifier' class='gold-link'>HK$110,000,000</a></td><td class='num strong'>HK$7,150,000</td><td class='num'>HK$4,675,000</td><td class='num'>+HK$2,475,000</td><td><div>HK$109,574,470 以上：2026新制 6.5%（進位至最接近 HK$1）</div><div class='subcell'>Above HK$109,574,470: 6.5% rounded up to nearest HK$1</div></td></tr>
+<!-- END_STAMP_ROWS --></tbody>
+  </table>
+  </div>
+  </details>
+
+  <details>
+  <summary>2. Cap. 57 “468” Continuous Contract Traps · 僱傭條例 468 連續性合約基準表</summary>
+  <div class="table-wrap">
+  <table>
+  <thead><tr><th>Scenario · 情境</th><th>4-Wk Hours</th><th>468 Verdict</th><th>Legacy 418</th><th>Weekly Verdicts</th></tr></thead>
+  <tbody><!-- BEGIN_EMP_ROWS -->
+<tr><td><div><strong>第 4 週工時跌至 10h（4 週共 68h 成功補救）</strong></div><div class='subcell'>Week-4 dip to 10h rescued by 68.0h 4-week sum</div></td><td><a href='?tool=emp468&amp;weeks=20,20,18,10&amp;end=2026-02-01&amp;prior=0#verifier' class='gold-link'><code class='inline-code'>20h, 20h, 18h, 10h (&gt;= 2026-02-01)</code></a></td><td class='strong'>符合 (True)</td><td>不符合 (False)</td><td><code class='inline-code'>[true, true, true, true]</code></td></tr>
+<tr><td><div><strong>新入職首 3 週「註 1」陷阱（共 90h 仍不獲追溯）</strong></div><div class='subcell'>Note 1 first-3-weeks new-hire trap (90h total still fails)</div></td><td><a href='?tool=emp468&amp;weeks=10,10,50,20&amp;end=2026-02-01&amp;prior=0#verifier' class='gold-link'><code class='inline-code'>10h, 10h, 50h, 20h (prior=0)</code></a></td><td class='strong'>不符合 (False)</td><td>不符合 (False)</td><td><code class='inline-code'>[false, false, true, true]</code></td></tr>
+<tr><td><div><strong>跨 2026-01-18 生效日過渡（舊週仍受 18h 限制）</strong></div><div class='subcell'>Non-retrospective 18 Jan 2026 straddle (pre-cutoff week needs 18h)</div></td><td><a href='?tool=emp468&amp;weeks=17.5,17.5,17.5,17.5&amp;end=2026-01-17&amp;prior=0#verifier' class='gold-link'><code class='inline-code'>17.5h x 4 (2026-01-17..02-07)</code></a></td><td class='strong'>不符合 (False)</td><td>不符合 (False)</td><td><code class='inline-code'>[false, true, true, true]</code></td></tr>
+<tr><td><div><strong>新制每週穩定 17.0 小時（舊 418 不合資格，新 468 合資格）</strong></div><div class='subcell'>Steady 17.0h/wk post-cutoff (fails old 418, passes 468)</div></td><td><a href='?tool=emp468&amp;weeks=17,17,17,17&amp;end=2026-02-01&amp;prior=0#verifier' class='gold-link'><code class='inline-code'>17h, 17h, 17h, 17h (&gt;= 2026-02-01)</code></a></td><td class='strong'>符合 (True)</td><td>不符合 (False)</td><td><code class='inline-code'>[true, true, true, true]</code></td></tr>
+<!-- END_EMP_ROWS --></tbody>
+  </table>
+  </div>
+  </details>
+
+  <details>
+  <summary>3. IRD Salaries &amp; Two-Tiered Profits Tax · 薪俸稅及兩級制利得稅基準表</summary>
+  <div class="table-wrap">
+  <table>
+  <thead><tr><th>Scenario · 稅項情境</th><th class="num">Tax Payable · 應繳稅款</th><th>Applied Regime · 稅制說明</th></tr></thead>
+  <tbody><!-- BEGIN_TAX_ROWS -->
+<tr><td><div><a href='?tool=tax&amp;type=salaries&amp;income=300000&amp;mpf=15000&amp;ded=0&amp;allow=132000#verifier' class='gold-link'><strong>薪俸稅：年薪 HK$300,000（單身基本免稅額 13.2 萬 + MPF 1.5 萬）</strong></a></div><div class='subcell'>Salaries: HK$300k gross (Basic HK$132k + HK$15k MPF)</div></td><td class='num strong'>HK$9,420</td><td>累進稅率較低 (Progressive 2%–17% lower)</td></tr>
+<tr><td><div><a href='?tool=tax&amp;type=salaries&amp;income=600000&amp;mpf=30000&amp;ded=0&amp;allow=132000#verifier' class='gold-link'><strong>薪俸稅：年薪 HK$600,000（MPF 封頂扣減 HK$18,000）</strong></a></div><div class='subcell'>Salaries: HK$600k gross (MPF capped at HK$18,000)</div></td><td class='num strong'>HK$58,500</td><td>累進稅率較低 (Progressive 2%–17% lower)</td></tr>
+<tr><td><div><a href='?tool=tax&amp;type=salaries&amp;income=2500000&amp;mpf=18000&amp;ded=0&amp;allow=132000#verifier' class='gold-link'><strong>薪俸稅：年薪 HK$2,500,000（轉用 15% 標準稅率封頂）</strong></a></div><div class='subcell'>Salaries: HK$2.5M gross (15% standard rate cap kicks in)</div></td><td class='num strong'>HK$372,300</td><td>標準稅率封頂 (Standard rate capped)</td></tr>
+<tr><td><div><a href='?tool=tax&amp;type=salaries&amp;income=6000000&amp;mpf=18000&amp;ded=0&amp;allow=132000#verifier' class='gold-link'><strong>薪俸稅：年薪 HK$6,000,000（兩級制標準稅率：首 500 萬 15% / 餘額 16%）</strong></a></div><div class='subcell'>Salaries: HK$6.0M gross (Two-tier 15% / 16% standard rate)</div></td><td class='num strong'>HK$907,120</td><td>標準稅率封頂 (Standard rate capped)</td></tr>
+<tr><td><div><a href='?tool=tax&amp;type=profits_corp&amp;income=3000000&amp;twotier=1#verifier' class='gold-link'><strong>有限公司兩級制利得稅：應評稅利潤 HK$3,000,000（首 200 萬 8.25% + 餘額 16.5%）</strong></a></div><div class='subcell'>Corp Profits Tax: HK$3.0M profits (8.25% first HK$2M / 16.5% excess)</div></td><td class='num strong'>HK$330,000</td><td>兩級制慳稅 HK$165,000 (Two-tier saves HK$165,000)</td></tr>
+<!-- END_TAX_ROWS --></tbody>
+  </table>
+  </div>
+  </details>
+
+  <details>
+  <summary>4. ImmD TTPS &amp; Enhanced QMAS (12-Criterion) · 高才通及優才計劃基準表</summary>
+  <div class="table-wrap">
+  <table>
+  <thead><tr><th>Scenario · 簽證情境</th><th>Eligible</th><th>Category / Score</th><th class="num">Initial Stay</th></tr></thead>
+  <tbody><!-- BEGIN_VISA_ROWS -->
+<tr><td><div><a href='?tool=visa&amp;scheme=ttps&amp;income=2800000&amp;uni=0&amp;grad5=0&amp;exp=0#verifier' class='gold-link'><strong>高才通 TTPS A 類：年薪 &gt;= HK$250 萬（免大學學位，首簽 36 個月）</strong></a></div><div class='subcell'>TTPS Cat A: &gt;= HK$2.5M annual income (no degree req, 36-month initial stay)</div></td><td class='strong'>合資格 (True)</td><td><code class='inline-code'>Category A</code></td><td class='num'>36 個月 (months)</td></tr>
+<tr><td><div><a href='?tool=visa&amp;scheme=ttps&amp;income=900000&amp;uni=1&amp;grad5=0&amp;exp=4#verifier' class='gold-link'><strong>高才通 TTPS B 類：百強合資格大學學士 + &gt;= 3 年工作經驗（首簽 24 個月）</strong></a></div><div class='subcell'>TTPS Cat B: Eligible top-uni bachelor + &gt;= 3 yrs experience (24-month stay)</div></td><td class='strong'>合資格 (True)</td><td><code class='inline-code'>Category B</code></td><td class='num'>24 個月 (months)</td></tr>
+<tr><td><div><a href='?tool=visa&amp;scheme=ttps&amp;income=360000&amp;uni=1&amp;grad5=1&amp;exp=1#verifier' class='gold-link'><strong>高才通 TTPS C 類：近 5 年內百強大學畢業但少於 3 年經驗（24 個月，受年度配額限制）</strong></a></div><div class='subcell'>TTPS Cat C: Eligible uni grad within 5 yrs, &lt; 3 yrs exp (24m, quota-subject)</div></td><td class='strong'>合資格 (True)</td><td><code class='inline-code'>Category C (annual quota applies)</code></td><td class='num'>24 個月 (months)</td></tr>
+<tr><td><div><a href='?tool=visa&amp;scheme=qmas&amp;prereq=1&amp;qmas=6#verifier' class='gold-link'><strong>優才計劃 QMAS 新制綜合計分制：12 項評核準則達 6 項最低門檻</strong></a></div><div class='subcell'>Enhanced QMAS 12-criterion GPT: 6 of 12 criteria met (minimum gate)</div></td><td class='strong'>合資格 (True)</td><td><code class='inline-code'>QMAS 6/12 項達標 (req 6)</code></td><td class='num'>24–36 個月 (scheme rules)</td></tr>
+<!-- END_VISA_ROWS --></tbody>
+  </table>
+  </div>
+  </details>
+
+  <details>
+  <summary>5. Cap. 622 Form NAR1 Saturday Trap &amp; 1823 Rollovers · 週年申報表限期及假期順延表</summary>
+  <div class="table-wrap">
+  <table>
+  <thead><tr><th>Scenario · 限期情境</th><th class="num">Raw Due</th><th class="num">Effective Due</th><th>On Time</th><th class="num">Fee</th></tr></thead>
+  <tbody><!-- BEGIN_DL_ROWS -->
+<tr><td><div><a href='?tool=deadline&amp;regime=cap622_nar1&amp;anchor=2026-05-02&amp;sub=2026-06-15&amp;cat=private#verifier' class='gold-link'><strong>NAR1 星期六不順延陷阱：第 42 日為非假期星期六（2026-06-13），星期一交表即屬逾期！</strong></a></div><div class='subcell'>NAR1 Saturday Trap: 42nd day is non-holiday Sat 2026-06-13; Mon 2026-06-15 is LATE</div></td><td class='num'><code class='inline-code'>2026-06-13</code></td><td class='num'><code class='inline-code'>2026-06-13</code></td><td class='strong'>逾期 (False)</td><td class='num strong'>HK$870</td></tr>
+<tr><td><div><a href='?tool=deadline&amp;regime=cap622_nar1&amp;anchor=2026-11-13&amp;sub=2026-12-28&amp;cat=private#verifier' class='gold-link'><strong>NAR1 聖誕公眾假期 + 星期日順延（1823 憲報假期：12月25–27日順延至 12月28日準時）</strong></a></div><div class='subcell'>NAR1 Christmas + Boxing Day + Sunday 1823 rollover (due 2026-12-28 on time)</div></td><td class='num'><code class='inline-code'>2026-12-25</code></td><td class='num'><code class='inline-code'>2026-12-28</code></td><td class='strong'>準時 (True)</td><td class='num strong'>HK$105</td></tr>
+<tr><td><div><a href='?tool=deadline&amp;regime=cap622_nar1&amp;anchor=2026-03-01&amp;sub=2026-08-01&amp;cat=private#verifier' class='gold-link'><strong>NAR1 私人公司逾期 &gt;3 個月至 &lt;=6 個月（三級遞增註冊費）</strong></a></div><div class='subcell'>NAR1 Private Company late &gt;3 months to &lt;=6 months escalating fee</div></td><td class='num'><code class='inline-code'>2026-04-12</code></td><td class='num'><code class='inline-code'>2026-04-13</code></td><td class='strong'>逾期 (False)</td><td class='num strong'>HK$1,740</td></tr>
+<tr><td><div><a href='?tool=deadline&amp;regime=cap622_nar1&amp;anchor=2026-01-10&amp;sub=2026-11-15&amp;cat=private#verifier' class='gold-link'><strong>NAR1 私人公司嚴重逾期 &gt;9 個月（最高註冊費級別）</strong></a></div><div class='subcell'>NAR1 Private Company &gt;9 months late (maximum statutory registration fee)</div></td><td class='num'><code class='inline-code'>2026-02-21</code></td><td class='num'><code class='inline-code'>2026-02-21</code></td><td class='strong'>逾期 (False)</td><td class='num strong'>HK$3,480</td></tr>
+<tr><td><div><a href='?tool=deadline&amp;regime=cap117_stamping_30d&amp;anchor=2026-11-25&amp;sub=2026-12-28#verifier' class='gold-link'><strong>Cap. 117 買賣合約 30 日打釐印限期（遇公眾假期 / 八號風球黑雨順延）</strong></a></div><div class='subcell'>Cap. 117 30-day stamping time limit (holiday + T8/Black Rainstorm rollover)</div></td><td class='num'><code class='inline-code'>2026-12-25</code></td><td class='num'><code class='inline-code'>2026-12-28</code></td><td class='strong'>準時 (True)</td><td class='num strong'>免逾期罰款 (0 penalty)</td></tr>
+<!-- END_DL_ROWS --></tbody>
+  </table>
+  </div>
+  </details>
+  </div>
+ </div>
+  </section>
+
+  <section class="final-section">
+ <div class="wrap">
+  <div class="final-banner">
+  <h2 id="final-h2">Build Hong Kong AI on rules that <em>actually</em> hold up.</h2>
+  <p data-i18n="finalP">Connect the live asia-east2 MCP endpoint in thirty seconds or verify edge cases right in your browser.</p>
+  <div class="ctas">
+  <a href="#verifier" class="btn btn-primary">
+  <span data-i18n="finalBtn1">Open live verifier</span> <span class="arrow">→</span>
+  </a>
+  <a href="https://github.com/DUCKJAIII/hk-rules-mcp" target="_blank" rel="noopener" class="btn btn-ghost-dark" data-i18n="finalBtn2">Star on GitHub ↗</a>
+  </div>
+  </div>
+ </div>
+  </section>
+
+  <footer>
+ <div class="wrap">
+  <div class="foot-top">
+  <div>
+  <div class="logo-seal" style="font-size:18px">
+  <svg viewBox="0 0 100 100" fill="none" aria-hidden="true" style="width:24px;height:24px">
+  <rect x="10" y="10" width="80" height="80" rx="20" stroke="#1C1A17" stroke-width="8"/>
+  <path d="M30 52l13 13 27-29" stroke="#A87D33" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <span>hk-rules-mcp</span>
+  </div>
+  <p style="margin-top:12px;max-width:44ch;color:var(--mute);font-size:13px" data-i18n="footDesc">
+  Proof-carrying Hong Kong statutory rules and live government fact bridge in Lean 4.36.0 + Model Context Protocol.
+  </p>
+  </div>
+
+  <div class="foot-col">
+  <div class="meta" data-i18n="footCol1">Statutory Modules</div>
+  <ul>
+  <li><a href="#verifier" data-jump-tool="stamp">Cap. 117 Stamp Duty (6.5%)</a></li>
+  <li><a href="#verifier" data-jump-tool="emp468">Cap. 57 “468” Continuous Contract</a></li>
+  <li><a href="#verifier" data-jump-tool="tax">IRD Salaries &amp; Profits Tax</a></li>
+  <li><a href="#verifier" data-jump-tool="visa">ImmD TTPS &amp; QMAS Visas</a></li>
+  <li><a href="#verifier" data-jump-tool="deadline">Cap. 622 Form NAR1 &amp; 1823 Rollovers</a></li>
+  </ul>
+  </div>
+
+  <div class="foot-col">
+  <div class="meta" data-i18n="footCol2">Machine Indexes &amp; Source</div>
+  <ul>
+  <li><a href="./llms.txt">llms.txt (Bilingual Agent Index)</a></li>
+  <li><a href="./llms-full.txt">llms-full.txt (Full Boundary Grids)</a></li>
+  <li><a href="https://github.com/DUCKJAIII/hk-rules-mcp" target="_blank" rel="noopener">GitHub (DUCKJAIII/hk-rules-mcp)</a></li>
+  <li><a href="https://github.com/DUCKJAIII/hk-rules-mcp/issues" target="_blank" rel="noopener">[Good First Issue] &amp; [Help Wanted]</a></li>
+  </ul>
+  </div>
+  </div>
+
+  <div class="foot-disclaimer">
+  <span data-i18n="disclaimer">Disclaimer: hk-rules-mcp is independent MIT open-source software and is not affiliated with or endorsed by the HKSAR Government. Calculations are deterministic formalizations of published ordinances for developer verification, not legal or tax advice.</span>
+  <span class="mono">MIT License · 2026</span>
+  </div>
+ </div>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="./verifier.js"></script>
 </body>
 </html>
