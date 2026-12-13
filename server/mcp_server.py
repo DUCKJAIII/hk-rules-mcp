@@ -235,8 +235,11 @@ TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "instrument_type": {
                     "type": "string",
-                    "enum": ["residential", "non_residential", "stock", "lease"],
-                    "description": "Cap. 117 instrument category.",
+                    "enum": ["residential", "non_residential", "scale1_part2", "stock", "lease"],
+                    "description": (
+                        "Cap. 117 instrument category ('scale1_part2' selects First Schedule "
+                        "Head 1(1)/(1A) Part 2 of Scale 1 higher residential rates 1.5% to 8.5%)."
+                    ),
                 },
                 "consideration_cents": {
                     "type": "integer",
@@ -802,7 +805,7 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return res
 
     if name == "hk_stamp_duty_eval":
-        kind = _req_enum(arguments, "instrument_type", ("residential", "non_residential", "stock", "lease"))
+        kind = _req_enum(arguments, "instrument_type", ("residential", "non_residential", "scale1_part2", "stock", "lease"))
         cents = _req_int(arguments, "consideration_cents")
         exec_date = _req_iso_date(arguments.get("execution_date"), "execution_date").isoformat()
         extra = _req_int(arguments, "secondary_cents_or_band", default=0)
