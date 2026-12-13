@@ -66,7 +66,7 @@ def build_outputs() -> dict[str, str]:
 
 ## Machine-Readable Endpoints & Full Reference
 - Full pre-solved boundary tables: `llms-full.txt`
-- MCP Tools (`POST /mcp` or `--stdio`): `hk_stamp_duty_eval`, `hk_employment_eval`, `hk_tax_eval`, `hk_visa_eval`, `hk_deadline_penalty_eval`, `hk_rules_manifest`
+- MCP Tools (`POST /mcp` or `--stdio`): `hk_stamp_duty_eval`, `hk_employment_eval`, `hk_tax_eval`, `hk_mpf_eval`, `hk_visa_eval`, `hk_deadline_penalty_eval`, `hk_rules_manifest`
 - Source & Lean 4 proofs: https://github.com/DUCKJAIII/hk-rules-mcp
 """
 

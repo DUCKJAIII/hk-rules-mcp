@@ -28,6 +28,13 @@
       "retrieved_date": "2026-12-13",
       "sha256": "b411d92425bf0d00f94d69335015f71d14033cf88be02a23513e731639244cb8",
       "bytes": 1065
+    },
+    {
+      "file": "facts/cap485_mpf_contributions.json",
+      "upstream_url": "https://www.mpfa.org.hk/en/mpf-system/mandatory-contributions/employees-and-self-employed-persons",
+      "retrieved_date": "2026-12-13",
+      "sha256": "91dff81ba936b11c32287971ca95bdfaf53585f5dc64a0658619c85bd1a8bcd0",
+      "bytes": 896
     }
   ]
 }

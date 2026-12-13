@@ -8,6 +8,7 @@ kernel binary (`.lake/build/bin/hk-rules`).
 
 from __future__ import annotations
 
+import datetime as dt
 from typing import Any
 
 
@@ -334,6 +335,63 @@ def eval_tax(
         "tax_payable_hkd": format_hkd(tax),
         "two_tier_savings_cents": flat_tax - tax,
         "lean_theorems": ["HKRules.Rules.IRD.Tax2026.corp_profits_two_tier_le_flat"],
+    }
+
+
+MPF_MIN_RELEVANT_INCOME_CENTS = 710_000
+MPF_MAX_RELEVANT_INCOME_CENTS = 3_000_000
+MPF_MAX_MANDATORY_CONTRIBUTION_CENTS = 150_000
+MPF_HOLIDAY_DAYS = 30
+
+
+def _next_month_first(d: dt.date) -> dt.date:
+    if d.month == 12:
+        return dt.date(d.year + 1, 1, 1)
+    return dt.date(d.year, d.month + 1, 1)
+
+
+def eval_mpf(
+    relevant_income_cents: int,
+    employment_start_date: str = "1900-01-01",
+    contribution_period_date: str = "1900-01-01",
+) -> dict[str, Any]:
+    start = dt.date.fromisoformat(employment_start_date)
+    period_month_start = dt.date.fromisoformat(contribution_period_date).replace(day=1)
+
+    holiday_last_day = start + dt.timedelta(days=MPF_HOLIDAY_DAYS - 1)
+    holiday_last_month = holiday_last_day.replace(day=1)
+    employee_contributions_resume = _next_month_first(holiday_last_month)
+    employee_on_holiday = period_month_start <= holiday_last_month
+
+    if relevant_income_cents < MPF_MIN_RELEVANT_INCOME_CENTS:
+        employee_cents = 0
+        employer_cents = (relevant_income_cents * 5) // 100
+    elif relevant_income_cents <= MPF_MAX_RELEVANT_INCOME_CENTS:
+        shared_cents = (relevant_income_cents * 5) // 100
+        employee_cents = employer_cents = shared_cents
+    else:
+        employee_cents = employer_cents = MPF_MAX_MANDATORY_CONTRIBUTION_CENTS
+
+    if employee_on_holiday:
+        employee_cents = 0
+
+    return {
+        "ok": True,
+        "rule_id": "cap485.mpfso.mandatory_contribution",
+        "verification_tier": "tier1_official_vectors",
+        "regime_applied": (
+            "Cap. 485 MPFSO Mandatory Contributions (HK$7,100 min / HK$30,000 max monthly "
+            "relevant income, 5% each; 30-day employee-only new-hire contribution holiday)"
+        ),
+        "relevant_income_cents": relevant_income_cents,
+        "employment_start_date": start.isoformat(),
+        "contribution_period": period_month_start.isoformat(),
+        "employee_contribution_holiday": employee_on_holiday,
+        "employee_contributions_resume": employee_contributions_resume.isoformat(),
+        "employee_mandatory_contribution_cents": employee_cents,
+        "employer_mandatory_contribution_cents": employer_cents,
+        "employee_mandatory_contribution_hkd": format_hkd(employee_cents),
+        "employer_mandatory_contribution_hkd": format_hkd(employer_cents),
     }
 
 

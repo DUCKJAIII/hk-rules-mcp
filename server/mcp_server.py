@@ -262,6 +262,38 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "hk_mpf_eval",
+        "description": (
+            "Deterministic Hong Kong Cap. 485 Mandatory Provident Fund Schemes Ordinance (MPFSO) "
+            "regular-employee monthly mandatory contribution calculator from published MPFA brackets. "
+            "Enforces the HK$7,100 minimum relevant income level (employer-only 5%, employee HK$0), "
+            "the HK$7,100-HK$30,000 5%-each band, the HK$30,000 maximum level (capped at HK$1,500 each), "
+            "and the 30-day employee-only new-hire contribution holiday (employer contributes from day 1)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "monthly_relevant_income_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Monthly relevant income (wages) in exact HK cents (e.g. HK$15,000 = 1500000).",
+                },
+                "contribution_period_start_date": {
+                    "type": "string",
+                    "description": "Any date within the monthly contribution period being evaluated (YYYY-MM-DD).",
+                },
+                "employment_start_date": {
+                    "type": "string",
+                    "description": (
+                        "Employee's first day of employment with this employer (YYYY-MM-DD). Omit for "
+                        "established employees who are already past the 30-day new-hire contribution holiday."
+                    ),
+                },
+            },
+            "required": ["monthly_relevant_income_cents", "contribution_period_start_date"],
+        },
+    },
+    {
         "name": "hk_rules_manifest",
         "description": (
             "Returns active Hong Kong statutory effective-date cutoffs, verified Lean 4 theorem inventory, "
@@ -497,6 +529,14 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             qmas_prereqs_met=bool(arguments.get("qmas_prerequisites_all_met", True)),
             qmas_flags=list(arguments.get("qmas_criteria_flags", [])),
         )
+
+    if name == "hk_mpf_eval":
+        income = int(arguments["monthly_relevant_income_cents"])
+        period_date = str(arguments["contribution_period_start_date"])
+        start_date = str(arguments.get("employment_start_date", "1900-01-01"))
+        res = engine.eval_mpf(income, start_date, period_date)
+        res["fact_provenance"] = [fact_pin_for("facts/cap485_mpf_contributions.json")]
+        return res
 
     if name == "hk_deadline_penalty_eval":
         regime = str(arguments["regime"])
