@@ -76,53 +76,90 @@ def test_cap112_transition_cutoffs_s64_deadlines_and_ufe_deferral() -> None:
     assert fihv_short["substance_satisfied"] is False
     assert fihv_short["recommended_action"] == "ineligible_substance_shortfall"
 
+    # YoA 2025/26 calendar-year UFE and FIHV profits accrued in Jan-Mar 2025 are NOT excluded
+    for non_carry_regime in ("ufe", "fihv"):
+        jan_mar = execute_tool(
+            "hk_fund_2526_transition_eval",
+            {
+                "regime": non_carry_regime,
+                "year_of_assessment": "2025/26",
+                "accrual_date": "2025-02-15",
+                "return_filed": False,
+                "assessment_issued": False,
+                "evaluation_date": "2026-12-20",
+                "hk_qualified_employees": 2,
+                "hk_annual_opex_cents": 200_000_000,
+            },
+        )
+        assert jan_mar["pre_commencement_excluded"] is False
+        assert jan_mar["recommended_action"] == "file_return_under_enhanced_regime"
+
 
 def test_cap112_transition_rest_422_validation() -> None:
     RATE_LIMITER.configure(limit_rpm=200)
-    client = TestClient(app)
-    for bad_body in (
-        {
-            "regime": "ufe",
-            "year_of_assessment": "2025-26",
-            "accrual_date": "2025-12-31",
-            "return_filed": False,
-            "assessment_issued": False,
-            "evaluation_date": "2026-12-20",
-        },
-        {
-            "regime": "ufe",
-            "year_of_assessment": "2025/27",
-            "accrual_date": "2025-12-31",
-            "return_filed": False,
-            "assessment_issued": False,
-            "evaluation_date": "2026-12-20",
-        },
-        {
-            "regime": "ufe",
-            "year_of_assessment": "2025/26",
-            "accrual_date": "2025-12-31",
-            "return_filed": True,
-            "assessment_issued": True,
-            "evaluation_date": "2026-12-20",
-        },
-        {
-            "regime": "ufe",
-            "year_of_assessment": "2025/26",
-            "accrual_date": "2025-12-31",
-            "return_filed": False,
-            "assessment_issued": True,
-            "assessment_notice_date": "2026-12-01",
-            "evaluation_date": "2026-12-20",
-        },
-        {
-            "regime": "ufe",
-            "year_of_assessment": "2025/26",
-            "accrual_date": "2025-12-31",
-            "return_filed": False,
-            "assessment_issued": False,
-            "evaluation_date": "2026-12-20",
-            "hk_annual_opex_cents": 2000000.5,
-        },
-    ):
-        resp = client.post("/v1/eval/hk_fund_2526_transition_eval", json=bad_body)
-        assert resp.status_code == 422
+    try:
+        client = TestClient(app)
+        for bad_body in (
+            {
+                "regime": "ufe",
+                "year_of_assessment": "2025-26",
+                "accrual_date": "2025-12-31",
+                "return_filed": False,
+                "assessment_issued": False,
+                "evaluation_date": "2026-12-20",
+            },
+            {
+                "regime": "ufe",
+                "year_of_assessment": "2025/27",
+                "accrual_date": "2025-12-31",
+                "return_filed": False,
+                "assessment_issued": False,
+                "evaluation_date": "2026-12-20",
+            },
+            {
+                "regime": "ufe",
+                "year_of_assessment": "2025/26",
+                "accrual_date": "2025-12-31",
+                "return_filed": True,
+                "assessment_issued": True,
+                "evaluation_date": "2026-12-20",
+            },
+            {
+                "regime": "ufe",
+                "year_of_assessment": "2025/26",
+                "accrual_date": "2025-12-31",
+                "return_filed": False,
+                "assessment_issued": True,
+                "assessment_notice_date": "2026-12-01",
+                "evaluation_date": "2026-12-20",
+            },
+            {
+                "regime": "ufe",
+                "year_of_assessment": "2025/26",
+                "accrual_date": "2025-12-31",
+                "return_filed": False,
+                "assessment_issued": False,
+                "evaluation_date": "2026-12-20",
+                "hk_annual_opex_cents": 2000000.5,
+            },
+            {
+                "regime": "ufe",
+                "year_of_assessment": "2025/26",
+                "accrual_date": "2025-12-31",
+                "return_filed": None,
+                "assessment_issued": False,
+                "evaluation_date": "2026-12-20",
+            },
+            {
+                "regime": "ufe",
+                "year_of_assessment": "2025/26",
+                "accrual_date": "2025-12-31",
+                "return_filed": False,
+                "assessment_issued": None,
+                "evaluation_date": "2026-12-20",
+            },
+        ):
+            resp = client.post("/v1/eval/hk_fund_2526_transition_eval", json=bad_body)
+            assert resp.status_code == 422
+    finally:
+        RATE_LIMITER.configure(limit_rpm=None)

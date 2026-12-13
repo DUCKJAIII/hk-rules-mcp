@@ -144,7 +144,7 @@ def eval_fund_2526_transition(
         s64_deadline_iso = deadline_dt.isoformat()
         within_s64_window = dt.date.fromisoformat(eval_iso) <= deadline_dt
 
-    pre_commencement_excluded = yoa_start < 2025 or accrual_key < 20250401
+    pre_commencement_excluded = (yoa_start < 2025) or (regime == "carried_interest" and accrual_key < 20250401)
     if regime == "ufe":
         substance_enforced_for_yoa = yoa_start >= 2027
     else:
@@ -217,9 +217,9 @@ def handle_hk_fund_2526_transition_eval(arguments: dict[str, Any]) -> dict[str, 
     reg = req_enum(arguments, "regime", REGIMES)
     _, yoa_str = _parse_yoa_start_year(arguments.get("year_of_assessment"))
     acc_iso = req_iso_date(arguments.get("accrual_date"), "accrual_date").isoformat()
-    ret_filed = req_bool(arguments, "return_filed", default=False) if "return_filed" not in arguments else req_bool(arguments, "return_filed", default=False)
-    if "return_filed" not in arguments or "assessment_issued" not in arguments:
+    if arguments.get("return_filed") is None or arguments.get("assessment_issued") is None:
         raise ValueError("Missing required boolean fields: 'return_filed' and 'assessment_issued'.")
+    ret_filed = req_bool(arguments, "return_filed", default=False)
     ass_issued = req_bool(arguments, "assessment_issued", default=False)
     eval_iso = req_iso_date(arguments.get("evaluation_date"), "evaluation_date").isoformat()
     raw_notice = arguments.get("assessment_notice_date")
