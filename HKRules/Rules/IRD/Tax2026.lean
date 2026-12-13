@@ -2,8 +2,9 @@
   HKRules.Rules.IRD.Tax2026
   Clean-room formalization of published Hong Kong Inland Revenue Department (IRD)
   2025/26 & 2026/27 Salaries Tax and Two-Tiered Profits Tax rate tables, plus
-  Cap. 112 s.26O / s.26S shared HK$60,000 QDAP + TVC deduction cap and s.10(2)
-  married-couple joint vs. separate Salaries Tax election optimality.
+  Cap. 112 s.26O / s.26S shared HK$60,000 QDAP + TVC deduction cap, s.10(2)
+  married-couple joint vs. separate Salaries Tax election optimality, and
+  s.12B(2)(b) unabsorbed-deduction joint aggregation.
 -/
 
 import HKRules.Kernel.Money
@@ -14,8 +15,10 @@ open HKRules.Kernel.Money
 
 def mpfAnnualDeductionCapCents : Nat := 1800000
 def qdapTvcSharedCapCents : Nat := 6000000
-def basicAllowanceCents : Nat := 13200000
-def marriedAllowanceCents : Nat := 26400000
+def basicAllowance2025Cents : Nat := 13200000
+def marriedAllowance2025Cents : Nat := 26400000
+def basicAllowance2026Cents : Nat := 14500000
+def marriedAllowance2026Cents : Nat := 29000000
 def sB1 : Nat := 5000000
 def sB2 : Nat := 10000000
 def sB3 : Nat := 15000000
@@ -89,18 +92,33 @@ structure MarriedSalariesElectionResult where
   electionSavingsCents : Nat
   deriving Repr, DecidableEq
 
-/-- Net income after mandatory MPF (`HK$18,000` cap), shared `QDAP + TVC` (`HK$60,000` cap), and other deductions. -/
-def evalSpouseNetIncomeCents (p : SpouseSalariesProfile) : Nat :=
+/-- Total allowable deductions per spouse: MPF (`HK$18,000` cap), shared `QDAP + TVC` (`HK$60,000` cap), and other deductions. -/
+def evalSpouseDeductionsCents (p : SpouseSalariesProfile) : Nat :=
   let mpfDed := if p.mpfPaidCents ≤ mpfAnnualDeductionCapCents then p.mpfPaidCents else mpfAnnualDeductionCapCents
   let qdapTvcDed := evalCappedQdapTvcCents p.qdapCents p.tvcCents
-  p.grossIncomeCents - (mpfDed + qdapTvcDed + p.otherDeductionsCents)
+  mpfDed + qdapTvcDed + p.otherDeductionsCents
 
-/-- Compare Cap. 112 s.10(1) separate taxation vs. s.10(2) married joint assessment election. -/
-def evalMarriedSalariesElection (s1 s2 : SpouseSalariesProfile) : MarriedSalariesElectionResult :=
+/-- Net income after mandatory MPF (`HK$18,000` cap), shared `QDAP + TVC` (`HK$60,000` cap), and other deductions. -/
+def evalSpouseNetIncomeCents (p : SpouseSalariesProfile) : Nat :=
+  p.grossIncomeCents - evalSpouseDeductionsCents p
+
+/--
+  Compare Cap. 112 s.10(1) separate taxation vs. s.10(2) / s.12B(2)(b) married joint assessment election,
+  parameterized by the year-of-assessment `basicAllowanceCents` (`13,200,000` for `2025/26`;
+  `14,500,000` for `2026/27`; married allowance = `2 * basicAllowanceCents`).
+  Under Cap. 112 s.12B(2)(b), joint net income aggregates both spouses' assessable incomes before
+  subtracting combined deductions so unabsorbed deductions of one spouse offset the other's income.
+-/
+def evalMarriedSalariesElection
+    (basicAllowanceCents : Nat) (s1 s2 : SpouseSalariesProfile) :
+    MarriedSalariesElectionResult :=
   let q1 := evalCappedQdapTvcCents s1.qdapCents s1.tvcCents
   let q2 := evalCappedQdapTvcCents s2.qdapCents s2.tvcCents
-  let net1 := evalSpouseNetIncomeCents s1
-  let net2 := evalSpouseNetIncomeCents s2
+  let d1 := evalSpouseDeductionsCents s1
+  let d2 := evalSpouseDeductionsCents s2
+  let net1 := s1.grossIncomeCents - d1
+  let net2 := s2.grossIncomeCents - d2
+  let marriedAllowanceCents := 2 * basicAllowanceCents
   let allow1 := basicAllowanceCents + s1.extraAllowancesCents
   let allow2 := basicAllowanceCents + s2.extraAllowancesCents
   let prog1 := evalSalariesProgressiveCents (net1 - allow1)
@@ -110,7 +128,7 @@ def evalMarriedSalariesElection (s1 s2 : SpouseSalariesProfile) : MarriedSalarie
   let std2 := evalSalariesStandardCents net2
   let tax2 := if prog2 ≤ std2 then prog2 else std2
   let sepTotal := tax1 + tax2
-  let jointNet := net1 + net2
+  let jointNet := (s1.grossIncomeCents + s2.grossIncomeCents) - (d1 + d2)
   let jointAllow := marriedAllowanceCents + s1.extraAllowancesCents + s2.extraAllowancesCents
   let jointProg := evalSalariesProgressiveCents (jointNet - jointAllow)
   let jointStd := evalSalariesStandardCents jointNet
@@ -266,11 +284,31 @@ private theorem min_lt_bounds (j s : Nat) :
   · simp only [h, ↓reduceIte]; omega
   · simp only [h, ↓reduceIte]; omega
 
-theorem optimal_joint_or_separate_le_separate (s1 s2 : SpouseSalariesProfile) :
-    let r := evalMarriedSalariesElection s1 s2
+theorem optimal_joint_or_separate_le_separate
+    (basicAllowanceCents : Nat) (s1 s2 : SpouseSalariesProfile) :
+    let r := evalMarriedSalariesElection basicAllowanceCents s1 s2
     r.optimalTaxCents ≤ r.separateTotalTaxCents ∧
       r.optimalTaxCents ≤ r.jointTotalTaxCents := by
   unfold evalMarriedSalariesElection
   exact min_lt_bounds _ _
+
+private theorem nat_sub_add_le (g1 g2 d1 d2 : Nat) :
+    (g1 + g2) - (d1 + d2) ≤ (g1 - d1) + (g2 - d2) := by
+  by_cases h1 : d1 ≤ g1 <;> by_cases h2 : d2 ≤ g2 <;> omega
+
+/--
+  Cap. 112 s.12B(2)(b) unabsorbed-deduction aggregation theorem:
+  Aggregating both spouses' assessable incomes before subtracting total deductions yields
+  joint net income no greater than summing separately floored net incomes for any
+  year-of-assessment `basicAllowanceCents`.
+-/
+theorem joint_net_le_sum_separate_nets
+    (basicAllowanceCents : Nat) (s1 s2 : SpouseSalariesProfile) :
+    (evalMarriedSalariesElection basicAllowanceCents s1 s2).jointNetIncomeCents ≤
+      evalSpouseNetIncomeCents s1 + evalSpouseNetIncomeCents s2 := by
+  unfold evalMarriedSalariesElection evalSpouseNetIncomeCents
+  dsimp only
+  exact nat_sub_add_le s1.grossIncomeCents s2.grossIncomeCents
+    (evalSpouseDeductionsCents s1) (evalSpouseDeductionsCents s2)
 
 end HKRules.Rules.IRD.Tax2026
