@@ -35,7 +35,7 @@ python3 scripts/emit_pages.py --check
 python3 scripts/stamp_registry_url.py --check
 
 echo "[3/4] Zero-float AST audit, SHA-256 fact lock, telemetry PII check, rate limit & MCP E2E..."
-pytest -q tests/test_mcp_e2e.py
+pytest -q tests/test_mcp_e2e.py tests/test_pages_parity.py
 
 echo "[4/4] Python-vs-Lean differential parity check..."
 pytest -q tests/test_lean_parity.py
