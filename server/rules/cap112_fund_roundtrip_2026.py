@@ -206,7 +206,7 @@ def eval_fund_roundtrip_2026(
 
 
 def handle_hk_fund_roundtrip_eval(arguments: dict[str, Any]) -> dict[str, Any]:
-    if "is_associate_or_controller" not in arguments:
+    if arguments.get("is_associate_or_controller") is None:
         raise ValueError("Missing required boolean field: 'is_associate_or_controller'.")
     return eval_fund_roundtrip_2026(
         investor_category=req_enum(arguments, "investor_category", INVESTOR_CATEGORIES),

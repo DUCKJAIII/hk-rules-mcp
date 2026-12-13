@@ -522,5 +522,5 @@ def main (args : List String) : IO UInt32 := do
     IO.println "{\"name\": \"hk-rules-mcp\", \"version\": \"0.1.0\", \"lean\": \"4.36.0\"}"
     return 0
   | _ =>
-    IO.eprintln "Usage: hk-rules <stamp|emp468|tax|nar1|visa|dps|sample-grid|version> ..."
+    IO.eprintln "Usage: hk-rules <stamp|emp468|carry2026|tax|nar1|stamping30d|visa|dps|roundtrip2026|sample-grid|version> ..."
     return 1

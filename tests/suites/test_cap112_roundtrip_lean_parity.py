@@ -52,20 +52,24 @@ def test_cap112_roundtrip_20pct_vs_30pct_boundaries_and_natural_person_overlays(
 
 def test_cap112_roundtrip_rest_422_validation() -> None:
     RATE_LIMITER.configure(limit_rpm=200)
-    client = TestClient(app)
-    valid = {
-        "investor_category": "hk_resident_corp_or_trust",
-        "beneficial_interest_bps": 2500,
-        "is_associate_or_controller": False,
-    }
-    for bad_patch in (
-        {"investor_category": "cayman_partnership"},
-        {"beneficial_interest_bps": 10001},
-        {"beneficial_interest_bps": -1},
-        {"fund_loan_profit_cents": 12.5},
-    ):
-        resp = client.post("/v1/eval/hk_fund_roundtrip_eval", json={**valid, **bad_patch})
-        assert resp.status_code == 422
+    try:
+        client = TestClient(app)
+        valid = {
+            "investor_category": "hk_resident_corp_or_trust",
+            "beneficial_interest_bps": 2500,
+            "is_associate_or_controller": False,
+        }
+        for bad_patch in (
+            {"investor_category": "cayman_partnership"},
+            {"beneficial_interest_bps": 10001},
+            {"beneficial_interest_bps": -1},
+            {"fund_loan_profit_cents": 12.5},
+            {"is_associate_or_controller": None},
+        ):
+            resp = client.post("/v1/eval/hk_fund_roundtrip_eval", json={**valid, **bad_patch})
+            assert resp.status_code == 422
+    finally:
+        RATE_LIMITER.configure(limit_rpm=None)
 
 
 def test_cap112_roundtrip_python_vs_lean_differential_parity() -> None:
