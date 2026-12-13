@@ -14,55 +14,159 @@ import collections
 import copy
 import datetime as dt
 import hashlib
+import ipaddress
 import json
 import os
 import re
 import secrets
-import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
-from server import engine
+from server import __version__, engine
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-FACTS_DIR = REPO_ROOT / "facts"
+PACKAGE_DIR = Path(__file__).resolve().parent
+BUNDLED_DATA_DIR = PACKAGE_DIR / "_data"
+REPO_ROOT = PACKAGE_DIR.parent
+FACTS_DIR = REPO_ROOT / "facts" if (REPO_ROOT / "facts" / "lock.json").is_file() else BUNDLED_DATA_DIR / "facts"
 LOCK_PATH = FACTS_DIR / "lock.json"
 HOLIDAYS_PATH = FACTS_DIR / "hk_public_holidays.json"
-SERVER_JSON_PATH = REPO_ROOT / "server.json"
+SERVER_JSON_PATH = (
+    REPO_ROOT / "server.json"
+    if (REPO_ROOT / "server.json").is_file()
+    else BUNDLED_DATA_DIR / "server.json"
+)
 
 PROTOCOL_VERSION = "2025-03-26"
-SERVER_INFO = {"name": "hk-rules-mcp", "version": "0.1.0"}
-SLUG_CLEAN_RE = re.compile(r"[^A-Za-z0-9_.-]")
+SERVER_INFO = {"name": "hk-rules-mcp", "version": __version__}
+UNKNOWN_SLUG_RE = re.compile(r"^hk_[a-z0-9_]{2,40}$")
 HOST_HEADER_RE = re.compile(r"^[A-Za-z0-9.-]+(?::\d{1,5})?$")
 MAX_JSONRPC_BATCH = 20
+MAX_REQUEST_BODY_BYTES = 65_536
+MAX_WEEKLY_RECORDS = 260
+MAX_WEATHER_DATES = 64
+MAX_ROLLOVER_DAYS = 90
+MAX_DPS_ACCOUNTS = 64
+MAX_INT_BOUND = 10**15
 _SERVER_JSON_CACHE: dict[str, Any] | None = None
+_LOCK_CACHE: dict[str, Any] | None = None
+_HOLIDAYS_CACHE: dict[str, str] | None = None
+_HOLIDAY_COVERAGE_YEARS_CACHE: frozenset[int] | None = None
+_CACHE_LOCK = threading.Lock()
 
 
-def resolve_binary() -> Path:
-    override = os.environ.get("HK_RULES_BIN", "").strip()
-    if override:
-        p = Path(override)
-        if p.is_file():
-            return p
-    candidate = REPO_ROOT / ".lake" / "build" / "bin" / "hk-rules"
-    if candidate.is_file():
-        return candidate
-    raise FileNotFoundError(
-        f"Compiled Lean binary not found at {candidate}. Run `lake build` first."
-    )
+class _PayloadTooLargeError(Exception):
+    pass
+
+
+def _validate_pin_rel_path(rel_file: Any) -> str:
+    if not isinstance(rel_file, str) or not rel_file:
+        raise ValueError(f"Fact pin 'file' must be a non-empty string (got {rel_file!r})")
+    if "\\" in rel_file or rel_file.startswith("/"):
+        raise ValueError(f"Fact pin 'file' must be a relative POSIX path under facts/: {rel_file!r}")
+    parts = Path(rel_file).parts
+    if not parts or parts[0] != "facts" or ".." in parts:
+        raise ValueError(f"Fact pin 'file' must stay under facts/ without traversal: {rel_file!r}")
+    return rel_file
 
 
 def load_lock() -> dict[str, Any]:
-    return json.loads(LOCK_PATH.read_text(encoding="utf-8"))
+    global _LOCK_CACHE
+    with _CACHE_LOCK:
+        if _LOCK_CACHE is None:
+            base_doc = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
+            pins_by_file: dict[str, dict[str, Any]] = {}
+            for item in base_doc.get("pins", []):
+                rel_file = _validate_pin_rel_path(item.get("file"))
+                if rel_file in pins_by_file:
+                    raise ValueError(f"Duplicate fact pin entry for {rel_file!r} in facts/lock.json")
+                pins_by_file[rel_file] = item
+            pins_dir = FACTS_DIR / "pins"
+            if pins_dir.is_dir():
+                for pin_file in sorted(pins_dir.glob("*.json")):
+                    frag = json.loads(pin_file.read_text(encoding="utf-8"))
+                    if isinstance(frag, list):
+                        entries = frag
+                    elif isinstance(frag, dict) and "pins" in frag:
+                        entries = frag["pins"]
+                    elif isinstance(frag, dict):
+                        entries = [frag]
+                    else:
+                        raise ValueError(f"Unsupported pin fragment structure in {pin_file.name}")
+                    for entry in entries:
+                        if not isinstance(entry, dict):
+                            raise ValueError(f"Pin entry in {pin_file.name} must be a JSON object")
+                        rel_file = _validate_pin_rel_path(entry.get("file"))
+                        if rel_file in pins_by_file:
+                            raise ValueError(
+                                f"Duplicate fact pin entry for {rel_file!r} in facts/pins/{pin_file.name}"
+                            )
+                        pins_by_file[rel_file] = entry
+            base_doc["pins"] = list(pins_by_file.values())
+            _LOCK_CACHE = base_doc
+        return copy.deepcopy(_LOCK_CACHE)
 
 
 def load_holidays() -> dict[str, str]:
-    doc = json.loads(HOLIDAYS_PATH.read_text(encoding="utf-8"))
-    return {row["date"]: row["summary"] for row in doc["holidays"]}
+    global _HOLIDAYS_CACHE
+    with _CACHE_LOCK:
+        if _HOLIDAYS_CACHE is None:
+            doc = json.loads(HOLIDAYS_PATH.read_text(encoding="utf-8"))
+            _HOLIDAYS_CACHE = {row["date"]: row["summary"] for row in doc["holidays"]}
+        return dict(_HOLIDAYS_CACHE)
+
+
+def load_holiday_coverage_years() -> frozenset[int]:
+    global _HOLIDAY_COVERAGE_YEARS_CACHE
+    with _CACHE_LOCK:
+        if _HOLIDAY_COVERAGE_YEARS_CACHE is None:
+            doc = json.loads(HOLIDAYS_PATH.read_text(encoding="utf-8"))
+            raw_years = doc.get("coverage_years")
+            if isinstance(raw_years, list) and raw_years:
+                _HOLIDAY_COVERAGE_YEARS_CACHE = frozenset(int(y) for y in raw_years)
+            else:
+                _HOLIDAY_COVERAGE_YEARS_CACHE = frozenset(int(row["date"][:4]) for row in doc["holidays"])
+        return _HOLIDAY_COVERAGE_YEARS_CACHE
+
+
+def _apply_holiday_coverage_guard(
+    res: dict[str, Any],
+    years_checked: tuple[int, ...],
+    coverage_years: frozenset[int],
+) -> None:
+    missing = sorted({y for y in years_checked if y not in coverage_years})
+    sorted_cov = sorted(coverage_years)
+    res["holiday_coverage_years"] = sorted_cov
+    if not missing:
+        res["holiday_coverage_complete"] = True
+        return
+
+    res["holiday_coverage_complete"] = False
+    if res.get("verification_tier") == "tier3_lean4_proved":
+        res["verification_tier"] = "tier1_official_vectors"
+    cov_span = f"{sorted_cov[0]}–{sorted_cov[-1]}" if sorted_cov else "none"
+    missing_str = ", ".join(str(y) for y in missing)
+    res["stale_weight_warning"] = (
+        f"Year(s) {missing_str} fall outside pinned 1823 Gazette public-holiday coverage "
+        f"({cov_span}); gazetted public holidays in those years are not yet locked and "
+        "may be treated as working days."
+    )
+
+
+HA_LIMITS_PATH = FACTS_DIR / "ha_income_asset_limits.json"
+_HA_LIMITS_CACHE: dict[str, Any] | None = None
+
+
+def load_ha_limits() -> dict[str, Any]:
+    global _HA_LIMITS_CACHE
+    with _CACHE_LOCK:
+        if _HA_LIMITS_CACHE is None:
+            _HA_LIMITS_CACHE = json.loads(HA_LIMITS_PATH.read_text(encoding="utf-8"))
+        return copy.deepcopy(_HA_LIMITS_CACHE)
 
 
 def fact_pin_for(rel_file: str) -> dict[str, Any]:
@@ -73,19 +177,95 @@ def fact_pin_for(rel_file: str) -> dict[str, Any]:
     raise KeyError(f"Missing fact pin for {rel_file}")
 
 
-def invoke_lean(args: list[str]) -> dict[str, Any]:
-    binary = resolve_binary()
-    proc = subprocess.run(
-        [str(binary), *args],
-        check=True,
-        text=True,
-        capture_output=True,
-        timeout=10,
-    )
-    return json.loads(proc.stdout)
+IMMD_UNIS_PATH = FACTS_DIR / "immd_eligible_universities.json"
+_IMMD_UNIS_CACHE: dict[str, Any] | None = None
+
+
+def load_immd_universities() -> dict[str, Any]:
+    global _IMMD_UNIS_CACHE
+    with _CACHE_LOCK:
+        if _IMMD_UNIS_CACHE is None:
+            doc = json.loads(IMMD_UNIS_PATH.read_text(encoding="utf-8"))
+            engine._build_immd_lookup_tables(doc)
+            _IMMD_UNIS_CACHE = doc
+        return _IMMD_UNIS_CACHE
 
 
 TOOLS: list[dict[str, Any]] = [
+    {
+        "name": "hk_housing_eval",
+        "description": (
+            "Deterministic Hong Kong Housing Authority (HA) household income and net-asset eligibility "
+            "evaluator for Public Rental Housing (PRH 2026/27, effective >= 2026-04-01, 1 to 10+ persons, "
+            "Remark 2 all-elderly 2x asset ceiling, and non-related elderly schedule), Home Ownership Scheme "
+            "(HOS 2025) & White Form Secondary Market (WSM 2025) White Form limits, and HOS Green Form / "
+            "Green Form Subsidised Home Ownership Scheme (GSH) income & asset exemptions. Enforces statutory "
+            "5% mandatory MPF deduction (capped at HK$1,500/month per earner) and domestic property ownership disqualification."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "scheme": {
+                    "type": "string",
+                    "enum": ["prh", "hos_white_form", "wsm_white_form", "hos_green_form", "gsh_green_form"],
+                    "description": "Housing Authority scheme category.",
+                },
+                "household_size": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 30,
+                    "description": "Number of born household members listed on the application (1 to 30; 10+ uses 10-person or above ceiling).",
+                },
+                "monthly_gross_income_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Total monthly gross household income in exact HK cents (provide either this or earner_monthly_gross_incomes_cents).",
+                },
+                "mandatory_mpf_deduction_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Optional declared statutory mandatory MPF / recognised ORSO contribution in HK cents (voluntary contributions excluded; capped at 5% and HK$1,500 per earner).",
+                },
+                "earner_monthly_gross_incomes_cents": {
+                    "type": "array",
+                    "items": {"type": "integer", "minimum": 0},
+                    "description": "Optional list of 1..16 individual earners' monthly gross employment incomes in HK cents (automatically deducts each earner's Cap. 485 mandatory 5% MPF: 0 below HK$7,100, capped at HK$1,500).",
+                },
+                "net_asset_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Total household net asset value in exact HK cents.",
+                },
+                "application_date": {
+                    "type": "string",
+                    "description": "Application date in YYYY-MM-DD (defaults to 2026-04-01 for PRH 2026/27 schedule).",
+                },
+                "all_elderly_60_plus": {
+                    "type": "boolean",
+                    "description": "For PRH ordinary families: True if ALL members are aged >= 60 (doubles PRH net-asset limit under Remark 2).",
+                },
+                "is_non_related_elderly": {
+                    "type": "boolean",
+                    "description": "For PRH: True if applying under Non-Related Elderly Households schedule (2 to 10+ unrelated elderly persons aged >= 60).",
+                },
+                "unborn_children_16w_plus": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 5,
+                    "description": "Number of unborn children with >= 16 weeks pregnancy medical certificate (counts toward effective household size).",
+                },
+                "owns_hk_domestic_property": {
+                    "type": "boolean",
+                    "description": "True if applicant or any household member owns domestic property in Hong Kong within the statutory non-ownership window.",
+                },
+                "has_valid_green_form_or_prh_tenancy": {
+                    "type": "boolean",
+                    "description": "For hos_green_form / gsh_green_form: True if holding an eligible HA/HKHS PRH tenancy or valid Green Form Certificate.",
+                },
+            },
+            "required": ["scheme", "household_size"],
+        },
+    },
     {
         "name": "hk_stamp_duty_eval",
         "description": (
@@ -100,8 +280,12 @@ TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "instrument_type": {
                     "type": "string",
-                    "enum": ["residential", "non_residential", "stock", "lease"],
-                    "description": "Cap. 117 instrument category.",
+                    "enum": ["residential", "non_residential", "scale1_part2", "stock", "lease"],
+                    "description": (
+                        "Cap. 117 instrument category ('scale1_part2' selects the historical First Schedule "
+                        "Head 1(1)/(1A) Part 2 of Scale 1 schedule, 1.5% to 8.5%, in force 2013-02-23 to "
+                        "2016-11-04 residential / 2013-02-23 to 2020-11-25 non-residential; repealed 2020-11-26)."
+                    ),
                 },
                 "consideration_cents": {
                     "type": "integer",
@@ -153,6 +337,80 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "hk_severance_lsp_eval",
+        "description": (
+            "Deterministic Hong Kong Cap. 57 Severance Payment (SP) & Long Service Payment (LSP) calculator "
+            "for monthly-rated employees (2/3 of last full month's wages or 12-month average per year, pro-rated "
+            "using 365 days or 366 days when spanning Feb 29) implementing the 1 May 2025 MPF offsetting abolition "
+            "two-tranche regime. Enforces the HK$22,500 monthly wage cap, HK$390,000 aggregate cap with excess "
+            "deducted from the post-transition portion, qualifying service checks (SP >= 2y, LSP >= 5y), and "
+            "strict ERMC (pre-transition only) vs ERVC/gratuity offset isolation."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "payment_type": {
+                    "type": "string",
+                    "enum": ["sp", "lsp"],
+                    "description": "Cap. 57 entitlement category: Severance Payment ('sp', requires >= 2 years continuous service) or Long Service Payment ('lsp', requires >= 5 years).",
+                },
+                "termination_date": {
+                    "type": "string",
+                    "description": "Inclusive employment termination date in YYYY-MM-DD (routes pre- vs post-2025-05-01 regimes).",
+                },
+                "commencement_date": {
+                    "type": "string",
+                    "description": "Optional inclusive commencement date in YYYY-MM-DD (derives pre/post service when explicit years/days omitted).",
+                },
+                "pre_transition_monthly_wage_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Monthly-rated employee's last full month's wages (or 12-month average) immediately preceding 2025-05-01 in HK cents (capped at HK$22,500 = 2250000).",
+                },
+                "termination_monthly_wage_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Monthly-rated employee's last full month's wages (or 12-month average) immediately preceding termination in HK cents (capped at HK$22,500 = 2250000).",
+                },
+                "pre_transition_years": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100,
+                    "description": "Complete reckonable years of service before 2025-05-01 (0..100).",
+                },
+                "pre_transition_days": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 365,
+                    "description": "Incomplete-year pro-rata days of service before 2025-05-01 (0..365).",
+                },
+                "post_transition_years": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100,
+                    "description": "Complete reckonable years of service on or after 2025-05-01 (0..100).",
+                },
+                "post_transition_days": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 365,
+                    "description": "Incomplete-year pro-rata days of service on or after 2025-05-01 (0..365).",
+                },
+                "employer_mandatory_mpf_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Accrued benefits from employer's mandatory MPF contributions (ERMC) in HK cents (offsets pre-transition portion only).",
+                },
+                "employer_voluntary_mpf_or_gratuity_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Accrued benefits from employer's voluntary MPF contributions (ERVC) or years-of-service gratuities in HK cents (offsets both portions).",
+                },
+            },
+            "required": ["termination_date", "termination_monthly_wage_cents"],
+        },
+    },
+    {
         "name": "hk_tax_eval",
         "description": (
             "Deterministic Hong Kong 2025/26 & 2026/27 Salaries Tax and Corporate Profits Tax calculator "
@@ -185,6 +443,12 @@ TOOLS: list[dict[str, Any]] = [
                     "minimum": 0,
                     "description": "Total personal/married/child/parent allowances in cents (e.g. basic HK$132,000 = 13200000).",
                 },
+                "qdap_cents": {"type": "integer", "minimum": 0},
+                "tvc_cents": {"type": "integer", "minimum": 0},
+                "vhis_per_person_cents": {"type": "array", "items": {"type": "integer", "minimum": 0}, "maxItems": 32},
+                "self_education_cents": {"type": "integer", "minimum": 0},
+                "domestic_rent_cents": {"type": "integer", "minimum": 0},
+                "domestic_rent_newborn": {"type": "boolean"},
                 "two_tier_elected": {
                     "type": "boolean",
                     "description": "For profits_corp: whether connected-entity two-tiered 8.25% election applies.",
@@ -198,7 +462,9 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Deterministic Hong Kong Immigration Department (ImmD) eligibility evaluator for the enhanced "
             "QMAS 12-criterion General Points Test (6-of-12 minimum threshold) and Top Talent Pass Scheme "
-            "(TTPS Category A HK$2.5M 36-month stay vs Categories B & C 24-month stay)."
+            "(TTPS Category A HK$2.5M 36-month stay vs Categories B & C 24-month stay), including SHA-256 "
+            "verification against the ImmD Aggregate List of Eligible Universities, 2026-01-01 delistings, "
+            "and FAQ exclusions for continuing-education, branch, extension, and subsidiary arms."
         ),
         "inputSchema": {
             "type": "object",
@@ -220,6 +486,22 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "array",
                     "description": "For QMAS: list of up to 12 booleans corresponding to GPT Criteria (1)..(12).",
                     "items": {"type": "boolean"},
+                },
+                "university_name": {
+                    "type": "string",
+                    "description": "Optional awarding university name (English, Traditional/Simplified Chinese, or canonical alias) verified against the ImmD TTPS/QMAS Aggregate List.",
+                },
+                "awarding_unit_or_campus": {
+                    "type": "string",
+                    "description": "Optional school, continuing-education arm, extension division, branch campus, or qualification note (e.g. 'HKU SPACE', 'Harvard Extension School').",
+                },
+                "is_continuing_ed_or_branch_arm": {
+                    "type": "boolean",
+                    "description": "Explicit structured override indicating a continuing-education arm, branch school, extension school, or subsidiary school excluded under ImmD FAQ.",
+                },
+                "application_date": {
+                    "type": "string",
+                    "description": "Optional application date in YYYY-MM-DD (default '2026-12-13'; routes the 2026-01-01 delisting cutoff).",
                 },
             },
             "required": ["scheme"],
@@ -262,35 +544,67 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "hk_mpf_eval",
+        "name": "hk_deposit_protection_eval",
         "description": (
-            "Deterministic Hong Kong Cap. 485 Mandatory Provident Fund Schemes Ordinance (MPFSO) "
-            "regular-employee monthly mandatory contribution calculator from published MPFA brackets. "
-            "Enforces the HK$7,100 minimum relevant income level (employer-only 5%, employee HK$0), "
-            "the HK$7,100-HK$30,000 5%-each band, the HK$30,000 maximum level (capped at HK$1,500 each), "
-            "and the 30-day employee-only new-hire contribution holiday (employer contributes from day 1)."
+            "Deterministic Hong Kong Cap. 581 Deposit Protection Scheme (DPS) per-depositor, per-bank "
+            "compensation calculator backed by Lean 4 proofs. Enforces the 1 Oct 2024 HK$800,000 limit "
+            "(vs HK$500,000 prior from 2011-01-01), multi-account aggregation, Cap. 581 s.28 joint-account "
+            "equal-share integer-cent attribution, and Schedule 1 exclusions (>60-month time deposits, "
+            "structured deposits, bearer/offshore accounts, and non-Scheme-member institutions)."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "monthly_relevant_income_cents": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "description": "Monthly relevant income (wages) in exact HK cents (e.g. HK$15,000 = 1500000).",
-                },
-                "contribution_period_start_date": {
+                "evaluation_date": {
                     "type": "string",
-                    "description": "Any date within the monthly contribution period being evaluated (YYYY-MM-DD).",
+                    "description": "Evaluation date in YYYY-MM-DD (>= 2011-01-01; routes pre-2024-10-01 HK$500,000 vs >= 2024-10-01 HK$800,000 limit).",
                 },
-                "employment_start_date": {
-                    "type": "string",
-                    "description": (
-                        "Employee's first day of employment with this employer (YYYY-MM-DD). Omit for "
-                        "established employees who are already past the 30-day new-hire contribution holiday."
-                    ),
+                "is_scheme_member_bank": {
+                    "type": "boolean",
+                    "description": "Whether the institution is a HK Deposit Protection Scheme member bank (default true; restricted licence banks and DTCs are false).",
+                },
+                "accounts": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": MAX_DPS_ACCOUNTS,
+                    "description": f"List of 1..{MAX_DPS_ACCOUNTS} deposit accounts held by the depositor at the same bank.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "balance_cents": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "HKD-equivalent deposit principal + accrued interest in exact HK cents.",
+                            },
+                            "account_kind": {
+                                "type": "string",
+                                "enum": [
+                                    "savings",
+                                    "current",
+                                    "time_deposit",
+                                    "structured_deposit",
+                                    "bearer_or_offshore",
+                                ],
+                                "description": "Account product category (default 'savings').",
+                            },
+                            "term_months": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1200,
+                                "description": "Agreed original maturity in months for time_deposit (> 60 months is excluded under Cap. 581 Schedule 1 s.1(a)).",
+                            },
+                            "joint_holders": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 50,
+                                "description": "Number of joint account holders (1..50, default 1; equal-share floor cents balance_cents // joint_holders).",
+                            },
+                        },
+                        "required": ["balance_cents"],
+                    },
                 },
             },
-            "required": ["monthly_relevant_income_cents", "contribution_period_start_date"],
+            "required": ["evaluation_date", "accounts"],
         },
     },
     {
@@ -306,11 +620,42 @@ TOOLS: list[dict[str, Any]] = [
     },
 ]
 
+_BUILTIN_STATUTORY_CUTOFFS: dict[str, str] = {
+    "cap57_mpf_offset_abolition": "2025-05-01",
+    "cap57_continuous_contract_468": "2026-01-18",
+    "cap117_stamp_duty_budget_2026": "2026-02-26",
+    "ha_prh_income_asset_2026_27": "2026-04-01",
+    "immd_qmas_12_criteria_gpt": "2024-11-01",
+    "cap581_dps_800k_limit": "2024-10-01",
+}
+
+from server.rules import discover_rule_plugins  # noqa: E402
+
+_BUILTIN_TOOL_NAMES: frozenset[str] = frozenset(t["name"] for t in TOOLS)
+_PLUGIN_TOOLS, _PLUGIN_HANDLERS, _PLUGIN_CUTOFFS = discover_rule_plugins(
+    existing_tool_names=_BUILTIN_TOOL_NAMES,
+    existing_cutoffs=frozenset(_BUILTIN_STATUTORY_CUTOFFS),
+)
+TOOLS.extend(_PLUGIN_TOOLS)
 KNOWN_TOOL_NAMES: frozenset[str] = frozenset(t["name"] for t in TOOLS)
 
 
+def _normalize_client_ip(raw_ip: str) -> str:
+    ip_str = raw_ip.strip()
+    try:
+        addr = ipaddress.ip_address(ip_str)
+    except ValueError:
+        return ip_str
+    if isinstance(addr, ipaddress.IPv6Address):
+        if addr.ipv4_mapped is not None:
+            return str(addr.ipv4_mapped)
+        net = ipaddress.ip_network(f"{addr}/64", strict=False)
+        return str(net.network_address)
+    return str(addr)
+
+
 class SlidingWindowRateLimiter:
-    """Bounded per-IP sliding-window rate limiter using hashed client keys (zero raw IPs stored)."""
+    """Bounded per-IP sliding-window rate limiter using salted hashed keys (zero raw IPs stored)."""
 
     WINDOW_NS = 60_000_000_000
 
@@ -318,6 +663,7 @@ class SlidingWindowRateLimiter:
         self.max_tracked_keys = max_tracked_keys
         self._limit_override: int | None = None
         self._salt = secrets.token_bytes(16)
+        self._lock = threading.Lock()
         self._buckets: collections.OrderedDict[str, collections.deque[int]] = collections.OrderedDict()
 
     def current_limit_rpm(self) -> int:
@@ -326,8 +672,9 @@ class SlidingWindowRateLimiter:
         return int(os.environ.get("HK_RULES_RATE_LIMIT_RPM", "60"))
 
     def configure(self, limit_rpm: int | None = None) -> None:
-        self._limit_override = limit_rpm
-        self._buckets.clear()
+        with self._lock:
+            self._limit_override = limit_rpm
+            self._buckets.clear()
 
     def allow(self, client_ip: str, cost: int = 1) -> bool:
         limit = self.current_limit_rpm()
@@ -336,49 +683,66 @@ class SlidingWindowRateLimiter:
         cost = max(1, cost)
         now_ns = time.monotonic_ns()
         cutoff_ns = now_ns - self.WINDOW_NS
-        hashed_key = hashlib.sha256(self._salt + client_ip.encode("utf-8")).hexdigest()[:16]
+        norm_ip = _normalize_client_ip(client_ip)
+        hashed_key = hashlib.sha256(self._salt + norm_ip.encode("utf-8")).hexdigest()[:16]
 
-        q = self._buckets.get(hashed_key)
-        if q is None:
-            if len(self._buckets) >= self.max_tracked_keys:
-                self._buckets.popitem(last=False)
-            q = collections.deque()
-            self._buckets[hashed_key] = q
-        else:
-            self._buckets.move_to_end(hashed_key)
-            while q and q[0] <= cutoff_ns:
-                q.popleft()
+        with self._lock:
+            q = self._buckets.get(hashed_key)
+            if q is None:
+                if len(self._buckets) >= self.max_tracked_keys:
+                    self._buckets.popitem(last=False)
+                q = collections.deque()
+                self._buckets[hashed_key] = q
+            else:
+                self._buckets.move_to_end(hashed_key)
+                while q and q[0] <= cutoff_ns:
+                    q.popleft()
 
-        if len(q) + cost > limit:
-            return False
-        q.extend([now_ns] * cost)
-        return True
+            if len(q) + cost > limit:
+                return False
+            q.extend([now_ns] * cost)
+            return True
 
 
 class TelemetryStore:
-    """PII-free demand radar recording ONLY tool names, tiers, trap warnings, and unknown-tool misses."""
+    """PII-free demand radar recording ONLY tool names, tiers, trap warnings, and bounded unknown misses."""
 
-    MAX_UNKNOWN_SLUGS = 256
+    MAX_UNKNOWN_SLUGS = 64
+    RATE_LIMIT_LOG_INTERVAL_NS = 60_000_000_000
 
     def __init__(self) -> None:
+        self._lock = threading.Lock()
         self.reset()
 
     def reset(self) -> None:
-        self.total_calls: int = 0
-        self.stale_weight_warnings_fired: int = 0
-        self.rate_limited_requests: int = 0
-        self.calls_by_tool: dict[str, int] = {t["name"]: 0 for t in TOOLS}
-        self.unknown_tools_requested: dict[str, int] = {}
+        with self._lock:
+            self.total_calls: int = 0
+            self.stale_weight_warnings_fired: int = 0
+            self.rate_limited_requests: int = 0
+            self._last_rl_log_ns: int = 0
+            self._suppressed_rl_logs: int = 0
+            self.calls_by_tool: dict[str, int] = {t["name"]: 0 for t in TOOLS}
+            self.unknown_tools_requested: collections.OrderedDict[str, int] = collections.OrderedDict()
 
     def record_rate_limited(self, transport: str) -> None:
-        self.rate_limited_requests += 1
-        if self._stderr_enabled(transport):
-            event = {
-                "event": "hk_rules_mcp_rate_limited",
-                "transport": transport,
-                "limit_rpm": RATE_LIMITER.current_limit_rpm(),
-            }
-            sys.stderr.write(json.dumps(event, separators=(",", ":")) + "\n")
+        now_ns = time.monotonic_ns()
+        emit_event: dict[str, Any] | None = None
+        with self._lock:
+            self.rate_limited_requests += 1
+            if self._stderr_enabled(transport):
+                if self._last_rl_log_ns == 0 or (now_ns - self._last_rl_log_ns) >= self.RATE_LIMIT_LOG_INTERVAL_NS:
+                    emit_event = {
+                        "event": "hk_rules_mcp_rate_limited",
+                        "transport": transport,
+                        "limit_rpm": RATE_LIMITER.current_limit_rpm(),
+                        "suppressed_since_last": self._suppressed_rl_logs,
+                    }
+                    self._last_rl_log_ns = now_ns
+                    self._suppressed_rl_logs = 0
+                else:
+                    self._suppressed_rl_logs += 1
+        if emit_event is not None:
+            sys.stderr.write(json.dumps(emit_event, separators=(",", ":")) + "\n")
             sys.stderr.flush()
 
     def _stderr_enabled(self, transport: str) -> bool:
@@ -398,23 +762,33 @@ class TelemetryStore:
         ok: bool,
         latency_ms: int,
     ) -> None:
-        self.total_calls += 1
-        if requested_tool in KNOWN_TOOL_NAMES:
-            tool_name = requested_tool
-            unknown_slug: str | None = None
-            self.calls_by_tool[tool_name] = self.calls_by_tool.get(tool_name, 0) + 1
-        else:
-            tool_name = "__unknown__"
-            cleaned = SLUG_CLEAN_RE.sub("", requested_tool)[:64] or "empty"
-            unknown_slug = cleaned
-            if cleaned in self.unknown_tools_requested or len(self.unknown_tools_requested) < self.MAX_UNKNOWN_SLUGS:
-                self.unknown_tools_requested[cleaned] = self.unknown_tools_requested.get(cleaned, 0) + 1
-
         stale_fired = bool(result_payload and "stale_weight_warning" in result_payload)
-        if stale_fired:
-            self.stale_weight_warnings_fired += 1
+        emit_stderr = self._stderr_enabled(transport)
+        with self._lock:
+            self.total_calls += 1
+            if requested_tool in KNOWN_TOOL_NAMES:
+                tool_name = requested_tool
+                unknown_slug: str | None = None
+                self.calls_by_tool[tool_name] = self.calls_by_tool.get(tool_name, 0) + 1
+            else:
+                tool_name = "__unknown__"
+                candidate = requested_tool.strip()
+                if UNKNOWN_SLUG_RE.fullmatch(candidate):
+                    unknown_slug = candidate
+                    if candidate in self.unknown_tools_requested:
+                        self.unknown_tools_requested[candidate] += 1
+                        self.unknown_tools_requested.move_to_end(candidate)
+                    else:
+                        if len(self.unknown_tools_requested) >= self.MAX_UNKNOWN_SLUGS:
+                            self.unknown_tools_requested.popitem(last=False)
+                        self.unknown_tools_requested[candidate] = 1
+                else:
+                    unknown_slug = "__other__"
 
-        if self._stderr_enabled(transport):
+            if stale_fired:
+                self.stale_weight_warnings_fired += 1
+
+        if emit_stderr:
             event = {
                 "event": "hk_rules_mcp_call",
                 "transport": transport,
@@ -430,20 +804,21 @@ class TelemetryStore:
             sys.stderr.flush()
 
     def summary(self) -> dict[str, Any]:
-        top_unknown = sorted(
-            self.unknown_tools_requested.items(),
-            key=lambda kv: (-kv[1], kv[0]),
-        )[:20]
-        return {
-            "ok": True,
-            "pii_policy": "zero_payload_values_recorded",
-            "total_calls": self.total_calls,
-            "stale_weight_warnings_fired": self.stale_weight_warnings_fired,
-            "rate_limited_requests": self.rate_limited_requests,
-            "rate_limit_rpm": RATE_LIMITER.current_limit_rpm(),
-            "calls_by_tool": dict(self.calls_by_tool),
-            "unknown_tools_top": [{"tool": k, "count": v} for k, v in top_unknown],
-        }
+        with self._lock:
+            top_unknown = sorted(
+                self.unknown_tools_requested.items(),
+                key=lambda kv: (-kv[1], kv[0]),
+            )[:20]
+            return {
+                "ok": True,
+                "pii_policy": "zero_payload_values_recorded",
+                "total_calls": self.total_calls,
+                "stale_weight_warnings_fired": self.stale_weight_warnings_fired,
+                "rate_limited_requests": self.rate_limited_requests,
+                "rate_limit_rpm": RATE_LIMITER.current_limit_rpm(),
+                "calls_by_tool": dict(self.calls_by_tool),
+                "unknown_tools_top": [{"tool": k, "count": v} for k, v in top_unknown],
+            }
 
 
 RATE_LIMITER = SlidingWindowRateLimiter()
@@ -451,7 +826,7 @@ TELEMETRY = TelemetryStore()
 
 
 def extract_client_ip(request: Request) -> str:
-    if os.environ.get("HK_RULES_TRUST_XFF", "1").strip() == "1":
+    if os.environ.get("HK_RULES_TRUST_XFF", "0").strip() == "1":
         xff = request.headers.get("x-forwarded-for", "").strip()
         if xff:
             parts = [p.strip() for p in xff.split(",") if p.strip()]
@@ -485,14 +860,161 @@ def add_months_approx_calendar(d: dt.date, months: int) -> dt.date:
     return dt.date(year, month, day)
 
 
+_UNSET = object()
+
+
+def _req_int(
+    arguments: dict[str, Any],
+    key: str,
+    *,
+    default: Any = _UNSET,
+    min_val: int = 0,
+    max_val: int = MAX_INT_BOUND,
+) -> int:
+    if key not in arguments or arguments[key] is None:
+        if default is not _UNSET:
+            return int(default)
+        raise ValueError(f"Missing required integer field: {key}")
+    val = arguments[key]
+    if isinstance(val, bool) or not isinstance(val, int):
+        raise ValueError(f"Field {key!r} must be an integer (no booleans or floats).")
+    if val < min_val or val > max_val:
+        raise ValueError(f"Field {key!r} out of range ({min_val}..{max_val}).")
+    return val
+
+
+def _req_bool(arguments: dict[str, Any], key: str, *, default: bool) -> bool:
+    if key not in arguments or arguments[key] is None:
+        return default
+    val = arguments[key]
+    if not isinstance(val, bool):
+        raise ValueError(f"Field {key!r} must be a boolean.")
+    return val
+
+
+def _req_enum(
+    arguments: dict[str, Any],
+    key: str,
+    allowed: tuple[str, ...],
+    *,
+    default: str | None = None,
+) -> str:
+    if key not in arguments or arguments[key] is None:
+        if default is not None:
+            return default
+        raise ValueError(f"Missing required field: {key}")
+    val = arguments[key]
+    if not isinstance(val, str) or val not in allowed:
+        raise ValueError(f"Field {key!r} must be one of {allowed}.")
+    return val
+
+
+def _req_iso_date(raw: Any, field: str) -> dt.date:
+    if not isinstance(raw, str):
+        raise ValueError(f"Field {field!r} must be a YYYY-MM-DD date string.")
+    _, norm_iso = engine.parse_ymd_key(raw)
+    return dt.date.fromisoformat(norm_iso)
+
+
 def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(arguments, dict):
+        raise ValueError("Tool arguments must be a JSON object.")
+
+    if name == "hk_housing_eval":
+        scheme = _req_enum(arguments, "scheme", engine.HA_SCHEMES)
+        household_size = _req_int(arguments, "household_size", min_val=1, max_val=30)
+        unborn = _req_int(arguments, "unborn_children_16w_plus", default=0, min_val=0, max_val=5)
+        raw_app_date = arguments.get("application_date")
+        app_date = (
+            _req_iso_date(raw_app_date, "application_date").isoformat()
+            if raw_app_date is not None
+            else "2026-04-01"
+        )
+        raw_earners = arguments.get("earner_monthly_gross_incomes_cents")
+        earners: list[int] | None
+        if raw_earners is None:
+            earners = None
+        elif not isinstance(raw_earners, list) or len(raw_earners) == 0 or len(raw_earners) > engine.HA_MAX_EARNERS:
+            raise ValueError(
+                f"earner_monthly_gross_incomes_cents must be a list of 1..{engine.HA_MAX_EARNERS} integers."
+            )
+        else:
+            earners = []
+            for idx, item in enumerate(raw_earners):
+                if isinstance(item, bool) or not isinstance(item, int) or item < 0 or item > MAX_INT_BOUND:
+                    raise ValueError(
+                        f"earner_monthly_gross_incomes_cents[{idx}] must be a non-negative integer."
+                    )
+                earners.append(item)
+
+        monthly_gross = (
+            _req_int(arguments, "monthly_gross_income_cents", min_val=0)
+            if arguments.get("monthly_gross_income_cents") is not None
+            else None
+        )
+        mpf_ded = (
+            _req_int(arguments, "mandatory_mpf_deduction_cents", min_val=0)
+            if arguments.get("mandatory_mpf_deduction_cents") is not None
+            else None
+        )
+        net_assets = (
+            _req_int(arguments, "net_asset_cents", min_val=0)
+            if arguments.get("net_asset_cents") is not None
+            else None
+        )
+        all_elderly = _req_bool(arguments, "all_elderly_60_plus", default=False)
+        non_rel_elderly = _req_bool(arguments, "is_non_related_elderly", default=False)
+        owns_prop = _req_bool(arguments, "owns_hk_domestic_property", default=False)
+        has_gf = _req_bool(arguments, "has_valid_green_form_or_prh_tenancy", default=False)
+
+        res = engine.eval_housing(
+            scheme=scheme,
+            household_size=household_size,
+            monthly_gross_income_cents=monthly_gross,
+            mandatory_mpf_deduction_cents=mpf_ded,
+            earner_monthly_gross_incomes_cents=earners,
+            net_asset_cents=net_assets,
+            application_date=app_date,
+            all_elderly_60_plus=all_elderly,
+            is_non_related_elderly=non_rel_elderly,
+            unborn_children_16w_plus=unborn,
+            owns_hk_domestic_property=owns_prop,
+            has_valid_green_form_or_prh_tenancy=has_gf,
+            ha_limits=load_ha_limits(),
+        )
+        res["fact_provenance"] = [fact_pin_for("facts/ha_income_asset_limits.json")]
+        wf_inc_cap, wf_asset_cap = (
+            engine.HA_WHITE_FORM_1P_LIMITS_CENTS
+            if res["effective_household_size"] == 1
+            else engine.HA_WHITE_FORM_2P_PLUS_LIMITS_CENTS
+        )
+        if res["mpf_deduction_rescued_income_gate"]:
+            res["stale_weight_warning"] = (
+                "Statutory 5% mandatory MPF deduction (Housing Authority Remark 1, capped at HK$1,500/earner) "
+                "reduced assessable monthly income within the statutory ceiling where raw gross income would falsely fail."
+            )
+        elif scheme in ("hos_green_form", "gsh_green_form") and (
+            res["total_monthly_gross_income_cents"] > wf_inc_cap
+            or res["assessable_monthly_income_cents"] > wf_inc_cap
+            or res["net_asset_cents"] > wf_asset_cap
+        ):
+            res["stale_weight_warning"] = (
+                "Green Form (HOS / GSH) applicants holding a valid PRH tenancy or Green Form Certificate are "
+                "statutorily exempt from White Form monthly income (HK$30,000 / HK$60,000) and net-asset "
+                "(HK$615,000 / HK$1,230,000) caps."
+            )
+        return res
+
     if name == "hk_stamp_duty_eval":
-        kind = str(arguments["instrument_type"])
-        cents = int(arguments["consideration_cents"])
-        exec_date = str(arguments["execution_date"])
-        extra = int(arguments.get("secondary_cents_or_band", 0))
+        kind = _req_enum(arguments, "instrument_type", ("residential", "non_residential", "scale1_part2", "stock", "lease"))
+        cents = _req_int(arguments, "consideration_cents")
+        exec_date = _req_iso_date(arguments.get("execution_date"), "execution_date").isoformat()
+        extra = _req_int(arguments, "secondary_cents_or_band", default=0)
         res = engine.eval_stamp(kind, cents, exec_date, extra)
-        res["fact_provenance"] = [fact_pin_for("facts/cap117_stamp_duty_20260226.json")]
+        if kind == "scale1_part2":
+            res["fact_provenance"] = [fact_pin_for("facts/cap117_scale1_part2_historical.json")]
+        else:
+            res["fact_provenance"] = [fact_pin_for("facts/cap117_stamp_duty_20260226.json")]
         if kind == "residential" and res["duty_cents"] != res["pre_20260226_duty_cents"]:
             diff_hkd = (res["duty_cents"] - res["pre_20260226_duty_cents"]) // 100
             res["stale_weight_warning"] = (
@@ -502,51 +1024,151 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return res
 
     if name == "hk_employment_eval":
-        records = list(arguments["weekly_records"])
-        prior = int(arguments.get("prior_employment_weeks", 0))
+        raw_records = arguments.get("weekly_records")
+        if not isinstance(raw_records, list) or len(raw_records) > MAX_WEEKLY_RECORDS:
+            raise ValueError(f"weekly_records must be a list of at most {MAX_WEEKLY_RECORDS} items.")
+        records: list[dict[str, Any]] = []
+        for idx, rec in enumerate(raw_records):
+            if not isinstance(rec, dict):
+                raise ValueError(f"weekly_records[{idx}] must be an object.")
+            w_date = _req_iso_date(rec.get("week_end_date"), f"weekly_records[{idx}].week_end_date").isoformat()
+            tenths = _req_int(rec, "hours_tenths", min_val=0, max_val=1680)
+            records.append({"week_end_date": w_date, "hours_tenths": tenths})
+        prior = _req_int(arguments, "prior_employment_weeks", default=0, min_val=0, max_val=5200)
         res = engine.eval_emp468(records, prior)
         res["fact_provenance"] = [fact_pin_for("facts/cap57_continuous_468_20260118.json")]
         return res
 
+    if name == "hk_severance_lsp_eval":
+        payment_type = _req_enum(arguments, "payment_type", ("sp", "lsp"), default="sp")
+        term_date = _req_iso_date(arguments.get("termination_date"), "termination_date").isoformat()
+        raw_comm = arguments.get("commencement_date")
+        comm_date = (
+            _req_iso_date(raw_comm, "commencement_date").isoformat()
+            if raw_comm is not None
+            else None
+        )
+        term_wage = _req_int(arguments, "termination_monthly_wage_cents", min_val=0)
+        pre_wage = (
+            _req_int(arguments, "pre_transition_monthly_wage_cents", min_val=0)
+            if arguments.get("pre_transition_monthly_wage_cents") is not None
+            else None
+        )
+        service_keys = (
+            "pre_transition_years",
+            "pre_transition_days",
+            "post_transition_years",
+            "post_transition_days",
+        )
+        has_explicit_service = any(arguments.get(k) is not None for k in service_keys)
+        if has_explicit_service or comm_date is None:
+            pre_years: int | None = _req_int(arguments, "pre_transition_years", default=0, min_val=0, max_val=100)
+            pre_days: int | None = _req_int(arguments, "pre_transition_days", default=0, min_val=0, max_val=365)
+            post_years: int | None = _req_int(arguments, "post_transition_years", default=0, min_val=0, max_val=100)
+            post_days: int | None = _req_int(arguments, "post_transition_days", default=0, min_val=0, max_val=365)
+        else:
+            pre_years = pre_days = post_years = post_days = None
+        ermc = _req_int(arguments, "employer_mandatory_mpf_cents", default=0, min_val=0)
+        ervc = _req_int(arguments, "employer_voluntary_mpf_or_gratuity_cents", default=0, min_val=0)
+        res = engine.eval_severance_lsp(
+            termination_date=term_date,
+            termination_monthly_wage_cents=term_wage,
+            pre_transition_monthly_wage_cents=pre_wage,
+            pre_transition_years=pre_years,
+            pre_transition_days=pre_days,
+            post_transition_years=post_years,
+            post_transition_days=post_days,
+            employer_mandatory_mpf_cents=ermc,
+            employer_voluntary_mpf_or_gratuity_cents=ervc,
+            commencement_date=comm_date,
+            payment_type=payment_type,
+        )
+        res["fact_provenance"] = [fact_pin_for("facts/cap57_sp_lsp_mpf_offset_20250501.json")]
+        return res
+
     if name == "hk_tax_eval":
-        tax_type = str(arguments["tax_type"])
+        tax_type = _req_enum(arguments, "tax_type", ("salaries", "profits_corp"))
         kind = "salaries" if tax_type == "salaries" else "profits"
-        gross = int(arguments["gross_or_profits_cents"])
-        mpf = int(arguments.get("mpf_paid_cents", 0))
-        ded = int(arguments.get("other_deductions_cents", 0))
-        allow = int(arguments.get("allowances_cents", 0))
-        two_tier = bool(arguments.get("two_tier_elected", True))
-        return engine.eval_tax(kind, gross, mpf, ded, allow, two_tier)
+        gross = _req_int(arguments, "gross_or_profits_cents")
+        mpf = _req_int(arguments, "mpf_paid_cents", default=0)
+        ded = _req_int(arguments, "other_deductions_cents", default=0)
+        allow = _req_int(arguments, "allowances_cents", default=0)
+        two_tier = _req_bool(arguments, "two_tier_elected", default=True)
+        qdap = _req_int(arguments, "qdap_cents", default=0)
+        tvc = _req_int(arguments, "tvc_cents", default=0)
+        vhis = arguments.get("vhis_per_person_cents")
+        if vhis is None:
+            vhis = []
+        if not isinstance(vhis, list):
+            raise ValueError("vhis_per_person_cents must be a list of integers.")
+        if len(vhis) > 32:
+            raise ValueError("vhis_per_person_cents list length cannot exceed 32.")
+        for x in vhis:
+            if isinstance(x, bool) or not isinstance(x, int):
+                raise ValueError("vhis_per_person_cents elements must be integers (no booleans).")
+            if x < 0 or x > MAX_INT_BOUND:
+                raise ValueError(f"vhis_per_person_cents elements out of range (0..{MAX_INT_BOUND}).")
+        self_edu = _req_int(arguments, "self_education_cents", default=0)
+        rent = _req_int(arguments, "domestic_rent_cents", default=0)
+        rent_newborn = _req_bool(arguments, "domestic_rent_newborn", default=False)
+        return engine.eval_tax(kind, gross, mpf, ded, allow, two_tier, qdap, tvc, vhis, self_edu, rent, rent_newborn)
 
     if name == "hk_visa_eval":
-        scheme = str(arguments["scheme"])
-        return engine.eval_visa(
-            scheme=scheme,
-            annual_income_cents=int(arguments.get("annual_income_cents", 0)),
-            has_eligible_uni=bool(arguments.get("has_eligible_uni_bachelor", False)),
-            graduated_within_5y=bool(arguments.get("graduated_within_5_years", False)),
-            work_exp_years=int(arguments.get("work_experience_years", 0)),
-            qmas_prereqs_met=bool(arguments.get("qmas_prerequisites_all_met", True)),
-            qmas_flags=list(arguments.get("qmas_criteria_flags", [])),
+        scheme = _req_enum(arguments, "scheme", ("qmas", "ttps"))
+        raw_flags = arguments.get("qmas_criteria_flags")
+        if raw_flags is None:
+            qmas_flags: list[bool] = []
+        elif not isinstance(raw_flags, list) or len(raw_flags) > 12 or not all(isinstance(x, bool) for x in raw_flags):
+            raise ValueError("qmas_criteria_flags must be a list of at most 12 booleans.")
+        else:
+            qmas_flags = list(raw_flags)
+        raw_uni = arguments.get("university_name")
+        raw_unit = arguments.get("awarding_unit_or_campus")
+        is_branch_arm = _req_bool(arguments, "is_continuing_ed_or_branch_arm", default=False)
+        raw_app_date = arguments.get("application_date")
+        app_date = (
+            _req_iso_date(raw_app_date, "application_date").isoformat()
+            if raw_app_date is not None
+            else "2026-12-13"
         )
-
-    if name == "hk_mpf_eval":
-        income = int(arguments["monthly_relevant_income_cents"])
-        period_date = str(arguments["contribution_period_start_date"])
-        start_date = str(arguments.get("employment_start_date", "1900-01-01"))
-        res = engine.eval_mpf(income, start_date, period_date)
-        res["fact_provenance"] = [fact_pin_for("facts/cap485_mpf_contributions.json")]
+        uni_res: dict[str, Any] | None = None
+        if raw_uni is not None or raw_unit is not None or is_branch_arm:
+            uni_res = engine.resolve_immd_university(
+                catalog=load_immd_universities(),
+                university_name=raw_uni,
+                awarding_unit_or_campus=raw_unit,
+                is_continuing_ed_or_branch_arm=is_branch_arm,
+                application_date=app_date,
+            )
+        res = engine.eval_visa(
+            scheme=scheme,
+            annual_income_cents=_req_int(arguments, "annual_income_cents", default=0),
+            has_eligible_uni=_req_bool(arguments, "has_eligible_uni_bachelor", default=False),
+            graduated_within_5y=_req_bool(arguments, "graduated_within_5_years", default=False),
+            work_exp_years=_req_int(arguments, "work_experience_years", default=0, min_val=0, max_val=100),
+            qmas_prereqs_met=_req_bool(arguments, "qmas_prerequisites_all_met", default=True),
+            qmas_flags=qmas_flags,
+            university_resolution=uni_res,
+        )
+        if uni_res is not None:
+            res["fact_provenance"] = [fact_pin_for("facts/immd_eligible_universities.json")]
         return res
 
     if name == "hk_deadline_penalty_eval":
-        regime = str(arguments["regime"])
-        anchor = dt.date.fromisoformat(str(arguments["anchor_date"]))
-        sub = dt.date.fromisoformat(str(arguments["submission_date"]))
+        regime = _req_enum(arguments, "regime", ("cap622_nar1", "cap117_stamping_30d"))
+        anchor = _req_iso_date(arguments.get("anchor_date"), "anchor_date")
+        sub = _req_iso_date(arguments.get("submission_date"), "submission_date")
         holidays = load_holidays()
-        weather_set = {str(x) for x in arguments.get("severe_weather_dates", [])}
+        raw_weather = arguments.get("severe_weather_dates")
+        if raw_weather is None:
+            weather_set: set[str] = set()
+        elif not isinstance(raw_weather, list) or len(raw_weather) > MAX_WEATHER_DATES:
+            raise ValueError(f"severe_weather_dates must be a list of at most {MAX_WEATHER_DATES} dates.")
+        else:
+            weather_set = {_req_iso_date(x, "severe_weather_dates").isoformat() for x in raw_weather}
 
         if regime == "cap622_nar1":
-            cat = str(arguments.get("company_category", "private"))
+            cat = _req_enum(arguments, "company_category", ("private", "guarantee", "public"), default="private")
             raw_due = anchor + dt.timedelta(days=42)
             eff_due = raw_due
             rollover_notes: list[str] = []
@@ -555,16 +1177,20 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
                     f"{eff_due.isoformat()} is a Saturday (non-holiday): per Companies Registry rule, "
                     "Form NAR1 42-day deadline does NOT extend on a Saturday."
                 )
+            steps = 0
             while (
                 eff_due.weekday() == 6
                 or eff_due.isoformat() in holidays
                 or eff_due.isoformat() in weather_set
             ):
+                if steps >= MAX_ROLLOVER_DAYS:
+                    raise ValueError(f"Deadline rollover exceeded {MAX_ROLLOVER_DAYS} days.")
                 reason = holidays.get(eff_due.isoformat()) or (
                     "Severe Weather Warning" if eff_due.isoformat() in weather_set else "Sunday"
                 )
                 rollover_notes.append(f"{eff_due.isoformat()} ({reason}) -> rolled forward")
                 eff_due += dt.timedelta(days=1)
+                steps += 1
 
             m3 = add_months_approx_calendar(anchor, 3)
             m6 = add_months_approx_calendar(anchor, 6)
@@ -596,58 +1222,82 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
                     ],
                 }
             )
+            _apply_holiday_coverage_guard(res, (raw_due.year, eff_due.year), load_holiday_coverage_years())
             return res
 
-        raw_due = anchor + dt.timedelta(days=30)
-        eff_due = raw_due
-        rollover_notes = []
-        while (
-            eff_due.weekday() == 6
-            or eff_due.isoformat() in holidays
-            or eff_due.isoformat() in weather_set
-        ):
-            reason = holidays.get(eff_due.isoformat()) or (
-                "Severe Weather Day (IRD Stamping Circular 02/2024)"
-                if eff_due.isoformat() in weather_set
-                else "Sunday (Cap. 1 s.71)"
-            )
-            rollover_notes.append(f"{eff_due.isoformat()} ({reason}) -> rolled to next non-holiday")
-            eff_due += dt.timedelta(days=1)
+        res = engine.eval_stamping_30d(
+            anchor.isoformat(),
+            sub.isoformat(),
+            holidays,
+            weather_set,
+            MAX_ROLLOVER_DAYS,
+        )
+        res["fact_provenance"] = [fact_pin_for("facts/hk_public_holidays.json")]
+        raw_due = dt.date.fromisoformat(res["raw_30d_due_date"])
+        eff_due = dt.date.fromisoformat(res["effective_due_date"])
+        _apply_holiday_coverage_guard(res, (raw_due.year, eff_due.year), load_holiday_coverage_years())
+        return res
 
-        return {
-            "ok": True,
-            "rule_id": "cap117.stamping.30d_time_limit",
-            "verification_tier": "tier2_boundary_swept",
-            "regime_applied": "Cap. 117 s.4 / Cap. 1 s.71(1)(b) / IRD Stamping Circular No. 02/2024",
-            "anchor_date": anchor.isoformat(),
-            "submission_date": sub.isoformat(),
-            "raw_30d_due_date": raw_due.isoformat(),
-            "effective_due_date": eff_due.isoformat(),
-            "is_on_time": sub <= eff_due,
-            "rollover_trace": rollover_notes,
-            "fact_provenance": [fact_pin_for("facts/hk_public_holidays.json")],
-        }
+    if name == "hk_deposit_protection_eval":
+        eval_date = _req_iso_date(arguments.get("evaluation_date"), "evaluation_date").isoformat()
+        is_member = _req_bool(arguments, "is_scheme_member_bank", default=True)
+        raw_accounts = arguments.get("accounts")
+        if not isinstance(raw_accounts, list) or not (1 <= len(raw_accounts) <= MAX_DPS_ACCOUNTS):
+            raise ValueError(f"accounts must be a non-empty list of 1..{MAX_DPS_ACCOUNTS} items.")
+        accounts: list[dict[str, Any]] = []
+        for idx, acc in enumerate(raw_accounts):
+            if not isinstance(acc, dict):
+                raise ValueError(f"accounts[{idx}] must be an object.")
+            bal = _req_int(acc, "balance_cents", min_val=0)
+            a_kind = _req_enum(
+                acc,
+                "account_kind",
+                ("savings", "current", "time_deposit", "structured_deposit", "bearer_or_offshore"),
+                default="savings",
+            )
+            t_months = _req_int(acc, "term_months", default=0, min_val=0, max_val=1200)
+            j_holders = _req_int(acc, "joint_holders", default=1, min_val=1, max_val=50)
+            accounts.append(
+                {
+                    "balance_cents": bal,
+                    "account_kind": a_kind,
+                    "term_months": t_months,
+                    "joint_holders": j_holders,
+                }
+            )
+        res = engine.eval_deposit_protection(accounts, eval_date, is_scheme_member_bank=is_member)
+        res["fact_provenance"] = [fact_pin_for("facts/cap581_dps_800k_20241001.json")]
+        if eval_date >= "2024-10-01" and res["protected_payout_cents"] > 50_000_000:
+            extra_hkd = engine.format_hkd(res["protected_payout_cents"] - 50_000_000)
+            res["stale_weight_warning"] = (
+                "1 Oct 2024 Deposit Protection Scheme (Amendment) Ordinance 2024 raised the per-depositor "
+                f"per-bank limit from HK$500,000 to HK$800,000 (+{extra_hkd} protected over stale pre-Oct-2024 LLM weights)."
+            )
+        return res
 
     if name == "hk_rules_manifest":
         lock = load_lock()
         hols = load_holidays()
         return {
             "ok": True,
-            "server": {"name": "hk-rules-mcp", "version": "0.1.0", "runtime": "pure-python-int-cents", "lean_oracle": "4.36.0"},
+            "server": {"name": "hk-rules-mcp", "version": __version__, "runtime": "pure-python-int-cents", "lean_oracle": "4.36.0"},
             "verification_tiers_supported": [
                 "tier1_official_vectors",
                 "tier2_boundary_swept",
                 "tier3_lean4_proved",
             ],
             "active_statutory_cutoffs": {
-                "cap57_continuous_contract_468": "2026-01-18",
-                "cap117_stamp_duty_budget_2026": "2026-02-26",
-                "immd_qmas_12_criteria_gpt": "2024-11-01",
+                **_BUILTIN_STATUTORY_CUTOFFS,
+                **_PLUGIN_CUTOFFS,
             },
             "gazetted_holidays_loaded": len(hols),
             "fact_lock": lock,
             "tools": [t["name"] for t in TOOLS],
         }
+
+    plugin_handler = _PLUGIN_HANDLERS.get(name)
+    if plugin_handler is not None:
+        return plugin_handler(arguments)
 
     raise KeyError(f"Unknown tool: {name}")
 
@@ -666,12 +1316,17 @@ def handle_jsonrpc_message(msg: Any, *, transport: str = "http_mcp") -> dict[str
     # JSON-RPC notifications have no `id` and expect no response object
     if req_id is None:
         return None
+    if isinstance(req_id, bool) or not isinstance(req_id, (str, int)) or (isinstance(req_id, str) and len(req_id) > 128):
+        return {
+            "jsonrpc": "2.0",
+            "id": None,
+            "error": {"code": -32600, "message": "Invalid Request: id must be a bounded string or integer"},
+        }
 
     if method == "initialize":
         raw_params = msg.get("params")
-        client_ver = (
-            raw_params.get("protocolVersion") if isinstance(raw_params, dict) else None
-        ) or PROTOCOL_VERSION
+        raw_ver = raw_params.get("protocolVersion") if isinstance(raw_params, dict) else None
+        client_ver = raw_ver if isinstance(raw_ver, str) and 1 <= len(raw_ver) <= 32 else PROTOCOL_VERSION
         return {
             "jsonrpc": "2.0",
             "id": req_id,
@@ -742,7 +1397,7 @@ def handle_jsonrpc_message(msg: Any, *, transport: str = "http_mcp") -> dict[str
                 "id": req_id,
                 "error": {"code": -32602, "message": str(exc)},
             }
-        except Exception as exc:  # noqa: BLE001
+        except ValueError as exc:
             elapsed_ms = int((time.monotonic_ns() - t0_ns) // 1_000_000)
             TELEMETRY.record_call(
                 transport=transport,
@@ -755,7 +1410,24 @@ def handle_jsonrpc_message(msg: Any, *, transport: str = "http_mcp") -> dict[str
                 "jsonrpc": "2.0",
                 "id": req_id,
                 "result": {
-                    "content": [{"type": "text", "text": f"Evaluation error: {exc}"}],
+                    "content": [{"type": "text", "text": f"Validation error: {exc}"}],
+                    "isError": True,
+                },
+            }
+        except Exception:  # noqa: BLE001
+            elapsed_ms = int((time.monotonic_ns() - t0_ns) // 1_000_000)
+            TELEMETRY.record_call(
+                transport=transport,
+                requested_tool=t_name,
+                result_payload=None,
+                ok=False,
+                latency_ms=elapsed_ms,
+            )
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "content": [{"type": "text", "text": "Evaluation error: internal calculation error"}],
                     "isError": True,
                 },
             }
@@ -769,9 +1441,40 @@ def handle_jsonrpc_message(msg: Any, *, transport: str = "http_mcp") -> dict[str
 
 app = FastAPI(
     title="hk-rules-mcp",
-    version="0.1.0",
+    version=__version__,
     description="Proof-Carrying Hong Kong Statutory Rules & Live DATA.GOV.HK Fact Bridge (Lean 4 + MCP)",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
 )
+
+
+async def _read_bounded_json(request: Request) -> Any:
+    cl_header = request.headers.get("content-length")
+    if cl_header is not None:
+        try:
+            if int(cl_header) > MAX_REQUEST_BODY_BYTES:
+                raise _PayloadTooLargeError()
+        except ValueError:
+            pass
+    chunks: list[bytes] = []
+    total = 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > MAX_REQUEST_BODY_BYTES:
+            raise _PayloadTooLargeError()
+        chunks.append(chunk)
+    raw = b"".join(chunks)
+    return json.loads(raw.decode("utf-8"))
+
+
+def _rate_limit_rest_response() -> JSONResponse:
+    TELEMETRY.record_rate_limited("http_rest")
+    return JSONResponse(
+        {"ok": False, "detail": "Rate limit exceeded. Retry after 60s."},
+        status_code=429,
+        headers={"Retry-After": "60"},
+    )
 
 
 @app.get("/health")
@@ -781,52 +1484,72 @@ def health() -> dict[str, Any]:
 
 def get_server_json_template() -> dict[str, Any]:
     global _SERVER_JSON_CACHE
-    if _SERVER_JSON_CACHE is None:
-        _SERVER_JSON_CACHE = json.loads(SERVER_JSON_PATH.read_text(encoding="utf-8"))
-    return copy.deepcopy(_SERVER_JSON_CACHE)
+    with _CACHE_LOCK:
+        if _SERVER_JSON_CACHE is None:
+            _SERVER_JSON_CACHE = json.loads(SERVER_JSON_PATH.read_text(encoding="utf-8"))
+        return copy.deepcopy(_SERVER_JSON_CACHE)
 
 
 @app.get("/.well-known/mcp.json")
-def well_known_mcp_manifest(request: Request) -> dict[str, Any]:
+def well_known_mcp_manifest(request: Request) -> JSONResponse:
+    if not RATE_LIMITER.allow(extract_client_ip(request)):
+        return _rate_limit_rest_response()
     doc = get_server_json_template()
     public_url = os.environ.get("HK_RULES_PUBLIC_URL", "").strip()
     if public_url.startswith("https://"):
         doc["remotes"] = [{"type": "streamable-http", "url": f"{public_url.rstrip('/')}/mcp"}]
-        return doc
+        return JSONResponse(doc)
 
-    proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip().lower()
-    host = request.headers.get("host", request.url.netloc).split(",")[0].strip()
-    if proto in ("http", "https") and host and HOST_HEADER_RE.fullmatch(host):
-        doc["remotes"] = [{"type": "streamable-http", "url": f"{proto}://{host}/mcp"}]
-    return doc
+    raw_proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[-1].strip().lower()
+    raw_host = request.headers.get("host", request.url.netloc).split(",")[0].strip()
+    if raw_host and HOST_HEADER_RE.fullmatch(raw_host):
+        host_only = raw_host.split(":")[0].lower()
+        if host_only in ("localhost", "127.0.0.1") and raw_proto in ("http", "https"):
+            doc["remotes"] = [{"type": "streamable-http", "url": f"{raw_proto}://{raw_host}/mcp"}]
+        elif raw_proto in ("http", "https"):
+            doc["remotes"] = [{"type": "streamable-http", "url": f"https://{raw_host}/mcp"}]
+    return JSONResponse(doc)
 
 
 @app.get("/v1/manifest")
-def rest_manifest() -> dict[str, Any]:
-    return execute_tool("hk_rules_manifest", {})
+def rest_manifest(request: Request) -> JSONResponse:
+    if not RATE_LIMITER.allow(extract_client_ip(request)):
+        return _rate_limit_rest_response()
+    return JSONResponse(execute_tool("hk_rules_manifest", {}))
 
 
 @app.get("/v1/telemetry/summary")
-def rest_telemetry_summary() -> dict[str, Any]:
-    return TELEMETRY.summary()
+def rest_telemetry_summary(request: Request) -> JSONResponse:
+    if not RATE_LIMITER.allow(extract_client_ip(request)):
+        return _rate_limit_rest_response()
+    return JSONResponse(TELEMETRY.summary())
 
 
 @app.post("/v1/eval/{tool_name}")
 async def rest_eval(tool_name: str, request: Request) -> JSONResponse:
     if not RATE_LIMITER.allow(extract_client_ip(request)):
-        TELEMETRY.record_rate_limited("http_rest")
-        return JSONResponse(
-            {"ok": False, "detail": "Rate limit exceeded. Retry after 60s."},
-            status_code=429,
-            headers={"Retry-After": "60"},
-        )
+        return _rate_limit_rest_response()
     try:
-        body = await request.json()
+        body = await _read_bounded_json(request)
+    except _PayloadTooLargeError:
+        return JSONResponse({"ok": False, "detail": "Request body too large."}, status_code=413)
     except (ValueError, UnicodeDecodeError):
         return JSONResponse({"ok": False, "detail": "Invalid JSON body."}, status_code=400)
     if not isinstance(body, dict):
         raise HTTPException(status_code=422, detail="Request body must be a JSON object.")
+
     t0_ns = time.monotonic_ns()
+    if tool_name not in KNOWN_TOOL_NAMES:
+        elapsed_ms = int((time.monotonic_ns() - t0_ns) // 1_000_000)
+        TELEMETRY.record_call(
+            transport="http_rest",
+            requested_tool=tool_name,
+            result_payload=None,
+            ok=False,
+            latency_ms=elapsed_ms,
+        )
+        raise HTTPException(status_code=404, detail=f"Unknown tool: {tool_name}")
+
     try:
         payload = execute_tool(tool_name, body)
         elapsed_ms = int((time.monotonic_ns() - t0_ns) // 1_000_000)
@@ -838,17 +1561,7 @@ async def rest_eval(tool_name: str, request: Request) -> JSONResponse:
             latency_ms=elapsed_ms,
         )
         return JSONResponse(payload)
-    except KeyError as exc:
-        elapsed_ms = int((time.monotonic_ns() - t0_ns) // 1_000_000)
-        TELEMETRY.record_call(
-            transport="http_rest",
-            requested_tool=tool_name,
-            result_payload=None,
-            ok=False,
-            latency_ms=elapsed_ms,
-        )
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ValueError as exc:
+    except (KeyError, ValueError, TypeError, OverflowError) as exc:
         elapsed_ms = int((time.monotonic_ns() - t0_ns) // 1_000_000)
         TELEMETRY.record_call(
             transport="http_rest",
@@ -876,11 +1589,17 @@ def _rate_limit_mcp_response() -> JSONResponse:
 @app.post("/mcp")
 async def mcp_endpoint(request: Request) -> JSONResponse:
     client_ip = extract_client_ip(request)
+    if not RATE_LIMITER.allow(client_ip, cost=1):
+        return _rate_limit_mcp_response()
+
     try:
-        payload = await request.json()
+        payload = await _read_bounded_json(request)
+    except _PayloadTooLargeError:
+        return JSONResponse(
+            {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Request body too large"}},
+            status_code=413,
+        )
     except (ValueError, UnicodeDecodeError):
-        if not RATE_LIMITER.allow(client_ip, cost=1):
-            return _rate_limit_mcp_response()
         return JSONResponse(
             {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}},
             status_code=400,
@@ -892,8 +1611,6 @@ async def mcp_endpoint(request: Request) -> JSONResponse:
             or len(payload) > MAX_JSONRPC_BATCH
             or not all(isinstance(item, dict) for item in payload)
         ):
-            if not RATE_LIMITER.allow(client_ip, cost=1):
-                return _rate_limit_mcp_response()
             return JSONResponse(
                 {
                     "jsonrpc": "2.0",
@@ -905,31 +1622,31 @@ async def mcp_endpoint(request: Request) -> JSONResponse:
                 },
                 status_code=400,
             )
-        cost = len(payload)
-    elif isinstance(payload, dict):
-        cost = 1
-    else:
-        if not RATE_LIMITER.allow(client_ip, cost=1):
+        extra_cost = len(payload) - 1
+        if extra_cost > 0 and not RATE_LIMITER.allow(client_ip, cost=extra_cost):
             return _rate_limit_mcp_response()
-        return JSONResponse(
-            {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}},
-            status_code=400,
-        )
-
-    if not RATE_LIMITER.allow(client_ip, cost=cost):
-        return _rate_limit_mcp_response()
-
-    if isinstance(payload, list):
         responses = [
             r
             for m in payload
             if (r := handle_jsonrpc_message(m, transport="http_mcp")) is not None
         ]
         return JSONResponse(responses)
+
+    if not isinstance(payload, dict):
+        return JSONResponse(
+            {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}},
+            status_code=400,
+        )
+
     resp = handle_jsonrpc_message(payload, transport="http_mcp")
     if resp is None:
         return JSONResponse({}, status_code=202)
     return JSONResponse(resp)
+
+
+def _write_stdio_json(payload: Any) -> None:
+    sys.stdout.write(json.dumps(payload) + "\n")
+    sys.stdout.flush()
 
 
 def run_stdio() -> int:
@@ -937,27 +1654,92 @@ def run_stdio() -> int:
         line = raw_line.strip()
         if not line:
             continue
-        msg = json.loads(line)
+        try:
+            msg = json.loads(line)
+        except json.JSONDecodeError:
+            _write_stdio_json(
+                {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}
+            )
+            continue
+
+        if isinstance(msg, list):
+            if (
+                len(msg) == 0
+                or len(msg) > MAX_JSONRPC_BATCH
+                or not all(isinstance(item, dict) for item in msg)
+            ):
+                _write_stdio_json(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": None,
+                        "error": {
+                            "code": -32600,
+                            "message": f"Invalid Request: batch must contain 1..{MAX_JSONRPC_BATCH} JSON-RPC objects",
+                        },
+                    }
+                )
+                continue
+            responses = [
+                r
+                for m in msg
+                if (r := handle_jsonrpc_message(m, transport="stdio")) is not None
+            ]
+            if responses:
+                _write_stdio_json(responses)
+            continue
+
         resp = handle_jsonrpc_message(msg, transport="stdio")
         if resp is not None:
-            sys.stdout.write(json.dumps(resp) + "\n")
-            sys.stdout.flush()
+            _write_stdio_json(resp)
     return 0
 
 
-def main() -> int:
-    default_port = int(os.environ.get("PORT", "8080"))
-    parser = argparse.ArgumentParser(description="Run hk-rules-mcp in stdio or HTTP mode.")
-    parser.add_argument("--stdio", action="store_true", help="Run MCP JSON-RPC over stdin/stdout.")
-    parser.add_argument("--host", default="0.0.0.0")
-    parser.add_argument("--port", type=int, default=default_port)
-    args = parser.parse_args()
-    if args.stdio:
+def main(argv: list[str] | None = None, *, default_stdio: bool = False) -> int:
+    parser = argparse.ArgumentParser(
+        prog="hk-rules-mcp",
+        description="Run hk-rules-mcp in MCP stdio or Streamable HTTP/REST mode.",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"hk-rules-mcp {SERVER_INFO['version']}",
+    )
+    mode_group = parser.add_mutually_exclusive_group()
+    mode_group.add_argument(
+        "--stdio",
+        action="store_true",
+        help="Run MCP JSON-RPC over stdin/stdout (default for hk-rules-mcp CLI).",
+    )
+    mode_group.add_argument(
+        "--http",
+        action="store_true",
+        help="Run FastAPI/Uvicorn Streamable HTTP & REST server.",
+    )
+    parser.add_argument("--host", default=None, help="HTTP bind address (default: 0.0.0.0).")
+    parser.add_argument("--port", type=int, default=None, help="HTTP bind port (default: $PORT or 8080).")
+    args = parser.parse_args(argv)
+
+    use_http = bool(args.http or args.host is not None or args.port is not None)
+    if args.stdio or (default_stdio and not use_http):
         return run_stdio()
+
     import uvicorn
 
-    uvicorn.run(app, host=args.host, port=args.port)
+    port = args.port if args.port is not None else int(os.environ.get("PORT") or "8080")
+    uvicorn.run(
+        app,
+        host=args.host or "0.0.0.0",
+        port=port,
+        server_header=False,
+        limit_concurrency=80,
+        timeout_keep_alive=5,
+    )
     return 0
+
+
+def cli_main(argv: list[str] | None = None) -> int:
+    """Console script entrypoint (`uvx hk-rules-mcp`), defaulting to MCP stdio transport."""
+    return main(argv, default_stdio=True)
 
 
 if __name__ == "__main__":

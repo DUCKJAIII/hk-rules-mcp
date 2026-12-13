@@ -1,7 +1,7 @@
 /-
   HKRules.Main
   Native CLI interface (`lake exe hk-rules`) invoked by:
-  1. The stateless MCP / HTTP server (`hk-rules stamp|emp468|tax|nar1|visa ...`)
+  1. The stateless MCP / HTTP server (`hk-rules stamp|emp468|tax|nar1|visa|dps ...`)
   2. The static GitHub Pages & `llms.txt` emitter (`hk-rules sample-grid`)
   3. The 5-gate CI referee (`hk-rules version`)
 -/
@@ -11,11 +11,15 @@ import HKRules
 open HKRules.Kernel.Money
 open HKRules.Kernel.EffectiveDate
 open HKRules.Kernel.Json
+open HKRules.Rules.IRD.CarriedInterest2026
 open HKRules.Rules.Cap117.StampDuty
+open HKRules.Rules.Cap117.StampingRollover
 open HKRules.Rules.Cap57.Continuous468
 open HKRules.Rules.Cap622.AnnualReturn
 open HKRules.Rules.IRD.Tax2026
 open HKRules.Rules.ImmD.TalentVisas
+open HKRules.Rules.Cap581.DepositProtection
+open HKRules.Rules.IRD.FundRoundTrip2026
 
 private def evalStampCli (kind : String) (cents : Nat) (dateStr : String) (extraNat : Nat) : String :=
   let d := (parseISO dateStr).getD cap117Budget2026Cutoff
@@ -58,6 +62,29 @@ private def evalStampCli (kind : String) (cents : Nat) (dateStr : String) (extra
       ("lean_theorems", jArr [
         jStr "HKRules.Rules.Cap117.StampDuty.scale3Post2026_monotone",
         jStr "HKRules.Rules.Cap117.StampDuty.scale2_ge_scale3_post2026"
+      ])
+    ]
+  else if kind == "scale1_part2" then
+    let duty := evalScale1Part2 cents
+    let s3Duty := evalScale3Post2026 cents
+    let band := describeScale1Part2Band cents
+    jObj [
+      ("ok", jBool true),
+      ("rule_id", jStr "cap117.avd.scale1_part2"),
+      ("effective_date_used", jStr d.toISO),
+      ("regime_applied", jStr "Historical Cap. 117 First Schedule Head 1(1)/(1A) Part 2 of Scale 1 (1.5% to 8.5%; 2013-02-23 to 2016-11-04 residential / 2013-02-23 to 2020-11-25 non-residential; repealed 2020-11-26)"),
+      ("consideration_cents", jNat cents),
+      ("duty_cents", jNat duty),
+      ("duty_hkd", jStr (formatHKD duty)),
+      ("scale3_duty_cents", jNat s3Duty),
+      ("band_explanation", jStr band),
+      ("lean_theorems", jArr [
+        jStr "HKRules.Rules.Cap117.StampDuty.scale1Part2_whole_dollar",
+        jStr "HKRules.Rules.Cap117.StampDuty.scale1Part2_govhk_schedule_benchmarks",
+        jStr "HKRules.Rules.Cap117.StampDuty.scale1Part2_legco_rounding_1hkd_anomaly",
+        jStr "HKRules.Rules.Cap117.StampDuty.scale1Part2_monotone",
+        jStr "HKRules.Rules.Cap117.StampDuty.scale1Part2_monotone_hk10",
+        jStr "HKRules.Rules.Cap117.StampDuty.scale1Part2_ge_scale3_above_6600hkd"
       ])
     ]
   else if kind == "stock" then
@@ -127,6 +154,71 @@ private def eval468Cli (spec : String) (priorWeeks : Nat) : String :=
     ])
   ]
 
+private def parseSignedInt (s : String) : Int :=
+  match s.trimAscii.toString.splitOn "-" with
+  | ["", magStr] =>
+    match String.toNat? magStr with
+    | some n => - (Int.ofNat n)
+    | none => 0
+  | [magStr] =>
+    Int.ofNat ((String.toNat? magStr).getD 0)
+  | _ => 0
+
+private def evalCarry2026Cli
+    (flagsMask : Nat) (scopeStr targetStr otherStr dateStr empStr opexStr mgrAllocStr empAllocStr : String) :
+    String :=
+  let fbit (k : Nat) : Bool := ((flagsMask >>> k) &&& 1) == 1
+  let scope := if scopeStr == "whole_fund" then WaterfallScope.wholeFund else WaterfallScope.pod
+  let d := (parseISO dateStr).getD cap112CarryReform2026Cutoff
+  let inp : Carry2026Input := {
+    isQualifyingFund := fbit 0
+    isQualifyingPayer := fbit 1
+    waterfallScope := scope
+    targetPodProfitCents := parseSignedInt targetStr
+    otherPodsNetCents := parseSignedInt otherStr
+    hasNonDiscretionarySpecifiedRight := fbit 2
+    hasSignificantNonAccrualRisk := fbit 3
+    isAttributableToCapitalOrMgmtFeePool := fbit 4
+    accrualDate := d
+    managerIsQualifyingPerson := fbit 5
+    managerHkQualifiedEmployees := (String.toNat? empStr).getD 0
+    managerHkOpexCents := (String.toNat? opexStr).getD 0
+    managerClaimsProfitsTaxConcession := fbit 6
+    employeePerformsHkImServices := fbit 7
+    paidViaEmployeeOwnedEntity := fbit 8
+    managerCarryAllocationCents := (String.toNat? mgrAllocStr).getD 0
+    employeeCarryAllocationCents := (String.toNat? empAllocStr).getD 0
+  }
+  let r := evalCarriedInterest2026 inp
+  let reasonJson :=
+    match r.disqualificationReason with
+    | some s => jStr s
+    | none => "null"
+  jObj [
+    ("ok", jBool true),
+    ("rule_id", jStr "ird.cap112.sch16d_carry_2026"),
+    ("verification_tier", jStr "tier3_lean4_proved"),
+    ("accrual_date", jStr d.toISO),
+    ("waterfall_scope", jStr (if scope == .wholeFund then "whole_fund" else "pod")),
+    ("eligible_carried_interest", jBool r.eligibleCarriedInterest),
+    ("relevant_reference_profit_cents", toString r.relevantReferenceProfitCents),
+    ("umbrella_fund_net_profit_cents", toString r.umbrellaFundNetProfitCents),
+    ("manager_substance_passed", jBool r.managerSubstancePassed),
+    ("employee_qualifies_for_salaries_concession", jBool r.employeeQualifiesForSalariesConcession),
+    ("manager_profits_tax_exempt_cents", jNat r.managerProfitsTaxExemptCents),
+    ("manager_taxable_carry_cents", jNat r.managerTaxableCarryCents),
+    ("employee_salaries_tax_excluded_cents", jNat r.employeeSalariesTaxExcludedCents),
+    ("employee_taxable_salaries_cents", jNat r.employeeTaxableSalariesCents),
+    ("disqualification_reason", reasonJson),
+    ("lean_theorems", jArr [
+      jStr "HKRules.Rules.IRD.CarriedInterest2026.pod_carry_non_tainting",
+      jStr "HKRules.Rules.IRD.CarriedInterest2026.gmt_employee_salaries_delinked",
+      jStr "HKRules.Rules.IRD.CarriedInterest2026.pre_april_2025_accrual_zero",
+      jStr "HKRules.Rules.IRD.CarriedInterest2026.carry_allocation_conservation",
+      jStr "HKRules.Rules.IRD.CarriedInterest2026.employee_holdco_preserves_salaries_exclusion"
+    ])
+  ]
+
 private def evalTaxCli (kind : String) (gross mpf ded allow : Nat) (twoTier : Bool) : String :=
   if kind == "salaries" then
     let (payable, prog, std) := evalSalariesTaxPayableCents gross mpf ded allow
@@ -186,6 +278,44 @@ private def evalNar1Cli (catStr : String) (bandIdx : Nat) : String :=
     ])
   ]
 
+private def parseIsoCsv (csv : String) : List YMD :=
+  let trimmed := csv.trimAscii.toString
+  if trimmed.isEmpty || trimmed == "-" || trimmed == "none" then
+    []
+  else
+    (trimmed.splitOn ",").filterMap parseISO
+
+private def evalStamping30dCli (anchorStr subStr holCsv weatherCsv : String) : String :=
+  match parseISO anchorStr, parseISO subStr with
+  | some anchor, some sub =>
+    let hols := parseIsoCsv holCsv
+    let weath := parseIsoCsv weatherCsv
+    match evalStamping30d? anchor sub hols weath 366 with
+    | some v =>
+      jObj [
+        ("ok", jBool true),
+        ("rule_id", jStr "cap117.stamping.30d_time_limit"),
+        ("verification_tier", jStr "tier3_lean4_proved"),
+        ("regime_applied", jStr "Cap. 117 s.4 / Cap. 1 s.71(1)(b) / IRD Stamping Circular No. 02/2024"),
+        ("anchor_date", jStr anchor.toISO),
+        ("submission_date", jStr sub.toISO),
+        ("raw_30d_due_date", jStr v.rawDue.toISO),
+        ("effective_due_date", jStr v.effectiveDue.toISO),
+        ("rollover_days", jNat v.rolloverDays),
+        ("is_on_time", jBool v.isOnTime),
+        ("lean_theorems", jArr [
+          jStr "HKRules.Rules.Cap117.StampingRollover.stamping_rollover_idempotent_unblocked",
+          jStr "HKRules.Rules.Cap117.StampingRollover.stamping_saturday_non_holiday_does_not_roll",
+          jStr "HKRules.Rules.Cap117.StampingRollover.stamping_rollover_non_regressing_and_bounded",
+          jStr "HKRules.Rules.Cap117.StampingRollover.stamping_rollover_lands_on_unblocked_day",
+          jStr "HKRules.Rules.Cap117.StampingRollover.ird_circular_02_2024_christmas_weather_chain"
+        ])
+      ]
+    | none =>
+      jObj [("ok", jBool false), ("error", jStr "Deadline rollover exceeded 366 days.")]
+  | _, _ =>
+    jObj [("ok", jBool false), ("error", jStr "Invalid anchor_date or submission_date ISO format.")]
+
 private def evalVisaCli (scheme : String) (a b c d : Nat) : String :=
   if scheme == "ttps" then
     let out := evalTtps a (b == 1) (c == 1) d
@@ -231,6 +361,109 @@ private def evalVisaCli (scheme : String) (a b c d : Nat) : String :=
       ("lean_theorems", jArr [jStr "HKRules.Rules.ImmD.TalentVisas.qmas_score_bounded"])
     ]
 
+private def parseAccountKind (s : String) : AccountKind :=
+  if s == "current" then .current
+  else if s == "time_deposit" then .timeDeposit
+  else if s == "structured_deposit" then .structuredDeposit
+  else if s == "bearer_or_offshore" then .bearerOrOffshore
+  else .savings
+
+private def parseDpsAccount (tok : String) : Option AccountEntry :=
+  match tok.splitOn ":" with
+  | [balStr, kindStr, termStr, holdersStr] =>
+    match String.toNat? balStr, String.toNat? termStr, String.toNat? holdersStr with
+    | some bal, some term, some holders =>
+      some {
+        balanceCents := bal
+        kind := parseAccountKind kindStr
+        termMonths := term
+        jointHolders := holders
+      }
+    | _, _, _ => none
+  | _ => none
+
+private def evalDpsCli (memberStr : String) (dateStr : String) (spec : String) : String :=
+  let isMember := memberStr == "1"
+  let d := (parseISO dateStr).getD cap581Dps800kCutoff
+  let isPost2024 := YMD.le cap581Dps800kCutoff d
+  let isPost2016 := YMD.le { year := 2016, month := 3, day := 24 } d
+  let trimmed := spec.trimAscii.toString
+  let parts := if trimmed.isEmpty || trimmed == "none" then [] else trimmed.splitOn ","
+  let accounts := parts.filterMap parseDpsAccount
+  let summary := evalDepositProtection isMember d accounts
+  let regime :=
+    if isPost2024 then
+      "Cap. 581 Deposit Protection Scheme (Amendment) Ordinance 2024 (HK$800,000 limit effective >= 2024-10-01; post-2016-03-24 gross-payout approach: liabilities owed to bank are not set off)"
+    else if isPost2016 then
+      "Cap. 581 Deposit Protection Scheme Ordinance (pre-2024-10-01 HK$500,000 historical limit; post-2016-03-24 gross-payout approach: liabilities owed to bank are not set off)"
+    else
+      "Cap. 581 Deposit Protection Scheme Ordinance (2011-01-01..2016-03-23 HK$500,000 historical limit; pre-2016-03-24 net set-off rules not modeled)"
+  jObj [
+    ("ok", jBool true),
+    ("rule_id", jStr "cap581.dps.per_bank_compensation"),
+    ("regime_applied", jStr regime),
+    ("evaluation_date", jStr d.toISO),
+    ("is_scheme_member_bank", jBool isMember),
+    ("statutory_limit_cents", jNat summary.statutoryLimitCents),
+    ("statutory_limit_hkd", jStr (formatHKD summary.statutoryLimitCents)),
+    ("total_eligible_cents", jNat summary.totalEligibleCents),
+    ("excluded_deposit_cents", jNat summary.excludedDepositCents),
+    ("protected_payout_cents", jNat summary.protectedPayoutCents),
+    ("protected_payout_hkd", jStr (formatHKD summary.protectedPayoutCents)),
+    ("uninsured_excess_cents", jNat summary.uninsuredExcessCents),
+    ("cap_binding", jBool summary.capBinding),
+    ("lean_theorems", jArr [
+      jStr "HKRules.Rules.Cap581.DepositProtection.dps_payout_le_statutory_limit",
+      jStr "HKRules.Rules.Cap581.DepositProtection.dps_payout_le_eligible_principal",
+      jStr "HKRules.Rules.Cap581.DepositProtection.dps_joint_equal_share_conservation",
+      jStr "HKRules.Rules.Cap581.DepositProtection.dps_payout_monotone_in_eligible",
+      jStr "HKRules.Rules.Cap581.DepositProtection.dps_over_60m_time_deposit_excluded",
+      jStr "HKRules.Rules.Cap581.DepositProtection.dps_cutoff_2024_10_01_jump"
+    ])
+  ]
+
+private def parseInvestorCategory (s : String) : InvestorCategory :=
+  if s == "hk_natural_person" then .hkNaturalPerson
+  else if s == "exempt_fund_or_spe" then .exemptFundOrSpe
+  else if s == "non_resident" then .nonResident
+  else .hkResidentCorpOrTrust
+
+private def evalRoundtrip2026Cli
+    (catStr : String) (bps flagsMask loanCents metalCents otherCents : Nat) : String :=
+  let fbit (k : Nat) : Bool := ((flagsMask >>> k) &&& 1) == 1
+  let inp : RoundTrip2026Input := {
+    investorCategory := parseInvestorCategory catStr
+    beneficialInterestBps := bps
+    isAssociateOrController := fbit 0
+    carriesOnHkFiInsurerOrMoneylenderBiz := fbit 1
+    carriesOnHkBullionTradingBiz := fbit 2
+    fundLoanProfitCents := loanCents
+    fundPreciousMetalProfitCents := metalCents
+    fundOtherSch16cProfitCents := otherCents
+  }
+  let r := evalFundRoundTrip2026 inp
+  jObj [
+    ("ok", jBool true),
+    ("rule_id", jStr "ird.cap112.fund_roundtrip_2026"),
+    ("verification_tier", jStr "tier3_lean4_proved"),
+    ("excluded_from_general_s20ax", jBool r.excludedFromGeneralS20ax),
+    ("general_s20ax_triggered", jBool r.generalS20axTriggered),
+    ("specific_loan_triggered", jBool r.specificLoanTriggered),
+    ("specific_bullion_triggered", jBool r.specificBullionTriggered),
+    ("deemed_loan_profit_cents", jNat r.deemedLoanProfitCents),
+    ("deemed_bullion_profit_cents", jNat r.deemedBullionProfitCents),
+    ("deemed_other_profit_cents", jNat r.deemedOtherProfitCents),
+    ("total_deemed_assessable_cents", jNat r.totalDeemedAssessableCents),
+    ("investor_total_share_cents", jNat r.investorTotalShareCents),
+    ("investor_exempt_share_cents", jNat r.investorExemptShareCents),
+    ("lean_theorems", jArr [
+      jStr "HKRules.Rules.IRD.FundRoundTrip2026.natural_person_fund_of_one_zero_general_deeming",
+      jStr "HKRules.Rules.IRD.FundRoundTrip2026.specific_loan_20pct_isolates_non_loan_sleeves",
+      jStr "HKRules.Rules.IRD.FundRoundTrip2026.roundtrip_investor_deemed_le_share",
+      jStr "HKRules.Rules.IRD.FundRoundTrip2026.roundtrip_single_taxation_upper_bound"
+    ])
+  ]
+
 private def emitBoundaryGrid : String :=
   let pricesHKD : List Nat := [
     3000000, 4000000, 4200000, 4323780, 4500000, 4600000, 4935480,
@@ -261,14 +494,26 @@ def main (args : List String) : IO UInt32 := do
     let prior := (String.toNat? priorStr).getD 0
     IO.println (eval468Cli spec prior)
     return 0
+  | ["carry2026", flagsStr, scopeStr, targetStr, otherStr, dateStr, empStr, opexStr, mgrAllocStr, empAllocStr] =>
+    IO.println (evalCarry2026Cli ((String.toNat? flagsStr).getD 0) scopeStr targetStr otherStr dateStr empStr opexStr mgrAllocStr empAllocStr)
+    return 0
   | ["tax", kind, gStr, mStr, dStr, aStr, twoTierStr] =>
     IO.println (evalTaxCli kind ((String.toNat? gStr).getD 0) ((String.toNat? mStr).getD 0) ((String.toNat? dStr).getD 0) ((String.toNat? aStr).getD 0) (twoTierStr == "1"))
     return 0
   | ["nar1", catStr, bandStr] =>
     IO.println (evalNar1Cli catStr ((String.toNat? bandStr).getD 0))
     return 0
+  | ["stamping30d", anchorStr, subStr, holCsv, weatherCsv] =>
+    IO.println (evalStamping30dCli anchorStr subStr holCsv weatherCsv)
+    return 0
   | ["visa", scheme, aStr, bStr, cStr, dStr] =>
     IO.println (evalVisaCli scheme ((String.toNat? aStr).getD 0) ((String.toNat? bStr).getD 0) ((String.toNat? cStr).getD 0) ((String.toNat? dStr).getD 0))
+    return 0
+  | ["dps", memberStr, dateStr, spec] =>
+    IO.println (evalDpsCli memberStr dateStr spec)
+    return 0
+  | ["roundtrip2026", catStr, bpsStr, flagsStr, loanStr, metalStr, otherStr] =>
+    IO.println (evalRoundtrip2026Cli catStr ((String.toNat? bpsStr).getD 0) ((String.toNat? flagsStr).getD 0) ((String.toNat? loanStr).getD 0) ((String.toNat? metalStr).getD 0) ((String.toNat? otherStr).getD 0))
     return 0
   | ["sample-grid"] =>
     IO.println emitBoundaryGrid
@@ -277,5 +522,5 @@ def main (args : List String) : IO UInt32 := do
     IO.println "{\"name\": \"hk-rules-mcp\", \"version\": \"0.1.0\", \"lean\": \"4.36.0\"}"
     return 0
   | _ =>
-    IO.eprintln "Usage: hk-rules <stamp|emp468|tax|nar1|visa|sample-grid|version> ..."
+    IO.eprintln "Usage: hk-rules <stamp|emp468|carry2026|tax|nar1|stamping30d|visa|dps|roundtrip2026|sample-grid|version> ..."
     return 1

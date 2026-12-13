@@ -24,12 +24,23 @@ def ceil_div_dollar_cents(num: int, den: int) -> int:
 
 
 def parse_ymd_key(iso_str: str) -> tuple[int, str]:
-    parts = iso_str.strip().split("-")
-    if len(parts) == 3 and all(p.isdigit() for p in parts):
-        y, m, d = int(parts[0]), int(parts[1]), int(parts[2])
-        if 1900 <= y and 1 <= m <= 12 and 1 <= d <= 31:
-            return (y * 10000 + m * 100 + d, f"{y}-{m:02d}-{d:02d}")
-    return (20260226, "2026-02-26")
+    if not isinstance(iso_str, str):
+        raise ValueError("Date must be a YYYY-MM-DD string.")
+    s = iso_str.strip()
+    parts = s.split("-")
+    if (
+        len(parts) != 3
+        or len(parts[0]) != 4
+        or len(parts[1]) != 2
+        or len(parts[2]) != 2
+        or not all(p.isascii() and p.isdigit() for p in parts)
+    ):
+        raise ValueError(f"Invalid ISO date (expected YYYY-MM-DD): {iso_str!r}")
+    y, m, d = int(parts[0]), int(parts[1]), int(parts[2])
+    if not (1900 <= y <= 2100):
+        raise ValueError(f"Date year out of supported range (1900..2100): {iso_str!r}")
+    dt.date(y, m, d)
+    return (y * 10000 + m * 100 + d, f"{y:04d}-{m:02d}-{d:02d}")
 
 
 B_4M = 400_000_000
@@ -98,6 +109,71 @@ def eval_scale3_post2026(p: int) -> int:
     return ceil_div_dollar_cents(p * 17, 40_000)
 
 
+S1P2_2M = 200_000_000
+S1P2_2_17647M = 217_647_000
+S1P2_3M = 300_000_000
+S1P2_3_29033M = 329_033_000
+S1P2_4M = 400_000_000
+S1P2_4_42858M = 442_858_000
+S1P2_6M = 600_000_000
+S1P2_6_72M = 672_000_000
+S1P2_20M = 2_000_000_000
+S1P2_21_73913M = 2_173_913_000
+
+
+def eval_scale1_part2(p: int) -> int:
+    """Evaluate historical Cap. 117 First Schedule Head 1(1)/(1A) Part 2 of Scale 1 (1.5% to 8.5%).
+
+    In force 2013-02-23 to 2016-11-04 (residential; replaced 2016-11-05 and aligned to Scale 2
+    since 2024-02-28) and 2013-02-23 to 2020-11-25 (non-residential); repealed 2020-11-26.
+    """
+    if p <= S1P2_2M:
+        return ceil_div_dollar_cents(p * 3, 20_000)
+    if p <= S1P2_2_17647M:
+        return 3_000_000 + ceil_div_dollar_cents(p - S1P2_2M, 500)
+    if p <= S1P2_3M:
+        return ceil_div_dollar_cents(p * 3, 10_000)
+    if p <= S1P2_3_29033M:
+        return 9_000_000 + ceil_div_dollar_cents(p - S1P2_3M, 500)
+    if p <= S1P2_4M:
+        return ceil_div_dollar_cents(p * 9, 20_000)
+    if p <= S1P2_4_42858M:
+        return 18_000_000 + ceil_div_dollar_cents(p - S1P2_4M, 500)
+    if p <= S1P2_6M:
+        return ceil_div_dollar_cents(p * 3, 5_000)
+    if p <= S1P2_6_72M:
+        return 36_000_000 + ceil_div_dollar_cents(p - S1P2_6M, 500)
+    if p <= S1P2_20M:
+        return ceil_div_dollar_cents(p * 3, 4_000)
+    if p <= S1P2_21_73913M:
+        return 150_000_000 + ceil_div_dollar_cents(p - S1P2_20M, 500)
+    return ceil_div_dollar_cents(p * 17, 20_000)
+
+
+def describe_scale1_part2_band(p: int) -> str:
+    if p <= S1P2_2M:
+        return "Up to HK$2,000,000: 1.5% rounded up to nearest HK$1"
+    if p <= S1P2_2_17647M:
+        return "Marginal relief HK$2,000,001 to HK$2,176,470: HK$30,000 + 20% of excess over HK$2,000,000"
+    if p <= S1P2_3M:
+        return "HK$2,176,471 to HK$3,000,000: 3.0% rounded up to nearest HK$1"
+    if p <= S1P2_3_29033M:
+        return "Marginal relief HK$3,000,001 to HK$3,290,330: HK$90,000 + 20% of excess over HK$3,000,000"
+    if p <= S1P2_4M:
+        return "HK$3,290,331 to HK$4,000,000: 4.5% rounded up to nearest HK$1"
+    if p <= S1P2_4_42858M:
+        return "Marginal relief HK$4,000,001 to HK$4,428,580: HK$180,000 + 20% of excess over HK$4,000,000"
+    if p <= S1P2_6M:
+        return "HK$4,428,581 to HK$6,000,000: 6.0% rounded up to nearest HK$1"
+    if p <= S1P2_6_72M:
+        return "Marginal relief HK$6,000,001 to HK$6,720,000: HK$360,000 + 20% of excess over HK$6,000,000"
+    if p <= S1P2_20M:
+        return "HK$6,720,001 to HK$20,000,000: 7.5% rounded up to nearest HK$1"
+    if p <= S1P2_21_73913M:
+        return "Marginal relief HK$20,000,001 to HK$21,739,130: HK$1,500,000 + 20% of excess over HK$20,000,000"
+    return "Above HK$21,739,130: 8.5% rounded up to nearest HK$1"
+
+
 def describe_scale2_post2026_band(p: int) -> str:
     if p <= B_4M:
         return "Up to HK$4,000,000: fixed HK$100"
@@ -126,7 +202,288 @@ def describe_scale2_post2026_band(p: int) -> str:
     return "Above HK$109,574,470: 6.5% rounded up to nearest HK$1"
 
 
+HA_SCHEMES: tuple[str, ...] = (
+    "prh",
+    "hos_white_form",
+    "wsm_white_form",
+    "hos_green_form",
+    "gsh_green_form",
+)
+HA_MPF_MIN_RELEVANT_INCOME_CENTS = 710_000
+HA_MPF_MAX_DEDUCTION_PER_EARNER_CENTS = 150_000
+HA_MAX_EARNERS = 16
+
+HA_PRH_ORDINARY_2026_27: dict[int, tuple[int, int]] = {
+    1: (1_323_000, 29_500_000),
+    2: (2_068_000, 40_000_000),
+    3: (2_587_000, 52_100_000),
+    4: (3_202_000, 60_800_000),
+    5: (4_015_000, 67_500_000),
+    6: (4_662_000, 73_100_000),
+    7: (5_140_000, 78_100_000),
+    8: (5_747_000, 81_600_000),
+    9: (6_338_000, 90_400_000),
+    10: (6_915_000, 97_400_000),
+}
+
+HA_PRH_NON_RELATED_ELDERLY_2026_27: dict[int, tuple[int, int]] = {
+    2: (2_482_000, 80_000_000),
+    3: (3_104_000, 104_200_000),
+    4: (3_842_000, 121_600_000),
+    5: (4_818_000, 135_000_000),
+    6: (5_894_000, 146_200_000),
+    7: (6_168_000, 156_200_000),
+    8: (6_896_000, 163_200_000),
+    9: (7_606_000, 180_800_000),
+    10: (8_298_000, 194_800_000),
+}
+
+HA_WHITE_FORM_1P_LIMITS_CENTS: tuple[int, int] = (3_000_000, 61_500_000)
+HA_WHITE_FORM_2P_PLUS_LIMITS_CENTS: tuple[int, int] = (6_000_000, 123_000_000)
+
+
+def calc_statutory_employee_mpf_cents(monthly_gross_cents: int) -> int:
+    if monthly_gross_cents < 0:
+        raise ValueError("Earner monthly gross income must be non-negative.")
+    if monthly_gross_cents < HA_MPF_MIN_RELEVANT_INCOME_CENTS:
+        return 0
+    ded = (monthly_gross_cents * 5 + 50) // 100
+    if ded > HA_MPF_MAX_DEDUCTION_PER_EARNER_CENTS:
+        return HA_MPF_MAX_DEDUCTION_PER_EARNER_CENTS
+    return ded
+
+
+def eval_housing(
+    scheme: str,
+    household_size: int,
+    monthly_gross_income_cents: int | None = None,
+    mandatory_mpf_deduction_cents: int | None = None,
+    earner_monthly_gross_incomes_cents: list[int] | None = None,
+    net_asset_cents: int | None = None,
+    application_date: str = "2026-04-01",
+    all_elderly_60_plus: bool = False,
+    is_non_related_elderly: bool = False,
+    unborn_children_16w_plus: int = 0,
+    owns_hk_domestic_property: bool = False,
+    has_valid_green_form_or_prh_tenancy: bool = False,
+    ha_limits: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    if scheme not in HA_SCHEMES:
+        raise ValueError(f"Unsupported housing scheme: {scheme!r}")
+    if household_size < 1:
+        raise ValueError("household_size must be at least 1.")
+    if unborn_children_16w_plus < 0:
+        raise ValueError("unborn_children_16w_plus must be non-negative.")
+
+    d_key, d_iso = parse_ymd_key(application_date)
+    if scheme == "prh" and d_key < 20260401:
+        raise ValueError("PRH 2026/27 schedule requires application_date >= 2026-04-01.")
+
+    is_green_form = scheme in ("hos_green_form", "gsh_green_form")
+    effective_size = household_size + unborn_children_16w_plus
+    size_bucket = 10 if effective_size >= 10 else effective_size
+
+    per_earner_mpf: list[int] | None = None
+    if earner_monthly_gross_incomes_cents is not None:
+        if (
+            not isinstance(earner_monthly_gross_incomes_cents, list)
+            or len(earner_monthly_gross_incomes_cents) == 0
+            or len(earner_monthly_gross_incomes_cents) > HA_MAX_EARNERS
+        ):
+            raise ValueError(f"earner_monthly_gross_incomes_cents must be a list of 1..{HA_MAX_EARNERS} integers.")
+        for g in earner_monthly_gross_incomes_cents:
+            if isinstance(g, bool) or not isinstance(g, int) or g < 0:
+                raise ValueError("Each item in earner_monthly_gross_incomes_cents must be a non-negative integer.")
+        total_gross_cents = sum(earner_monthly_gross_incomes_cents)
+        if monthly_gross_income_cents is not None and monthly_gross_income_cents != total_gross_cents:
+            raise ValueError("monthly_gross_income_cents conflicts with sum(earner_monthly_gross_incomes_cents).")
+        per_earner_mpf = [calc_statutory_employee_mpf_cents(g) for g in earner_monthly_gross_incomes_cents]
+        auto_mpf_total = sum(per_earner_mpf)
+        if mandatory_mpf_deduction_cents is None:
+            deductible_mpf_cents = auto_mpf_total
+        else:
+            if mandatory_mpf_deduction_cents < 0:
+                raise ValueError("mandatory_mpf_deduction_cents must be non-negative.")
+            deductible_mpf_cents = (
+                mandatory_mpf_deduction_cents
+                if mandatory_mpf_deduction_cents <= auto_mpf_total
+                else auto_mpf_total
+            )
+    else:
+        if monthly_gross_income_cents is None:
+            if is_green_form:
+                total_gross_cents = 0
+            else:
+                raise ValueError("Either monthly_gross_income_cents or earner_monthly_gross_incomes_cents is required.")
+        else:
+            if monthly_gross_income_cents < 0:
+                raise ValueError("monthly_gross_income_cents must be non-negative.")
+            total_gross_cents = monthly_gross_income_cents
+
+        if mandatory_mpf_deduction_cents is None:
+            deductible_mpf_cents = 0
+        else:
+            if mandatory_mpf_deduction_cents < 0:
+                raise ValueError("mandatory_mpf_deduction_cents must be non-negative.")
+            five_pct_cap = (total_gross_cents * 5 + 50) // 100
+            household_earner_cap = max(1, household_size) * HA_MPF_MAX_DEDUCTION_PER_EARNER_CENTS
+            cap = five_pct_cap if five_pct_cap <= household_earner_cap else household_earner_cap
+            deductible_mpf_cents = mandatory_mpf_deduction_cents if mandatory_mpf_deduction_cents <= cap else cap
+
+    assessable_monthly_income_cents = max(0, total_gross_cents - deductible_mpf_cents)
+
+    if net_asset_cents is None:
+        if is_green_form:
+            resolved_net_asset_cents = 0
+        else:
+            raise ValueError("Missing required integer field: net_asset_cents")
+    else:
+        if net_asset_cents < 0:
+            raise ValueError("net_asset_cents must be non-negative.")
+        resolved_net_asset_cents = net_asset_cents
+
+    income_limit_cents: int | None
+    asset_limit_cents: int | None
+    if scheme == "prh":
+        if is_non_related_elderly:
+            if effective_size < 2:
+                raise ValueError("Non-related elderly PRH households require effective household size >= 2.")
+            if ha_limits is not None:
+                nre_map = {
+                    int(r["household_size"]): (
+                        int(r["monthly_income_limit_cents"]),
+                        int(r["net_asset_limit_cents"]),
+                    )
+                    for r in ha_limits["prh_non_related_elderly_2026_27"]
+                }
+                income_limit_cents, asset_limit_cents = nre_map[size_bucket]
+            else:
+                income_limit_cents, asset_limit_cents = HA_PRH_NON_RELATED_ELDERLY_2026_27[size_bucket]
+            elderly_asset_doubled = True
+            rule_id = "ha.prh.non_related_elderly_2026_27"
+            regime_applied = (
+                "Housing Authority PRH Non-Related Elderly Household Limits (effective >= 2026-04-01)"
+            )
+        else:
+            if ha_limits is not None:
+                ord_map = {
+                    int(r["household_size"]): (
+                        int(r["monthly_income_limit_cents"]),
+                        int(r["net_asset_limit_cents"]),
+                    )
+                    for r in ha_limits["prh_ordinary_family_2026_27"]
+                }
+                income_limit_cents, base_asset_limit_cents = ord_map[size_bucket]
+            else:
+                income_limit_cents, base_asset_limit_cents = HA_PRH_ORDINARY_2026_27[size_bucket]
+            if all_elderly_60_plus:
+                asset_limit_cents = base_asset_limit_cents * 2
+                elderly_asset_doubled = True
+                regime_applied = (
+                    "Housing Authority PRH Ordinary Family Limits with Remark (2) All-Elderly 2x Asset Ceiling "
+                    "(effective >= 2026-04-01)"
+                )
+            else:
+                asset_limit_cents = base_asset_limit_cents
+                elderly_asset_doubled = False
+                regime_applied = (
+                    "Housing Authority PRH Ordinary Family Income & Net Asset Limits (effective >= 2026-04-01)"
+                )
+            rule_id = "ha.prh.ordinary_2026_27"
+    elif scheme in ("hos_white_form", "wsm_white_form"):
+        if ha_limits is not None:
+            wf_doc = ha_limits["hos_wsm_white_form_2025_26"]
+            bucket_doc = wf_doc["single_person"] if effective_size == 1 else wf_doc["two_or_more_persons"]
+            income_limit_cents = int(bucket_doc["monthly_income_limit_cents"])
+            asset_limit_cents = int(bucket_doc["net_asset_limit_cents"])
+        else:
+            income_limit_cents, asset_limit_cents = (
+                HA_WHITE_FORM_1P_LIMITS_CENTS
+                if effective_size == 1
+                else HA_WHITE_FORM_2P_PLUS_LIMITS_CENTS
+            )
+        elderly_asset_doubled = False
+        rule_id = "ha.hos.white_form_2025_26" if scheme == "hos_white_form" else "ha.wsm.white_form_2025_26"
+        regime_applied = (
+            "Housing Authority HOS 2025 White Form Income & Net Asset Limits"
+            if scheme == "hos_white_form"
+            else "Housing Authority WSM 2025 White Form Secondary Market Income & Net Asset Limits"
+        )
+    else:
+        income_limit_cents = None
+        asset_limit_cents = None
+        elderly_asset_doubled = False
+        rule_id = "ha.hos.green_form" if scheme == "hos_green_form" else "ha.gsh.green_form"
+        regime_applied = (
+            "Housing Authority HOS Green Form Eligibility (Income & Net Asset Exempt)"
+            if scheme == "hos_green_form"
+            else "Housing Authority Green Form Subsidised Home Ownership Scheme (GSH) Eligibility (Income & Net Asset Exempt)"
+        )
+
+    income_gate_passed = True if is_green_form else (assessable_monthly_income_cents <= int(income_limit_cents))
+    asset_gate_passed = True if is_green_form else (resolved_net_asset_cents <= int(asset_limit_cents))
+    property_gate_passed = not owns_hk_domestic_property
+    green_form_gate_passed = bool(has_valid_green_form_or_prh_tenancy) if is_green_form else True
+    eligible = income_gate_passed and asset_gate_passed and property_gate_passed and green_form_gate_passed
+
+    disqualifications: list[str] = []
+    if not property_gate_passed:
+        disqualifications.append("owns_hk_domestic_property")
+    if not green_form_gate_passed:
+        disqualifications.append("missing_green_form_or_prh_tenancy")
+    if not income_gate_passed:
+        disqualifications.append("assessable_income_exceeds_limit")
+    if not asset_gate_passed:
+        disqualifications.append("net_assets_exceed_limit")
+
+    mpf_rescued = (
+        not is_green_form
+        and income_limit_cents is not None
+        and total_gross_cents > income_limit_cents >= assessable_monthly_income_cents
+    )
+
+    out: dict[str, Any] = {
+        "ok": True,
+        "rule_id": rule_id,
+        "verification_tier": "tier2_boundary_swept",
+        "application_date_used": d_iso,
+        "regime_applied": regime_applied,
+        "scheme": scheme,
+        "household_size": household_size,
+        "unborn_children_16w_plus": unborn_children_16w_plus,
+        "effective_household_size": effective_size,
+        "household_size_bucket": "10+" if size_bucket == 10 else str(size_bucket),
+        "total_monthly_gross_income_cents": total_gross_cents,
+        "deductible_mandatory_mpf_cents": deductible_mpf_cents,
+        "assessable_monthly_income_cents": assessable_monthly_income_cents,
+        "assessable_monthly_income_hkd": format_hkd(assessable_monthly_income_cents),
+        "net_asset_cents": resolved_net_asset_cents,
+        "net_asset_hkd": format_hkd(resolved_net_asset_cents),
+        "income_limit_exempt": is_green_form,
+        "asset_limit_exempt": is_green_form,
+        "income_limit_cents": income_limit_cents,
+        "income_limit_hkd": format_hkd(income_limit_cents) if income_limit_cents is not None else None,
+        "asset_limit_cents": asset_limit_cents,
+        "asset_limit_hkd": format_hkd(asset_limit_cents) if asset_limit_cents is not None else None,
+        "elderly_asset_doubled": elderly_asset_doubled,
+        "mpf_deduction_rescued_income_gate": mpf_rescued,
+        "income_gate_passed": income_gate_passed,
+        "asset_gate_passed": asset_gate_passed,
+        "property_gate_passed": property_gate_passed,
+        "green_form_gate_passed": green_form_gate_passed,
+        "eligible": eligible,
+        "disqualification_reasons": disqualifications,
+    }
+    if per_earner_mpf is not None:
+        out["per_earner_mandatory_mpf_cents"] = per_earner_mpf
+    return out
+
+
 def eval_stamp(kind: str, cents: int, date_str: str, extra: int = 0) -> dict[str, Any]:
+    if kind not in ("residential", "non_residential", "scale1_part2", "stock", "lease"):
+        raise ValueError(f"Unsupported instrument_type: {kind!r}")
+    if cents < 0 or extra < 0:
+        raise ValueError("Consideration and secondary amounts must be non-negative.")
     d_key, d_iso = parse_ymd_key(date_str)
     is_post_2026 = d_key >= 20260226
     if kind == "residential":
@@ -175,6 +532,42 @@ def eval_stamp(kind: str, cents: int, date_str: str, extra: int = 0) -> dict[str
                 "HKRules.Rules.Cap117.StampDuty.scale2_ge_scale3_post2026",
             ],
         }
+    if kind == "scale1_part2":
+        duty = eval_scale1_part2(cents)
+        s3_duty = eval_scale3_post2026(cents)
+        band = describe_scale1_part2_band(cents)
+        res: dict[str, Any] = {
+            "ok": True,
+            "rule_id": "cap117.avd.scale1_part2",
+            "verification_tier": "tier3_lean4_proved",
+            "effective_date_used": d_iso,
+            "regime_applied": (
+                "Historical Cap. 117 First Schedule Head 1(1)/(1A) Part 2 of Scale 1 "
+                "(1.5% to 8.5%; 2013-02-23 to 2016-11-04 residential / "
+                "2013-02-23 to 2020-11-25 non-residential; repealed 2020-11-26)"
+            ),
+            "consideration_cents": cents,
+            "duty_cents": duty,
+            "duty_hkd": format_hkd(duty),
+            "scale3_duty_cents": s3_duty,
+            "band_explanation": band,
+            "lean_theorems": [
+                "HKRules.Rules.Cap117.StampDuty.scale1Part2_whole_dollar",
+                "HKRules.Rules.Cap117.StampDuty.scale1Part2_govhk_schedule_benchmarks",
+                "HKRules.Rules.Cap117.StampDuty.scale1Part2_legco_rounding_1hkd_anomaly",
+                "HKRules.Rules.Cap117.StampDuty.scale1Part2_monotone",
+                "HKRules.Rules.Cap117.StampDuty.scale1Part2_monotone_hk10",
+                "HKRules.Rules.Cap117.StampDuty.scale1Part2_ge_scale3_above_6600hkd",
+            ],
+        }
+        if d_key >= 20201126 or d_key < 20130223:
+            res["stale_weight_warning"] = (
+                f"Part 2 of Scale 1 (Cap. 117 First Schedule Head 1(1)/(1A)) was repealed on 2020-11-26 "
+                f"(residential replaced 2016-11-05 and aligned to Scale 2 since 2024-02-28; historical in-force "
+                f"window: 2013-02-23 to 2016-11-04 residential / 2013-02-23 to 2020-11-25 non-residential); "
+                f"execution_date {d_iso} is outside its in-force period."
+            )
+        return res
     if kind == "stock":
         base = cents if cents >= extra else extra
         per_side = 0 if base == 0 else ceil_div_dollar_cents(base, 100_000)
@@ -211,10 +604,15 @@ def eval_stamp(kind: str, cents: int, date_str: str, extra: int = 0) -> dict[str
 
 
 def eval_emp468(weekly_records: list[dict[str, Any]], prior_weeks: int = 0) -> dict[str, Any]:
+    if prior_weeks < 0:
+        raise ValueError("prior_employment_weeks must be non-negative.")
     parsed: list[tuple[int, int]] = []
     for rec in weekly_records:
         k, _ = parse_ymd_key(str(rec["week_end_date"]))
-        parsed.append((k, int(rec["hours_tenths"])))
+        tenths = int(rec["hours_tenths"])
+        if tenths < 0:
+            raise ValueError("hours_tenths must be non-negative.")
+        parsed.append((k, tenths))
 
     verdicts: list[bool] = []
     for idx, (d_key, tenths) in enumerate(parsed):
@@ -272,6 +670,263 @@ def eval_emp468(weekly_records: list[dict[str, Any]], prior_weeks: int = 0) -> d
     }
 
 
+SP_LSP_TRANSITION_DATE_KEY = 20250501
+SP_LSP_MONTHLY_WAGE_CAP_CENTS = 2_250_000
+SP_LSP_MAX_TOTAL_CENTS = 39_000_000
+SP_LSP_DAYS_PER_YEAR = 365
+SP_LSP_LEAP_DAYS_PER_YEAR = 366
+
+
+def _anniversary_date(start: dt.date, years_to_add: int) -> dt.date:
+    target_year = start.year + years_to_add
+    is_leap = target_year % 4 == 0 and (target_year % 100 != 0 or target_year % 400 == 0)
+    if start.month == 2 and start.day == 29 and not is_leap:
+        return dt.date(target_year, 2, 28)
+    return dt.date(target_year, start.month, start.day)
+
+
+def _split_service_years_days(start: dt.date, end_exclusive: dt.date) -> tuple[int, int, int]:
+    """Split [start, end_exclusive) into (complete_years, remaining_days, incomplete_year_denom)."""
+    if end_exclusive <= start:
+        return (0, 0, SP_LSP_DAYS_PER_YEAR)
+    years = end_exclusive.year - start.year
+    anniv = _anniversary_date(start, years)
+    if anniv > end_exclusive:
+        years -= 1
+        anniv = _anniversary_date(start, years)
+    rem_days = (end_exclusive - anniv).days
+    next_anniv = _anniversary_date(start, years + 1)
+    denom = (next_anniv - anniv).days
+    if denom not in (SP_LSP_DAYS_PER_YEAR, SP_LSP_LEAP_DAYS_PER_YEAR):
+        denom = SP_LSP_DAYS_PER_YEAR
+    return (years, rem_days, denom)
+
+
+def _span_has_feb29(start_incl: dt.date, end_incl: dt.date) -> bool:
+    if end_incl < start_incl:
+        return False
+    for year in range(start_incl.year, end_incl.year + 1):
+        if year % 4 == 0 and (year % 100 != 0 or year % 400 == 0):
+            feb29 = dt.date(year, 2, 29)
+            if start_incl <= feb29 <= end_incl:
+                return True
+    return False
+
+
+def _tranche_sp_lsp_cents(
+    monthly_wage_cents: int,
+    years: int,
+    days: int,
+    denom: int = SP_LSP_DAYS_PER_YEAR,
+) -> int:
+    capped_wage = (
+        monthly_wage_cents
+        if monthly_wage_cents <= SP_LSP_MONTHLY_WAGE_CAP_CENTS
+        else SP_LSP_MONTHLY_WAGE_CAP_CENTS
+    )
+    return (capped_wage * 2 * (years * denom + days) * 2 + 3 * denom) // (6 * denom)
+
+
+def eval_severance_lsp(
+    *,
+    termination_date: str,
+    termination_monthly_wage_cents: int,
+    pre_transition_monthly_wage_cents: int | None = None,
+    pre_transition_years: int | None = None,
+    pre_transition_days: int | None = None,
+    post_transition_years: int | None = None,
+    post_transition_days: int | None = None,
+    employer_mandatory_mpf_cents: int = 0,
+    employer_voluntary_mpf_or_gratuity_cents: int = 0,
+    commencement_date: str | None = None,
+    payment_type: str = "sp",
+) -> dict[str, Any]:
+    if payment_type not in ("sp", "lsp"):
+        raise ValueError(f"Unsupported payment_type: {payment_type!r}")
+    term_key, term_iso = parse_ymd_key(termination_date)
+    term_dt = dt.date.fromisoformat(term_iso)
+    term_end_excl = term_dt + dt.timedelta(days=1)
+
+    comm_key: int | None = None
+    comm_iso: str | None = None
+    comm_dt: dt.date | None = None
+    if commencement_date is not None:
+        comm_key, comm_iso = parse_ymd_key(commencement_date)
+        comm_dt = dt.date.fromisoformat(comm_iso)
+        if comm_key > term_key:
+            raise ValueError("commencement_date cannot be after termination_date.")
+
+    if (
+        termination_monthly_wage_cents < 0
+        or employer_mandatory_mpf_cents < 0
+        or employer_voluntary_mpf_or_gratuity_cents < 0
+    ):
+        raise ValueError("Wage and MPF/gratuity amounts must be non-negative.")
+    if pre_transition_monthly_wage_cents is not None and pre_transition_monthly_wage_cents < 0:
+        raise ValueError("pre_transition_monthly_wage_cents must be non-negative.")
+
+    req_years = 2 if payment_type == "sp" else 5
+    if (
+        comm_dt is not None
+        and pre_transition_years is None
+        and pre_transition_days is None
+        and post_transition_years is None
+        and post_transition_days is None
+    ):
+        transition_dt = dt.date(2025, 5, 1)
+        if term_key < SP_LSP_TRANSITION_DATE_KEY:
+            pre_y, pre_d, pre_denom = _split_service_years_days(comm_dt, term_end_excl)
+            post_y, post_d, post_denom = 0, 0, SP_LSP_DAYS_PER_YEAR
+        elif comm_key is not None and comm_key >= SP_LSP_TRANSITION_DATE_KEY:
+            pre_y, pre_d, pre_denom = 0, 0, SP_LSP_DAYS_PER_YEAR
+            post_y, post_d, post_denom = _split_service_years_days(comm_dt, term_end_excl)
+        else:
+            pre_y, pre_d, pre_denom = _split_service_years_days(comm_dt, transition_dt)
+            post_y, post_d, post_denom = _split_service_years_days(transition_dt, term_end_excl)
+        total_y, _, _ = _split_service_years_days(comm_dt, term_end_excl)
+        qualifying_service_met = total_y >= req_years
+    else:
+        pre_y = 0 if pre_transition_years is None else pre_transition_years
+        pre_d = 0 if pre_transition_days is None else pre_transition_days
+        post_y = 0 if post_transition_years is None else post_transition_years
+        post_d = 0 if post_transition_days is None else post_transition_days
+        if pre_d == 0:
+            pre_denom = SP_LSP_DAYS_PER_YEAR
+        else:
+            pre_end_incl = dt.date(2025, 4, 30) if term_key >= SP_LSP_TRANSITION_DATE_KEY else term_dt
+            pre_denom = (
+                SP_LSP_LEAP_DAYS_PER_YEAR
+                if _span_has_feb29(pre_end_incl - dt.timedelta(days=pre_d - 1), pre_end_incl)
+                else SP_LSP_DAYS_PER_YEAR
+            )
+        if post_d == 0:
+            post_denom = SP_LSP_DAYS_PER_YEAR
+        elif pre_y > 0 or pre_d > 0:
+            post_anniv = _anniversary_date(dt.date(2025, 5, 1), post_y)
+            post_next_anniv = _anniversary_date(dt.date(2025, 5, 1), post_y + 1)
+            post_denom = (post_next_anniv - post_anniv).days
+            if post_denom not in (SP_LSP_DAYS_PER_YEAR, SP_LSP_LEAP_DAYS_PER_YEAR):
+                post_denom = SP_LSP_DAYS_PER_YEAR
+        else:
+            post_denom = (
+                SP_LSP_LEAP_DAYS_PER_YEAR
+                if _span_has_feb29(term_dt - dt.timedelta(days=post_d - 1), term_dt)
+                else SP_LSP_DAYS_PER_YEAR
+            )
+        qualifying_service_met = (
+            (pre_y * pre_denom + pre_d) * post_denom + (post_y * post_denom + post_d) * pre_denom
+        ) >= (req_years * pre_denom * post_denom)
+
+    if pre_y < 0 or post_y < 0:
+        raise ValueError("Service years must be non-negative.")
+    if not (0 <= pre_d <= SP_LSP_DAYS_PER_YEAR) or not (0 <= post_d <= SP_LSP_DAYS_PER_YEAR):
+        raise ValueError("Incomplete-year pro-rata days must be in 0..365.")
+    if term_key < SP_LSP_TRANSITION_DATE_KEY and (post_y > 0 or post_d > 0):
+        raise ValueError("post_transition service must be 0 when termination_date < 2025-05-01.")
+    if comm_key is not None and comm_key >= SP_LSP_TRANSITION_DATE_KEY and (pre_y > 0 or pre_d > 0):
+        raise ValueError("pre_transition service must be 0 when commencement_date >= 2025-05-01.")
+
+    if term_key < SP_LSP_TRANSITION_DATE_KEY:
+        if (
+            pre_transition_monthly_wage_cents is not None
+            and pre_transition_monthly_wage_cents != termination_monthly_wage_cents
+        ):
+            raise ValueError(
+                "pre_transition_monthly_wage_cents cannot differ from termination_monthly_wage_cents "
+                "when termination_date < 2025-05-01."
+            )
+        raw_pre_cents = _tranche_sp_lsp_cents(termination_monthly_wage_cents, pre_y, pre_d, pre_denom)
+        raw_post_cents = 0
+        regime = (
+            "Cap. 57 SP/LSP Pre-1 May 2025 Full MPF-Offset Regime "
+            "(termination < 2025-05-01; monthly-rated 2/3 formula)"
+        )
+    elif pre_y == 0 and pre_d == 0:
+        raw_pre_cents = 0
+        raw_post_cents = _tranche_sp_lsp_cents(termination_monthly_wage_cents, post_y, post_d, post_denom)
+        regime = (
+            "Cap. 57 SP/LSP Post-1 May 2025 MPF-Offset Abolition "
+            "(post-transition tranche only; 0 ERMC offset; monthly-rated 2/3 formula)"
+        )
+    else:
+        if pre_transition_monthly_wage_cents is None:
+            raise ValueError(
+                "pre_transition_monthly_wage_cents is required for pre-2025-05-01 service "
+                "when termination_date >= 2025-05-01."
+            )
+        raw_pre_cents = _tranche_sp_lsp_cents(pre_transition_monthly_wage_cents, pre_y, pre_d, pre_denom)
+        raw_post_cents = _tranche_sp_lsp_cents(termination_monthly_wage_cents, post_y, post_d, post_denom)
+        regime = (
+            "Cap. 57 SP/LSP Post-1 May 2025 MPF-Offset Abolition "
+            "(two-tranche straddle; HK$390,000 excess deducted from post-transition; monthly-rated 2/3 formula)"
+        )
+
+    cap_390k_applied = (raw_pre_cents + raw_post_cents) > SP_LSP_MAX_TOTAL_CENTS
+    pre_capped_cents = min(raw_pre_cents, SP_LSP_MAX_TOTAL_CENTS)
+    post_capped_cents = min(raw_post_cents, SP_LSP_MAX_TOTAL_CENTS - pre_capped_cents)
+    total_sp_lsp_cents = pre_capped_cents + post_capped_cents
+
+    ermc_offset_cents = min(pre_capped_cents, employer_mandatory_mpf_cents)
+    ervc_offset_cents = min(
+        total_sp_lsp_cents - ermc_offset_cents,
+        employer_voluntary_mpf_or_gratuity_cents,
+    )
+    total_offset_cents = ermc_offset_cents + ervc_offset_cents
+    net_employer_cash_payable_cents = total_sp_lsp_cents - total_offset_cents
+    ermc_retained_by_employee_cents = employer_mandatory_mpf_cents - ermc_offset_cents
+
+    res: dict[str, Any] = {
+        "ok": True,
+        "rule_id": "cap57.sp_lsp.mpf_offset_abolition",
+        "verification_tier": "tier2_boundary_swept",
+        "regime_applied": regime,
+        "payment_type": payment_type,
+        "termination_date": term_iso,
+        "pre_transition_years": pre_y,
+        "pre_transition_days": pre_d,
+        "post_transition_years": post_y,
+        "post_transition_days": post_d,
+        "raw_pre_transition_cents": raw_pre_cents,
+        "raw_post_transition_cents": raw_post_cents,
+        "pre_transition_cents": pre_capped_cents,
+        "post_transition_cents": post_capped_cents,
+        "total_sp_lsp_cents": total_sp_lsp_cents,
+        "total_sp_lsp_hkd": format_hkd(total_sp_lsp_cents),
+        "cap_390k_applied": cap_390k_applied,
+        "qualifying_service_met": qualifying_service_met,
+        "ermc_offset_cents": ermc_offset_cents,
+        "ervc_offset_cents": ervc_offset_cents,
+        "total_offset_cents": total_offset_cents,
+        "net_employer_cash_payable_cents": net_employer_cash_payable_cents,
+        "net_employer_cash_payable_hkd": format_hkd(net_employer_cash_payable_cents),
+        "ermc_retained_by_employee_cents": ermc_retained_by_employee_cents,
+    }
+    if comm_iso is not None:
+        res["commencement_date"] = comm_iso
+    if not qualifying_service_met:
+        if payment_type == "sp":
+            res["qualifying_service_note"] = (
+                "Cap. 57 s.31B requires at least 24 months (2 years) of continuous-contract service "
+                "to qualify for Severance Payment; statutory formula amounts above are shown for reference."
+            )
+        else:
+            res["qualifying_service_note"] = (
+                "Cap. 57 s.31R requires at least 5 years of continuous-contract service "
+                "to qualify for Long Service Payment; statutory formula amounts above are shown for reference."
+            )
+
+    if post_capped_cents > 0 and employer_mandatory_mpf_cents > ermc_offset_cents:
+        wrongly_offset_cents = min(post_capped_cents, employer_mandatory_mpf_cents - ermc_offset_cents)
+        w_dollars, w_rem = divmod(wrongly_offset_cents, 100)
+        w_hkd = f"HK${w_dollars:,}" if w_rem == 0 else f"HK${w_dollars:,}.{w_rem:02d}"
+        res["stale_weight_warning"] = (
+            f"1 May 2025 MPF-offset abolition prohibits offsetting post-transition SP/LSP with ERMC: "
+            f"{w_hkd} of employer mandatory MPF contributions would have been wrongly offset "
+            "under pre-2025-05-01 rules and must instead be retained in the employee's MPF account."
+        )
+    return res
+
+
 def eval_tax(
     kind: str,
     gross: int,
@@ -279,10 +934,29 @@ def eval_tax(
     ded: int = 0,
     allow: int = 0,
     two_tier: bool = True,
+    qdap: int = 0,
+    tvc: int = 0,
+    vhis: list[int] | None = None,
+    self_education: int = 0,
+    domestic_rent: int = 0,
+    domestic_rent_newborn: bool = False,
 ) -> dict[str, Any]:
+    if vhis is None:
+        vhis = []
+    if kind not in ("salaries", "profits"):
+        raise ValueError(f"Unsupported tax_type: {kind!r}")
+    if gross < 0 or mpf < 0 or ded < 0 or allow < 0 or qdap < 0 or tvc < 0 or self_education < 0 or domestic_rent < 0:
+        raise ValueError("Tax income, deductions, MPF, and allowances must be non-negative.")
+    if any(v < 0 for v in vhis):
+        raise ValueError("VHIS premiums must be non-negative.")
     if kind == "salaries":
         mpf_ded = mpf if mpf <= 1_800_000 else 1_800_000
-        net_inc = max(0, gross - (mpf_ded + ded))
+        capped_qdap_tvc = min(qdap + tvc, 6_000_000)
+        capped_vhis = sum(min(v, 800_000) for v in vhis)
+        capped_self_edu = min(self_education, 10_000_000)
+        rent_cap = 12_000_000 if domestic_rent_newborn else 10_000_000
+        capped_rent = min(domestic_rent, rent_cap)
+        net_inc = max(0, gross - (mpf_ded + ded + capped_qdap_tvc + capped_vhis + capped_self_edu + capped_rent))
         nci = max(0, net_inc - allow)
         if nci <= 5_000_000:
             prog = (nci * 2) // 100
@@ -301,16 +975,24 @@ def eval_tax(
             std = 75_000_000 + ((net_inc - 500_000_000) * 16) // 100
 
         payable = prog if prog <= std else std
+        
+        is_tier1 = qdap > 0 or tvc > 0 or any(v > 0 for v in vhis) or self_education > 0 or domestic_rent > 0 or domestic_rent_newborn
+        tier = "tier1_official_vectors" if is_tier1 else "tier3_lean4_proved"
+        
         return {
             "ok": True,
             "rule_id": "ird.salaries_tax.2026_27",
-            "verification_tier": "tier3_lean4_proved",
+            "verification_tier": tier,
             "regime_applied": "IRD 2025/26 & 2026/27 Salaries Tax (lower of 2%-17% progressive vs 15%/16% standard)",
             "tax_payable_cents": payable,
             "tax_payable_hkd": format_hkd(payable),
             "progressive_cents": prog,
             "standard_rate_cents": std,
             "standard_rate_capped": std < prog,
+            "capped_qdap_tvc_cents": capped_qdap_tvc,
+            "capped_vhis_cents": capped_vhis,
+            "capped_self_education_cents": capped_self_edu,
+            "capped_domestic_rent_cents": capped_rent,
             "lean_theorems": [
                 "HKRules.Rules.IRD.Tax2026.salaries_tax_never_exceeds_standard_rate",
                 "HKRules.Rules.IRD.Tax2026.salaries_progressive_monotone",
@@ -338,64 +1020,11 @@ def eval_tax(
     }
 
 
-MPF_MIN_RELEVANT_INCOME_CENTS = 710_000
-MPF_MAX_RELEVANT_INCOME_CENTS = 3_000_000
-MPF_MAX_MANDATORY_CONTRIBUTION_CENTS = 150_000
-MPF_HOLIDAY_DAYS = 30
-
-
-def _next_month_first(d: dt.date) -> dt.date:
-    if d.month == 12:
-        return dt.date(d.year + 1, 1, 1)
-    return dt.date(d.year, d.month + 1, 1)
-
-
-def eval_mpf(
-    relevant_income_cents: int,
-    employment_start_date: str = "1900-01-01",
-    contribution_period_date: str = "1900-01-01",
-) -> dict[str, Any]:
-    start = dt.date.fromisoformat(employment_start_date)
-    period_month_start = dt.date.fromisoformat(contribution_period_date).replace(day=1)
-
-    holiday_last_day = start + dt.timedelta(days=MPF_HOLIDAY_DAYS - 1)
-    holiday_last_month = holiday_last_day.replace(day=1)
-    employee_contributions_resume = _next_month_first(holiday_last_month)
-    employee_on_holiday = period_month_start <= holiday_last_month
-
-    if relevant_income_cents < MPF_MIN_RELEVANT_INCOME_CENTS:
-        employee_cents = 0
-        employer_cents = (relevant_income_cents * 5) // 100
-    elif relevant_income_cents <= MPF_MAX_RELEVANT_INCOME_CENTS:
-        shared_cents = (relevant_income_cents * 5) // 100
-        employee_cents = employer_cents = shared_cents
-    else:
-        employee_cents = employer_cents = MPF_MAX_MANDATORY_CONTRIBUTION_CENTS
-
-    if employee_on_holiday:
-        employee_cents = 0
-
-    return {
-        "ok": True,
-        "rule_id": "cap485.mpfso.mandatory_contribution",
-        "verification_tier": "tier1_official_vectors",
-        "regime_applied": (
-            "Cap. 485 MPFSO Mandatory Contributions (HK$7,100 min / HK$30,000 max monthly "
-            "relevant income, 5% each; 30-day employee-only new-hire contribution holiday)"
-        ),
-        "relevant_income_cents": relevant_income_cents,
-        "employment_start_date": start.isoformat(),
-        "contribution_period": period_month_start.isoformat(),
-        "employee_contribution_holiday": employee_on_holiday,
-        "employee_contributions_resume": employee_contributions_resume.isoformat(),
-        "employee_mandatory_contribution_cents": employee_cents,
-        "employer_mandatory_contribution_cents": employer_cents,
-        "employee_mandatory_contribution_hkd": format_hkd(employee_cents),
-        "employer_mandatory_contribution_hkd": format_hkd(employer_cents),
-    }
-
-
 def eval_nar1(company_category: str, band_idx: int) -> dict[str, Any]:
+    if company_category not in ("private", "guarantee", "public"):
+        raise ValueError(f"Unsupported company_category: {company_category!r}")
+    if not (0 <= band_idx <= 4):
+        raise ValueError(f"band_idx out of range 0..4: {band_idx!r}")
     if company_category == "public":
         tiers = [14_000, 120_000, 240_000, 360_000, 480_000]
     else:
@@ -417,6 +1046,474 @@ def eval_nar1(company_category: str, band_idx: int) -> dict[str, Any]:
     }
 
 
+def eval_stamping_30d(
+    anchor_iso: str,
+    submission_iso: str,
+    holidays: dict[str, str],
+    severe_weather_dates: list[str] | set[str],
+    max_rollover_days: int = 366,
+) -> dict[str, Any]:
+    if isinstance(max_rollover_days, bool) or not isinstance(max_rollover_days, int) or max_rollover_days < 0:
+        raise ValueError(f"max_rollover_days must be a non-negative integer: {max_rollover_days!r}")
+    if not isinstance(holidays, dict):
+        raise ValueError("holidays must be a dict mapping YYYY-MM-DD strings to summary strings.")
+    if not isinstance(severe_weather_dates, (list, set)):
+        raise ValueError("severe_weather_dates must be a list or set of YYYY-MM-DD strings.")
+
+    _, norm_anchor = parse_ymd_key(anchor_iso)
+    _, norm_sub = parse_ymd_key(submission_iso)
+    anchor = dt.date.fromisoformat(norm_anchor)
+    sub = dt.date.fromisoformat(norm_sub)
+
+    norm_holidays: dict[str, str] = {}
+    for k, v in holidays.items():
+        _, nk = parse_ymd_key(k)
+        if not isinstance(v, str):
+            raise ValueError(f"Holiday summary for {nk} must be a string.")
+        norm_holidays[nk] = v
+
+    weather_set: set[str] = set()
+    for wd in severe_weather_dates:
+        _, nw = parse_ymd_key(wd)
+        weather_set.add(nw)
+
+    raw_due = anchor + dt.timedelta(days=30)
+    eff_due = raw_due
+    rollover_notes: list[str] = []
+    steps = 0
+    while (
+        eff_due.weekday() == 6
+        or eff_due.isoformat() in norm_holidays
+        or eff_due.isoformat() in weather_set
+    ):
+        if steps >= max_rollover_days:
+            raise ValueError(f"Deadline rollover exceeded {max_rollover_days} days.")
+        d_iso = eff_due.isoformat()
+        reason = norm_holidays.get(d_iso) or (
+            "Severe Weather Day (IRD Stamping Circular 02/2024)"
+            if d_iso in weather_set
+            else "Sunday (Cap. 1 s.71)"
+        )
+        rollover_notes.append(f"{d_iso} ({reason}) -> rolled to next non-holiday")
+        eff_due += dt.timedelta(days=1)
+        steps += 1
+
+    return {
+        "ok": True,
+        "rule_id": "cap117.stamping.30d_time_limit",
+        "verification_tier": "tier3_lean4_proved",
+        "regime_applied": "Cap. 117 s.4 / Cap. 1 s.71(1)(b) / IRD Stamping Circular No. 02/2024",
+        "anchor_date": anchor.isoformat(),
+        "submission_date": sub.isoformat(),
+        "raw_30d_due_date": raw_due.isoformat(),
+        "effective_due_date": eff_due.isoformat(),
+        "rollover_days": steps,
+        "is_on_time": sub <= eff_due,
+        "rollover_trace": rollover_notes,
+        "lean_theorems": [
+            "HKRules.Rules.Cap117.StampingRollover.stamping_rollover_idempotent_unblocked",
+            "HKRules.Rules.Cap117.StampingRollover.stamping_saturday_non_holiday_does_not_roll",
+            "HKRules.Rules.Cap117.StampingRollover.stamping_rollover_non_regressing_and_bounded",
+            "HKRules.Rules.Cap117.StampingRollover.stamping_rollover_lands_on_unblocked_day",
+            "HKRules.Rules.Cap117.StampingRollover.ird_circular_02_2024_christmas_weather_chain",
+        ],
+    }
+
+
+import re
+import unicodedata
+
+_IMMD_HONORARY_EN_RE = re.compile(r"\b(?:honou?rary|honoris\s+causa)\b")
+_IMMD_HONORARY_ZH_TERMS: tuple[str, ...] = (
+    "榮譽學位",
+    "名譽學位",
+    "榮譽博士",
+    "名譽博士",
+    "榮譽碩士",
+    "名譽碩士",
+    "榮譽學士",
+    "名譽學士",
+    "荣誉学位",
+    "名誉学位",
+    "荣誉博士",
+    "名誉博士",
+    "荣誉硕士",
+    "名誉硕士",
+    "荣誉学士",
+    "名誉学士",
+)
+
+_IMMD_BRANCH_OR_CONT_ED_EN_RE = re.compile(
+    r"\b(?:"
+    r"hkuspace"
+    r"|hku\s+space"
+    r"|cuscs"
+    r"|polyu\s+speed"
+    r"|cityu\s+scope"
+    r"|school\s+of\s+professional\s+and\s+continuing\s+education"
+    r"|school\s+of\s+continuing\s+and\s+professional\s+(?:studies|education)"
+    r"|school\s+of\s+professional\s+education\s+and\s+executive\s+development"
+    r"|continuing\s+and\s+professional\s+(?:education|studies)"
+    r"|professional\s+and\s+continuing\s+education"
+    r"|continuing\s+education"
+    r"|continuing\s+studies"
+    r"|extension\s+school"
+    r"|university\s+extension"
+    r"|extension\s+division"
+    r"|extension\s+arm"
+    r"|professional\s+studies"
+    r"|lifelong\s+learning"
+    r"|branch\s+school"
+    r"|branch\s+campus"
+    r"|satellite\s+campus"
+    r"|offshore\s+campus"
+    r"|overseas\s+campus"
+    r"|subsidiary\s+school"
+    r"|subsidiary\s+college"
+    r"|affiliated\s+college"
+    r"|affiliated\s+school"
+    r"|independent\s+college"
+    r"|community\s+college"
+    r"|distance\s+learning"
+    r"|online\s+degree"
+    r"|evening\s+school"
+    r")\b"
+)
+
+_IMMD_BRANCH_OR_CONT_ED_ZH_TERMS: tuple[str, ...] = (
+    "專業進修",
+    "专业进修",
+    "繼續教育",
+    "继续教育",
+    "持續教育",
+    "持续教育",
+    "持續進修",
+    "持续进修",
+    "進修學院",
+    "进修学院",
+    "延伸學院",
+    "延伸学院",
+    "獨立學院",
+    "独立学院",
+    "附屬學院",
+    "附属学院",
+    "分校",
+    "校區",
+    "校区",
+    "網絡教育",
+    "网络教育",
+    "遠程教育",
+    "远程教育",
+    "函授",
+    "夜大",
+)
+
+IMMD_CANONICAL_ALIASES: dict[str, str] = {
+    "hku": "University of Hong Kong",
+    "cuhk": "Chinese University of Hong Kong",
+    "hkust": "The Hong Kong University of Science and Technology",
+    "polyu": "Hong Kong Polytechnic University",
+    "cityu": "City University of Hong Kong",
+    "mit": "Massachusetts Institute of Technology",
+    "caltech": "California Institute of Technology",
+    "ucl": "University College London",
+    "lse": "London School of Economics and Political Science",
+    "kcl": "King’s College London",
+    "eth": "ETH Zurich - Swiss Federal Institute of Technology",
+    "eth zurich": "ETH Zurich - Swiss Federal Institute of Technology",
+    "swiss federal institute of technology zurich": "ETH Zurich - Swiss Federal Institute of Technology",
+    "epfl": "École Polytechnique Fédérale de Lausanne",
+    "nus": "National University of Singapore",
+    "ntu": "National Taiwan University (NTU)",
+    "ntu singapore": "Nanyang Technological University, Singapore",
+    "nanyang technological university": "Nanyang Technological University, Singapore",
+    "uc berkeley": "University of California, Berkeley",
+    "ucb": "University of California, Berkeley",
+    "ucla": "University of California, Los Angeles",
+    "ucsd": "University of California, San Diego",
+    "ucsf": "University of California, San Francisco",
+    "ucsb": "University of California, Santa Barbara",
+    "uc davis": "University of California, Davis",
+    "uc irvine": "University of California, Irvine",
+    "uci": "University of California, Irvine",
+    "uc santa cruz": "University of California, Santa Cruz",
+    "ucsc": "University of California, Santa Cruz",
+    "nyu": "New York University",
+    "cmu": "Carnegie Mellon University",
+    "upenn": "University of Pennsylvania",
+    "usc": "University of Southern California",
+    "uiuc": "University of Illinois at Urbana-Champaign",
+    "umich": "University of Michigan-Ann Arbor",
+    "university of michigan": "University of Michigan-Ann Arbor",
+    "unc": "University of North Carolina--Chapel Hill",
+    "unc chapel hill": "University of North Carolina--Chapel Hill",
+    "uw madison": "University of Wisconsin-Madison",
+    "ut austin": "University of Texas at Austin",
+    "georgia tech": "Georgia Institute of Technology",
+    "penn state": "Pennsylvania State University",
+    "purdue": "Purdue University - West Lafayette",
+    "purdue university": "Purdue University - West Lafayette",
+    "ohio state": "Ohio State University--Columbus",
+    "ohio state university": "Ohio State University--Columbus",
+    "university of minnesota": "University of Minnesota--Twin Cities",
+    "university of colorado boulder": "University of Colorado--Boulder",
+    "university of maryland": "University of Maryland, College Park",
+    "anu": "Australian National University",
+    "unsw": "University of New South Wales",
+    "uts": "University of Technology Sydney",
+    "ubc": "University of British Columbia",
+    "ustc": "University of Science and Technology of China",
+    "sjtu": "Shanghai Jiao Tong University",
+    "pku": "Peking University",
+    "thu": "Tsinghua University",
+    "zju": "Zhejiang University",
+    "sysu": "Sun Yat-sen University",
+    "hust": "Huazhong University of Science and Technology",
+    "xjtu": "Xi'an Jiaotong University",
+    "ucas": "University of Chinese Academy of Sciences",
+    "ceibs": "China Europe International Business School (CEIBS)",
+    "lbs": "London Business School",
+    "iese": "IESE Business School",
+    "sda bocconi": "SDA Bocconi School of Management",
+    "lmu munich": "Ludwig-Maximilians-Universität München",
+    "lmu munchen": "Ludwig-Maximilians-Universität München",
+    "tum": "Technical University of Munich",
+    "tu delft": "Delft University of Technology",
+    "kth": "KTH Royal Institute of Technology",
+    "snu": "Seoul National University",
+    "tcd": "Trinity College Dublin, The University of Dublin",
+    "trinity college dublin": "Trinity College Dublin, The University of Dublin",
+    "parsons": "Parsons School of Design, the New School",
+    "parsons school of design": "Parsons School of Design, the New School",
+    "risd": "Rhode Island School of Design",
+    "uspc": "Universite Sorbonne Paris Cite-USPC",
+    "universite sorbonne paris cite": "Universite Sorbonne Paris Cite-USPC",
+    "清华大学": "Tsinghua University",
+    "北京大学": "Peking University",
+    "复旦大学": "Fudan University",
+    "浙江大学": "Zhejiang University",
+    "上海交通大学": "Shanghai Jiao Tong University",
+    "中国科学技术大学": "University of Science and Technology of China",
+    "中山大学": "Sun Yat-sen University",
+    "南京大学": "Nanjing University",
+    "华中科技大学": "Huazhong University of Science and Technology",
+    "武汉大学": "Wuhan University",
+    "西安交通大学": "Xi'an Jiaotong University",
+    "哈尔滨工业大学": "Harbin Institute of Technology",
+    "中南大学": "Central South University",
+    "四川大学": "Sichuan University",
+    "北京航空航天大学": "Beihang University",
+    "东南大学": "Southeast University",
+    "北京理工大学": "Beijing Institute of Technology",
+    "同济大学": "Tongji University",
+    "中国人民大学": "Renmin University of China",
+    "北京师范大学": "Beijing Normal University",
+    "南开大学": "Nankai University",
+    "天津大学": "Tianjin University",
+    "中欧国际工商学院": "China Europe International Business School (CEIBS)",
+    "中国科学院大学": "University of Chinese Academy of Sciences",
+    "香港大学": "University of Hong Kong",
+    "香港中文大学": "Chinese University of Hong Kong",
+    "香港科技大学": "The Hong Kong University of Science and Technology",
+    "香港城市大学": "City University of Hong Kong",
+    "香港理工大学": "Hong Kong Polytechnic University",
+    "国立台湾大学": "National Taiwan University (NTU)",
+}
+
+
+def _normalize_immd_name(raw: str) -> str:
+    s = raw.strip()
+    while s.endswith("*"):
+        s = s[:-1].strip()
+    s = unicodedata.normalize("NFKD", s)
+    s = "".join(ch for ch in s if unicodedata.category(ch) != "Mn")
+    s = s.casefold().replace("臺", "台").replace("&", " and ")
+    cleaned = "".join(ch if ch.isalnum() else " " for ch in s)
+    return " ".join(cleaned.split())
+
+
+def _validate_immd_text_field(val: Any, field_name: str) -> str | None:
+    if val is None:
+        return None
+    if not isinstance(val, str):
+        raise ValueError(f"Field {field_name!r} must be a string.")
+    if any(ord(ch) < 32 for ch in val):
+        raise ValueError(f"Field {field_name!r} must not contain control characters.")
+    stripped = val.strip()
+    if not stripped or len(stripped) > 256:
+        raise ValueError(f"Field {field_name!r} must be a non-empty string of at most 256 characters.")
+    return stripped
+
+
+def _detect_immd_arm_disqualifier(raw_text: str) -> str | None:
+    norm = _normalize_immd_name(raw_text)
+    if _IMMD_HONORARY_EN_RE.search(norm) or any(t in raw_text for t in _IMMD_HONORARY_ZH_TERMS):
+        return "honorary_qualification_excluded"
+    if _IMMD_BRANCH_OR_CONT_ED_EN_RE.search(norm) or any(t in raw_text for t in _IMMD_BRANCH_OR_CONT_ED_ZH_TERMS):
+        return "continuing_ed_or_branch_arm_excluded"
+    return None
+
+
+def _build_immd_lookup_tables(
+    catalog: dict[str, Any],
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    cached = catalog.get("_compiled_lookup")
+    if isinstance(cached, tuple) and len(cached) == 2:
+        return cached
+
+    active_by_en: dict[str, dict[str, Any]] = {}
+    active_map: dict[str, dict[str, Any]] = {}
+    delisted_by_en: dict[str, dict[str, Any]] = {}
+    delisted_map: dict[str, dict[str, Any]] = {}
+
+    def _register(target: dict[str, dict[str, Any]], key: str, rec: dict[str, Any]) -> None:
+        if key:
+            target.setdefault(key, rec)
+            no_the = key.removeprefix("the ").strip()
+            if no_the:
+                target.setdefault(no_the, rec)
+
+    for inst in catalog.get("institutions", []):
+        name_en = str(inst["name_en"])
+        active_by_en[name_en] = inst
+        _register(active_map, _normalize_immd_name(name_en), inst)
+        name_zh = inst.get("name_zh")
+        if isinstance(name_zh, str) and name_zh:
+            _register(active_map, _normalize_immd_name(name_zh), inst)
+        m_paren = re.match(r"^(.+?)\s*\(([^()]+)\)\s*$", name_en)
+        if m_paren:
+            base_part, inner_part = m_paren.group(1).strip(), m_paren.group(2).strip()
+            _register(active_map, _normalize_immd_name(base_part), inst)
+            if inner_part.lower().startswith("formerly "):
+                former_name = inner_part[len("formerly "):].strip()
+                _register(active_map, _normalize_immd_name(former_name), inst)
+            else:
+                _register(active_map, _normalize_immd_name(inner_part), inst)
+
+    for delist in catalog.get("delisted_institutions", []):
+        name_en = str(delist["name_en"])
+        delisted_by_en[name_en] = delist
+        _register(delisted_map, _normalize_immd_name(name_en), delist)
+
+    for alias_raw, target_en in IMMD_CANONICAL_ALIASES.items():
+        alias_key = _normalize_immd_name(alias_raw)
+        if target_en in active_by_en:
+            _register(active_map, alias_key, active_by_en[target_en])
+        elif target_en in delisted_by_en:
+            _register(delisted_map, alias_key, delisted_by_en[target_en])
+
+    compiled = (active_map, delisted_map)
+    catalog["_compiled_lookup"] = compiled
+    return compiled
+
+
+def resolve_immd_university(
+    catalog: dict[str, Any],
+    university_name: str | None = None,
+    awarding_unit_or_campus: str | None = None,
+    is_continuing_ed_or_branch_arm: bool = False,
+    application_date: str = "2026-12-13",
+) -> dict[str, Any]:
+    if not isinstance(is_continuing_ed_or_branch_arm, bool):
+        raise ValueError("Field 'is_continuing_ed_or_branch_arm' must be a boolean.")
+    uni_clean = _validate_immd_text_field(university_name, "university_name")
+    unit_clean = _validate_immd_text_field(awarding_unit_or_campus, "awarding_unit_or_campus")
+    app_key, app_iso = parse_ymd_key(application_date)
+
+    active_map, delisted_map = _build_immd_lookup_tables(catalog)
+
+    matched_kind: str | None = None
+    matched_entry: dict[str, Any] | None = None
+    if uni_clean is not None:
+        q_norm = _normalize_immd_name(uni_clean)
+        q_no_the = q_norm.removeprefix("the ").strip()
+        matched_entry = active_map.get(q_norm) or (active_map.get(q_no_the) if q_no_the else None)
+        if matched_entry is not None:
+            matched_kind = "active"
+        else:
+            matched_entry = delisted_map.get(q_norm) or (delisted_map.get(q_no_the) if q_no_the else None)
+            if matched_entry is not None:
+                matched_kind = "delisted"
+
+    arm_disqualifier: str | None = None
+    if unit_clean is not None:
+        arm_disqualifier = _detect_immd_arm_disqualifier(unit_clean)
+    if arm_disqualifier is None and is_continuing_ed_or_branch_arm:
+        arm_disqualifier = "continuing_ed_or_branch_arm_excluded"
+    if arm_disqualifier is None and matched_entry is None and uni_clean is not None:
+        arm_disqualifier = _detect_immd_arm_disqualifier(uni_clean)
+
+    matched_en = str(matched_entry["name_en"]) if matched_entry is not None else None
+    matched_zh = (
+        str(matched_entry["name_zh"])
+        if matched_entry is not None and isinstance(matched_entry.get("name_zh"), str)
+        else None
+    )
+
+    ttps_ok: bool | None
+    qmas_ok: bool | None
+    ttps_reason: str | None = None
+    qmas_reason: str | None = None
+    ttps_warning: str | None = None
+    qmas_warning: str | None = None
+
+    if arm_disqualifier == "honorary_qualification_excluded":
+        ttps_ok, qmas_ok = False, False
+        ttps_reason = qmas_reason = "honorary_qualification_excluded"
+        ttps_warning = qmas_warning = (
+            "ImmD TTPS/QMAS FAQ exclusion: honorary degrees awarded by eligible universities are not accepted."
+        )
+    elif arm_disqualifier == "continuing_ed_or_branch_arm_excluded":
+        ttps_ok, qmas_ok = False, False
+        ttps_reason = qmas_reason = "continuing_ed_or_branch_arm_excluded"
+        ttps_warning = qmas_warning = (
+            "ImmD TTPS/QMAS FAQ exclusion: academic qualifications obtained from continuing and professional "
+            "education arms, branch schools, extension schools, or subsidiary schools established by eligible "
+            "universities are not accepted."
+        )
+    elif matched_kind == "delisted" and matched_entry is not None:
+        cutoff_key, cutoff_iso = parse_ymd_key(str(matched_entry.get("delisted_effective_date", "2026-01-01")))
+        if app_key >= cutoff_key:
+            ttps_ok, qmas_ok = False, False
+            ttps_reason = qmas_reason = "delisted_effective_2026_01_01"
+            ttps_warning = qmas_warning = (
+                f"{matched_en} was removed from the ImmD Aggregate List effective {cutoff_iso} "
+                f"(application_date={app_iso}); graduates are no longer eligible under TTPS Categories B/C "
+                "or QMAS General Points Test Academic Qualifications."
+            )
+        else:
+            ttps_ok = bool(matched_entry.get("pre_2026_ttps_bachelor_eligible", True))
+            qmas_ok = bool(matched_entry.get("pre_2026_qmas_postgrad_eligible", True))
+    elif matched_kind == "active" and matched_entry is not None:
+        ttps_ok = bool(matched_entry["ttps_bachelor_eligible"])
+        qmas_ok = bool(matched_entry["qmas_postgrad_eligible"])
+        if not ttps_ok:
+            ttps_reason = "qmas_postgrad_only_not_on_ttps_bachelor_list"
+            ttps_warning = (
+                f"{matched_en} appears only on the QMAS postgraduate MBA Aggregate List and is not on "
+                "the TTPS Aggregate List for Category B/C bachelor-degree applications."
+            )
+        if not qmas_ok:
+            qmas_reason = "not_on_immd_aggregate_list"
+    elif uni_clean is not None:
+        ttps_ok, qmas_ok = False, False
+        ttps_reason = qmas_reason = "not_on_immd_aggregate_list"
+    else:
+        ttps_ok, qmas_ok = None, None
+
+    return {
+        "application_date_used": app_iso,
+        "matched_university_en": matched_en,
+        "matched_university_zh": matched_zh,
+        "ttps_bachelor_institution_eligible": ttps_ok,
+        "qmas_postgrad_institution_eligible": qmas_ok,
+        "ttps_exclusion_reason": ttps_reason,
+        "qmas_exclusion_reason": qmas_reason,
+        "ttps_warning": ttps_warning,
+        "qmas_warning": qmas_warning,
+    }
+
+
 def eval_visa(
     scheme: str,
     annual_income_cents: int = 0,
@@ -425,8 +1522,49 @@ def eval_visa(
     work_exp_years: int = 0,
     qmas_prereqs_met: bool = True,
     qmas_flags: list[bool] | None = None,
+    university_resolution: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    if scheme not in ("qmas", "ttps"):
+        raise ValueError(f"Unsupported visa scheme: {scheme!r}")
+    if annual_income_cents < 0 or work_exp_years < 0:
+        raise ValueError("annual_income_cents and work_experience_years must be non-negative.")
     if scheme == "ttps":
+        if university_resolution is not None:
+            ttps_inst_ok = university_resolution["ttps_bachelor_institution_eligible"]
+            qmas_inst_ok = university_resolution["qmas_postgrad_institution_eligible"]
+            eff_has_uni = has_eligible_uni if ttps_inst_ok is None else bool(ttps_inst_ok)
+            if annual_income_cents >= 250_000_000:
+                elig, cat, months = True, "Category A", 36
+            elif eff_has_uni and work_exp_years >= 3:
+                elig, cat, months = True, "Category B", 24
+            elif eff_has_uni and graduated_within_5y:
+                elig, cat, months = True, "Category C (annual quota applies)", 24
+            else:
+                elig, cat, months = False, "Ineligible", 0
+            res_ttps: dict[str, Any] = {
+                "ok": True,
+                "rule_id": "immd.ttps.eligibility",
+                "verification_tier": "tier1_official_vectors",
+                "regime_applied": (
+                    "ImmD Top Talent Pass Scheme (Cat A HK$2.5M 36m / Cat B & C 24m "
+                    "+ Aggregate List & branch-arm verification)"
+                ),
+                "application_date_used": university_resolution["application_date_used"],
+                "eligible": elig,
+                "category": cat,
+                "initial_stay_months": months,
+                "university_verified": bool(eff_has_uni),
+                "ttps_bachelor_institution_eligible": bool(eff_has_uni),
+                "qmas_postgrad_institution_eligible": bool(qmas_inst_ok) if qmas_inst_ok is not None else False,
+                "matched_university_en": university_resolution["matched_university_en"],
+                "matched_university_zh": university_resolution["matched_university_zh"],
+                "university_exclusion_reason": university_resolution["ttps_exclusion_reason"],
+                "lean_theorems": ["HKRules.Rules.ImmD.TalentVisas.ttps_catA_grants_36m_without_degree"],
+            }
+            if university_resolution["ttps_warning"] is not None:
+                res_ttps["stale_weight_warning"] = university_resolution["ttps_warning"]
+            return res_ttps
+
         if annual_income_cents >= 250_000_000:
             elig, cat, months = True, "Category A", 36
         elif has_eligible_uni and work_exp_years >= 3:
@@ -446,6 +1584,50 @@ def eval_visa(
             "lean_theorems": ["HKRules.Rules.ImmD.TalentVisas.ttps_catA_grants_36m_without_degree"],
         }
 
+    if university_resolution is not None:
+        qmas_inst_ok = university_resolution["qmas_postgrad_institution_eligible"]
+        ttps_inst_ok = university_resolution["ttps_bachelor_institution_eligible"]
+        eff_flags = [bool(x) for x in (qmas_flags or [])[:12]]
+        overridden = False
+        if qmas_inst_ok is False:
+            for c_idx in (1, 2):
+                if c_idx < len(eff_flags) and eff_flags[c_idx]:
+                    eff_flags[c_idx] = False
+                    overridden = True
+        score_u = sum(1 for f in eff_flags if f)
+        elig_u = bool(qmas_prereqs_met and score_u >= 6)
+        qmas_ver = bool(qmas_inst_ok) if qmas_inst_ok is not None else True
+        res_qmas: dict[str, Any] = {
+            "ok": True,
+            "rule_id": "immd.qmas.gpt12",
+            "verification_tier": "tier1_official_vectors",
+            "regime_applied": (
+                "ImmD Enhanced QMAS General Points Test (6-of-12 criteria threshold "
+                "+ Aggregate List & branch-arm verification)"
+            ),
+            "application_date_used": university_resolution["application_date_used"],
+            "eligible": elig_u,
+            "criteria_met": score_u,
+            "criteria_required": 6,
+            "university_verified": qmas_ver,
+            "qmas_postgrad_institution_eligible": bool(qmas_inst_ok) if qmas_inst_ok is not None else False,
+            "ttps_bachelor_institution_eligible": bool(ttps_inst_ok) if ttps_inst_ok is not None else False,
+            "matched_university_en": university_resolution["matched_university_en"],
+            "matched_university_zh": university_resolution["matched_university_zh"],
+            "university_exclusion_reason": university_resolution["qmas_exclusion_reason"],
+            "qmas_academic_criteria_overridden": overridden,
+            "lean_theorems": ["HKRules.Rules.ImmD.TalentVisas.qmas_score_bounded"],
+        }
+        qmas_warn = university_resolution["qmas_warning"]
+        if qmas_warn is None and overridden:
+            qmas_warn = (
+                "QMAS General Points Test Academic Qualifications Criteria (2)/(3) overridden to False "
+                "because the specified institution is not on the ImmD QMAS Aggregate List."
+            )
+        if qmas_warn is not None:
+            res_qmas["stale_weight_warning"] = qmas_warn
+        return res_qmas
+
     flags = (qmas_flags or [])[:12]
     score = sum(1 for f in flags if f)
     elig = bool(qmas_prereqs_met and score >= 6)
@@ -458,6 +1640,161 @@ def eval_visa(
         "criteria_met": score,
         "criteria_required": 6,
         "lean_theorems": ["HKRules.Rules.ImmD.TalentVisas.qmas_score_bounded"],
+    }
+
+
+DPS_ALLOWED_KINDS = (
+    "savings",
+    "current",
+    "time_deposit",
+    "structured_deposit",
+    "bearer_or_offshore",
+)
+
+
+def eval_deposit_protection(
+    accounts: list[dict[str, Any]],
+    evaluation_date: str,
+    is_scheme_member_bank: bool = True,
+) -> dict[str, Any]:
+    if not isinstance(is_scheme_member_bank, bool):
+        raise ValueError("is_scheme_member_bank must be a boolean.")
+    if not isinstance(accounts, list) or not (1 <= len(accounts) <= 64):
+        raise ValueError("accounts must be a non-empty list of 1..64 account entries.")
+    d_key, d_iso = parse_ymd_key(evaluation_date)
+    if d_key < 20110101:
+        raise ValueError(
+            f"evaluation_date {d_iso!r} precedes the HK$500,000 Cap. 581 regime effective 2011-01-01."
+        )
+    is_post_20241001 = d_key >= 20241001
+    is_post_20160324 = d_key >= 20160324
+    statutory_limit_cents = 80_000_000 if is_post_20241001 else 50_000_000
+    if is_post_20241001:
+        regime = (
+            "Cap. 581 Deposit Protection Scheme (Amendment) Ordinance 2024 "
+            "(HK$800,000 limit effective >= 2024-10-01; post-2016-03-24 gross-payout approach: "
+            "liabilities owed to bank are not set off)"
+        )
+    elif is_post_20160324:
+        regime = (
+            "Cap. 581 Deposit Protection Scheme Ordinance "
+            "(pre-2024-10-01 HK$500,000 historical limit; post-2016-03-24 gross-payout approach: "
+            "liabilities owed to bank are not set off)"
+        )
+    else:
+        regime = (
+            "Cap. 581 Deposit Protection Scheme Ordinance "
+            "(2011-01-01..2016-03-23 HK$500,000 historical limit; pre-2016-03-24 net set-off rules not modeled)"
+        )
+
+    total_eligible_cents = 0
+    excluded_deposit_cents = 0
+    breakdown: list[dict[str, Any]] = []
+
+    for idx, acc in enumerate(accounts):
+        if not isinstance(acc, dict):
+            raise ValueError(f"accounts[{idx}] must be an object.")
+        bal = acc.get("balance_cents")
+        if isinstance(bal, bool) or not isinstance(bal, int) or bal < 0:
+            raise ValueError(f"accounts[{idx}].balance_cents must be a non-negative integer.")
+        kind = acc.get("account_kind", "savings")
+        if kind is None:
+            kind = "savings"
+        if not isinstance(kind, str) or kind not in DPS_ALLOWED_KINDS:
+            raise ValueError(f"accounts[{idx}].account_kind must be one of {DPS_ALLOWED_KINDS}.")
+        term_months = acc.get("term_months", 0)
+        if term_months is None:
+            term_months = 0
+        if isinstance(term_months, bool) or not isinstance(term_months, int) or term_months < 0:
+            raise ValueError(f"accounts[{idx}].term_months must be a non-negative integer.")
+        joint_holders = acc.get("joint_holders", 1)
+        if joint_holders is None:
+            joint_holders = 1
+        if (
+            isinstance(joint_holders, bool)
+            or not isinstance(joint_holders, int)
+            or not (1 <= joint_holders <= 50)
+        ):
+            raise ValueError(f"accounts[{idx}].joint_holders must be an integer in 1..50.")
+
+        share_cents = bal // joint_holders
+        if not is_scheme_member_bank:
+            is_eligible = False
+            exclusion_reason: str | None = (
+                "Non-Scheme-member institution (Cap. 581 s.12: only Scheme member licensed banks are covered)"
+            )
+        elif kind == "structured_deposit":
+            is_eligible = False
+            exclusion_reason = "Structured deposit excluded (Cap. 581 Schedule 1 s.1(aa) & s.2A)"
+        elif kind == "bearer_or_offshore":
+            is_eligible = False
+            exclusion_reason = "Bearer instrument or offshore deposit excluded (Cap. 581 Schedule 1 s.1(c)-(d))"
+        elif kind == "time_deposit" and term_months > 60:
+            is_eligible = False
+            exclusion_reason = "Time deposit with agreed maturity > 60 months / 5 years excluded (Cap. 581 Schedule 1 s.1(a))"
+        else:
+            is_eligible = True
+            exclusion_reason = None
+
+        elig_cents = share_cents if is_eligible else 0
+        excl_cents = 0 if is_eligible else share_cents
+        total_eligible_cents += elig_cents
+        excluded_deposit_cents += excl_cents
+        breakdown.append(
+            {
+                "account_index": idx,
+                "account_kind": kind,
+                "balance_cents": bal,
+                "term_months": term_months,
+                "joint_holders": joint_holders,
+                "attributable_share_cents": share_cents,
+                "is_eligible": is_eligible,
+                "eligible_deposit_cents": elig_cents,
+                "excluded_deposit_cents": excl_cents,
+                "exclusion_reason": exclusion_reason,
+            }
+        )
+
+    protected_payout_cents = (
+        0
+        if not is_scheme_member_bank
+        else (
+            total_eligible_cents
+            if total_eligible_cents <= statutory_limit_cents
+            else statutory_limit_cents
+        )
+    )
+    uninsured_excess_cents = (
+        total_eligible_cents - protected_payout_cents
+        if is_scheme_member_bank
+        else total_eligible_cents
+    )
+    cap_binding = bool(is_scheme_member_bank and total_eligible_cents > statutory_limit_cents)
+
+    return {
+        "ok": True,
+        "rule_id": "cap581.dps.per_bank_compensation",
+        "verification_tier": "tier3_lean4_proved",
+        "regime_applied": regime,
+        "evaluation_date": d_iso,
+        "is_scheme_member_bank": is_scheme_member_bank,
+        "statutory_limit_cents": statutory_limit_cents,
+        "statutory_limit_hkd": format_hkd(statutory_limit_cents),
+        "total_eligible_cents": total_eligible_cents,
+        "excluded_deposit_cents": excluded_deposit_cents,
+        "protected_payout_cents": protected_payout_cents,
+        "protected_payout_hkd": format_hkd(protected_payout_cents),
+        "uninsured_excess_cents": uninsured_excess_cents,
+        "cap_binding": cap_binding,
+        "account_breakdown": breakdown,
+        "lean_theorems": [
+            "HKRules.Rules.Cap581.DepositProtection.dps_payout_le_statutory_limit",
+            "HKRules.Rules.Cap581.DepositProtection.dps_payout_le_eligible_principal",
+            "HKRules.Rules.Cap581.DepositProtection.dps_joint_equal_share_conservation",
+            "HKRules.Rules.Cap581.DepositProtection.dps_payout_monotone_in_eligible",
+            "HKRules.Rules.Cap581.DepositProtection.dps_over_60m_time_deposit_excluded",
+            "HKRules.Rules.Cap581.DepositProtection.dps_cutoff_2024_10_01_jump",
+        ],
     }
 
 

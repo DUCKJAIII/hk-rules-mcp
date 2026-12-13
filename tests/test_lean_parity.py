@@ -8,9 +8,12 @@
 
 from __future__ import annotations
 
+import json
 import os
+import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -18,7 +21,32 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
 from server import engine  # noqa: E402
-from server.mcp_server import invoke_lean, resolve_binary  # noqa: E402
+
+
+def resolve_binary() -> Path:
+    override = os.environ.get("HK_RULES_BIN", "").strip()
+    if override:
+        p = Path(override)
+        if p.is_file():
+            return p
+    candidate = REPO_ROOT / ".lake" / "build" / "bin" / "hk-rules"
+    if candidate.is_file():
+        return candidate
+    raise FileNotFoundError(
+        f"Compiled Lean binary not found at {candidate}. Run `lake build` first."
+    )
+
+
+def invoke_lean(args: list[str]) -> dict[str, Any]:
+    binary = resolve_binary()
+    proc = subprocess.run(
+        [str(binary), *args],
+        check=True,
+        text=True,
+        capture_output=True,
+        timeout=10,
+    )
+    return json.loads(proc.stdout)
 
 
 def _has_lean_binary() -> bool:
@@ -53,6 +81,31 @@ def test_cap117_python_vs_lean_differential_parity() -> None:
             ln_res = invoke_lean(["stamp", kind, str(c), "2026-12-13", "2"])
             assert py_res["duty_cents"] == ln_res["duty_cents"], f"Mismatch on {kind}@{c}"
 
+    s1p2_thresholds = [
+        200_000_000,
+        217_647_000,
+        300_000_000,
+        329_033_000,
+        400_000_000,
+        442_858_000,
+        600_000_000,
+        672_000_000,
+        2_000_000_000,
+        2_173_913_000,
+    ]
+    s1p2_probes = [0, 100, 660_000, 660_001]
+    for b in s1p2_thresholds:
+        for delta in (-100, -1, 0, 1, 333, 334, 1_000):
+            s1p2_probes.append(b + delta)
+    s1p2_probes.append(3_000_000_000)
+
+    for c in s1p2_probes:
+        py_s1 = engine.eval_stamp("scale1_part2", c, "2026-12-13", 0)
+        ln_s1 = invoke_lean(["stamp", "scale1_part2", str(c), "2026-12-13", "0"])
+        assert py_s1["duty_cents"] == ln_s1["duty_cents"], f"Mismatch on scale1_part2@{c}"
+        assert py_s1["scale3_duty_cents"] == ln_s1["scale3_duty_cents"]
+        assert py_s1["band_explanation"] == ln_s1["band_explanation"]
+
 
 def test_cap57_468_python_vs_lean_differential_parity() -> None:
     schedules = [
@@ -68,6 +121,77 @@ def test_cap57_468_python_vs_lean_differential_parity() -> None:
         ln_res = invoke_lean(["emp468", spec, str(prior)])
         assert py_res["week_verdicts"] == ln_res["week_verdicts"]
         assert py_res["is_continuous_contract"] == ln_res["is_continuous_contract"]
+
+
+def test_cap117_stamping_rollover_python_vs_lean_differential_parity() -> None:
+    from server.mcp_server import load_holidays
+
+    gazetted_holidays = load_holidays()
+    hol_csv_full = ",".join(sorted(gazetted_holidays.keys()))
+
+    # 30 diverse scenarios across leap years, year boundaries, non-holiday Saturdays,
+    # 1823 gazetted holiday clusters, and multi-day T8/Black Rainstorm streaks
+    cases: list[tuple[str, str, dict[str, str], list[str]]] = [
+        # Leap-year 2024 Feb 29 vs non-leap 2025/2026 Feb->Mar transitions
+        ("2024-01-29", "2024-02-28", {}, []),
+        ("2024-01-30", "2024-02-29", {}, []),
+        ("2024-01-30", "2024-03-01", {}, []),
+        ("2024-01-31", "2024-03-01", {}, []),
+        ("2024-02-29", "2024-03-30", {}, []),
+        ("2025-01-30", "2025-03-01", gazetted_holidays, []),
+        ("2026-01-30", "2026-03-02", gazetted_holidays, []),  # 2026-03-01 is Sunday -> 2026-03-02
+        ("2026-01-30", "2026-03-03", gazetted_holidays, []),
+        # Non-holiday Saturdays (must NOT roll over to Monday)
+        ("2026-05-07", "2026-06-06", gazetted_holidays, []),
+        ("2026-05-07", "2026-06-08", gazetted_holidays, []),
+        ("2026-07-09", "2026-08-08", gazetted_holidays, []),
+        ("2026-07-09", "2026-08-10", gazetted_holidays, []),
+        # Plain Sunday rollovers
+        ("2026-05-08", "2026-06-08", gazetted_holidays, []),
+        ("2026-05-08", "2026-06-09", gazetted_holidays, []),
+        # Year-boundary & Friday holiday landing on non-holiday Saturday (2027-01-01 -> Sat 2027-01-02!)
+        ("2025-12-02", "2026-01-02", gazetted_holidays, []),
+        ("2026-12-02", "2027-01-02", gazetted_holidays, []),
+        ("2026-12-02", "2027-01-04", gazetted_holidays, []),
+        ("2026-12-15", "2027-01-14", gazetted_holidays, []),
+        # Gazetted 1823 multi-day holiday clusters (LNY 2026, Easter/Ching Ming 5-day 2026, Xmas 2026, LNY 2027)
+        ("2026-01-18", "2026-02-20", gazetted_holidays, []),
+        ("2026-01-18", "2026-02-21", gazetted_holidays, []),
+        ("2026-03-04", "2026-04-08", gazetted_holidays, []),  # 5-day Easter + Ching Ming streak
+        ("2026-03-04", "2026-04-09", gazetted_holidays, []),
+        ("2026-11-25", "2026-12-28", gazetted_holidays, []),
+        ("2026-11-25", "2026-12-29", gazetted_holidays, []),
+        ("2027-01-07", "2027-02-10", gazetted_holidays, []),  # 4-day LNY 2027 Sat..Tue -> Wed
+        # IRD Circular No. 02/2024 severe weather (T8 / Black Rainstorm) streaks
+        ("2026-11-25", "2026-12-29", gazetted_holidays, ["2026-12-28"]),
+        ("2026-11-25", "2026-12-30", gazetted_holidays, ["2026-12-28"]),
+        ("2026-11-25", "2026-12-31", gazetted_holidays, ["2026-12-28", "2026-12-29", "2026-12-30"]),
+        ("2026-05-06", "2026-06-06", gazetted_holidays, ["2026-06-05"]),  # Fri T8 -> rolls onto Sat 06-06 and stops
+        ("2026-05-07", "2026-06-08", gazetted_holidays, ["2026-06-06"]),  # Sat T8 -> Sun 06-07 -> Mon 06-08
+        ("2026-08-05", "2026-09-07", gazetted_holidays, ["2026-09-04", "2026-09-05"]),
+    ]
+    assert len(cases) >= 25
+
+    parity_keys = (
+        "ok",
+        "rule_id",
+        "verification_tier",
+        "regime_applied",
+        "anchor_date",
+        "submission_date",
+        "raw_30d_due_date",
+        "effective_due_date",
+        "rollover_days",
+        "is_on_time",
+        "lean_theorems",
+    )
+    for anchor_iso, sub_iso, hol_dict, weather_list in cases:
+        hol_csv = hol_csv_full if hol_dict is gazetted_holidays else ",".join(sorted(hol_dict.keys()))
+        weather_csv = ",".join(weather_list)
+        py_res = engine.eval_stamping_30d(anchor_iso, sub_iso, hol_dict, weather_list)
+        ln_res = invoke_lean(["stamping30d", anchor_iso, sub_iso, hol_csv, weather_csv])
+        for k in parity_keys:
+            assert py_res[k] == ln_res[k], f"Parity mismatch on {k} for ({anchor_iso}, {sub_iso}, {weather_list}): py={py_res[k]!r} vs lean={ln_res[k]!r}"
 
 
 def test_tax_nar1_visa_python_vs_lean_differential_parity() -> None:
@@ -87,3 +211,99 @@ def test_tax_nar1_visa_python_vs_lean_differential_parity() -> None:
     assert engine.eval_visa("ttps", annual_income_cents=250_000_000)["initial_stay_months"] == invoke_lean(
         ["visa", "ttps", "250000000", "0", "0", "0"]
     )["initial_stay_months"]
+
+
+def test_cap581_dps_python_vs_lean_differential_parity() -> None:
+    scenarios: list[tuple[bool, str, list[dict[str, Any]]]] = [
+        # HKMA/HKDPB personal + 2-holder joint combination exceeding HK$800,000 cap
+        (
+            True,
+            "2026-12-13",
+            [
+                {"balance_cents": 60_000_000, "account_kind": "savings", "term_months": 0, "joint_holders": 1},
+                {"balance_cents": 60_000_000, "account_kind": "current", "term_months": 0, "joint_holders": 2},
+            ],
+        ),
+        # >60m time deposit + structured deposit + bearer/offshore excluded vs <=60m time deposit protected
+        (
+            True,
+            "2024-10-01",
+            [
+                {"balance_cents": 40_000_000, "account_kind": "time_deposit", "term_months": 60, "joint_holders": 1},
+                {"balance_cents": 50_000_000, "account_kind": "time_deposit", "term_months": 61, "joint_holders": 1},
+                {"balance_cents": 30_000_000, "account_kind": "structured_deposit", "term_months": 0, "joint_holders": 1},
+                {"balance_cents": 20_000_000, "account_kind": "bearer_or_offshore", "term_months": 0, "joint_holders": 2},
+            ],
+        ),
+        # Odd-cent joint division across 3 and 7 holders (floor-cent conservation)
+        (
+            True,
+            "2026-12-13",
+            [
+                {"balance_cents": 100_000_001, "account_kind": "savings", "term_months": 0, "joint_holders": 3},
+                {"balance_cents": 100_000_003, "account_kind": "time_deposit", "term_months": 12, "joint_holders": 7},
+            ],
+        ),
+        # Non-Scheme-member institution (restricted licence bank / DTC)
+        (
+            False,
+            "2026-12-13",
+            [
+                {"balance_cents": 50_000_000, "account_kind": "savings", "term_months": 0, "joint_holders": 1},
+                {"balance_cents": 40_000_000, "account_kind": "structured_deposit", "term_months": 0, "joint_holders": 2},
+            ],
+        ),
+        (
+            False,
+            "2024-09-30",
+            [
+                {"balance_cents": 30_000_000, "account_kind": "current", "term_months": 0, "joint_holders": 1},
+            ],
+        ),
+    ]
+
+    # Boundary sweeps around HK$500,000 +/- 1 cent and HK$800,000 +/- 1 cent across Cap. 581 date regimes (>= 2011-01-01)
+    for eval_date in ("2011-01-01", "2016-03-24", "2024-09-30", "2024-10-01", "2026-12-13"):
+        for bal in (
+            0,
+            1,
+            49_999_999,
+            50_000_000,
+            50_000_001,
+            79_999_999,
+            80_000_000,
+            80_000_001,
+        ):
+            scenarios.append(
+                (
+                    True,
+                    eval_date,
+                    [{"balance_cents": bal, "account_kind": "savings", "term_months": 0, "joint_holders": 1}],
+                )
+            )
+
+    parity_keys = (
+        "rule_id",
+        "regime_applied",
+        "evaluation_date",
+        "is_scheme_member_bank",
+        "statutory_limit_cents",
+        "statutory_limit_hkd",
+        "total_eligible_cents",
+        "excluded_deposit_cents",
+        "protected_payout_cents",
+        "protected_payout_hkd",
+        "uninsured_excess_cents",
+        "cap_binding",
+        "lean_theorems",
+    )
+
+    for is_member, eval_date, accounts in scenarios:
+        py_res = engine.eval_deposit_protection(accounts, eval_date, is_scheme_member_bank=is_member)
+        spec = ",".join(
+            f"{a['balance_cents']}:{a['account_kind']}:{a['term_months']}:{a['joint_holders']}"
+            for a in accounts
+        )
+        ln_res = invoke_lean(["dps", "1" if is_member else "0", eval_date, spec])
+        for k in parity_keys:
+            assert py_res[k] == ln_res[k], f"Mismatch on {k} for ({is_member}, {eval_date}, {accounts}): {py_res[k]} != {ln_res[k]}"

@@ -2,6 +2,13 @@
   "version": "0.1.0",
   "pins": [
     {
+      "file": "facts/ha_income_asset_limits.json",
+      "upstream_url": "https://www.housingauthority.gov.hk/en/flat-application/income-and-asset-limits/index.html",
+      "retrieved_date": "2026-12-13",
+      "sha256": "8a7bb583795c78dbe2c2b369ff50955138ee2f2aea6beb6aefa14b031c9c5814",
+      "bytes": 5011
+    },
+    {
       "file": "facts/hk_public_holidays.json",
       "upstream_url": "https://www.1823.gov.hk/common/ical/en.json",
       "retrieved_date": "2026-12-13",
@@ -16,6 +23,13 @@
       "bytes": 693
     },
     {
+      "file": "facts/immd_eligible_universities.json",
+      "upstream_url": "https://www.immd.gov.hk/pdf/aggregate_list.pdf",
+      "retrieved_date": "2026-12-13",
+      "sha256": "17b6bcd8466b5f84350489fd79abaa37c648356146649982e507c3dfbef9c154",
+      "bytes": 35830
+    },
+    {
       "file": "facts/cap57_continuous_468_20260118.json",
       "upstream_url": "https://www.labour.gov.hk/eng/news/EAO2025.htm",
       "retrieved_date": "2026-12-13",
@@ -28,13 +42,6 @@
       "retrieved_date": "2026-12-13",
       "sha256": "b411d92425bf0d00f94d69335015f71d14033cf88be02a23513e731639244cb8",
       "bytes": 1065
-    },
-    {
-      "file": "facts/cap485_mpf_contributions.json",
-      "upstream_url": "https://www.mpfa.org.hk/en/mpf-system/mandatory-contributions/employees-and-self-employed-persons",
-      "retrieved_date": "2026-12-13",
-      "sha256": "91dff81ba936b11c32287971ca95bdfaf53585f5dc64a0658619c85bd1a8bcd0",
-      "bytes": 896
     }
   ]
 }
