@@ -422,8 +422,18 @@ TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "tax_type": {
                     "type": "string",
-                    "enum": ["salaries", "profits_corp"],
+                    "enum": ["salaries", "profits_corp", "property"],
                 },
+                "gross_rental_income_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "For property: annual gross rental income in HK cents.",
+                },
+                "irrecoverable_rent_cents": {"type": "integer", "minimum": 0},
+                "owner_paid_rates_cents": {"type": "integer", "minimum": 0},
+                "rental_mortgage_interest_cents": {"type": "integer", "minimum": 0},
+                "salaries_net_income_before_allowances_cents": {"type": "integer", "minimum": 0},
+                "personal_allowances_cents": {"type": "integer", "minimum": 0},
                 "gross_or_profits_cents": {
                     "type": "integer",
                     "minimum": 0,
@@ -454,7 +464,7 @@ TOOLS: list[dict[str, Any]] = [
                     "description": "For profits_corp: whether connected-entity two-tiered 8.25% election applies.",
                 },
             },
-            "required": ["tax_type", "gross_or_profits_cents"],
+            "required": ["tax_type"],
         },
     },
     {
@@ -1087,7 +1097,30 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return res
 
     if name == "hk_tax_eval":
-        tax_type = _req_enum(arguments, "tax_type", ("salaries", "profits_corp"))
+        tax_type = _req_enum(arguments, "tax_type", ("salaries", "profits_corp", "property"))
+        if tax_type == "property":
+            gross_rent_key = (
+                "gross_or_profits_cents"
+                if (
+                    "gross_rental_income_cents" not in arguments
+                    and arguments.get("gross_or_profits_cents") is not None
+                )
+                else "gross_rental_income_cents"
+            )
+            gross_rent = _req_int(arguments, gross_rent_key, min_val=0)
+            irrec_rent = _req_int(arguments, "irrecoverable_rent_cents", default=0, min_val=0)
+            owner_rates = _req_int(arguments, "owner_paid_rates_cents", default=0, min_val=0)
+            mort_int = _req_int(arguments, "rental_mortgage_interest_cents", default=0, min_val=0)
+            sal_net = _req_int(arguments, "salaries_net_income_before_allowances_cents", default=0, min_val=0)
+            pa_allow = _req_int(arguments, "personal_allowances_cents", default=13_200_000, min_val=0)
+            return engine.eval_property_tax(
+                gross_rental_income_cents=gross_rent,
+                irrecoverable_rent_cents=irrec_rent,
+                owner_paid_rates_cents=owner_rates,
+                rental_mortgage_interest_cents=mort_int,
+                salaries_net_income_before_allowances_cents=sal_net,
+                personal_allowances_cents=pa_allow,
+            )
         kind = "salaries" if tax_type == "salaries" else "profits"
         gross = _req_int(arguments, "gross_or_profits_cents")
         mpf = _req_int(arguments, "mpf_paid_cents", default=0)
