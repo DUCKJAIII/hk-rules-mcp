@@ -80,6 +80,8 @@ def test_compact_profile_and_authority_pack_filtering() -> None:
         "hk_carried_interest_eval",
         "hk_fihv_family_office_eval",
         "hk_fund_roundtrip_eval",
+        "hk_fund_2526_transition_eval",
+        "hk_ufe_fund_eval",
     }.issubset(funds_names)
     assert "hk_stamp_duty_eval" not in funds_names
 
@@ -419,3 +421,101 @@ def test_clean_room_validator_rejects_bad_artifacts(tmp_path: Path) -> None:
     )
     with pytest.raises(AssertionError, match="Forbidden copyright marker"):
         validate_clean_room_hygiene(facts_dir)
+
+
+def test_hk_rules_audit_draft_10_prompt_trap_benchmark_and_value_scale() -> None:
+    """Verifies whole-HKD value_scale=100 reconciliation across all 10 trap prompts and 15 failure modes."""
+    from benchmarks.run_trap_benchmark import (
+        DEFAULT_BASELINE_PATH,
+        load_benchmark,
+        load_jsonl_responses,
+        parse_llm_answer,
+    )
+
+    RATE_LIMITER.configure(limit_rpm=500)
+    TELEMETRY.reset()
+    try:
+        bench = load_benchmark()
+        prompts = bench["prompts"]
+
+        # 1. All 10 ground-truth answers pass (even though underlying rules are Tier 3, audit wrapper is honestly Tier 2)
+        gt_claims = [
+            {
+                "claim_id": item["id"],
+                "rule_id": item["mcp_tool"],
+                "arguments": item["mcp_args"],
+                "asserted_field": item["extract_receipt_field"],
+                "claimed_value": item["expected_answer"],
+                "value_scale": item.get("receipt_divisor", 1),
+            }
+            for item in prompts
+        ]
+        gt_res = execute_tool("hk_rules_audit_draft", {"claims": gt_claims})
+        assert gt_res["all_passed"] is True
+        assert gt_res["passed_count"] == 10
+        assert gt_res["failed_count"] == 0
+        assert gt_res["total_abs_drift_cents"] == 0
+        assert gt_res["verification_tier"] == "tier2_boundary_swept"
+        assert all(f["verification_tier"] == "tier3_lean4_proved" for f in gt_res["findings"])
+
+        # 2. Stale pre-2026 LLM baseline JSONL: 1/10 pass, 9/10 caught, 378,926,600 cents (HK$3,789,266) drift
+        stale_raw = load_jsonl_responses(DEFAULT_BASELINE_PATH)
+        stale_claims = [
+            {
+                "claim_id": item["id"],
+                "rule_id": item["mcp_tool"],
+                "arguments": item["mcp_args"],
+                "asserted_field": item["extract_receipt_field"],
+                "claimed_value": parse_llm_answer(stale_raw[item["id"]], item["answer_type"]),
+                "value_scale": item.get("receipt_divisor", 1),
+            }
+            for item in prompts
+        ]
+        stale_res = execute_tool("hk_rules_audit_draft", {"claims": stale_claims})
+        assert stale_res["all_passed"] is False
+        assert stale_res["passed_count"] == 1
+        assert stale_res["failed_count"] == 9
+        assert stale_res["total_abs_drift_cents"] == 378_926_600
+
+        # 3. All 15 documented known_failure_modes rejected (0/15 pass)
+        fm_claims = []
+        for item in prompts:
+            for raw_wrong in item.get("known_failure_modes", {}):
+                wrong_val: int | bool = (
+                    (raw_wrong.lower() == "true") if item["answer_type"] == "bool" else int(raw_wrong)
+                )
+                fm_claims.append(
+                    {
+                        "claim_id": f"{item['id']}_{raw_wrong}",
+                        "rule_id": item["mcp_tool"],
+                        "arguments": item["mcp_args"],
+                        "asserted_field": item["extract_receipt_field"],
+                        "claimed_value": wrong_val,
+                        "value_scale": item.get("receipt_divisor", 1),
+                    }
+                )
+        assert len(fm_claims) == 15
+        fm_res = execute_tool("hk_rules_audit_draft", {"claims": fm_claims})
+        assert fm_res["passed_count"] == 0
+        assert fm_res["failed_count"] == 15
+
+        # 4. Reject invalid value_scale or value_scale=100 on non-cent field
+        with pytest.raises(ValueError, match="value_scale"):
+            execute_tool(
+                "hk_rules_audit_draft",
+                {
+                    "claims": [
+                        {
+                            "claim_id": "bad_scale",
+                            "rule_id": "hk_visa_eval",
+                            "arguments": {"scheme": "ttps", "annual_income_cents": 280_000_000},
+                            "asserted_field": "initial_stay_months",
+                            "claimed_value": 36,
+                            "value_scale": 100,
+                        }
+                    ]
+                },
+            )
+    finally:
+        TELEMETRY.reset()
+        RATE_LIMITER.configure(limit_rpm=None)

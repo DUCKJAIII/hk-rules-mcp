@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+PACK = "funds"
+
 from server.engine import format_hkd
 from server.rules import fact_pin_for, load_fact_json, req_bool, req_enum, req_int
 

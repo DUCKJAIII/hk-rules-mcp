@@ -6,6 +6,8 @@ import calendar
 import datetime as dt
 from typing import Any
 
+PACK = "funds"
+
 from server.engine import format_hkd, parse_ymd_key
 from server.rules import fact_pin_for, load_fact_json, req_bool, req_enum, req_int, req_iso_date
 
