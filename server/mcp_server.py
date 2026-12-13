@@ -182,7 +182,7 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "qdap_cents": {"type": "integer", "minimum": 0},
                 "tvc_cents": {"type": "integer", "minimum": 0},
-                "vhis_per_person_cents": {"type": "array", "items": {"type": "integer", "minimum": 0}},
+                "vhis_per_person_cents": {"type": "array", "items": {"type": "integer", "minimum": 0}, "maxItems": 32},
                 "self_education_cents": {"type": "integer", "minimum": 0},
                 "domestic_rent_cents": {"type": "integer", "minimum": 0},
                 "domestic_rent_newborn": {"type": "boolean"},
@@ -599,9 +599,18 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         two_tier = _req_bool(arguments, "two_tier_elected", default=True)
         qdap = _req_int(arguments, "qdap_cents", default=0)
         tvc = _req_int(arguments, "tvc_cents", default=0)
-        vhis = arguments.get("vhis_per_person_cents", [])
-        if not isinstance(vhis, list) or not all(isinstance(x, int) for x in vhis):
+        vhis = arguments.get("vhis_per_person_cents")
+        if vhis is None:
+            vhis = []
+        if not isinstance(vhis, list):
             raise ValueError("vhis_per_person_cents must be a list of integers.")
+        if len(vhis) > 32:
+            raise ValueError("vhis_per_person_cents list length cannot exceed 32.")
+        for x in vhis:
+            if isinstance(x, bool) or not isinstance(x, int):
+                raise ValueError("vhis_per_person_cents elements must be integers (no booleans).")
+            if x < 0 or x > MAX_INT_BOUND:
+                raise ValueError(f"vhis_per_person_cents elements out of range (0..{MAX_INT_BOUND}).")
         self_edu = _req_int(arguments, "self_education_cents", default=0)
         rent = _req_int(arguments, "domestic_rent_cents", default=0)
         rent_newborn = _req_bool(arguments, "domestic_rent_newborn", default=False)

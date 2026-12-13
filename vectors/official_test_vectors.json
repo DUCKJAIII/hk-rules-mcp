@@ -326,6 +326,38 @@
       "expect": {
         "tax_payable_cents": 148000
       }
+    },
+    {
+      "id": "ird_salaries_domestic_rent_basic_cap_clamp",
+      "tool": "hk_tax_eval",
+      "input": {
+        "tax_type": "salaries",
+        "gross_or_profits_cents": 30000000,
+        "domestic_rent_cents": 10000001,
+        "domestic_rent_newborn": false,
+        "allowances_cents": 13200000
+      },
+      "expect": {
+        "tax_payable_cents": 208000,
+        "capped_domestic_rent_cents": 10000000,
+        "verification_tier": "tier1_official_vectors"
+      }
+    },
+    {
+      "id": "ird_salaries_domestic_rent_newborn_cap_clamp",
+      "tool": "hk_tax_eval",
+      "input": {
+        "tax_type": "salaries",
+        "gross_or_profits_cents": 30000000,
+        "domestic_rent_cents": 12000001,
+        "domestic_rent_newborn": true,
+        "allowances_cents": 13200000
+      },
+      "expect": {
+        "tax_payable_cents": 96000,
+        "capped_domestic_rent_cents": 12000000,
+        "verification_tier": "tier1_official_vectors"
+      }
     }
   ]
 }
