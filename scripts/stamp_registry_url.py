@@ -7,6 +7,7 @@ import argparse
 import json
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -16,18 +17,20 @@ SERVER_INIT_PATH = REPO_ROOT / "server" / "__init__.py"
 README_PATH = REPO_ROOT / "README.md"
 
 EXPECTED_SCHEMA = "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json"
-VERSION_RE = re.compile(r'^version\s*=\s*"([^"]+)"', re.MULTILINE)
-NAME_RE = re.compile(r'^name\s*=\s*"([^"]+)"', re.MULTILINE)
 INIT_VERSION_RE = re.compile(r'^__version__\s*=\s*"([^"]+)"', re.MULTILINE)
 
 
 def read_pyproject_meta() -> tuple[str, str]:
-    raw = PYPROJECT_PATH.read_text(encoding="utf-8")
-    n_match = NAME_RE.search(raw)
-    v_match = VERSION_RE.search(raw)
-    if not n_match or not v_match:
-        raise ValueError("Could not parse name/version from pyproject.toml")
-    return n_match.group(1), v_match.group(1)
+    with PYPROJECT_PATH.open("rb") as fh:
+        doc = tomllib.load(fh)
+    project = doc.get("project")
+    if not isinstance(project, dict):
+        raise ValueError("Missing [project] table in pyproject.toml")
+    name = project.get("name")
+    version = project.get("version")
+    if not isinstance(name, str) or not name or not isinstance(version, str) or not version:
+        raise ValueError("Could not parse project.name/project.version from pyproject.toml")
+    return name, version
 
 
 def read_server_init_version() -> str:

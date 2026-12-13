@@ -27,6 +27,14 @@ jobs:
       version: ${{ steps.check_version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Verify tagged commit is reachable from origin/main
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          git fetch origin main
+          git merge-base --is-ancestor HEAD origin/main
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -44,14 +52,13 @@ jobs:
           REF_TYPE: ${{ github.ref_type }}
         run: |
           python3 - << 'EOF'
-          import json, os, re
+          import json, os, tomllib
           from pathlib import Path
           import server
 
-          pyproject = Path("pyproject.toml").read_text(encoding="utf-8")
-          m = re.search(r'^version\s*=\s*"([^"]+)"', pyproject, re.MULTILINE)
-          assert m, "Missing version in pyproject.toml"
-          ver = m.group(1)
+          with Path("pyproject.toml").open("rb") as fh:
+              pyproject = tomllib.load(fh)
+          ver = pyproject["project"]["version"]
           server_doc = json.loads(Path("server.json").read_text(encoding="utf-8"))
           assert server.__version__ == ver, f"server.__version__={server.__version__} != {ver}"
           assert server_doc["version"] == ver, f"server.json version={server_doc['version']} != {ver}"
@@ -77,6 +84,8 @@ jobs:
           twine check --strict dist/*
 
       - name: Smoke-test installed wheel in an isolated outside-repo virtualenv
+        env:
+          EXPECTED_VERSION: ${{ steps.check_version.outputs.version }}
         run: |
           WHEEL_PATH="$(ls dist/*.whl)"
           python3 -m venv /tmp/hk-rules-wheel-venv
@@ -84,7 +93,7 @@ jobs:
           cd /tmp
           VER_OUT="$(/tmp/hk-rules-wheel-venv/bin/hk-rules-mcp --version)"
           echo "$VER_OUT"
-          test "$VER_OUT" = "hk-rules-mcp ${{ steps.check_version.outputs.version }}"
+          test "$VER_OUT" = "hk-rules-mcp ${EXPECTED_VERSION}"
           printf '%s\n%s\n' \
             '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
             '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"hk_deadline_penalty_eval","arguments":{"regime":"cap622_nar1","anchor_date":"2026-11-13","submission_date":"2026-12-28","company_category":"private"}}}' \

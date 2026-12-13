@@ -1353,21 +1353,57 @@ async def mcp_endpoint(request: Request) -> JSONResponse:
     return JSONResponse(resp)
 
 
+def _write_stdio_json(payload: Any) -> None:
+    sys.stdout.write(json.dumps(payload) + "\n")
+    sys.stdout.flush()
+
+
 def run_stdio() -> int:
     for raw_line in sys.stdin:
         line = raw_line.strip()
         if not line:
             continue
-        msg = json.loads(line)
+        try:
+            msg = json.loads(line)
+        except json.JSONDecodeError:
+            _write_stdio_json(
+                {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}
+            )
+            continue
+
+        if isinstance(msg, list):
+            if (
+                len(msg) == 0
+                or len(msg) > MAX_JSONRPC_BATCH
+                or not all(isinstance(item, dict) for item in msg)
+            ):
+                _write_stdio_json(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": None,
+                        "error": {
+                            "code": -32600,
+                            "message": f"Invalid Request: batch must contain 1..{MAX_JSONRPC_BATCH} JSON-RPC objects",
+                        },
+                    }
+                )
+                continue
+            responses = [
+                r
+                for m in msg
+                if (r := handle_jsonrpc_message(m, transport="stdio")) is not None
+            ]
+            if responses:
+                _write_stdio_json(responses)
+            continue
+
         resp = handle_jsonrpc_message(msg, transport="stdio")
         if resp is not None:
-            sys.stdout.write(json.dumps(resp) + "\n")
-            sys.stdout.flush()
+            _write_stdio_json(resp)
     return 0
 
 
 def main(argv: list[str] | None = None, *, default_stdio: bool = False) -> int:
-    default_port = int(os.environ.get("PORT", "8080"))
     parser = argparse.ArgumentParser(
         prog="hk-rules-mcp",
         description="Run hk-rules-mcp in MCP stdio or Streamable HTTP/REST mode.",
@@ -1398,10 +1434,11 @@ def main(argv: list[str] | None = None, *, default_stdio: bool = False) -> int:
 
     import uvicorn
 
+    port = args.port if args.port is not None else int(os.environ.get("PORT") or "8080")
     uvicorn.run(
         app,
         host=args.host or "0.0.0.0",
-        port=args.port if args.port is not None else default_port,
+        port=port,
         server_header=False,
         limit_concurrency=80,
         timeout_keep_alive=5,
