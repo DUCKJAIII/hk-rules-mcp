@@ -469,7 +469,36 @@ TOOLS: list[dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "scheme": {"type": "string", "enum": ["qmas", "ttps"]},
+                "scheme": {"type": "string", "enum": ["qmas", "ttps", "pr_7yr"]},
+                "residence_periods": {
+                    "type": "array",
+                    "maxItems": 64,
+                    "description": "For pr_7yr: list of {start_date, end_date, stay_category} spans.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "start_date": {"type": "string"},
+                            "end_date": {"type": "string"},
+                            "stay_category": {"type": "string"},
+                        },
+                        "required": ["start_date", "end_date", "stay_category"],
+                    },
+                },
+                "absence_periods": {
+                    "type": "array",
+                    "maxItems": 128,
+                    "description": "For pr_7yr: optional list of {departure_date, return_date} absences.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "departure_date": {"type": "string"},
+                            "return_date": {"type": "string"},
+                        },
+                        "required": ["departure_date", "return_date"],
+                    },
+                },
+                "evaluation_date": {"type": "string", "description": "For pr_7yr: YYYY-MM-DD evaluation date."},
+                "current_limit_of_stay_expiry": {"type": "string", "description": "For pr_7yr: optional YYYY-MM-DD limit-of-stay expiry."},
                 "annual_income_cents": {
                     "type": "integer",
                     "minimum": 0,
@@ -1114,7 +1143,45 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return engine.eval_tax(kind, gross, mpf, ded, allow, two_tier, qdap, tvc, vhis, self_edu, rent, rent_newborn)
 
     if name == "hk_visa_eval":
-        scheme = _req_enum(arguments, "scheme", ("qmas", "ttps"))
+        scheme = _req_enum(arguments, "scheme", ("qmas", "ttps", "pr_7yr"))
+        if scheme == "pr_7yr":
+            eval_iso = _req_iso_date(arguments.get("evaluation_date"), "evaluation_date").isoformat()
+            raw_res_periods = arguments.get("residence_periods")
+            if not isinstance(raw_res_periods, list) or not (1 <= len(raw_res_periods) <= 64):
+                raise ValueError("residence_periods must be a list of 1..64 period objects.")
+            norm_res_periods: list[dict[str, Any]] = []
+            for idx, item in enumerate(raw_res_periods):
+                if not isinstance(item, dict):
+                    raise ValueError(f"residence_periods[{idx}] must be an object.")
+                norm_res_periods.append(
+                    {
+                        "start_date": _req_iso_date(item.get("start_date"), f"residence_periods[{idx}].start_date").isoformat(),
+                        "end_date": _req_iso_date(item.get("end_date"), f"residence_periods[{idx}].end_date").isoformat(),
+                        "stay_category": _req_enum(item, "stay_category", engine.PR7YR_ALL_STAY_CATEGORIES),
+                    }
+                )
+            raw_abs = arguments.get("absence_periods")
+            norm_abs: list[dict[str, Any]] = []
+            if raw_abs is not None:
+                if not isinstance(raw_abs, list) or len(raw_abs) > 128:
+                    raise ValueError("absence_periods must be a list of at most 128 period objects.")
+                for idx, ab in enumerate(raw_abs):
+                    if not isinstance(ab, dict):
+                        raise ValueError(f"absence_periods[{idx}] must be an object.")
+                    norm_abs.append(
+                        {
+                            "departure_date": _req_iso_date(ab.get("departure_date"), f"absence_periods[{idx}].departure_date").isoformat(),
+                            "return_date": _req_iso_date(ab.get("return_date"), f"absence_periods[{idx}].return_date").isoformat(),
+                        }
+                    )
+            raw_exp = arguments.get("current_limit_of_stay_expiry")
+            exp_iso = _req_iso_date(raw_exp, "current_limit_of_stay_expiry").isoformat() if raw_exp is not None else None
+            return engine.eval_pr_7yr(
+                residence_periods=norm_res_periods,
+                absence_periods=norm_abs,
+                evaluation_date=eval_iso,
+                current_limit_of_stay_expiry=exp_iso,
+            )
         raw_flags = arguments.get("qmas_criteria_flags")
         if raw_flags is None:
             qmas_flags: list[bool] = []
