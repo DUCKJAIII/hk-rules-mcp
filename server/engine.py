@@ -1405,13 +1405,30 @@ def eval_deposit_protection(
     if not isinstance(accounts, list) or not (1 <= len(accounts) <= 64):
         raise ValueError("accounts must be a non-empty list of 1..64 account entries.")
     d_key, d_iso = parse_ymd_key(evaluation_date)
+    if d_key < 20110101:
+        raise ValueError(
+            f"evaluation_date {d_iso!r} precedes the HK$500,000 Cap. 581 regime effective 2011-01-01."
+        )
     is_post_20241001 = d_key >= 20241001
+    is_post_20160324 = d_key >= 20160324
     statutory_limit_cents = 80_000_000 if is_post_20241001 else 50_000_000
-    regime = (
-        "Cap. 584 Deposit Protection Scheme (Amendment) Ordinance 2024 (HK$800,000 limit effective >= 2024-10-01)"
-        if is_post_20241001
-        else "Cap. 584 Deposit Protection Scheme Ordinance (pre-2024-10-01 HK$500,000 historical limit)"
-    )
+    if is_post_20241001:
+        regime = (
+            "Cap. 581 Deposit Protection Scheme (Amendment) Ordinance 2024 "
+            "(HK$800,000 limit effective >= 2024-10-01; post-2016-03-24 gross-payout approach: "
+            "liabilities owed to bank are not set off)"
+        )
+    elif is_post_20160324:
+        regime = (
+            "Cap. 581 Deposit Protection Scheme Ordinance "
+            "(pre-2024-10-01 HK$500,000 historical limit; post-2016-03-24 gross-payout approach: "
+            "liabilities owed to bank are not set off)"
+        )
+    else:
+        regime = (
+            "Cap. 581 Deposit Protection Scheme Ordinance "
+            "(2011-01-01..2016-03-23 HK$500,000 historical limit; pre-2016-03-24 net set-off rules not modeled)"
+        )
 
     total_eligible_cents = 0
     excluded_deposit_cents = 0
@@ -1447,17 +1464,17 @@ def eval_deposit_protection(
         if not is_scheme_member_bank:
             is_eligible = False
             exclusion_reason: str | None = (
-                "Non-Scheme-member institution (Cap. 584 s.12: only Scheme member licensed banks are covered)"
+                "Non-Scheme-member institution (Cap. 581 s.12: only Scheme member licensed banks are covered)"
             )
         elif kind == "structured_deposit":
             is_eligible = False
-            exclusion_reason = "Structured deposit excluded (Cap. 584 Schedule 1 s.2A)"
+            exclusion_reason = "Structured deposit excluded (Cap. 581 Schedule 1 s.1(aa) & s.2A)"
         elif kind == "bearer_or_offshore":
             is_eligible = False
-            exclusion_reason = "Bearer instrument or offshore deposit excluded (Cap. 584 Schedule 1 s.1(b)-(d))"
+            exclusion_reason = "Bearer instrument or offshore deposit excluded (Cap. 581 Schedule 1 s.1(c)-(d))"
         elif kind == "time_deposit" and term_months > 60:
             is_eligible = False
-            exclusion_reason = "Time deposit with agreed maturity > 60 months / 5 years excluded (Cap. 584 Schedule 1 s.1(a))"
+            exclusion_reason = "Time deposit with agreed maturity > 60 months / 5 years excluded (Cap. 581 Schedule 1 s.1(a))"
         else:
             is_eligible = True
             exclusion_reason = None
@@ -1499,7 +1516,7 @@ def eval_deposit_protection(
 
     return {
         "ok": True,
-        "rule_id": "cap584.dps.per_bank_compensation",
+        "rule_id": "cap581.dps.per_bank_compensation",
         "verification_tier": "tier3_lean4_proved",
         "regime_applied": regime,
         "evaluation_date": d_iso,
@@ -1514,11 +1531,12 @@ def eval_deposit_protection(
         "cap_binding": cap_binding,
         "account_breakdown": breakdown,
         "lean_theorems": [
-            "HKRules.Rules.Cap584.DepositProtection.dps_payout_le_statutory_limit",
-            "HKRules.Rules.Cap584.DepositProtection.dps_payout_le_eligible_principal",
-            "HKRules.Rules.Cap584.DepositProtection.dps_joint_equal_share_conservation",
-            "HKRules.Rules.Cap584.DepositProtection.dps_payout_monotone_in_eligible",
-            "HKRules.Rules.Cap584.DepositProtection.dps_over_60m_time_deposit_excluded",
+            "HKRules.Rules.Cap581.DepositProtection.dps_payout_le_statutory_limit",
+            "HKRules.Rules.Cap581.DepositProtection.dps_payout_le_eligible_principal",
+            "HKRules.Rules.Cap581.DepositProtection.dps_joint_equal_share_conservation",
+            "HKRules.Rules.Cap581.DepositProtection.dps_payout_monotone_in_eligible",
+            "HKRules.Rules.Cap581.DepositProtection.dps_over_60m_time_deposit_excluded",
+            "HKRules.Rules.Cap581.DepositProtection.dps_cutoff_2024_10_01_jump",
         ],
     }
 

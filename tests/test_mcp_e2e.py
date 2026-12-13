@@ -1231,18 +1231,24 @@ def test_hk_2026_statutory_trap_benchmark_suite() -> None:
     assert perfect_report["accuracy_pct"] == 100.0
 
 
-def test_cap584_dps_and_tier2_boundaries() -> None:
+def test_cap581_dps_and_tier2_boundaries() -> None:
     from server import engine
 
     RATE_LIMITER.configure(limit_rpm=100)
     client = TestClient(app)
     try:
         manifest = execute_tool("hk_rules_manifest", {})
-        assert manifest["active_statutory_cutoffs"]["cap584_dps_800k_limit"] == "2024-10-01"
+        assert manifest["active_statutory_cutoffs"]["cap581_dps_800k_limit"] == "2024-10-01"
         assert "hk_deposit_protection_eval" in manifest["tools"]
 
         # Pre- vs post-2024-10-01 boundary sweep around HK$500k and HK$800k (+/- 1 cent)
-        for eval_date, expected_limit in (("2024-09-30", 50_000_000), ("2024-10-01", 80_000_000), ("2026-12-13", 80_000_000)):
+        for eval_date, expected_limit in (
+            ("2011-01-01", 50_000_000),
+            ("2016-03-24", 50_000_000),
+            ("2024-09-30", 50_000_000),
+            ("2024-10-01", 80_000_000),
+            ("2026-12-13", 80_000_000),
+        ):
             prev_payout = 0
             for probe in (
                 0,
@@ -1261,6 +1267,7 @@ def test_cap584_dps_and_tier2_boundaries() -> None:
                         "accounts": [{"balance_cents": probe, "account_kind": "savings"}],
                     },
                 )
+                assert r["rule_id"] == "cap581.dps.per_bank_compensation"
                 assert r["verification_tier"] == "tier3_lean4_proved"
                 assert r["statutory_limit_cents"] == expected_limit
                 assert r["protected_payout_cents"] == min(probe, expected_limit)
@@ -1268,11 +1275,22 @@ def test_cap584_dps_and_tier2_boundaries() -> None:
                 assert r["cap_binding"] is (probe > expected_limit)
                 assert r["protected_payout_cents"] >= prev_payout
                 prev_payout = r["protected_payout_cents"]
-                assert r["fact_provenance"][0]["file"] == "facts/cap584_dps_800k_20241001.json"
+                assert r["fact_provenance"][0]["file"] == "facts/cap581_dps_800k_20241001.json"
                 if eval_date >= "2024-10-01" and r["protected_payout_cents"] > 50_000_000:
                     assert "stale_weight_warning" in r
                 else:
                     assert "stale_weight_warning" not in r
+
+        # Sub-dollar excess over HK$500k formats accurately (e.g. +HK$0.01 rather than +HK$0)
+        subdollar_warn = execute_tool(
+            "hk_deposit_protection_eval",
+            {
+                "evaluation_date": "2024-10-01",
+                "is_scheme_member_bank": True,
+                "accounts": [{"balance_cents": 50_000_001, "account_kind": "savings"}],
+            },
+        )
+        assert "+HK$0.01 " in subdollar_warn["stale_weight_warning"]
 
         # Time deposit 60-month vs 61-month Schedule 1 s.1(a) cliff + joint equal-share floor conservation
         td_60 = engine.eval_deposit_protection(
@@ -1287,19 +1305,28 @@ def test_cap584_dps_and_tier2_boundaries() -> None:
             [
                 {"balance_cents": 10_000_000, "account_kind": "time_deposit", "term_months": 61, "joint_holders": 1},
                 {"balance_cents": 20_000_000, "account_kind": "bearer_or_offshore", "joint_holders": 2},
+                {"balance_cents": 5_000_000, "account_kind": "structured_deposit", "joint_holders": 1},
             ],
             "2026-12-13",
         )
         assert td_61["total_eligible_cents"] == 0
-        assert td_61["excluded_deposit_cents"] == 20_000_000
+        assert td_61["excluded_deposit_cents"] == 25_000_000
         assert td_61["protected_payout_cents"] == 0
+        assert "Schedule 1 s.1(c)-(d)" in td_61["account_breakdown"][1]["exclusion_reason"]
+        assert "Schedule 1 s.1(aa) & s.2A" in td_61["account_breakdown"][2]["exclusion_reason"]
 
-        # Strict REST 422 validation on malformed Cap. 584 inputs
+        # Pre-2011-01-01 unsupported historical date raises ValueError in engine
+        with pytest.raises(ValueError, match="2011-01-01"):
+            engine.eval_deposit_protection([{"balance_cents": 1000}], "2010-12-31")
+
+        # Strict REST 422 validation on malformed or unsupported Cap. 581 inputs
         bad_dps_payloads = [
+            {"evaluation_date": "2010-12-31", "accounts": [{"balance_cents": 1000}]},
             {"evaluation_date": "2026-12-13", "accounts": []},
             {"evaluation_date": "2026-12-13", "accounts": [{"balance_cents": 1000}] * 65},
             {"evaluation_date": "2026-12-13", "accounts": [{"balance_cents": -1}]},
             {"evaluation_date": "2026-12-13", "accounts": [{"balance_cents": 100.5}]},
+            {"evaluation_date": "2026-12-13", "accounts": [{"balance_cents": 1000, "term_months": 1201}]},
             {"evaluation_date": "2026-12-13", "accounts": [{"balance_cents": 1000, "joint_holders": 0}]},
             {"evaluation_date": "2026-12-13", "accounts": [{"balance_cents": 1000, "joint_holders": 51}]},
             {"evaluation_date": "2026-12-13", "accounts": [{"balance_cents": 1000, "account_kind": "e_wallet"}]},

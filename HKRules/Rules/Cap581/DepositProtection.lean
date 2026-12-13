@@ -1,6 +1,6 @@
 /-
-  HKRules.Rules.Cap584.DepositProtection
-  Deposit Protection Scheme Ordinance (Cap. 584, s.27 & Schedule 1) and
+  HKRules.Rules.Cap581.DepositProtection
+  Deposit Protection Scheme Ordinance (Cap. 581, s.28 & Schedule 1) and
   Deposit Protection Scheme (Amendment) Ordinance 2024 (effective 1 October 2024):
   HK$800,000 per-depositor, per-Scheme-member-bank compensation limit,
   pre-2024-10-01 HK$500,000 historical limit routing, joint-account equal-share
@@ -10,7 +10,7 @@
 import HKRules.Kernel.Money
 import HKRules.Kernel.EffectiveDate
 
-namespace HKRules.Rules.Cap584.DepositProtection
+namespace HKRules.Rules.Cap581.DepositProtection
 
 open HKRules.Kernel.Money
 open HKRules.Kernel.EffectiveDate
@@ -36,12 +36,12 @@ structure AccountEntry where
 
 /-- Active statutory compensation ceiling per depositor per Scheme member bank on `evalDate`. -/
 def statutoryLimitCents (evalDate : YMD) : Cents :=
-  if YMD.le cap584Dps800kCutoff evalDate then
+  if YMD.le cap581Dps800kCutoff evalDate then
     dpsLimitPost20241001Cents
   else
     dpsLimitPre20241001Cents
 
-/-- Cap. 584 Schedule 1 deposit product protection check (prior to bank membership check). -/
+/-- Cap. 581 Schedule 1 deposit product protection check (prior to bank membership check). -/
 def isProductProtected (kind : AccountKind) (termMonths : Nat) : Bool :=
   match kind with
   | .savings => true
@@ -54,7 +54,7 @@ def isProductProtected (kind : AccountKind) (termMonths : Nat) : Bool :=
 def normHolders (holders : Nat) : Nat :=
   if holders == 0 then 1 else holders
 
-/-- Depositor's attributable share of an account under Cap. 584 s.27(2) equal-share presumption. -/
+/-- Depositor's attributable share of an account under Cap. 581 s.28 equal-share presumption. -/
 def evalAttributableShareCents (acc : AccountEntry) : Cents :=
   acc.balanceCents / normHolders acc.jointHolders
 
@@ -122,7 +122,7 @@ def evalDepositProtection (isSchemeMemberBank : Bool) (evalDate : YMD) (accounts
 theorem statutoryLimitCents_le_800k (evalDate : YMD) :
     statutoryLimitCents evalDate ≤ dpsLimitPost20241001Cents := by
   unfold statutoryLimitCents dpsLimitPost20241001Cents dpsLimitPre20241001Cents hkd Cents
-  cases YMD.le cap584Dps800kCutoff evalDate <;> decide
+  cases YMD.le cap581Dps800kCutoff evalDate <;> decide
 
 theorem dps_payout_le_statutory_limit
     (isSchemeMemberBank : Bool) (evalDate : YMD) (accounts : List AccountEntry) :
@@ -160,9 +160,10 @@ theorem dps_payout_le_eligible_principal
       simp only [h, ↓reduceIte]
       exact ⟨hge, fun _ => Nat.add_sub_of_le hge⟩
 
-theorem dps_joint_equal_share_conservation (balance holders : Nat) :
-    (balance / holders) * holders ≤ balance :=
-  Nat.div_mul_le_self balance holders
+theorem dps_joint_equal_share_conservation (acc : AccountEntry) :
+    evalAttributableShareCents acc * normHolders acc.jointHolders ≤ acc.balanceCents := by
+  unfold evalAttributableShareCents
+  exact Nat.div_mul_le_self acc.balanceCents (normHolders acc.jointHolders)
 
 theorem dps_payout_monotone_in_eligible
     (isSchemeMemberBank : Bool) (evalDate : YMD) {e1 e2 : Cents} (h : e1 ≤ e2) :
@@ -192,4 +193,14 @@ theorem dps_over_60m_time_deposit_excluded
   have hNotLe : ¬(termMonths ≤ dpsMaxTimeDepositMonths) := by omega
   simp [evalAccountEligibleCents, isProductProtected, hNotLe]
 
-end HKRules.Rules.Cap584.DepositProtection
+theorem dps_cutoff_2024_10_01_jump :
+    statutoryLimitCents ⟨2024, 9, 30⟩ = 50000000 ∧
+      ∀ (d : YMD), YMD.le cap581Dps800kCutoff d = true →
+        statutoryLimitCents d = 80000000 := by
+  constructor
+  · decide
+  · intro d h
+    unfold statutoryLimitCents dpsLimitPost20241001Cents hkd
+    simp [h] <;> decide
+
+end HKRules.Rules.Cap581.DepositProtection

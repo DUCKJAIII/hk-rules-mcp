@@ -56,7 +56,7 @@ theorem cutoff_order_2025_2026 :
   decide
 
 /-- Deposit Protection Scheme (Amendment) Ordinance 2024 HK$800,000 limit cutoff: 1 October 2024. -/
-def cap584Dps800kCutoff : YMD :=
+def cap581Dps800kCutoff : YMD :=
   { year := 2024, month := 10, day := 1 }
 
 end HKRules.Kernel.EffectiveDate

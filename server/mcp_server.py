@@ -50,6 +50,7 @@ MAX_REQUEST_BODY_BYTES = 65_536
 MAX_WEEKLY_RECORDS = 260
 MAX_WEATHER_DATES = 64
 MAX_ROLLOVER_DAYS = 90
+MAX_DPS_ACCOUNTS = 64
 MAX_INT_BOUND = 10**15
 _SERVER_JSON_CACHE: dict[str, Any] | None = None
 _LOCK_CACHE: dict[str, Any] | None = None
@@ -433,18 +434,18 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "hk_deposit_protection_eval",
         "description": (
-            "Deterministic Hong Kong Cap. 584 Deposit Protection Scheme (DPS) per-depositor, per-bank "
+            "Deterministic Hong Kong Cap. 581 Deposit Protection Scheme (DPS) per-depositor, per-bank "
             "compensation calculator backed by Lean 4 proofs. Enforces the 1 Oct 2024 HK$800,000 limit "
-            "(vs HK$500,000 prior), multi-account aggregation, Cap. 584 s.27 joint-account equal-share "
-            "integer-cent attribution, and Schedule 1 exclusions (>60-month time deposits, structured "
-            "deposits, bearer/offshore accounts, and non-Scheme-member institutions)."
+            "(vs HK$500,000 prior from 2011-01-01), multi-account aggregation, Cap. 581 s.28 joint-account "
+            "equal-share integer-cent attribution, and Schedule 1 exclusions (>60-month time deposits, "
+            "structured deposits, bearer/offshore accounts, and non-Scheme-member institutions)."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "evaluation_date": {
                     "type": "string",
-                    "description": "Evaluation date in YYYY-MM-DD (routes pre-2024-10-01 HK$500,000 vs >= 2024-10-01 HK$800,000 limit).",
+                    "description": "Evaluation date in YYYY-MM-DD (>= 2011-01-01; routes pre-2024-10-01 HK$500,000 vs >= 2024-10-01 HK$800,000 limit).",
                 },
                 "is_scheme_member_bank": {
                     "type": "boolean",
@@ -453,8 +454,8 @@ TOOLS: list[dict[str, Any]] = [
                 "accounts": {
                     "type": "array",
                     "minItems": 1,
-                    "maxItems": 64,
-                    "description": "List of 1..64 deposit accounts held by the depositor at the same bank.",
+                    "maxItems": MAX_DPS_ACCOUNTS,
+                    "description": f"List of 1..{MAX_DPS_ACCOUNTS} deposit accounts held by the depositor at the same bank.",
                     "items": {
                         "type": "object",
                         "properties": {
@@ -477,7 +478,8 @@ TOOLS: list[dict[str, Any]] = [
                             "term_months": {
                                 "type": "integer",
                                 "minimum": 0,
-                                "description": "Agreed original maturity in months for time_deposit (> 60 months is excluded under Cap. 584 Schedule 1 s.1(a)).",
+                                "maximum": 1200,
+                                "description": "Agreed original maturity in months for time_deposit (> 60 months is excluded under Cap. 581 Schedule 1 s.1(a)).",
                             },
                             "joint_holders": {
                                 "type": "integer",
@@ -1060,8 +1062,8 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         eval_date = _req_iso_date(arguments.get("evaluation_date"), "evaluation_date").isoformat()
         is_member = _req_bool(arguments, "is_scheme_member_bank", default=True)
         raw_accounts = arguments.get("accounts")
-        if not isinstance(raw_accounts, list) or not (1 <= len(raw_accounts) <= 64):
-            raise ValueError("accounts must be a non-empty list of 1..64 items.")
+        if not isinstance(raw_accounts, list) or not (1 <= len(raw_accounts) <= MAX_DPS_ACCOUNTS):
+            raise ValueError(f"accounts must be a non-empty list of 1..{MAX_DPS_ACCOUNTS} items.")
         accounts: list[dict[str, Any]] = []
         for idx, acc in enumerate(raw_accounts):
             if not isinstance(acc, dict):
@@ -1084,12 +1086,12 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
                 }
             )
         res = engine.eval_deposit_protection(accounts, eval_date, is_scheme_member_bank=is_member)
-        res["fact_provenance"] = [fact_pin_for("facts/cap584_dps_800k_20241001.json")]
+        res["fact_provenance"] = [fact_pin_for("facts/cap581_dps_800k_20241001.json")]
         if eval_date >= "2024-10-01" and res["protected_payout_cents"] > 50_000_000:
-            extra_hkd = (res["protected_payout_cents"] - 50_000_000) // 100
+            extra_hkd = engine.format_hkd(res["protected_payout_cents"] - 50_000_000)
             res["stale_weight_warning"] = (
                 "1 Oct 2024 Deposit Protection Scheme (Amendment) Ordinance 2024 raised the per-depositor "
-                f"per-bank limit from HK$500,000 to HK$800,000 (+HK${extra_hkd:,} protected over stale pre-Oct-2024 LLM weights)."
+                f"per-bank limit from HK$500,000 to HK$800,000 (+{extra_hkd} protected over stale pre-Oct-2024 LLM weights)."
             )
         return res
 
@@ -1109,7 +1111,7 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
                 "cap117_stamp_duty_budget_2026": "2026-02-26",
                 "ha_prh_income_asset_2026_27": "2026-04-01",
                 "immd_qmas_12_criteria_gpt": "2024-11-01",
-                "cap584_dps_800k_limit": "2024-10-01",
+                "cap581_dps_800k_limit": "2024-10-01",
             },
             "gazetted_holidays_loaded": len(hols),
             "fact_lock": lock,

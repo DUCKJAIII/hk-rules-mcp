@@ -1,6 +1,6 @@
 {
-  "dataset_id": "hkma-hkdpb-cap584-deposit-protection-800k-20241001",
-  "source_provider": "Hong Kong Monetary Authority / Hong Kong Deposit Protection Board (Cap. 584 & DPS (Amendment) Ordinance 2024)",
+  "dataset_id": "hkma-hkdpb-cap581-deposit-protection-800k-20241001",
+  "source_provider": "Hong Kong Monetary Authority / Hong Kong Deposit Protection Board (Cap. 581 & DPS (Amendment) Ordinance 2024)",
   "upstream_url": "https://www.hkma.gov.hk/eng/smart-consumers/deposits/",
   "secondary_source_url": "https://www.dps.org.hk/",
   "retrieved_date": "2026-12-13",

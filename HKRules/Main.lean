@@ -17,7 +17,7 @@ open HKRules.Rules.Cap57.Continuous468
 open HKRules.Rules.Cap622.AnnualReturn
 open HKRules.Rules.IRD.Tax2026
 open HKRules.Rules.ImmD.TalentVisas
-open HKRules.Rules.Cap584.DepositProtection
+open HKRules.Rules.Cap581.DepositProtection
 
 private def evalStampCli (kind : String) (cents : Nat) (dateStr : String) (extraNat : Nat) : String :=
   let d := (parseISO dateStr).getD cap117Budget2026Cutoff
@@ -317,20 +317,23 @@ private def parseDpsAccount (tok : String) : Option AccountEntry :=
 
 private def evalDpsCli (memberStr : String) (dateStr : String) (spec : String) : String :=
   let isMember := memberStr == "1"
-  let d := (parseISO dateStr).getD cap584Dps800kCutoff
-  let isPost2024 := YMD.le cap584Dps800kCutoff d
+  let d := (parseISO dateStr).getD cap581Dps800kCutoff
+  let isPost2024 := YMD.le cap581Dps800kCutoff d
+  let isPost2016 := YMD.le { year := 2016, month := 3, day := 24 } d
   let trimmed := spec.trimAscii.toString
   let parts := if trimmed.isEmpty || trimmed == "none" then [] else trimmed.splitOn ","
   let accounts := parts.filterMap parseDpsAccount
   let summary := evalDepositProtection isMember d accounts
   let regime :=
     if isPost2024 then
-      "Cap. 584 Deposit Protection Scheme (Amendment) Ordinance 2024 (HK$800,000 limit effective >= 2024-10-01)"
+      "Cap. 581 Deposit Protection Scheme (Amendment) Ordinance 2024 (HK$800,000 limit effective >= 2024-10-01; post-2016-03-24 gross-payout approach: liabilities owed to bank are not set off)"
+    else if isPost2016 then
+      "Cap. 581 Deposit Protection Scheme Ordinance (pre-2024-10-01 HK$500,000 historical limit; post-2016-03-24 gross-payout approach: liabilities owed to bank are not set off)"
     else
-      "Cap. 584 Deposit Protection Scheme Ordinance (pre-2024-10-01 HK$500,000 historical limit)"
+      "Cap. 581 Deposit Protection Scheme Ordinance (2011-01-01..2016-03-23 HK$500,000 historical limit; pre-2016-03-24 net set-off rules not modeled)"
   jObj [
     ("ok", jBool true),
-    ("rule_id", jStr "cap584.dps.per_bank_compensation"),
+    ("rule_id", jStr "cap581.dps.per_bank_compensation"),
     ("regime_applied", jStr regime),
     ("evaluation_date", jStr d.toISO),
     ("is_scheme_member_bank", jBool isMember),
@@ -343,11 +346,12 @@ private def evalDpsCli (memberStr : String) (dateStr : String) (spec : String) :
     ("uninsured_excess_cents", jNat summary.uninsuredExcessCents),
     ("cap_binding", jBool summary.capBinding),
     ("lean_theorems", jArr [
-      jStr "HKRules.Rules.Cap584.DepositProtection.dps_payout_le_statutory_limit",
-      jStr "HKRules.Rules.Cap584.DepositProtection.dps_payout_le_eligible_principal",
-      jStr "HKRules.Rules.Cap584.DepositProtection.dps_joint_equal_share_conservation",
-      jStr "HKRules.Rules.Cap584.DepositProtection.dps_payout_monotone_in_eligible",
-      jStr "HKRules.Rules.Cap584.DepositProtection.dps_over_60m_time_deposit_excluded"
+      jStr "HKRules.Rules.Cap581.DepositProtection.dps_payout_le_statutory_limit",
+      jStr "HKRules.Rules.Cap581.DepositProtection.dps_payout_le_eligible_principal",
+      jStr "HKRules.Rules.Cap581.DepositProtection.dps_joint_equal_share_conservation",
+      jStr "HKRules.Rules.Cap581.DepositProtection.dps_payout_monotone_in_eligible",
+      jStr "HKRules.Rules.Cap581.DepositProtection.dps_over_60m_time_deposit_excluded",
+      jStr "HKRules.Rules.Cap581.DepositProtection.dps_cutoff_2024_10_01_jump"
     ])
   ]
 

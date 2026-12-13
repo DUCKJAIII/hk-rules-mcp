@@ -213,7 +213,7 @@ def test_tax_nar1_visa_python_vs_lean_differential_parity() -> None:
     )["initial_stay_months"]
 
 
-def test_cap584_dps_python_vs_lean_differential_parity() -> None:
+def test_cap581_dps_python_vs_lean_differential_parity() -> None:
     scenarios: list[tuple[bool, str, list[dict[str, Any]]]] = [
         # HKMA/HKDPB personal + 2-holder joint combination exceeding HK$800,000 cap
         (
@@ -262,8 +262,8 @@ def test_cap584_dps_python_vs_lean_differential_parity() -> None:
         ),
     ]
 
-    # Boundary sweeps around HK$500,000 +/- 1 cent and HK$800,000 +/- 1 cent across pre/post 2024-10-01
-    for eval_date in ("2024-09-30", "2024-10-01", "2026-12-13"):
+    # Boundary sweeps around HK$500,000 +/- 1 cent and HK$800,000 +/- 1 cent across Cap. 581 date regimes (>= 2011-01-01)
+    for eval_date in ("2011-01-01", "2016-03-24", "2024-09-30", "2024-10-01", "2026-12-13"):
         for bal in (
             0,
             1,
