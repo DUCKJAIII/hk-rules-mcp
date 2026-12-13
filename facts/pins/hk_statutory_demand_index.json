@@ -1,0 +1,9 @@
+{
+  "file": "facts/hk_statutory_demand_index.json",
+  "upstream_url": "https://data.gov.hk/en/",
+  "authority_class": "hksar_open_data",
+  "content_kind": "derived_open_data",
+  "retrieved_date": "2026-12-13",
+  "sha256": "a602070e2c070fa3327c588fa36d74e17d49c7c6d08554d0abb8bf0f918225b8",
+  "bytes": 2367
+}

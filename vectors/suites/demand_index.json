@@ -1,0 +1,44 @@
+{
+  "vectors": [
+    {
+      "id": "demand_index_cc_by_4_all_pillars",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_rules_demand_index",
+      "input": {
+        "pillar": "all",
+        "top_n": 5
+      },
+      "expect": {
+        "license": "CC BY 4.0",
+        "pii_policy": "zero_payload_values_recorded",
+        "verification_tier": "tier2_boundary_swept"
+      }
+    },
+    {
+      "id": "demand_index_cc_by_4_securities_wedge",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_rules_demand_index",
+      "input": {
+        "pillar": "securities",
+        "top_n": 5
+      },
+      "expect": {
+        "license": "CC BY 4.0",
+        "verification_tier": "tier2_boundary_swept"
+      }
+    },
+    {
+      "id": "demand_index_cc_by_4_accounting_wedge",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_rules_demand_index",
+      "input": {
+        "pillar": "accounting",
+        "top_n": 5
+      },
+      "expect": {
+        "license": "CC BY 4.0",
+        "verification_tier": "tier2_boundary_swept"
+      }
+    }
+  ]
+}

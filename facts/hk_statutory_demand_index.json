@@ -1,0 +1,71 @@
+{
+  "dataset_name": "Hong Kong Agentic Statutory Demand Index",
+  "schema_version": "1.0.0",
+  "license": "CC BY 4.0",
+  "baseline_period": "2026-12",
+  "pii_policy": "zero_payload_values_recorded",
+  "scope_note": "Zero-PII aggregate MCP/REST tool-call shares, stale-weight trap rates (bps), and unfulfilled hk_* slug counts. Fills the Hong Kong (HKG) gap in global AI usage indices; not labor-market displacement data.",
+  "anthropic_economic_index_reference": {
+    "source_url": "https://www.anthropic.com/economic-index",
+    "mcp_connector_url": "https://econ-index.mcp.claude.com/mcp",
+    "reference_period": "2026-05-01",
+    "covered_regions_count": 121,
+    "hong_kong_hkg_published": false,
+    "global_augmentation_bps": 5138,
+    "global_automation_bps": 4862,
+    "occupational_benchmarks_bps": [
+      {
+        "occupation": "Lawyers",
+        "category": "Legal",
+        "augmentation_bps": 6851,
+        "automation_bps": 3149
+      },
+      {
+        "occupation": "Paralegals and Legal Assistants",
+        "category": "Legal",
+        "augmentation_bps": 6252,
+        "automation_bps": 3748
+      },
+      {
+        "occupation": "Tax Preparers",
+        "category": "Business and Financial Operations",
+        "augmentation_bps": 5621,
+        "automation_bps": 4379
+      },
+      {
+        "occupation": "Accountants and Auditors",
+        "category": "Business and Financial Operations",
+        "augmentation_bps": 5498,
+        "automation_bps": 4502
+      },
+      {
+        "occupation": "Tax Examiners and Collectors, and Revenue Agents",
+        "category": "Business and Financial Operations",
+        "augmentation_bps": 4519,
+        "automation_bps": 5481
+      }
+    ]
+  },
+  "slug_roadmap_catalog": [
+    {
+      "candidate_slugs": [
+        "hk_hkex_ch14_eval",
+        "hk_notifiable_tx_eval"
+      ],
+      "chapter_id": "hkex_ch14_notifiable",
+      "pillar": "securities",
+      "cap": "HKEX MB Ch. 14",
+      "title_en": "HKEX Chapter 14 Five-Ratio Size Tests (Notifiable Transactions)"
+    },
+    {
+      "candidate_slugs": [
+        "hk_sme_frs_eval",
+        "hk_cap622_sch3_eval"
+      ],
+      "chapter_id": "cap622_sch3_reporting_exemption",
+      "pillar": "accounting",
+      "cap": "Cap. 622 Sch. 3 / SME-FRS",
+      "title_en": "Cap. 622 Schedule 3 Reporting Exemption (SME-FRS 2-of-3 Size Gates)"
+    }
+  ]
+}
