@@ -299,14 +299,29 @@ def eval_tax(
     ded: int = 0,
     allow: int = 0,
     two_tier: bool = True,
+    qdap: int = 0,
+    tvc: int = 0,
+    vhis: list[int] = None,
+    self_education: int = 0,
+    domestic_rent: int = 0,
+    domestic_rent_newborn: bool = False,
 ) -> dict[str, Any]:
+    if vhis is None:
+        vhis = []
     if kind not in ("salaries", "profits"):
         raise ValueError(f"Unsupported tax_type: {kind!r}")
-    if gross < 0 or mpf < 0 or ded < 0 or allow < 0:
+    if gross < 0 or mpf < 0 or ded < 0 or allow < 0 or qdap < 0 or tvc < 0 or self_education < 0 or domestic_rent < 0:
         raise ValueError("Tax income, deductions, MPF, and allowances must be non-negative.")
+    if any(v < 0 for v in vhis):
+        raise ValueError("VHIS premiums must be non-negative.")
     if kind == "salaries":
         mpf_ded = mpf if mpf <= 1_800_000 else 1_800_000
-        net_inc = max(0, gross - (mpf_ded + ded))
+        capped_qdap_tvc = min(qdap + tvc, 6_000_000)
+        capped_vhis = sum(min(v, 800_000) for v in vhis)
+        capped_self_edu = min(self_education, 10_000_000)
+        rent_cap = 12_000_000 if domestic_rent_newborn else 10_000_000
+        capped_rent = min(domestic_rent, rent_cap)
+        net_inc = max(0, gross - (mpf_ded + ded + capped_qdap_tvc + capped_vhis + capped_self_edu + capped_rent))
         nci = max(0, net_inc - allow)
         if nci <= 5_000_000:
             prog = (nci * 2) // 100
