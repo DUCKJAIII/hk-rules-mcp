@@ -1537,6 +1537,13 @@ PR7YR_EXCLUDED_S2_4_CATEGORIES: tuple[str, ...] = (
     "garrison",
     "consular",
 )
+PR7YR_TALENT_EXTENSION_CATEGORIES: tuple[str, ...] = (
+    "ttps",
+    "qmas",
+    "gep",
+    "asmtp",
+    "iang",
+)
 PR7YR_ALL_STAY_CATEGORIES: tuple[str, ...] = (
     PR7YR_QUALIFYING_STAY_CATEGORIES + PR7YR_EXCLUDED_S2_4_CATEGORIES
 )
@@ -1550,13 +1557,42 @@ def _gregorian_anniversary(start: dt.date, years: int) -> dt.date:
     return dt.date(target_year, start.month, start.day)
 
 
+def _gregorian_add_months(d: dt.date, months: int) -> dt.date:
+    month0 = d.month - 1 + months
+    year = d.year + month0 // 12
+    month = month0 % 12 + 1
+    is_leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+    month_lengths = (31, 29 if is_leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+    return dt.date(year, month, min(d.day, month_lengths[month - 1]))
+
+
+def _merge_date_spans(spans: list[tuple[dt.date, dt.date]]) -> list[tuple[dt.date, dt.date]]:
+    ordered = sorted(spans, key=lambda pair: (pair[0], pair[1]))
+    merged: list[tuple[dt.date, dt.date]] = []
+    for s_dt, e_dt in ordered:
+        if not merged:
+            merged.append((s_dt, e_dt))
+        else:
+            prev_s, prev_e = merged[-1]
+            if s_dt <= prev_e + dt.timedelta(days=1):
+                merged[-1] = (prev_s, e_dt if e_dt >= prev_e else prev_e)
+            else:
+                merged.append((s_dt, e_dt))
+    return merged
+
+
 def eval_pr_7yr(
     *,
     residence_periods: list[dict[str, Any]],
     evaluation_date: str,
     absence_periods: list[dict[str, Any]] | None = None,
     current_limit_of_stay_expiry: str | None = None,
+    paragraph_mode: str = "para_2d_non_chinese",
 ) -> dict[str, Any]:
+    if paragraph_mode not in ("para_2b_chinese_citizen", "para_2d_non_chinese"):
+        raise ValueError(
+            "paragraph_mode must be 'para_2b_chinese_citizen' or 'para_2d_non_chinese'."
+        )
     if not isinstance(residence_periods, list) or not (1 <= len(residence_periods) <= 64):
         raise ValueError("residence_periods must be a list of 1..64 period objects.")
     if absence_periods is None:
@@ -1568,7 +1604,8 @@ def eval_pr_7yr(
     eval_dt = dt.date.fromisoformat(eval_iso)
 
     qualifying_spans: list[tuple[dt.date, dt.date]] = []
-    excluded_s2_4_days = 0
+    excluded_spans: list[tuple[dt.date, dt.date]] = []
+    active_periods: list[tuple[dt.date, dt.date, str]] = []
     for idx, rec in enumerate(residence_periods):
         if not isinstance(rec, dict):
             raise ValueError(f"residence_periods[{idx}] must be an object.")
@@ -1584,40 +1621,50 @@ def eval_pr_7yr(
         if s_dt > eval_dt:
             continue
         clamped_end = e_dt if e_dt <= eval_dt else eval_dt
+        active_periods.append((s_dt, clamped_end, cat))
         if cat in PR7YR_EXCLUDED_S2_4_CATEGORIES:
-            excluded_s2_4_days += (clamped_end - s_dt).days + 1
+            excluded_spans.append((s_dt, clamped_end))
         else:
             qualifying_spans.append((s_dt, clamped_end))
 
-    qualifying_spans.sort(key=lambda pair: (pair[0], pair[1]))
-    merged_streaks: list[tuple[dt.date, dt.date]] = []
-    for s_dt, e_dt in qualifying_spans:
-        if not merged_streaks:
-            merged_streaks.append((s_dt, e_dt))
-        else:
-            prev_s, prev_e = merged_streaks[-1]
-            if s_dt <= prev_e + dt.timedelta(days=1):
-                merged_streaks[-1] = (prev_s, e_dt if e_dt >= prev_e else prev_e)
-            else:
-                merged_streaks.append((s_dt, e_dt))
+    merged_excluded = _merge_date_spans(excluded_spans)
+    excluded_s2_4_days = sum((e_dt - s_dt).days + 1 for s_dt, e_dt in merged_excluded)
+    merged_streaks = _merge_date_spans(qualifying_spans)
+    latest_stay_category = (
+        max(active_periods, key=lambda item: (item[1], item[0]))[2] if active_periods else None
+    )
 
     if merged_streaks:
-        streak_start, streak_end = merged_streaks[-1]
-        anniv_7yr = _gregorian_anniversary(streak_start, 7)
-        has_7yr = streak_end >= anniv_7yr
+        if paragraph_mode == "para_2b_chinese_citizen":
+            qualifying_matches = [
+                (s_dt, e_dt)
+                for s_dt, e_dt in merged_streaks
+                if e_dt >= _gregorian_anniversary(s_dt, 7)
+            ]
+            if qualifying_matches:
+                streak_start, streak_end = qualifying_matches[-1]
+                has_7yr = True
+            else:
+                streak_start, streak_end = merged_streaks[-1]
+                has_7yr = False
+            anniv_7yr = _gregorian_anniversary(streak_start, 7)
+        else:
+            streak_start, streak_end = merged_streaks[-1]
+            anniv_7yr = _gregorian_anniversary(streak_start, 7)
+            has_7yr = (streak_end == eval_dt) and (streak_end >= anniv_7yr)
         elapsed_days = (streak_end - streak_start).days
         streak_start_iso: str | None = streak_start.isoformat()
         anniv_7yr_iso: str | None = anniv_7yr.isoformat()
     else:
         streak_start = None
         streak_end = None
+        anniv_7yr = None
         has_7yr = False
         elapsed_days = 0
         streak_start_iso = None
         anniv_7yr_iso = None
 
-    max_single_absence_days = 0
-    absences_over_180d_count = 0
+    validated_absences: list[tuple[dt.date, dt.date]] = []
     for idx, ab in enumerate(absence_periods):
         if not isinstance(ab, dict):
             raise ValueError(f"absence_periods[{idx}] must be an object.")
@@ -1627,31 +1674,57 @@ def eval_pr_7yr(
         ret_dt = dt.date.fromisoformat(ret_iso)
         if ret_dt < dep_dt:
             raise ValueError(f"absence_periods[{idx}].return_date cannot precede departure_date.")
-        if streak_start is not None and ret_dt < streak_start:
-            continue
-        ab_days = (ret_dt - dep_dt).days
-        if ab_days > max_single_absence_days:
-            max_single_absence_days = ab_days
-        if ab_days > 180:
-            absences_over_180d_count += 1
+        validated_absences.append((dep_dt, ret_dt))
+
+    max_single_absence_days = 0
+    absences_over_180d_count = 0
+    if streak_start is not None and streak_end is not None:
+        window_end = streak_end if streak_end <= eval_dt else eval_dt
+        for dep_dt, ret_dt in validated_absences:
+            if ret_dt < streak_start or dep_dt > window_end:
+                continue
+            clamped_dep = dep_dt if dep_dt >= streak_start else streak_start
+            clamped_ret = ret_dt if ret_dt <= window_end else window_end
+            ab_days = (clamped_ret - clamped_dep).days
+            if ab_days > max_single_absence_days:
+                max_single_absence_days = ab_days
+            if ab_days > 180:
+                absences_over_180d_count += 1
 
     ext_open_iso: str | None = None
-    within_28d = False
+    within_ext = False
+    ext_window_rule: str | None = None
     if current_limit_of_stay_expiry is not None:
         _, exp_iso = parse_ymd_key(current_limit_of_stay_expiry)
         exp_dt = dt.date.fromisoformat(exp_iso)
-        open_dt = exp_dt - dt.timedelta(days=28)
+        if eval_dt >= dt.date(2024, 11, 1) and latest_stay_category in PR7YR_TALENT_EXTENSION_CATEGORIES:
+            open_dt = _gregorian_add_months(exp_dt, -3)
+            ext_window_rule = "3_months_talent_post_2024_11_01"
+        else:
+            open_dt = exp_dt - dt.timedelta(days=28)
+            ext_window_rule = "28_days_standard"
         ext_open_iso = open_dt.isoformat()
-        within_28d = open_dt <= eval_dt <= exp_dt
+        within_ext = open_dt <= eval_dt <= exp_dt
 
+    para_label = (
+        "Para. 2(b) (Chinese Citizen)"
+        if paragraph_mode == "para_2b_chinese_citizen"
+        else "Para. 2(d) (Non-Chinese National)"
+    )
+    ext_label = (
+        "ImmD 3-Month Talent Extension Filing Window (post-2024-11-01)"
+        if ext_window_rule == "3_months_talent_post_2024_11_01"
+        else "ImmD 28-Day Extension Filing Window"
+    )
     res: dict[str, Any] = {
         "ok": True,
         "rule_id": "cap115.sch1.ordinary_residence_7yr",
         "verification_tier": "tier2_boundary_swept",
         "evaluation_date_used": eval_iso,
+        "paragraph_mode": paragraph_mode,
         "regime_applied": (
-            "Cap. 115 Schedule 1 Para. 2(b) 7-Year Continuous Ordinary Residence, s.2(4) Excluded "
-            "Categories & ImmD 28-Day Extension Filing Window"
+            f"Cap. 115 Schedule 1 {para_label} 7-Year Continuous Ordinary Residence, "
+            f"s.2(4) Excluded Categories & {ext_label}"
         ),
         "qualifying_streak_start_date": streak_start_iso,
         "seven_year_anniversary_date": anniv_7yr_iso,
@@ -1662,12 +1735,25 @@ def eval_pr_7yr(
         "absences_over_180d_count": absences_over_180d_count,
         "requires_absence_explanation_rop145": absences_over_180d_count > 0,
         "extension_window_open_date": ext_open_iso,
-        "is_within_28d_extension_window": within_28d,
+        "extension_window_rule": ext_window_rule,
+        "is_within_extension_window": within_ext,
     }
     if excluded_s2_4_days > 0:
         res["stale_weight_warning"] = (
             "Cap. 115 s.2(4) excludes stay as a foreign domestic helper, imported worker, or visitor "
             "from continuous ordinary residence; prior s.2(4) periods cannot merge into the 7-year streak."
+        )
+    elif (
+        paragraph_mode == "para_2d_non_chinese"
+        and streak_end is not None
+        and anniv_7yr is not None
+        and streak_end < eval_dt
+        and streak_end >= anniv_7yr
+    ):
+        res["stale_weight_warning"] = (
+            "Cap. 115 Schedule 1 Para. 2(d) requires the 7-year continuous ordinary residence streak "
+            "to immediately precede the evaluation date; a historical 7-year streak separated by a gap "
+            "or excluded s.2(4) stay does not qualify under Para. 2(d)."
         )
     elif elapsed_days == 2555 and not has_7yr:
         res["stale_weight_warning"] = (

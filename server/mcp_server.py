@@ -461,15 +461,25 @@ TOOLS: list[dict[str, Any]] = [
         "name": "hk_visa_eval",
         "description": (
             "Deterministic Hong Kong Immigration Department (ImmD) eligibility evaluator for the enhanced "
-            "QMAS 12-criterion General Points Test (6-of-12 minimum threshold) and Top Talent Pass Scheme "
-            "(TTPS Category A HK$2.5M 36-month stay vs Categories B & C 24-month stay), including SHA-256 "
+            "QMAS 12-criterion General Points Test (6-of-12 minimum threshold), Top Talent Pass Scheme "
+            "(TTPS Category A HK$2.5M 36-month stay vs Categories B & C 24-month stay) including SHA-256 "
             "verification against the ImmD Aggregate List of Eligible Universities, 2026-01-01 delistings, "
-            "and FAQ exclusions for continuing-education, branch, extension, and subsidiary arms."
+            "and FAQ exclusions, and Cap. 115 Schedule 1 Para. 2(b)/2(d) 7-year continuous ordinary "
+            "residence (pr_7yr) with s.2(4) excluded categories, ROP145 180-day absence flags, and ImmD "
+            "3-month talent vs 28-day extension filing windows."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "scheme": {"type": "string", "enum": ["qmas", "ttps", "pr_7yr"]},
+                "paragraph_mode": {
+                    "type": "string",
+                    "enum": ["para_2b_chinese_citizen", "para_2d_non_chinese"],
+                    "description": (
+                        "For pr_7yr: Cap. 115 Sch. 1 Para. 2(b) (Chinese citizen: any continuous 7-yr streak) "
+                        "vs Para. 2(d) (non-Chinese: 7-yr streak must immediately precede evaluation_date; default)."
+                    ),
+                },
                 "residence_periods": {
                     "type": "array",
                     "maxItems": 64,
@@ -479,7 +489,10 @@ TOOLS: list[dict[str, Any]] = [
                         "properties": {
                             "start_date": {"type": "string"},
                             "end_date": {"type": "string"},
-                            "stay_category": {"type": "string"},
+                            "stay_category": {
+                                "type": "string",
+                                "enum": list(engine.PR7YR_ALL_STAY_CATEGORIES),
+                            },
                         },
                         "required": ["start_date", "end_date", "stay_category"],
                     },
@@ -1176,11 +1189,18 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
                     )
             raw_exp = arguments.get("current_limit_of_stay_expiry")
             exp_iso = _req_iso_date(raw_exp, "current_limit_of_stay_expiry").isoformat() if raw_exp is not None else None
+            paragraph_mode = _req_enum(
+                arguments,
+                "paragraph_mode",
+                ("para_2b_chinese_citizen", "para_2d_non_chinese"),
+                default="para_2d_non_chinese",
+            )
             return engine.eval_pr_7yr(
                 residence_periods=norm_res_periods,
                 absence_periods=norm_abs,
                 evaluation_date=eval_iso,
                 current_limit_of_stay_expiry=exp_iso,
+                paragraph_mode=paragraph_mode,
             )
         raw_flags = arguments.get("qmas_criteria_flags")
         if raw_flags is None:

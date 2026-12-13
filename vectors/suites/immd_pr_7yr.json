@@ -57,7 +57,7 @@
       }
     },
     {
-      "id": "cap115_210d_absence_flag_and_28d_extension_window",
+      "id": "cap115_210d_absence_flag_and_3m_ttps_extension_window",
       "tool": "hk_visa_eval",
       "input": {
         "scheme": "pr_7yr",
@@ -81,8 +81,30 @@
         "max_single_absence_days": 210,
         "absences_over_180d_count": 1,
         "requires_absence_explanation_rop145": true,
+        "extension_window_open_date": "2026-10-05",
+        "extension_window_rule": "3_months_talent_post_2024_11_01",
+        "is_within_extension_window": true
+      }
+    },
+    {
+      "id": "cap115_non_talent_dependant_28d_extension_window",
+      "tool": "hk_visa_eval",
+      "input": {
+        "scheme": "pr_7yr",
+        "residence_periods": [
+          {
+            "start_date": "2021-06-01",
+            "end_date": "2026-12-08",
+            "stay_category": "dependant"
+          }
+        ],
+        "evaluation_date": "2026-12-08",
+        "current_limit_of_stay_expiry": "2027-01-05"
+      },
+      "expect": {
         "extension_window_open_date": "2026-12-08",
-        "is_within_28d_extension_window": true
+        "extension_window_rule": "28_days_standard",
+        "is_within_extension_window": true
       }
     }
   ]
