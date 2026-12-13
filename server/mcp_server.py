@@ -1668,7 +1668,8 @@ async def mcp_endpoint(request: Request) -> JSONResponse:
         ):
             return JSONResponse(
                 {
-                    "jsonrpc": "2.0", "id": None,
+                    "jsonrpc": "2.0",
+                    "id": None,
                     "error": {
                         "code": -32600,
                         "message": f"Invalid Request: batch must contain 1..{MAX_JSONRPC_BATCH} JSON-RPC objects",
