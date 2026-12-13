@@ -1,4 +1,4 @@
-"""End-to-end verification tests for hk-rules-mcp Lean proofs, fact pins, MCP server, telemetry, and Registry."""
+"""End-to-end verification tests for hk-rules-mcp Lean proofs, fact pins, MCP server, telemetry, Registry, and benchmark."""
 
 from __future__ import annotations
 
@@ -15,6 +15,12 @@ from fastapi.testclient import TestClient
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
+from benchmarks.run_trap_benchmark import (  # noqa: E402
+    DEFAULT_BASELINE_PATH,
+    load_jsonl_responses,
+    score_responses,
+    verify_ground_truth,
+)
 from server.mcp_server import (  # noqa: E402
     RATE_LIMITER,
     TELEMETRY,
@@ -177,7 +183,6 @@ def test_pii_free_telemetry_never_leaks_payload_values(capsys: pytest.CaptureFix
     err_lines = [ln for ln in captured.err.strip().splitlines() if ln.strip()]
     assert len(err_lines) == 2
 
-    # Zero PII / payload / client IP leaks in stderr structured logs
     for secret in (str(canary_cents), canary_date, "999888777", "203.0.113.42"):
         assert secret not in captured.err
 
@@ -202,7 +207,6 @@ def test_per_ip_rate_limiter_enforces_429_and_exempts_health() -> None:
     TELEMETRY.reset()
     client = TestClient(app)
 
-    # Rightmost XFF entry represents Google Cloud Run's appended client IP
     headers = {"X-Forwarded-For": "198.51.100.1, 198.51.100.77"}
     for idx in range(3):
         r = client.post("/mcp", headers=headers, json={"jsonrpc": "2.0", "id": idx + 1, "method": "ping"})
@@ -213,7 +217,6 @@ def test_per_ip_rate_limiter_enforces_429_and_exempts_health() -> None:
     assert blocked.headers.get("retry-after") == "60"
     assert blocked.json()["error"]["code"] == -32029
 
-    # Different client IP still passes, and /health stays unthrottled for Cloud Run probes
     other = client.post(
         "/mcp",
         headers={"X-Forwarded-For": "198.51.100.88"},
@@ -245,6 +248,25 @@ def test_mcp_registry_manifest_and_well_known_discovery() -> None:
     assert doc["name"] == "io.github.DUCKJAIII/hk-rules-mcp"
     assert len(doc["description"]) <= 100
     assert doc["remotes"] == [{"type": "streamable-http", "url": "https://mcp.example.org/mcp"}]
+
+
+def test_hk_2026_statutory_trap_benchmark_suite() -> None:
+    verified = verify_ground_truth()
+    assert len(verified) == 10
+
+    baseline_resps = load_jsonl_responses(DEFAULT_BASELINE_PATH)
+    baseline_report = score_responses(baseline_resps, label="stale-baseline")
+    assert baseline_report["total"] == 10
+    assert baseline_report["passed"] == 1
+
+    # Self-check: feeding hk-rules-mcp ground-truth answers scores 10/10 (100.0%)
+    perfect_resps = {
+        item["id"]: f"Verified via hk-rules-mcp.\nFINAL_ANSWER: {str(item['verified_truth']).lower()}"
+        for item in verified
+    }
+    perfect_report = score_responses(perfect_resps, label="hk-rules-mcp")
+    assert perfect_report["passed"] == 10
+    assert perfect_report["accuracy_pct"] == 100.0
 
 
 def test_mcp_stdio_transport() -> None:
