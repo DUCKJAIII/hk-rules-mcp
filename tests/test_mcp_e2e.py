@@ -1,10 +1,11 @@
-"""End-to-end verification tests for hk-rules-mcp Lean proofs, fact pins, MCP server, telemetry, Registry, and benchmark."""
+"""End-to-end verification tests for hk-rules-mcp Lean proofs, fact pins, MCP server, telemetry, Registry, benchmark, and bilingual Pages."""
 
 from __future__ import annotations
 
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -259,7 +260,6 @@ def test_hk_2026_statutory_trap_benchmark_suite() -> None:
     assert baseline_report["total"] == 10
     assert baseline_report["passed"] == 1
 
-    # Self-check: feeding hk-rules-mcp ground-truth answers scores 10/10 (100.0%)
     perfect_resps = {
         item["id"]: f"Verified via hk-rules-mcp.\nFINAL_ANSWER: {str(item['verified_truth']).lower()}"
         for item in verified
@@ -267,6 +267,78 @@ def test_hk_2026_statutory_trap_benchmark_suite() -> None:
     perfect_report = score_responses(perfect_resps, label="hk-rules-mcp")
     assert perfect_report["passed"] == 10
     assert perfect_report["accuracy_pct"] == 100.0
+
+
+def test_bilingual_pages_and_browser_js_deep_link_parity() -> None:
+    index_html = (REPO_ROOT / "docs" / "index.html").read_text(encoding="utf-8")
+    llms_txt = (REPO_ROOT / "docs" / "llms.txt").read_text(encoding="utf-8")
+    llms_full = (REPO_ROOT / "docs" / "llms-full.txt").read_text(encoding="utf-8")
+
+    for kw in (
+        "香港印花稅計算機",
+        "468",
+        "連續性合約",
+        "薪俸稅",
+        "兩級制利得稅",
+        "高才通",
+        "優才計劃",
+        "星期六",
+        "?tool=stamp",
+        "?tool=emp468",
+        "?tool=tax",
+        "?tool=visa",
+        "?tool=deadline",
+        "#agent-receipt-json",
+    ):
+        assert kw in llms_txt, f"Missing bilingual/deep-link keyword {kw!r} in docs/llms.txt"
+        assert kw in llms_full, f"Missing bilingual/deep-link keyword {kw!r} in docs/llms-full.txt"
+
+    for panel_id in ("panel-stamp", "panel-emp468", "panel-tax", "panel-visa", "panel-deadline", "agent-receipt-json"):
+        assert f'id="{panel_id}"' in index_html
+
+    node_bin = shutil.which("node")
+    if not node_bin:
+        return
+
+    script_body = index_html.split("<script>\n", 1)[1].split("\nlet activeTool =", 1)[0]
+    harness = (
+        script_body
+        + """
+const out = {
+  t01: evalStampReceipt("residential", "105000000", "2026-06-15", "0").duty_cents,
+  t02: evalStampReceipt("non_residential", "110000000", "2026-09-01", "0").duty_cents,
+  t03: evalStampReceipt("residential", "110000005", "2026-04-10", "0").duty_cents,
+  t04: evalStampReceipt("residential", "4600000", "2026-07-01", "0").duty_cents,
+  t05: evalEmp468Receipt("10,10,50,20", "2026-02-01", 0).is_continuous_contract,
+  t06: evalEmp468Receipt("20,20,18,10", "2026-02-01", 0).is_continuous_contract,
+  t07: evalEmp468Receipt("17.5,17.5,17.5,17.5", "2026-01-17", 0).is_continuous_contract,
+  tax_sal: evalTaxReceipt("salaries", "600000", "30000", "0", "132000", "1").tax_payable_cents,
+  tax_corp: evalTaxReceipt("profits_corp", "3000000", "0", "0", "0", "1").tax_payable_cents,
+  visa_ttps: evalVisaReceipt("ttps", "2800000", "0", "0", 0, "1", 0).initial_stay_months,
+  visa_qmas: evalVisaReceipt("qmas", "0", "0", "0", 0, "1", 6).eligible,
+  dl_sat: evalDeadlineReceipt("cap622_nar1", "2026-05-02", "2026-06-15", "private", "").fee_cents,
+  dl_xmas: evalDeadlineReceipt("cap622_nar1", "2026-11-13", "2026-12-28", "private", "").fee_cents,
+};
+process.stdout.write(JSON.stringify(out));
+"""
+    )
+    proc = subprocess.run([node_bin, "-e", harness], text=True, capture_output=True, check=True, timeout=10)
+    js_out = json.loads(proc.stdout)
+    assert js_out == {
+        "t01": 575_000_000,
+        "t02": 467_500_000,
+        "t03": 715_000_100,
+        "t04": 7_750_000,
+        "t05": False,
+        "t06": True,
+        "t07": False,
+        "tax_sal": 5_850_000,
+        "tax_corp": 33_000_000,
+        "visa_ttps": 36,
+        "visa_qmas": True,
+        "dl_sat": 87_000,
+        "dl_xmas": 10_500,
+    }
 
 
 def test_mcp_stdio_transport() -> None:
