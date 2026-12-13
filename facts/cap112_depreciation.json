@@ -1,0 +1,26 @@
+{
+  "dataset_id": "ird-cap112-part6-machinery-depreciation-and-s16g",
+  "ordinance": "Inland Revenue Ordinance (Cap. 112) s.16G, s.16I, Part 6 s.39B-s.39D & Cap. 112A Rule 2",
+  "source_provider": "Inland Revenue Department (IRD)",
+  "upstream_url": "https://www.ird.gov.hk/eng/tax/bus_pft.htm",
+  "secondary_urls": [
+    "https://www.ird.gov.hk/eng/pdf/dipn07.pdf"
+  ],
+  "retrieved_date": "2026-12-13",
+  "initial_allowance_rate_pct": 60,
+  "annual_allowance_pool_rates_pct": [
+    10,
+    20,
+    30
+  ],
+  "immediate_writeoff_sections": {
+    "s16g_prescribed_fixed_asset": {
+      "writeoff_pct": 100,
+      "leased_out_eligible": false
+    },
+    "s16i_environmental": {
+      "writeoff_pct": 100,
+      "leased_out_eligible": false
+    }
+  }
+}
