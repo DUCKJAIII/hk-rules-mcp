@@ -1,0 +1,22 @@
+{
+  "dataset_id": "rvd-cap7-part-iva-sdu-tenancy-control",
+  "ordinance": "Landlord and Tenant (Consolidation) Ordinance (Cap. 7) Part IVA (s.120AAZ-s.120AAZM)",
+  "source_provider": "Rating and Valuation Department (RVD)",
+  "upstream_url": "https://www.rvd.gov.hk/en/faqs/tenancy_matters.html",
+  "secondary_urls": [
+    "https://www.rvd.gov.hk/en/our_services/tenancy_matters.html"
+  ],
+  "retrieved_date": "2026-12-13",
+  "commencement_date": "2022-01-22",
+  "regulated_cycle_months_first_term": 24,
+  "regulated_cycle_months_second_term": 24,
+  "max_rent_increase_cap_bps": 1000,
+  "mandatory_reduction_on_negative_index": true,
+  "ar2_notice_deadline_days": 60,
+  "permitted_reimbursable_utilities_s120AAZL": [
+    "water",
+    "electricity",
+    "town_gas_or_lpg",
+    "communications_services"
+  ]
+}
