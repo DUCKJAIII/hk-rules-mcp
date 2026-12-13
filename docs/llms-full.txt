@@ -1,6 +1,6 @@
 # hk-rules-mcp · 香港法定規則與政府數據驗證引擎 (Verifiable HK Statutory Rules & Govt Fact Bridge)
 
-> MIT open-source Lean 4.36.0 (`0` unproven assumptions) + pure-Python integer-cent MCP server (`https://hk-rules-mcp-2yj6tk5jxq-df.a.run.app/mcp`) + zero-backend bilingual (`繁體中文 / English`) browser verifier for post-2025/2026 Hong Kong ordinances and live `DATA.GOV.HK` (`1823`) public holidays.
+> MIT open-source Lean 4 (`0` unproven assumptions) + pure-Python integer-cent MCP server (`https://hk-rules-mcp-2yj6tk5jxq-df.a.run.app/mcp`) + zero-backend bilingual (`繁體中文 / English`) browser verifier for post-2025/2026 Hong Kong ordinances and live `DATA.GOV.HK` (`1823`) public holidays.
 
 ## Bilingual Search Index · 中英搜尋關鍵字
 1. **香港印花稅計算機 2026 (`Cap. 117` Stamp Duty, effective `2026-02-26`)**: 買樓從價印花稅第1標準第1部及第2標準 (`Scale 1 Part 1 / Scale 2`), 1億以上豪宅新稅率 `6.5%` (HK$100M–HK$109,574,470 邊際寬減 `HK$4,250,000 + 30%`), 400萬或以下細價樓定額 `HK$100`, 非住宅工商舖第3標準 (`Scale 3` 上限 `4.25%`), 租約釐印費 (`0.25% / 0.5% / 1%`), 港股股票印花稅 (`0.1% x 2 + HK$5`), 不足 HK$1 進位至最接近 HK$1.
@@ -18,10 +18,10 @@ Browser agents can open `index.html` with query parameters to pre-compute any sc
 - **Filing Deadlines & Holiday Rollover (`NAR1` / `Cap. 117`)**: `./index.html?tool=deadline&regime=cap622_nar1&anchor=2026-05-02&sub=2026-06-15&cat=private`
 
 ## Machine-Readable Endpoints & Source
-- Live Streamable HTTP MCP (`asia-east2` Hong Kong): `https://hk-rules-mcp-2yj6tk5jxq-df.a.run.app/mcp`
+- Live Streamable HTTP MCP (Hong Kong hosted): `https://hk-rules-mcp-2yj6tk5jxq-df.a.run.app/mcp`
 - Full pre-solved bilingual tables (all 5 ordinances): `./llms-full.txt`
 - MCP Tools (`POST /mcp` or `--stdio`): `hk_stamp_duty_eval`, `hk_employment_eval`, `hk_tax_eval`, `hk_visa_eval`, `hk_deadline_penalty_eval`, `hk_rules_manifest`
-- Source & Lean 4.36.0 proofs: https://github.com/DUCKJAIII/hk-rules-mcp
+- Source & Lean 4 proofs: https://github.com/DUCKJAIII/hk-rules-mcp
 
 ## 1. Cap. 117 香港印花稅邊界對照表 · Pre-Solved Stamp Duty Boundary Grid (>= 2026-02-26)
 
@@ -59,19 +59,19 @@ Browser agents can open `index.html` with query parameters to pre-compute any sc
 
 | 稅項情境 / Tax Scenario | 應繳稅款 / Tax Payable | 稅制說明 / Applied Rate |
 | :--- | ---: | :--- |
-| 薪俸稅：年薪 HK$300,000（單身基本免稅額 13.2 萬 + MPF 1.5 萬） / Salaries: HK$300k gross (Basic HK$132k + HK$15k MPF) | HK$9,420 | 累進稅率較低 (Progressive 2%–17% lower) |
-| 薪俸稅：年薪 HK$600,000（MPF 封頂扣減 HK$18,000） / Salaries: HK$600k gross (MPF capped at HK$18,000) | HK$58,500 | 累進稅率較低 (Progressive 2%–17% lower) |
-| 薪俸稅：年薪 HK$2,500,000（轉用 15% 標準稅率封頂） / Salaries: HK$2.5M gross (15% standard rate cap kicks in) | HK$372,300 | 標準稅率封頂 (Standard rate capped) |
-| 薪俸稅：年薪 HK$6,000,000（兩級制標準稅率：首 500 萬 15% / 餘額 16%） / Salaries: HK$6.0M gross (Two-tier 15% / 16% standard rate) | HK$907,120 | 標準稅率封頂 (Standard rate capped) |
+| 薪俸稅：年薪 HK$300,000（單身基本免稅額 13.2 萬 + MPF 1.5 萬） / Salaries: HK$300k gross (Basic HK$132k + HK$15k MPF) | HK$9,420 | 累進稅率較低（2%–17%） (Progressive 2%–17% lower) |
+| 薪俸稅：年薪 HK$600,000（MPF 封頂扣減 HK$18,000） / Salaries: HK$600k gross (MPF capped at HK$18,000) | HK$58,500 | 累進稅率較低（2%–17%） (Progressive 2%–17% lower) |
+| 薪俸稅：年薪 HK$2,500,000（轉用 15% 標準稅率封頂） / Salaries: HK$2.5M gross (15% standard rate cap kicks in) | HK$372,300 | 已觸發標準稅率封頂（15% / 16%） (Standard rate capped (15% / 16%)) |
+| 薪俸稅：年薪 HK$6,000,000（兩級制標準稅率：首 500 萬 15% / 餘額 16%） / Salaries: HK$6.0M gross (Two-tier 15% / 16% standard rate) | HK$907,120 | 已觸發標準稅率封頂（15% / 16%） (Standard rate capped (15% / 16%)) |
 | 有限公司兩級制利得稅：應評稅利潤 HK$3,000,000（首 200 萬 8.25% + 餘額 16.5%） / Corp Profits Tax: HK$3.0M profits (8.25% first HK$2M / 16.5% excess) | HK$330,000 | 兩級制慳稅 HK$165,000 (Two-tier saves HK$165,000) |
 
 ## 4. ImmD 高才通 (TTPS) 及優才計劃 (QMAS 12選6) 基準表 · Talent Visas Reference Table
 
 | 簽證計劃情境 / Talent Visa Scenario | 資格 / Eligible | 類別或分數 / Category or Score | 首簽逗留期 / Initial Stay |
 | :--- | :---: | :--- | :---: |
-| 高才通 TTPS A 類：年薪 >= HK$250 萬（免大學學位，首簽 36 個月） / TTPS Cat A: >= HK$2.5M annual income (no degree req, 36-month initial stay) | **合資格 (True)** | `Category A` | 36 個月 (months) |
-| 高才通 TTPS B 類：百強合資格大學學士 + >= 3 年工作經驗（首簽 24 個月） / TTPS Cat B: Eligible top-uni bachelor + >= 3 yrs experience (24-month stay) | **合資格 (True)** | `Category B` | 24 個月 (months) |
-| 高才通 TTPS C 類：近 5 年內百強大學畢業但少於 3 年經驗（24 個月，受年度配額限制） / TTPS Cat C: Eligible uni grad within 5 yrs, < 3 yrs exp (24m, quota-subject) | **合資格 (True)** | `Category C (annual quota applies)` | 24 個月 (months) |
+| 高才通 TTPS A 類：年薪 >= HK$250 萬（免大學學位，首簽 36 個月） / TTPS Cat A: >= HK$2.5M annual income (no degree req, 36-month initial stay) | **合資格 (True)** | `Category A` | 36 個月 (36 months) |
+| 高才通 TTPS B 類：百強合資格大學學士 + >= 3 年工作經驗（首簽 24 個月） / TTPS Cat B: Eligible top-uni bachelor + >= 3 yrs experience (24-month stay) | **合資格 (True)** | `Category B` | 24 個月 (24 months) |
+| 高才通 TTPS C 類：近 5 年內百強大學畢業但少於 3 年經驗（24 個月，受年度配額限制） / TTPS Cat C: Eligible uni grad within 5 yrs, < 3 yrs exp (24m, quota-subject) | **合資格 (True)** | `Category C (annual quota applies)` | 24 個月 (24 months) |
 | 優才計劃 QMAS 新制綜合計分制：12 項評核準則達 6 項最低門檻 / Enhanced QMAS 12-criterion GPT: 6 of 12 criteria met (minimum gate) | **合資格 (True)** | `QMAS 6/12 項達標 (req 6)` | 24–36 個月 (scheme rules) |
 
 ## 5. Cap. 622 週年申報表 NAR1 星期六陷阱及 1823 公眾假期順延表 · Deadlines & Rollovers

@@ -8,7 +8,7 @@ serif display typography, and dark-ink JSON-RPC receipts) with:
   (`docs/llms.txt`, `docs/llms-full.txt`) so non-JS crawlers read exact verified figures.
 - Deterministic URL query-parameter deep links (`?tool=stamp|emp468|tax|visa|deadline&...`)
   and a machine-readable JSON receipt in `#agent-receipt-json` backed by a pure-JS `BigInt`
-  mirror differential-tested against Python and Lean 4.36.0.
+  mirror differential-tested against Python and Lean 4.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ import re
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
@@ -28,6 +29,7 @@ from server import engine  # noqa: E402
 from server.mcp_server import execute_tool, load_holidays, load_lock  # noqa: E402
 
 DOCS_DIR = REPO_ROOT / "docs"
+ROADMAP_PATH = REPO_ROOT / "roadmap.json"
 PUBLIC_MCP_URL = "https://hk-rules-mcp-2yj6tk5jxq-df.a.run.app/mcp"
 
 BAND_ZH_MAP: dict[str, str] = {
@@ -290,6 +292,257 @@ def build_deadline_scenarios() -> list[dict[str, Any]]:
 
 
 
+def build_roadmap_board_html() -> str:
+    roadmap = json.loads(ROADMAP_PATH.read_text(encoding="utf-8"))
+    pillars = roadmap["pillars"]
+    pillar_map = {p["id"]: p for p in pillars}
+    modules = roadmap["modules"]
+    repo_url = roadmap.get("repository", "https://github.com/DUCKJAIII/hk-rules-mcp").rstrip("/")
+    total = len(modules)
+    live_count = sum(1 for m in modules if m["status"] == "live")
+    review_count = sum(1 for m in modules if m["status"] == "in_review")
+    open_count = sum(1 for m in modules if m["status"] == "open")
+    unclaimed_count = sum(1 for m in modules if m["status"] == "unclaimed")
+
+    stage_defs = (
+        ("vectors", "Vectors", "案例"),
+        ("fact_pin", "Fact Pin", "數據鎖"),
+        ("python", "Python", "Python"),
+        ("lean4", "Lean 4", "Lean 4"),
+    )
+
+    pillar_tiles: list[str] = []
+    for p in pillars:
+        pid = p["id"]
+        p_mods = [m for m in modules if m["pillar"] == pid]
+        p_live = sum(1 for m in p_mods if m["status"] == "live")
+        dots_html = "".join(
+            f"<span class='pillar-dot {html.escape(m['status'])}' title='{html.escape(m['cap'])}'></span>"
+            for m in p_mods
+        )
+        pillar_tiles.append(
+            f"<button type='button' class='pillar-tile' data-roadmap-pillar='{html.escape(pid)}' aria-pressed='false'>"
+            f"<div class='pillar-tile-top'>"
+            f"<span class='pillar-name'><span class='lang-en'>{html.escape(p['name_en'])}</span>"
+            f"<span class='lang-zh'>{html.escape(p['name_zh'])}</span></span>"
+            f"<span class='pillar-frac'><span class='lang-en'>{p_live}/{len(p_mods)} live</span>"
+            f"<span class='lang-zh'>{p_live}/{len(p_mods)} 已上線</span></span>"
+            f"</div>"
+            f"<div class='pillar-dots' aria-hidden='true'>{dots_html}</div>"
+            f"</button>"
+        )
+
+    cards: list[str] = []
+    for m in modules:
+        status = m["status"]
+        pillar_id = m["pillar"]
+        p_info = pillar_map[pillar_id]
+        needs_roles = m.get("needs_roles", [])
+        roles_attr = ",".join(needs_roles)
+        stages = m["stages"]
+
+        stage_chips = []
+        for sk, en_lbl, zh_lbl in stage_defs:
+            st_val = stages.get(sk, "open")
+            stage_chips.append(
+                f"<span class='stage-chip stage-{html.escape(st_val)}'>"
+                f"<span class='lang-en'>{en_lbl}</span>"
+                f"<span class='lang-zh'>{zh_lbl}</span>"
+                f"</span>"
+            )
+        stage_track_html = f"<div class='stage-track' aria-label='Verification pipeline'>{''.join(stage_chips)}</div>"
+
+        trap_html = ""
+        if status != "live":
+            trap_html = (
+                f"<div class='trap-callout'>"
+                f"<span class='trap-label'><span class='lang-en'>LLM Trap</span><span class='lang-zh'>模型常見盲點</span></span>"
+                f"<p class='trap-text'><span class='lang-en'>{html.escape(m['trap_en'])}</span>"
+                f"<span class='lang-zh'>{html.escape(m['trap_zh'])}</span></p>"
+                f"</div>"
+            )
+
+        if status == "live":
+            short_tier = "Tier 3" if "Tier 3" in m["tier"] else "Tier 2/3"
+            pill_html = (
+                f"<span class='status-pill status-live'>"
+                f"<span class='lang-en'>Live · {html.escape(short_tier)}</span>"
+                f"<span class='lang-zh'>已上線 · {html.escape(short_tier)}</span>"
+                f"</span>"
+            )
+            actions_html = (
+                f"<button type='button' class='btn btn-ghost btn-sm' data-open-ref='{html.escape(m['ref_id'])}'>"
+                f"<span class='lang-en'>Open Schedule ↓</span><span class='lang-zh'>展開對照表 ↓</span></button>"
+                f"<button type='button' class='btn btn-primary btn-sm' data-jump-tool='{html.escape(m['tool'])}'>"
+                f"<span class='lang-en'>Calculator →</span><span class='lang-zh'>打開計算機 →</span></button>"
+            )
+        elif status == "in_review":
+            pill_html = (
+                f"<span class='status-pill status-review'>"
+                f"<span class='lang-en'>In Review · PR #{m['pr']}</span>"
+                f"<span class='lang-zh'>審核中 · PR #{m['pr']}</span>"
+                f"</span>"
+            )
+            action_parts = [
+                f"<a href='{repo_url}/pull/{m['pr']}' target='_blank' rel='noopener' class='btn btn-primary btn-sm'>PR #{m['pr']} ↗</a>"
+            ]
+            if "issue" in m:
+                action_parts.append(
+                    f"<a href='{repo_url}/issues/{m['issue']}' target='_blank' rel='noopener' class='btn btn-ghost btn-sm'>Issue #{m['issue']} ↗</a>"
+                )
+            if "lean_issue" in m:
+                action_parts.append(
+                    f"<a href='{repo_url}/issues/{m['lean_issue']}' target='_blank' rel='noopener' class='btn btn-ghost btn-sm'>"
+                    f"<span class='lang-en'>Lean 4 #{m['lean_issue']} ↗</span>"
+                    f"<span class='lang-zh'>Lean 4 #{m['lean_issue']} ↗</span></a>"
+                )
+            actions_html = "".join(action_parts)
+        elif status == "open":
+            pill_html = (
+                f"<span class='status-pill status-open'>"
+                f"<span class='lang-en'>Open · #{m['issue']}</span>"
+                f"<span class='lang-zh'>開放中 · #{m['issue']}</span>"
+                f"</span>"
+            )
+            action_parts = [
+                f"<a href='{repo_url}/issues/{m['issue']}' target='_blank' rel='noopener' class='btn btn-primary btn-sm'>Issue #{m['issue']} ↗</a>"
+            ]
+            if "lean_issue" in m:
+                action_parts.append(
+                    f"<a href='{repo_url}/issues/{m['lean_issue']}' target='_blank' rel='noopener' class='btn btn-ghost btn-sm'>"
+                    f"<span class='lang-en'>Lean 4 #{m['lean_issue']} ↗</span>"
+                    f"<span class='lang-zh'>Lean 4 #{m['lean_issue']} ↗</span></a>"
+                )
+            if "secondary_issue" in m:
+                action_parts.append(
+                    f"<a href='{repo_url}/issues/{m['secondary_issue']}' target='_blank' rel='noopener' class='btn btn-ghost btn-sm'>Issue #{m['secondary_issue']} ↗</a>"
+                )
+            actions_html = "".join(action_parts)
+        else:
+            pill_html = (
+                f"<span class='status-pill status-unclaimed'>"
+                f"<span class='lang-en'>Unclaimed</span>"
+                f"<span class='lang-zh'>待認領</span>"
+                f"</span>"
+            )
+            claim_title = f"[{m['cap']}] Claim Chapter: {m['title_en']} ({m['id']})"
+            source_line = m.get("source_hint") or "https://www.elegislation.gov.hk / DATA.GOV.HK"
+            claim_body = (
+                f"## Chapter Metadata\n"
+                f"- **Chapter ID:** `{m['id']}`\n"
+                f"- **Pillar:** {p_info['name_en']} ({p_info['name_zh']})\n"
+                f"- **Ordinance / Ref:** {m['cap']}\n"
+                f"- **Effective Date:** {m['effective']}\n"
+                f"- **LLM Trap:** {m['trap_en']}\n\n"
+                f"## Official .gov.hk Source Checklist\n"
+                f"- [ ] Verify primary official source: {source_line}\n"
+                f"- [ ] Confirm effective-date cutoff (`{m['effective']}`) and boundary thresholds\n\n"
+                f"## 4-Role Contribution Checklist (Unpaid MIT Open Source)\n"
+                f"- [ ] **1. Domain Vectors (No Code):** Submit 3+ official worked examples in `vectors/official_test_vectors.json`\n"
+                f"- [ ] **2. Fact Pin (JSON):** Lock official rate/threshold schedule SHA-256 in `facts/lock.json`\n"
+                f"- [ ] **3. Python Dev:** Implement integer-cent evaluator in `server/engine.py` + `tests/test_mcp_e2e.py` boundary sweeps\n"
+                f"- [ ] **4. Lean 4 Prover:** Formalize monotonicity theorem in `HKRules/Rules/` + parity test\n"
+            )
+            claim_url = f"{repo_url}/issues/new?title={quote(claim_title, safe='')}&body={quote(claim_body, safe='')}"
+            actions_html = (
+                f"<a href='{html.escape(claim_url)}' target='_blank' rel='noopener' class='btn btn-primary btn-sm'>"
+                f"<span class='lang-en'>Claim Chapter ↗</span><span class='lang-zh'>認領章節 ↗</span></a>"
+            )
+
+        cards.append(
+            f"<article class='roadmap-card' data-roadmap-status='{html.escape(status)}' data-roadmap-pillar='{html.escape(pillar_id)}' data-roadmap-roles='{html.escape(roles_attr)}'>"
+            f"<div class='roadmap-card-head'>"
+            f"<span class='roadmap-cap'>"
+            f"<span class='lang-en'>{html.escape(p_info['name_en'])}</span>"
+            f"<span class='lang-zh'>{html.escape(p_info['name_zh'])}</span>"
+            f" · {html.escape(m['cap'])} · {html.escape(m['effective'])}</span>"
+            f"{pill_html}"
+            f"</div>"
+            f"<h3 class='roadmap-title'><span class='lang-en'>{html.escape(m['title_en'])}</span>"
+            f"<span class='lang-zh'>{html.escape(m['title_zh'])}</span></h3>"
+            f"<p class='roadmap-summary'><span class='lang-en'>{html.escape(m['summary_en'])}</span>"
+            f"<span class='lang-zh'>{html.escape(m['summary_zh'])}</span></p>"
+            f"{stage_track_html}"
+            f"{trap_html}"
+            f"<div class='roadmap-card-actions'>{actions_html}</div>"
+            f"</article>"
+        )
+
+    progress_html = (
+        f"<div class='roadmap-progress'>"
+        f"<div class='roadmap-legend'>"
+        f"<span><span class='lang-en'>{total} Chapters · {len(pillars)} Pillars</span>"
+        f"<span class='lang-zh'>共 {total} 個章節 · {len(pillars)} 大範疇</span></span>"
+        f"<div class='roadmap-legend-items'>"
+        f"<span class='roadmap-legend-item'><span class='roadmap-dot live'></span><span class='lang-en'>Live ({live_count})</span><span class='lang-zh'>已上線 ({live_count})</span></span>"
+        f"<span class='roadmap-legend-item'><span class='roadmap-dot review'></span><span class='lang-en'>In Review ({review_count})</span><span class='lang-zh'>審核中 ({review_count})</span></span>"
+        f"<span class='roadmap-legend-item'><span class='roadmap-dot open'></span><span class='lang-en'>Open Issues ({open_count})</span><span class='lang-zh'>開放議題 ({open_count})</span></span>"
+        f"<span class='roadmap-legend-item'><span class='roadmap-dot unclaimed'></span><span class='lang-en'>Unclaimed Atlas ({unclaimed_count})</span><span class='lang-zh'>待認領章節 ({unclaimed_count})</span></span>"
+        f"</div></div>"
+        f"<div class='roadmap-bar' role='img' aria-label='Atlas progress: {live_count} live, {review_count} in review, {open_count} open, {unclaimed_count} unclaimed'>"
+        f"<div class='roadmap-bar-seg live' style='flex:{live_count}'></div>"
+        f"<div class='roadmap-bar-seg review' style='flex:{review_count}'></div>"
+        f"<div class='roadmap-bar-seg open' style='flex:{open_count}'></div>"
+        f"<div class='roadmap-bar-seg unclaimed' style='flex:{unclaimed_count}'></div>"
+        f"</div></div>"
+    )
+
+    pillars_strip_html = (
+        f"<div class='atlas-pillars' role='group' aria-label='Filter by statutory pillar'>\n"
+        + "\n".join(pillar_tiles)
+        + "\n</div>"
+    )
+
+    filters_html = (
+        f"<div class='roadmap-filters' role='group' aria-label='Filter by contributor role'>"
+        f"<button type='button' class='roadmap-filter-btn active' data-roadmap-role='all' aria-pressed='true'>"
+        f"<span class='lang-en'>All ({total})</span><span class='lang-zh'>全部 ({total})</span></button>"
+        f"<button type='button' class='roadmap-filter-btn' data-roadmap-role='live' aria-pressed='false'>"
+        f"<span class='lang-en'>Live ({live_count})</span><span class='lang-zh'>已上線 ({live_count})</span></button>"
+        f"<button type='button' class='roadmap-filter-btn' data-roadmap-role='vectors' aria-pressed='false'>"
+        f"<span class='lang-en'>Domain Vectors · No Code</span><span class='lang-zh'>法例案例（無需寫程式）</span></button>"
+        f"<button type='button' class='roadmap-filter-btn' data-roadmap-role='fact_pin' aria-pressed='false'>"
+        f"<span class='lang-en'>Fact Pin · JSON</span><span class='lang-zh'>官方數據鎖定（JSON）</span></button>"
+        f"<button type='button' class='roadmap-filter-btn' data-roadmap-role='python' aria-pressed='false'>"
+        f"<span class='lang-en'>Python Dev</span><span class='lang-zh'>Python 開發</span></button>"
+        f"<button type='button' class='roadmap-filter-btn' data-roadmap-role='lean4' aria-pressed='false'>"
+        f"<span class='lang-en'>Lean 4 Prover</span><span class='lang-zh'>Lean 4 定理證明</span></button>"
+        f"</div>"
+    )
+
+    count_bar_html = (
+        f"<div class='atlas-count-bar'>"
+        f"<span id='roadmap-count' class='atlas-count-text'>"
+        f"<span class='lang-en'>Showing {total} of {total} chapters</span>"
+        f"<span class='lang-zh'>顯示 {total} / {total} 個章節</span></span>"
+        f"<button type='button' id='roadmap-reset-btn' class='btn btn-ghost btn-sm' hidden>"
+        f"<span class='lang-en'>Reset filters</span><span class='lang-zh'>重設篩選</span></button>"
+        f"</div>"
+    )
+
+    grid_html = "<div class='roadmap-grid'>\n" + "\n".join(cards) + "\n</div>"
+
+    empty_html = (
+        f"<div id='roadmap-empty' class='atlas-empty' hidden>"
+        f"<p><span class='lang-en'>No chapters match this pillar and contributor role combination.</span>"
+        f"<span class='lang-zh'>此範疇與貢獻角色組合暫無符合的法例章節。</span></p>"
+        f"<button type='button' id='roadmap-empty-reset' class='btn btn-ghost btn-sm'>"
+        f"<span class='lang-en'>Reset filters</span><span class='lang-zh'>顯示全部章節</span></button>"
+        f"</div>"
+    )
+
+    credit_html = (
+        f"<div class='atlas-credit-note'>"
+        f"<span class='lang-en'>Contributor Attribution: every merged rule credits its <strong>Vector Author</strong>, <strong>Fact Pinner</strong>, <strong>Python Implementer</strong>, and <strong>Lean 4 Prover</strong> on the Atlas and in <code class='inline-code'>hk_rules_manifest</code>.</span>"
+        f"<span class='lang-zh'>貢獻者署名機制：每項合併的法例規則均會於覆蓋版圖及 <code class='inline-code'>hk_rules_manifest</code> 永久列明<strong>法例案例提供者</strong>、<strong>官方數據鎖定者</strong>、<strong>Python 開發者</strong>及<strong>Lean 4 證明者</strong>。</span>"
+        f"</div>"
+    )
+
+    return "\n" + "\n".join(
+        [progress_html, pillars_strip_html, filters_html, count_bar_html, grid_html, empty_html, credit_html]
+    ) + "\n"
+
+
 def _replace_marker(doc: str, start_tag: str, end_tag: str, payload: str) -> str:
     pattern = re.compile(re.escape(start_tag) + r".*?" + re.escape(end_tag), re.DOTALL)
     replacement = f"{start_tag}{payload}{end_tag}"
@@ -312,7 +565,7 @@ def build_outputs() -> dict[str, str]:
 
     llms_txt = f"""# hk-rules-mcp · 香港法定規則與政府數據驗證引擎 (Verifiable HK Statutory Rules & Govt Fact Bridge)
 
-> MIT open-source Lean 4.36.0 (`0` unproven assumptions) + pure-Python integer-cent MCP server (`{PUBLIC_MCP_URL}`) + zero-backend bilingual (`繁體中文 / English`) browser verifier for post-2025/2026 Hong Kong ordinances and live `DATA.GOV.HK` (`1823`) public holidays.
+> MIT open-source Lean 4 (`0` unproven assumptions) + pure-Python integer-cent MCP server (`{PUBLIC_MCP_URL}`) + zero-backend bilingual (`繁體中文 / English`) browser verifier for post-2025/2026 Hong Kong ordinances and live `DATA.GOV.HK` (`1823`) public holidays.
 
 ## Bilingual Search Index · 中英搜尋關鍵字
 1. **香港印花稅計算機 2026 (`Cap. 117` Stamp Duty, effective `2026-02-26`)**: 買樓從價印花稅第1標準第1部及第2標準 (`Scale 1 Part 1 / Scale 2`), 1億以上豪宅新稅率 `6.5%` (HK$100M–HK$109,574,470 邊際寬減 `HK$4,250,000 + 30%`), 400萬或以下細價樓定額 `HK$100`, 非住宅工商舖第3標準 (`Scale 3` 上限 `4.25%`), 租約釐印費 (`0.25% / 0.5% / 1%`), 港股股票印花稅 (`0.1% x 2 + HK$5`), 不足 HK$1 進位至最接近 HK$1.
@@ -330,10 +583,10 @@ Browser agents can open `index.html` with query parameters to pre-compute any sc
 - **Filing Deadlines & Holiday Rollover (`NAR1` / `Cap. 117`)**: `./index.html?tool=deadline&regime=cap622_nar1&anchor=2026-05-02&sub=2026-06-15&cat=private`
 
 ## Machine-Readable Endpoints & Source
-- Live Streamable HTTP MCP (`asia-east2` Hong Kong): `{PUBLIC_MCP_URL}`
+- Live Streamable HTTP MCP (Hong Kong hosted): `{PUBLIC_MCP_URL}`
 - Full pre-solved bilingual tables (all 5 ordinances): `./llms-full.txt`
 - MCP Tools (`POST /mcp` or `--stdio`): `hk_stamp_duty_eval`, `hk_employment_eval`, `hk_tax_eval`, `hk_visa_eval`, `hk_deadline_penalty_eval`, `hk_rules_manifest`
-- Source & Lean 4.36.0 proofs: https://github.com/DUCKJAIII/hk-rules-mcp
+- Source & Lean 4 proofs: https://github.com/DUCKJAIII/hk-rules-mcp
 """
 
     stamp_md = [
@@ -357,7 +610,7 @@ Browser agents can open `index.html` with query parameters to pre-compute any sc
             f"<td class='num strong'>HK${s2:,}</td>"
             f"<td class='num'>HK${s3:,}</td>"
             f"<td class='num'>+HK${delta:,}</td>"
-            f"<td><div>{html.escape(band_zh)}</div><div class='subcell'>{html.escape(band_en)}</div></td></tr>"
+            f"<td><span class='lang-zh'>{html.escape(band_zh)}</span><span class='lang-en'>{html.escape(band_en)}</span></td></tr>"
         )
 
     emp_md = [
@@ -367,18 +620,22 @@ Browser agents can open `index.html` with query parameters to pre-compute any sc
     emp_html = []
     for row in emp_rows:
         res = row["res"]
-        ok468 = "符合 (True)" if res["is_continuous_contract"] else "不符合 (False)"
-        ok418 = "符合 (True)" if res["legacy_418_would_qualify"] else "不符合 (False)"
+        ok468_zh = "符合" if res["is_continuous_contract"] else "不符合"
+        ok468_en = "True" if res["is_continuous_contract"] else "False"
+        ok468 = f"{ok468_zh} ({ok468_en})"
+        ok418_zh = "符合" if res["legacy_418_would_qualify"] else "不符合"
+        ok418_en = "True" if res["legacy_418_would_qualify"] else "False"
+        ok418 = f"{ok418_zh} ({ok418_en})"
         v_str = json.dumps(res["week_verdicts"])
         emp_md.append(
             f"| {row['title_zh']} / {row['title_en']} | `{row['hours_label']}` | **{ok468}** | {ok418} | `{v_str}` |"
         )
         emp_html.append(
-            f"<tr><td><div><strong>{html.escape(row['title_zh'])}</strong></div>"
-            f"<div class='subcell'>{html.escape(row['title_en'])}</div></td>"
+            f"<tr><td><span class='lang-zh'><strong>{html.escape(row['title_zh'])}</strong></span>"
+            f"<span class='lang-en'><strong>{html.escape(row['title_en'])}</strong></span></td>"
             f"<td><a href='{html.escape(row['deep_link'])}' class='gold-link'><code class='inline-code'>{html.escape(row['hours_label'])}</code></a></td>"
-            f"<td class='strong'>{html.escape(ok468)}</td>"
-            f"<td>{html.escape(ok418)}</td>"
+            f"<td class='strong'><span class='lang-zh'>{ok468_zh}</span><span class='lang-en'>{ok468_en}</span></td>"
+            f"<td><span class='lang-zh'>{ok418_zh}</span><span class='lang-en'>{ok418_en}</span></td>"
             f"<td><code class='inline-code'>{html.escape(v_str)}</code></td></tr>"
         )
 
@@ -391,22 +648,26 @@ Browser agents can open `index.html` with query parameters to pre-compute any sc
         res = row["res"]
         payable_hkd = res["tax_payable_cents"] // 100
         if "standard_rate_capped" in res:
-            note = (
-                "標準稅率封頂 (Standard rate capped)"
-                if res["standard_rate_capped"]
-                else "累進稅率較低 (Progressive 2%–17% lower)"
-            )
+            if res["standard_rate_capped"]:
+                note_zh = "已觸發標準稅率封頂（15% / 16%）"
+                note_en = "Standard rate capped (15% / 16%)"
+            else:
+                note_zh = "累進稅率較低（2%–17%）"
+                note_en = "Progressive 2%–17% lower"
         else:
             sav = res["two_tier_savings_cents"] // 100
-            note = f"兩級制慳稅 HK${sav:,} (Two-tier saves HK${sav:,})"
+            note_zh = f"兩級制慳稅 HK${sav:,}"
+            note_en = f"Two-tier saves HK${sav:,}"
+        note = f"{note_zh} ({note_en})"
         tax_md.append(
             f"| {row['label_zh']} / {row['label_en']} | HK${payable_hkd:,} | {note} |"
         )
         tax_html.append(
-            f"<tr><td><div><a href='{html.escape(row['deep_link'])}' class='gold-link'><strong>{html.escape(row['label_zh'])}</strong></a></div>"
-            f"<div class='subcell'>{html.escape(row['label_en'])}</div></td>"
+            f"<tr><td><a href='{html.escape(row['deep_link'])}' class='gold-link'>"
+            f"<span class='lang-zh'><strong>{html.escape(row['label_zh'])}</strong></span>"
+            f"<span class='lang-en'><strong>{html.escape(row['label_en'])}</strong></span></a></td>"
             f"<td class='num strong'>HK${payable_hkd:,}</td>"
-            f"<td>{html.escape(note)}</td></tr>"
+            f"<td><span class='lang-zh'>{html.escape(note_zh)}</span><span class='lang-en'>{html.escape(note_en)}</span></td></tr>"
         )
 
     visa_md = [
@@ -414,24 +675,40 @@ Browser agents can open `index.html` with query parameters to pre-compute any sc
         "| :--- | :---: | :--- | :---: |",
     ]
     visa_html = []
+    cat_zh_map = {
+        "Category A": "A 類",
+        "Category B": "B 類",
+        "Category C (annual quota applies)": "C 類（設年度配額）",
+    }
     for row in visa_rows:
         res = row["res"]
-        elig_txt = "合資格 (True)" if res["eligible"] else "不合資格 (False)"
+        elig_zh = "合資格" if res["eligible"] else "不合資格"
+        elig_en = "True" if res["eligible"] else "False"
+        elig_txt = f"{elig_zh} ({elig_en})"
         if "category" in res:
-            cat_txt = res["category"]
-            stay_txt = f"{res['initial_stay_months']} 個月 (months)"
+            cat_en = res["category"]
+            cat_zh = cat_zh_map.get(cat_en, cat_en)
+            cat_txt = cat_en
+            stay_zh = f"{res['initial_stay_months']} 個月"
+            stay_en = f"{res['initial_stay_months']} months"
+            stay_txt = f"{stay_zh} ({stay_en})"
         else:
+            cat_zh = f"優才 {res['criteria_met']}/12 項達標（門檻 6 項）"
+            cat_en = f"QMAS {res['criteria_met']}/12 criteria (req 6)"
             cat_txt = f"QMAS {res['criteria_met']}/12 項達標 (req 6)"
+            stay_zh = "24–36 個月（按計劃條款）"
+            stay_en = "24–36 months (scheme rules)"
             stay_txt = "24–36 個月 (scheme rules)"
         visa_md.append(
             f"| {row['label_zh']} / {row['label_en']} | **{elig_txt}** | `{cat_txt}` | {stay_txt} |"
         )
         visa_html.append(
-            f"<tr><td><div><a href='{html.escape(row['deep_link'])}' class='gold-link'><strong>{html.escape(row['label_zh'])}</strong></a></div>"
-            f"<div class='subcell'>{html.escape(row['label_en'])}</div></td>"
-            f"<td class='strong'>{html.escape(elig_txt)}</td>"
-            f"<td><code class='inline-code'>{html.escape(cat_txt)}</code></td>"
-            f"<td class='num'>{html.escape(stay_txt)}</td></tr>"
+            f"<tr><td><a href='{html.escape(row['deep_link'])}' class='gold-link'>"
+            f"<span class='lang-zh'><strong>{html.escape(row['label_zh'])}</strong></span>"
+            f"<span class='lang-en'><strong>{html.escape(row['label_en'])}</strong></span></a></td>"
+            f"<td class='strong'><span class='lang-zh'>{elig_zh}</span><span class='lang-en'>{elig_en}</span></td>"
+            f"<td><code class='inline-code'><span class='lang-zh'>{html.escape(cat_zh)}</span><span class='lang-en'>{html.escape(cat_en)}</span></code></td>"
+            f"<td class='num'><span class='lang-zh'>{html.escape(stay_zh)}</span><span class='lang-en'>{html.escape(stay_en)}</span></td></tr>"
         )
 
     dl_md = [
@@ -443,18 +720,26 @@ Browser agents can open `index.html` with query parameters to pre-compute any sc
         res = row["res"]
         raw_d = res.get("raw_42d_due_date") or res.get("raw_30d_due_date", "")
         eff_d = res.get("effective_on_time_due_date") or res.get("effective_due_date", "")
-        ontime_txt = "準時 (True)" if res["is_on_time"] else "逾期 (False)"
-        fee_txt = f"HK${res['fee_cents'] // 100:,}" if "fee_cents" in res else "免逾期罰款 (0 penalty)"
+        ontime_zh = "準時" if res["is_on_time"] else "逾期"
+        ontime_en = "True" if res["is_on_time"] else "False"
+        ontime_txt = f"{ontime_zh} ({ontime_en})"
+        if "fee_cents" in res:
+            fee_html = f"HK${res['fee_cents'] // 100:,}"
+            fee_txt = fee_html
+        else:
+            fee_html = "<span class='lang-zh'>免逾期罰款</span><span class='lang-en'>HK$0 penalty</span>"
+            fee_txt = "免逾期罰款 (0 penalty)"
         dl_md.append(
             f"| {row['label_zh']} / {row['label_en']} | `{raw_d}` | `{eff_d}` | **{ontime_txt}** | {fee_txt} |"
         )
         dl_html.append(
-            f"<tr><td><div><a href='{html.escape(row['deep_link'])}' class='gold-link'><strong>{html.escape(row['label_zh'])}</strong></a></div>"
-            f"<div class='subcell'>{html.escape(row['label_en'])}</div></td>"
+            f"<tr><td><a href='{html.escape(row['deep_link'])}' class='gold-link'>"
+            f"<span class='lang-zh'><strong>{html.escape(row['label_zh'])}</strong></span>"
+            f"<span class='lang-en'><strong>{html.escape(row['label_en'])}</strong></span></a></td>"
             f"<td class='num'><code class='inline-code'>{html.escape(raw_d)}</code></td>"
             f"<td class='num'><code class='inline-code'>{html.escape(eff_d)}</code></td>"
-            f"<td class='strong'>{html.escape(ontime_txt)}</td>"
-            f"<td class='num strong'>{html.escape(fee_txt)}</td></tr>"
+            f"<td class='strong'><span class='lang-zh'>{ontime_zh}</span><span class='lang-en'>{ontime_en}</span></td>"
+            f"<td class='num strong'>{fee_html}</td></tr>"
         )
 
     llms_full = (
@@ -483,10 +768,13 @@ Browser agents can open `index.html` with query parameters to pre-compute any sc
             f"</div>"
         )
 
+    roadmap_board_html = build_roadmap_board_html()
+
     base_html = (DOCS_DIR / "index.html").read_text(encoding="utf-8")
     index_html = base_html
     index_html = _replace_marker(index_html, "<!-- BEGIN_HOLIDAY_COUNT -->", "<!-- END_HOLIDAY_COUNT -->", str(len(holidays)))
     index_html = _replace_marker(index_html, "<!-- BEGIN_FACT_PINS -->", "<!-- END_FACT_PINS -->", "\n" + "\n".join(fact_pins_html) + "\n")
+    index_html = _replace_marker(index_html, "<!-- BEGIN_ROADMAP_BOARD -->", "<!-- END_ROADMAP_BOARD -->", roadmap_board_html)
     index_html = _replace_marker(index_html, "<!-- BEGIN_STAMP_ROWS -->", "<!-- END_STAMP_ROWS -->", "\n" + "\n".join(stamp_html) + "\n")
     index_html = _replace_marker(index_html, "<!-- BEGIN_EMP_ROWS -->", "<!-- END_EMP_ROWS -->", "\n" + "\n".join(emp_html) + "\n")
     index_html = _replace_marker(index_html, "<!-- BEGIN_TAX_ROWS -->", "<!-- END_TAX_ROWS -->", "\n" + "\n".join(tax_html) + "\n")
