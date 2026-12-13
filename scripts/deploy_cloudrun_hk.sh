@@ -39,6 +39,7 @@ done
 GCP_PROJECT_ID="${GCP_PROJECT_ID:?Set GCP_PROJECT_ID in your environment before deploying}"
 GCP_REGION="${GCP_REGION:-asia-east2}"
 AR_REPO="${AR_REPO:-hk-rules-mcp}"
+AR_KEEP_COUNT="${AR_KEEP_COUNT:-2}"
 SERVICE_NAME="${SERVICE_NAME:-hk-rules-mcp}"
 BUILD_MODE="${BUILD_MODE:-docker}"
 MAX_INSTANCES="${MAX_INSTANCES:-2}"
@@ -64,6 +65,42 @@ if ! gcloud artifacts repositories describe "$AR_REPO" \
     --location="$GCP_REGION" \
     --repository-format=docker \
     --description="hk-rules-mcp container images (Hong Kong asia-east2)" \
+    --quiet
+
+  POLICY_FILE="$(mktemp)"
+  trap 'rm -f "$POLICY_FILE"' EXIT
+  cat >"$POLICY_FILE" <<EOF
+[
+  {
+    "name": "delete-untagged-images",
+    "action": { "type": "Delete" },
+    "condition": {
+      "tagState": "untagged",
+      "olderThan": "1h"
+    }
+  },
+  {
+    "name": "delete-superseded-images",
+    "action": { "type": "Delete" },
+    "condition": {
+      "tagState": "any",
+      "olderThan": "1d"
+    }
+  },
+  {
+    "name": "keep-recent-${AR_KEEP_COUNT}",
+    "action": { "type": "Keep" },
+    "mostRecentVersions": {
+      "keepCount": ${AR_KEEP_COUNT}
+    }
+  }
+]
+EOF
+  gcloud artifacts repositories set-cleanup-policies "$AR_REPO" \
+    --project="$GCP_PROJECT_ID" \
+    --location="$GCP_REGION" \
+    --policy="$POLICY_FILE" \
+    --no-dry-run \
     --quiet
 fi
 

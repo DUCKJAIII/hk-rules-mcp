@@ -3,8 +3,9 @@
 #
 # Configures:
 #   1. Required APIs (run, artifactregistry, iamcredentials)
-#   2. Artifact Registry Docker repository in asia-east2 with a cleanup policy
-#      (retains 3 most recent versions and deletes untagged >1d to stay within 0.5 GiB free tier)
+#   2. Artifact Registry Docker repository in asia-east2 with a strict cleanup policy
+#      (retains only 2 most recent versions; prunes untagged >1h and superseded >1d
+#       so storage stays well inside the 0.5 GiB Artifact Registry free tier)
 #   3. Workload Identity Federation (OIDC) pool/provider scoped strictly to this GitHub repo
 #   4. Least-privilege deployer service account (no long-lived JSON keys)
 #
@@ -17,6 +18,7 @@ GCP_PROJECT_ID="${GCP_PROJECT_ID:?Set GCP_PROJECT_ID before running setup}"
 GCP_REGION="${GCP_REGION:-asia-east2}"
 GITHUB_REPO="${GITHUB_REPO:-DUCKJAIII/hk-rules-mcp}"
 AR_REPO="${AR_REPO:-hk-rules-mcp}"
+AR_KEEP_COUNT="${AR_KEEP_COUNT:-2}"
 WIF_POOL="${WIF_POOL:-github-actions-hk}"
 WIF_PROVIDER="${WIF_PROVIDER:-github-oidc}"
 DEPLOY_SA_NAME="${DEPLOY_SA_NAME:-hk-rules-deployer}"
@@ -50,35 +52,35 @@ fi
 
 POLICY_FILE="$(mktemp)"
 trap 'rm -f "$POLICY_FILE"' EXIT
-cat >"$POLICY_FILE" <<'EOF'
+cat >"$POLICY_FILE" <<EOF
 [
   {
     "name": "delete-untagged-images",
     "action": { "type": "Delete" },
     "condition": {
       "tagState": "untagged",
+      "olderThan": "1h"
+    }
+  },
+  {
+    "name": "delete-superseded-images",
+    "action": { "type": "Delete" },
+    "condition": {
+      "tagState": "any",
       "olderThan": "1d"
     }
   },
   {
-    "name": "delete-old-images",
-    "action": { "type": "Delete" },
-    "condition": {
-      "tagState": "any",
-      "olderThan": "30d"
-    }
-  },
-  {
-    "name": "keep-recent-3",
+    "name": "keep-recent-${AR_KEEP_COUNT}",
     "action": { "type": "Keep" },
     "mostRecentVersions": {
-      "keepCount": 3
+      "keepCount": ${AR_KEEP_COUNT}
     }
   }
 ]
 EOF
 
-echo "[3/5] Applying Artifact Registry cleanup policy (keep 3 most recent, prune untagged >1d)..."
+echo "[3/5] Applying Artifact Registry cleanup policy (keep ${AR_KEEP_COUNT} most recent, prune untagged >1h, superseded >1d)..."
 gcloud artifacts repositories set-cleanup-policies "$AR_REPO" \
   --project="$GCP_PROJECT_ID" \
   --location="$GCP_REGION" \
