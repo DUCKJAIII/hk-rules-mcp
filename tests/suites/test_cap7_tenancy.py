@@ -42,21 +42,41 @@ def test_cap7_bps_boundaries_and_ar2_deadline() -> None:
     assert non_perm["is_rent_compliant"] is True
     assert non_perm["is_utility_compliant"] is False
     assert non_perm["utility_overcharge_cents"] == 15_000
+    assert "s.120AAZE" in non_perm["regime_applied"]
+    assert "s.120AAZL" in non_perm["regime_applied"]
+    assert "s.120AAZM" in non_perm["regime_applied"]
+    assert "s.120AAZM" in non_perm["stale_weight_warning"]
+    assert "s.120AAZL" in non_perm["stale_weight_warning"]
+
+    # Negative RVD index triggers s.120AAZE warning when rent is held flat
+    neg = execute_tool(
+        "hk_sdu_tenancy_eval",
+        {
+            "first_term_monthly_rent_cents": 500_000,
+            "rvd_rent_index_change_bps": -300,
+            "proposed_second_term_rent_cents": 500_000,
+        },
+    )
+    assert neg["max_permitted_second_term_rent_cents"] == 485_000
+    assert "s.120AAZE" in neg["stale_weight_warning"]
 
 
 def test_cap7_rest_422_validation() -> None:
     RATE_LIMITER.configure(limit_rpm=200)
-    client = TestClient(app)
-    for bad_body in (
-        {"first_term_monthly_rent_cents": -1, "rvd_rent_index_change_bps": 200, "proposed_second_term_rent_cents": 500_000},
-        {"first_term_monthly_rent_cents": 500_000, "rvd_rent_index_change_bps": 4.2, "proposed_second_term_rent_cents": 500_000},
-        {"first_term_monthly_rent_cents": 500_000, "rvd_rent_index_change_bps": True, "proposed_second_term_rent_cents": 500_000},
-        {
-            "first_term_monthly_rent_cents": 500_000,
-            "rvd_rent_index_change_bps": 200,
-            "proposed_second_term_rent_cents": 500_000,
-            "tenancy_commencement_date": "2021-12-01",
-        },
-    ):
-        resp = client.post("/v1/eval/hk_sdu_tenancy_eval", json=bad_body)
-        assert resp.status_code == 422
+    try:
+        client = TestClient(app)
+        for bad_body in (
+            {"first_term_monthly_rent_cents": -1, "rvd_rent_index_change_bps": 200, "proposed_second_term_rent_cents": 500_000},
+            {"first_term_monthly_rent_cents": 500_000, "rvd_rent_index_change_bps": 4.2, "proposed_second_term_rent_cents": 500_000},
+            {"first_term_monthly_rent_cents": 500_000, "rvd_rent_index_change_bps": True, "proposed_second_term_rent_cents": 500_000},
+            {
+                "first_term_monthly_rent_cents": 500_000,
+                "rvd_rent_index_change_bps": 200,
+                "proposed_second_term_rent_cents": 500_000,
+                "tenancy_commencement_date": "2021-12-01",
+            },
+        ):
+            resp = client.post("/v1/eval/hk_sdu_tenancy_eval", json=bad_body)
+            assert resp.status_code == 422
+    finally:
+        RATE_LIMITER.configure(limit_rpm=None)

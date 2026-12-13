@@ -9,18 +9,17 @@ from server.engine import format_hkd, parse_ymd_key
 from server.rules import fact_pin_for, load_fact_json, req_int, req_iso_date
 
 FACT_FILE = "facts/cap7_tenancy.json"
-MAX_RENEWAL_CAP_BPS = 1000
-AR2_DEADLINE_DAYS = 60
 
 TOOLS: list[dict[str, Any]] = [
     {
         "name": "hk_sdu_tenancy_eval",
         "description": (
             "Deterministic Hong Kong Cap. 7 Part IVA Subdivided Unit (SDU) regulated tenancy evaluator. "
-            "Enforces s.120AAZA second-term renewal rent control (min(RVD private domestic rent index "
+            "Enforces s.120AAZE second-term renewal rent control (min(RVD private domestic rent index "
             "change bps, +1000 bps / +10%), including mandatory rent reduction when the RVD index change "
-            "is negative), s.120AAZL zero-markup specified utility reimbursement & prohibited fee ban, "
-            "and s.120AAZM 60-day Form AR2 Notice of Tenancy deadline."
+            "is negative), s.120AAZL prohibited non-permitted money/fees, s.120AAZM apportioned utility "
+            "bill copies & zero-markup reimbursement offence, and s.120AAZT 60-day Form AR2 Notice of "
+            "Tenancy deadline."
         ),
         "inputSchema": {
             "type": "object",
@@ -58,7 +57,7 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "tenancy_commencement_date": {
                     "type": "string",
-                    "description": "Optional tenancy term commencement date (YYYY-MM-DD, >= 2022-01-22) to compute s.120AAZM 60-day Form AR2 deadline.",
+                    "description": "Optional tenancy term commencement date (YYYY-MM-DD, >= 2022-01-22) to compute s.120AAZT 60-day Form AR2 deadline.",
                 },
             },
             "required": [
@@ -105,6 +104,7 @@ def eval_sdu_tenancy(
 
     control_percentage_bps = min(rvd_rent_index_change_bps, cap_bps)
     mandatory_reduction_applies = rvd_rent_index_change_bps < 0
+    # Floor division (// 10_000) truncates sub-cent fractions to whole HK cents for the statutory rent ceiling.
     max_permitted_second_term_rent_cents = (
         first_term_monthly_rent_cents * max(0, 10_000 + control_percentage_bps)
     ) // 10_000
@@ -122,7 +122,7 @@ def eval_sdu_tenancy(
         "verification_tier": "tier2_boundary_swept",
         "regime_applied": (
             "Cap. 7 Part IVA Regulated Subdivided Unit Tenancy Control "
-            "(s.120AAZA min(RVD index, +10%) rent cap & s.120AAZL zero-markup utility rule)"
+            "(s.120AAZE min(RVD index, +10%) rent cap, s.120AAZL prohibited fees & s.120AAZM zero-markup utility rule)"
         ),
         "first_term_monthly_rent_cents": first_term_monthly_rent_cents,
         "rvd_rent_index_change_bps": rvd_rent_index_change_bps,
@@ -139,16 +139,18 @@ def eval_sdu_tenancy(
         "fact_provenance": [fact_pin_for(FACT_FILE)],
     }
 
+    # Floor division (// 10_000) keeps the flat +10% comparator on the same whole-cent basis.
     flat_10pct_cents = (first_term_monthly_rent_cents * 11_000) // 10_000
     if not is_rent_compliant and proposed_second_term_rent_cents <= flat_10pct_cents:
         res["stale_weight_warning"] = (
-            "Cap. 7 s.120AAZA caps second-term SDU rent at min(RVD index change, +10%) and mandates "
+            "Cap. 7 s.120AAZE caps second-term SDU rent at min(RVD index change, +10%) and mandates "
             "a rent cut when the RVD index is negative; a flat +10% or frozen-rent assumption violates Part IVA."
         )
     elif not is_utility_compliant:
         res["stale_weight_warning"] = (
-            "Cap. 7 s.120AAZL prohibits per-kWh/per-cubic-metre utility markups or apportioned sums "
-            "exceeding the official utility bill, as well as non-specified fees."
+            "Cap. 7 s.120AAZM prohibits per-kWh/per-cubic-metre utility markups or apportioned sums "
+            "exceeding the official utility bill (and requires official bill copies), while s.120AAZL "
+            "bans non-permitted fees/charges."
         )
     return res
 
