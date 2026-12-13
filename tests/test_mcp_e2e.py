@@ -1867,3 +1867,38 @@ def test_facts_clean_room_hygiene() -> None:
         REPO_ROOT / "vectors" / "suites",
         repo_root=REPO_ROOT,
     )
+
+
+def test_mcp_cors_preflight_and_stateless_get_405() -> None:
+    RATE_LIMITER.configure(limit_rpm=200)
+    client = TestClient(app)
+    origin = "https://inspector.modelcontextprotocol.io"
+    try:
+        preflight = client.options(
+            "/mcp",
+            headers={
+                "Origin": origin,
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "content-type, mcp-protocol-version",
+            },
+        )
+        assert preflight.status_code == 200
+        assert preflight.headers.get("access-control-allow-origin") == "*"
+        allow_methods = {m.strip().upper() for m in preflight.headers.get("access-control-allow-methods", "").split(",")}
+        assert {"POST", "GET", "DELETE", "OPTIONS"}.issubset(allow_methods)
+        allow_headers = {h.strip().lower() for h in preflight.headers.get("access-control-allow-headers", "").split(",")}
+        assert {"content-type", "mcp-protocol-version"}.issubset(allow_headers)
+
+        post_resp = client.post(
+            "/mcp",
+            headers={"Origin": origin},
+            json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}},
+        )
+        assert post_resp.status_code == 200
+        assert post_resp.headers.get("access-control-allow-origin") == "*"
+
+        # Stateless POST-only Streamable HTTP MUST return 405 on GET /mcp per MCP spec
+        get_resp = client.get("/mcp", headers={"Origin": origin})
+        assert get_resp.status_code == 405
+    finally:
+        RATE_LIMITER.configure(limit_rpm=None)
