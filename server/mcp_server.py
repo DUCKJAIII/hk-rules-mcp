@@ -179,6 +179,18 @@ def fact_pin_for(rel_file: str) -> dict[str, Any]:
 
 IMMD_UNIS_PATH = FACTS_DIR / "immd_eligible_universities.json"
 _IMMD_UNIS_CACHE: dict[str, Any] | None = None
+CAP112_PROPERTY_TAX_PATH = FACTS_DIR / "cap112_property_tax.json"
+_CAP112_PROPERTY_TAX_CACHE: dict[str, Any] | None = None
+
+
+def load_cap112_property_tax_facts() -> dict[str, Any]:
+    global _CAP112_PROPERTY_TAX_CACHE
+    with _CACHE_LOCK:
+        if _CAP112_PROPERTY_TAX_CACHE is None:
+            _CAP112_PROPERTY_TAX_CACHE = json.loads(
+                CAP112_PROPERTY_TAX_PATH.read_text(encoding="utf-8")
+            )
+        return copy.deepcopy(_CAP112_PROPERTY_TAX_CACHE)
 
 
 def load_immd_universities() -> dict[str, Any]:
@@ -433,7 +445,22 @@ TOOLS: list[dict[str, Any]] = [
                 "owner_paid_rates_cents": {"type": "integer", "minimum": 0},
                 "rental_mortgage_interest_cents": {"type": "integer", "minimum": 0},
                 "salaries_net_income_before_allowances_cents": {"type": "integer", "minimum": 0},
-                "personal_allowances_cents": {"type": "integer", "minimum": 0},
+                "year_of_assessment": {
+                    "type": "string",
+                    "enum": ["2025/26", "2026/27"],
+                    "description": (
+                        "For property: IRD Year of Assessment ('2025/26' defaults personal_allowances_cents to "
+                        "HK$132,000; '2026/27' defaults to HK$145,000 per 2026-27 Budget)."
+                    ),
+                },
+                "personal_allowances_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": (
+                        "For property: total personal/married/child/parent allowances in cents "
+                        "(defaults to HK$132,000 for 2025/26 or HK$145,000 for 2026/27 when omitted)."
+                    ),
+                },
                 "gross_or_profits_cents": {
                     "type": "integer",
                     "minimum": 0,
@@ -1112,7 +1139,12 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             owner_rates = _req_int(arguments, "owner_paid_rates_cents", default=0, min_val=0)
             mort_int = _req_int(arguments, "rental_mortgage_interest_cents", default=0, min_val=0)
             sal_net = _req_int(arguments, "salaries_net_income_before_allowances_cents", default=0, min_val=0)
-            pa_allow = _req_int(arguments, "personal_allowances_cents", default=13_200_000, min_val=0)
+            yoa = _req_enum(arguments, "year_of_assessment", engine.PROPERTY_TAX_YEARS, default="2026/27")
+            pa_allow = (
+                _req_int(arguments, "personal_allowances_cents", min_val=0)
+                if arguments.get("personal_allowances_cents") is not None
+                else None
+            )
             return engine.eval_property_tax(
                 gross_rental_income_cents=gross_rent,
                 irrecoverable_rent_cents=irrec_rent,
@@ -1120,6 +1152,9 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
                 rental_mortgage_interest_cents=mort_int,
                 salaries_net_income_before_allowances_cents=sal_net,
                 personal_allowances_cents=pa_allow,
+                year_of_assessment=yoa,
+                facts=load_cap112_property_tax_facts(),
+                fact_provenance=[fact_pin_for("facts/cap112_property_tax.json")],
             )
         kind = "salaries" if tax_type == "salaries" else "profits"
         gross = _req_int(arguments, "gross_or_profits_cents")

@@ -1039,6 +1039,13 @@ def _ird_progressive_and_std_tax_cents(net_income_cents: int, allowances_cents: 
     return (prog if prog <= std else std), prog, std
 
 
+PROPERTY_TAX_YEARS: tuple[str, ...] = ("2025/26", "2026/27")
+PROPERTY_TAX_BASIC_ALLOWANCE_BY_YEAR: dict[str, int] = {
+    "2025/26": 13_200_000,
+    "2026/27": 14_500_000,
+}
+
+
 def eval_property_tax(
     *,
     gross_rental_income_cents: int,
@@ -1046,26 +1053,47 @@ def eval_property_tax(
     owner_paid_rates_cents: int = 0,
     rental_mortgage_interest_cents: int = 0,
     salaries_net_income_before_allowances_cents: int = 0,
-    personal_allowances_cents: int = 13_200_000,
+    personal_allowances_cents: int | None = None,
+    year_of_assessment: str = "2026/27",
+    facts: dict[str, Any] | None = None,
+    fact_provenance: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
+    if year_of_assessment not in PROPERTY_TAX_YEARS:
+        raise ValueError(
+            f"Unsupported year_of_assessment: {year_of_assessment!r} (expected one of {PROPERTY_TAX_YEARS})."
+        )
+    allowances_map = (
+        facts.get("basic_allowance_by_year_of_assessment_cents", PROPERTY_TAX_BASIC_ALLOWANCE_BY_YEAR)
+        if facts is not None
+        else PROPERTY_TAX_BASIC_ALLOWANCE_BY_YEAR
+    )
+    repairs_pct = int(facts.get("statutory_repairs_allowance_pct", 20)) if facts is not None else 20
+    prop_rate_pct = int(facts.get("property_tax_flat_rate_pct", 15)) if facts is not None else 15
+    resolved_allowances_cents = (
+        int(allowances_map[year_of_assessment])
+        if personal_allowances_cents is None
+        else personal_allowances_cents
+    )
     if (
-        gross_rental_income_cents < 0
+        isinstance(resolved_allowances_cents, bool)
+        or not isinstance(resolved_allowances_cents, int)
+        or gross_rental_income_cents < 0
         or irrecoverable_rent_cents < 0
         or owner_paid_rates_cents < 0
         or rental_mortgage_interest_cents < 0
         or salaries_net_income_before_allowances_cents < 0
-        or personal_allowances_cents < 0
+        or resolved_allowances_cents < 0
     ):
         raise ValueError("Property Tax rental, rates, interest, salary, and allowance inputs must be non-negative.")
 
     after_irrec = max(0, gross_rental_income_cents - irrecoverable_rent_cents)
     after_rates = max(0, after_irrec - owner_paid_rates_cents)
-    repairs_20pct = (after_rates * 20) // 100
+    repairs_20pct = (after_rates * repairs_pct) // 100
     nav_cents = after_rates - repairs_20pct
 
-    standalone_prop_tax_cents = (nav_cents * 15) // 100
+    standalone_prop_tax_cents = (nav_cents * prop_rate_pct) // 100
     standalone_sal_tax_cents, _, _ = _ird_progressive_and_std_tax_cents(
-        salaries_net_income_before_allowances_cents, personal_allowances_cents
+        salaries_net_income_before_allowances_cents, resolved_allowances_cents
     )
     separate_total_cents = standalone_prop_tax_cents + standalone_sal_tax_cents
 
@@ -1074,7 +1102,7 @@ def eval_property_tax(
         nav_cents - pa_deductible_interest_cents
     )
     pa_total_tax_cents, pa_prog_cents, pa_std_cents = _ird_progressive_and_std_tax_cents(
-        pa_total_income_cents, personal_allowances_cents
+        pa_total_income_cents, resolved_allowances_cents
     )
 
     if pa_total_tax_cents < separate_total_cents:
@@ -1088,9 +1116,11 @@ def eval_property_tax(
         "ok": True,
         "rule_id": "ird.property_tax.vs_pa_2026",
         "verification_tier": "tier2_boundary_swept",
+        "year_of_assessment": year_of_assessment,
+        "personal_allowances_cents": resolved_allowances_cents,
         "regime_applied": (
-            "Cap. 112 s.5 & s.5B Property Tax (15% on 80% NAV after owner-paid rates) vs. "
-            "Part 7 s.42(1) Personal Assessment Election (let-property mortgage interest clamped to NAV)"
+            f"Cap. 112 s.5 & s.5B Property Tax (15% on 80% NAV after owner-paid rates) vs. "
+            f"Part 7 s.42(1) Personal Assessment Election ({year_of_assessment}; let-property mortgage interest clamped to NAV)"
         ),
         "gross_rental_income_cents": gross_rental_income_cents,
         "assessable_value_after_rates_cents": after_rates,
@@ -1111,16 +1141,24 @@ def eval_property_tax(
         "election_savings_cents": savings_cents,
         "election_savings_hkd": format_hkd(savings_cents),
     }
+    if fact_provenance is not None:
+        res["fact_provenance"] = fact_provenance
     if rental_mortgage_interest_cents > nav_cents:
         res["stale_weight_warning"] = (
             "Cap. 112 s.42(1) proviso clamps Personal Assessment let-property mortgage interest "
             "to that property's Net Assessable Value (NAV); excess interest cannot offset Salaries Tax."
         )
     elif recommended == "separate_assessments" and pa_total_tax_cents > separate_total_cents:
-        res["stale_weight_warning"] = (
-            "High-income Personal Assessment 16% standard-rate trap (>HK$5M net income): electing PA "
-            "taxes rental NAV at 16% instead of standalone Property Tax's flat 15%."
-        )
+        if pa_total_income_cents > 500_000_000 and pa_std_cents <= pa_prog_cents:
+            res["stale_weight_warning"] = (
+                "High-income Personal Assessment 16% standard-rate trap (>HK$5M net income): electing PA "
+                "taxes rental NAV at 16% instead of standalone Property Tax's flat 15%."
+            )
+        else:
+            res["stale_weight_warning"] = (
+                "Personal Assessment backfires at progressive rates: the 17% top progressive marginal "
+                "bracket under Personal Assessment exceeds 15% flat Property Tax."
+            )
     elif rental_mortgage_interest_cents > 0 and recommended == "personal_assessment":
         res["stale_weight_warning"] = (
             "Cap. 112 s.5B standalone Property Tax allows zero mortgage-interest deduction; electing "
