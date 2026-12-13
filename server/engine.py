@@ -603,6 +603,116 @@ def eval_stamp(kind: str, cents: int, date_str: str, extra: int = 0) -> dict[str
     }
 
 
+
+LEAVE_SMW_EXEMPTIONS: tuple[str, ...] = (
+    "none",
+    "live_in_domestic_worker",
+    "specified_student_intern",
+)
+
+
+def _cap57_statutory_holiday_count(year: int) -> int:
+    if year < 2022:
+        return 12
+    if year <= 2023:
+        return 13
+    if year <= 2025:
+        return 14
+    if year <= 2027:
+        return 15
+    if year <= 2029:
+        return 16
+    return 17
+
+
+def _cap57_annual_leave_days(completed_years: int) -> int:
+    if completed_years < 1:
+        return 0
+    if completed_years <= 2:
+        return 7
+    if completed_years >= 9:
+        return 14
+    return 5 + completed_years
+
+
+def eval_leave_smw(
+    *,
+    evaluation_date: str,
+    duty_hours_tenths: int,
+    wages_payable_for_period_cents: int,
+    completed_years_of_service: int = 0,
+    meal_break_hours_tenths: int = 0,
+    meal_break_on_duty_or_contractual: bool = False,
+    is_monthly_wage_period: bool = True,
+    exemption_type: str = "none",
+) -> dict[str, Any]:
+    if exemption_type not in LEAVE_SMW_EXEMPTIONS:
+        raise ValueError(f"Unsupported exemption_type: {exemption_type!r}")
+    if (
+        completed_years_of_service < 0
+        or duty_hours_tenths < 0
+        or meal_break_hours_tenths < 0
+        or wages_payable_for_period_cents < 0
+    ):
+        raise ValueError("Service years, hours_tenths, and wages must be non-negative.")
+
+    d_key, d_iso = parse_ymd_key(evaluation_date)
+    if d_key < 20230501:
+        raise ValueError("Pinned Cap. 608 SMW schedule requires evaluation_date >= 2023-05-01.")
+    year = d_key // 10000
+
+    if d_key < 20250501:
+        smw_rate_cents = 4_000
+        rec_cap_cents = 1_630_000
+    elif d_key < 20260501:
+        smw_rate_cents = 4_210
+        rec_cap_cents = 1_720_000
+    else:
+        smw_rate_cents = 4_310
+        rec_cap_cents = 1_760_000
+
+    holiday_count = _cap57_statutory_holiday_count(year)
+    annual_leave_days = _cap57_annual_leave_days(completed_years_of_service)
+    countable_hours_tenths = duty_hours_tenths + (
+        meal_break_hours_tenths if meal_break_on_duty_or_contractual else 0
+    )
+
+    if exemption_type != "none":
+        smw_floor_cents = 0
+        top_up_cents = 0
+        is_compliant = True
+        must_record = False
+    else:
+        smw_floor_cents = (countable_hours_tenths * smw_rate_cents + 5) // 10
+        top_up_cents = max(0, smw_floor_cents - wages_payable_for_period_cents)
+        is_compliant = wages_payable_for_period_cents >= smw_floor_cents
+        must_record = (not is_monthly_wage_period) or (wages_payable_for_period_cents < rec_cap_cents)
+
+    return {
+        "ok": True,
+        "rule_id": "cap57_cap608.holidays_leave_smw",
+        "verification_tier": "tier2_boundary_swept",
+        "evaluation_date_used": d_iso,
+        "regime_applied": (
+            f"Cap. 57 s.39 ({holiday_count} statutory holidays in {year}), s.41AA Annual Leave & "
+            f"Cap. 608 SMW ({format_hkd(smw_rate_cents)}/hr; s.49A {format_hkd(rec_cap_cents)}/mo recording cap)"
+        ),
+        "exemption_type": exemption_type,
+        "statutory_holiday_count": holiday_count,
+        "annual_leave_days": annual_leave_days,
+        "smw_hourly_rate_cents": smw_rate_cents,
+        "smw_hourly_rate_hkd": format_hkd(smw_rate_cents),
+        "countable_hours_tenths": countable_hours_tenths,
+        "smw_minimum_wage_floor_cents": smw_floor_cents,
+        "smw_minimum_wage_floor_hkd": format_hkd(smw_floor_cents),
+        "wages_payable_for_period_cents": wages_payable_for_period_cents,
+        "smw_top_up_required_cents": top_up_cents,
+        "is_smw_compliant": is_compliant,
+        "hours_recording_monthly_cap_cents": rec_cap_cents,
+        "employer_must_record_hours": must_record,
+    }
+
+
 def eval_emp468(weekly_records: list[dict[str, Any]], prior_weeks: int = 0) -> dict[str, Any]:
     if prior_weeks < 0:
         raise ValueError("prior_employment_weeks must be non-negative.")
