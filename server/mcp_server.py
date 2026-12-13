@@ -185,6 +185,35 @@ TOOLS: list[dict[str, Any]] = [
                     "minimum": 0,
                     "description": "Total personal/married/child/parent allowances in cents (e.g. basic HK$132,000 = 13200000).",
                 },
+                "qdap_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Qualifying Deferred Annuity Policy premiums in cents (shares the HK$60,000 cap with TVC).",
+                },
+                "tvc_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "MPF Tax Deductible Voluntary Contributions in cents (shares the HK$60,000 cap with QDAP).",
+                },
+                "vhis_insured": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Number of insured persons under Voluntary Health Insurance Scheme (HK$8,000 each).",
+                },
+                "self_education_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Self-Education Expenses in cents (capped at HK$100,000).",
+                },
+                "domestic_rent_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Domestic Rent in cents (capped at HK$100,000, or HK$120,000 in enhanced regime).",
+                },
+                "domestic_rent_enhanced": {
+                    "type": "boolean",
+                    "description": "Apply the enhanced HK$120,000 Domestic Rent ceiling instead of HK$100,000.",
+                },
                 "two_tier_elected": {
                     "type": "boolean",
                     "description": "For profits_corp: whether connected-entity two-tiered 8.25% election applies.",
@@ -484,7 +513,20 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         ded = int(arguments.get("other_deductions_cents", 0))
         allow = int(arguments.get("allowances_cents", 0))
         two_tier = bool(arguments.get("two_tier_elected", True))
-        return engine.eval_tax(kind, gross, mpf, ded, allow, two_tier)
+        return engine.eval_tax(
+            kind,
+            gross,
+            mpf,
+            ded,
+            allow,
+            two_tier,
+            qdap_cents=int(arguments.get("qdap_cents", 0)),
+            tvc_cents=int(arguments.get("tvc_cents", 0)),
+            vhis_insured=int(arguments.get("vhis_insured", 0)),
+            self_education_cents=int(arguments.get("self_education_cents", 0)),
+            domestic_rent_cents=int(arguments.get("domestic_rent_cents", 0)),
+            domestic_rent_enhanced=bool(arguments.get("domestic_rent_enhanced", False)),
+        )
 
     if name == "hk_visa_eval":
         scheme = str(arguments["scheme"])

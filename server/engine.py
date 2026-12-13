@@ -271,6 +271,64 @@ def eval_emp468(weekly_records: list[dict[str, Any]], prior_weeks: int = 0) -> d
     }
 
 
+# IRD statutory deduction caps — exact integer HKD cents (tier1_official_vectors).
+DED_QDAP_TVC_SHARED_CAP = 6_000_000        # QDAP + TVC shared HK$60,000
+DED_VHIS_PER_INSURED = 800_000             # VHIS HK$8,000 per insured person
+DED_SELF_EDUCATION_CAP = 10_000_000        # Self-Education HK$100,000
+DED_DOMESTIC_RENT_CAP = 10_000_000         # Domestic Rent HK$100,000 (standard)
+DED_DOMESTIC_RENT_CAP_ENHANCED = 12_000_000  # Domestic Rent HK$120,000 (enhanced)
+
+
+def eval_deductions(
+    qdap_cents: int = 0,
+    tvc_cents: int = 0,
+    vhis_insured: int = 0,
+    self_education_cents: int = 0,
+    domestic_rent_cents: int = 0,
+    domestic_rent_enhanced: bool = False,
+) -> dict[str, Any]:
+    """Cap the IRD salaries-tax statutory deductions in exact integer cents.
+
+    QDAP and TVC share one HK$60,000 aggregate cap; VHIS is per insured person;
+    Self-Education and Domestic Rent have independent ceilings. No float arithmetic.
+    """
+    qdap_tvc_raw = qdap_cents + tvc_cents
+    qdap_tvc_allowed = qdap_tvc_raw if qdap_tvc_raw <= DED_QDAP_TVC_SHARED_CAP else DED_QDAP_TVC_SHARED_CAP
+    vhis_allowed = vhis_insured * DED_VHIS_PER_INSURED
+    self_edu_allowed = (
+        self_education_cents
+        if self_education_cents <= DED_SELF_EDUCATION_CAP
+        else DED_SELF_EDUCATION_CAP
+    )
+    rent_cap = DED_DOMESTIC_RENT_CAP_ENHANCED if domestic_rent_enhanced else DED_DOMESTIC_RENT_CAP
+    rent_allowed = domestic_rent_cents if domestic_rent_cents <= rent_cap else rent_cap
+    total = qdap_tvc_allowed + vhis_allowed + self_edu_allowed + rent_allowed
+    return {
+        "ok": True,
+        "rule_id": "ird.salaries_deductions.2026_27",
+        "verification_tier": "tier1_official_vectors",
+        "regime_applied": "IRD 2026/27 shared-cap QDAP+TVC, VHIS per-insured, Self-Education and Domestic Rent ceilings",
+        "official_source": "https://www.gov.hk/en/residents/taxes/salaries/allowances/allowances/",
+        "qdap_tvc_raw_cents": qdap_tvc_raw,
+        "qdap_tvc_shared_cap_cents": DED_QDAP_TVC_SHARED_CAP,
+        "qdap_tvc_allowed_cents": qdap_tvc_allowed,
+        "qdap_tvc_capped": qdap_tvc_raw > DED_QDAP_TVC_SHARED_CAP,
+        "vhis_insured": vhis_insured,
+        "vhis_per_insured_cents": DED_VHIS_PER_INSURED,
+        "vhis_allowed_cents": vhis_allowed,
+        "self_education_raw_cents": self_education_cents,
+        "self_education_cap_cents": DED_SELF_EDUCATION_CAP,
+        "self_education_allowed_cents": self_edu_allowed,
+        "self_education_capped": self_education_cents > DED_SELF_EDUCATION_CAP,
+        "domestic_rent_raw_cents": domestic_rent_cents,
+        "domestic_rent_cap_cents": rent_cap,
+        "domestic_rent_allowed_cents": rent_allowed,
+        "domestic_rent_capped": domestic_rent_cents > rent_cap,
+        "total_deductions_cents": total,
+        "total_deductions_hkd": format_hkd(total),
+    }
+
+
 def eval_tax(
     kind: str,
     gross: int,
@@ -278,10 +336,25 @@ def eval_tax(
     ded: int = 0,
     allow: int = 0,
     two_tier: bool = True,
+    qdap_cents: int = 0,
+    tvc_cents: int = 0,
+    vhis_insured: int = 0,
+    self_education_cents: int = 0,
+    domestic_rent_cents: int = 0,
+    domestic_rent_enhanced: bool = False,
 ) -> dict[str, Any]:
     if kind == "salaries":
+        statutory = eval_deductions(
+            qdap_cents=qdap_cents,
+            tvc_cents=tvc_cents,
+            vhis_insured=vhis_insured,
+            self_education_cents=self_education_cents,
+            domestic_rent_cents=domestic_rent_cents,
+            domestic_rent_enhanced=domestic_rent_enhanced,
+        )
+        total_ded = ded + statutory["total_deductions_cents"]
         mpf_ded = mpf if mpf <= 1_800_000 else 1_800_000
-        net_inc = max(0, gross - (mpf_ded + ded))
+        net_inc = max(0, gross - (mpf_ded + total_ded))
         nci = max(0, net_inc - allow)
         if nci <= 5_000_000:
             prog = (nci * 2) // 100
@@ -310,6 +383,8 @@ def eval_tax(
             "progressive_cents": prog,
             "standard_rate_cents": std,
             "standard_rate_capped": std < prog,
+            "total_statutory_deductions_cents": total_ded,
+            "statutory_deductions": statutory,
             "lean_theorems": [
                 "HKRules.Rules.IRD.Tax2026.salaries_tax_never_exceeds_standard_rate",
                 "HKRules.Rules.IRD.Tax2026.salaries_progressive_monotone",

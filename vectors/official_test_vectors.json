@@ -174,6 +174,36 @@
         "company_category": "private"
       },
       "expect": { "raw_42d_due_date": "2026-12-25", "effective_on_time_due_date": "2026-12-28", "is_on_time": true, "fee_cents": 10500 }
+    },
+    {
+      "id": "ird_2026_qdap_tvc_shared_60k_cap",
+      "tool": "hk_tax_eval",
+      "input": { "tax_type": "salaries", "gross_or_profits_cents": 60000000, "mpf_paid_cents": 3000000, "allowances_cents": 13200000, "qdap_cents": 4000000, "tvc_cents": 3000000 },
+      "expect": { "total_statutory_deductions_cents": 6000000 }
+    },
+    {
+      "id": "ird_2026_vhis_8k_per_insured_x4",
+      "tool": "hk_tax_eval",
+      "input": { "tax_type": "salaries", "gross_or_profits_cents": 60000000, "mpf_paid_cents": 3000000, "allowances_cents": 13200000, "vhis_insured": 4 },
+      "expect": { "total_statutory_deductions_cents": 3200000 }
+    },
+    {
+      "id": "ird_2026_self_education_100k_cap",
+      "tool": "hk_tax_eval",
+      "input": { "tax_type": "salaries", "gross_or_profits_cents": 60000000, "mpf_paid_cents": 3000000, "allowances_cents": 13200000, "self_education_cents": 12000000 },
+      "expect": { "total_statutory_deductions_cents": 10000000 }
+    },
+    {
+      "id": "ird_2026_domestic_rent_100k_standard_cap",
+      "tool": "hk_tax_eval",
+      "input": { "tax_type": "salaries", "gross_or_profits_cents": 60000000, "mpf_paid_cents": 3000000, "allowances_cents": 13200000, "domestic_rent_cents": 11000000 },
+      "expect": { "total_statutory_deductions_cents": 10000000 }
+    },
+    {
+      "id": "ird_2026_domestic_rent_120k_enhanced_cap",
+      "tool": "hk_tax_eval",
+      "input": { "tax_type": "salaries", "gross_or_profits_cents": 60000000, "mpf_paid_cents": 3000000, "allowances_cents": 13200000, "domestic_rent_cents": 11000000, "domestic_rent_enhanced": true },
+      "expect": { "total_statutory_deductions_cents": 11000000 }
     }
   ]
 }
