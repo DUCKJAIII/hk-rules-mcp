@@ -69,7 +69,7 @@ private def evalStampCli (kind : String) (cents : Nat) (dateStr : String) (extra
       ("ok", jBool true),
       ("rule_id", jStr "cap117.avd.scale1_part2"),
       ("effective_date_used", jStr d.toISO),
-      ("regime_applied", jStr "Cap. 117 First Schedule Head 1(1)/(1A) Part 2 of Scale 1 (1.5% to 8.5%)"),
+      ("regime_applied", jStr "Historical Cap. 117 First Schedule Head 1(1)/(1A) Part 2 of Scale 1 (1.5% to 8.5%; 2013-02-23 to 2016-11-04 residential / 2013-02-23 to 2020-11-25 non-residential; repealed 2020-11-26)"),
       ("consideration_cents", jNat cents),
       ("duty_cents", jNat duty),
       ("duty_hkd", jStr (formatHKD duty)),

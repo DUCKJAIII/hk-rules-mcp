@@ -6,7 +6,7 @@
       "input": {
         "instrument_type": "scale1_part2",
         "consideration_cents": 200000000,
-        "execution_date": "2026-12-13"
+        "execution_date": "2019-06-01"
       },
       "expect": {
         "rule_id": "cap117.avd.scale1_part2",
@@ -22,7 +22,7 @@
       "input": {
         "instrument_type": "scale1_part2",
         "consideration_cents": 320000000,
-        "execution_date": "2026-12-13"
+        "execution_date": "2019-06-01"
       },
       "expect": {
         "rule_id": "cap117.avd.scale1_part2",
@@ -38,7 +38,7 @@
       "input": {
         "instrument_type": "scale1_part2",
         "consideration_cents": 329033001,
-        "execution_date": "2026-12-13"
+        "execution_date": "2019-06-01"
       },
       "expect": {
         "rule_id": "cap117.avd.scale1_part2",
@@ -54,7 +54,7 @@
       "input": {
         "instrument_type": "scale1_part2",
         "consideration_cents": 2500000000,
-        "execution_date": "2026-12-13"
+        "execution_date": "2019-06-01"
       },
       "expect": {
         "rule_id": "cap117.avd.scale1_part2",

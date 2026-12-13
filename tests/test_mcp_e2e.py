@@ -493,7 +493,7 @@ def test_cap117_scale1_part2_rates_and_boundaries() -> None:
                 {
                     "instrument_type": "scale1_part2",
                     "consideration_cents": cents,
-                    "execution_date": "2026-12-13",
+                    "execution_date": "2019-06-01",
                 },
             )
             assert res["ok"] is True
@@ -503,6 +503,36 @@ def test_cap117_scale1_part2_rates_and_boundaries() -> None:
             assert res["duty_cents"] % 100 == 0
             assert res["scale3_duty_cents"] == engine.eval_scale3_post2026(cents)
             assert len(res["lean_theorems"]) == 6
+            assert res["fact_provenance"][0]["file"] == "facts/cap117_scale1_part2_historical.json"
+            assert "stale_weight_warning" not in res
+
+        # Historical in-force window (2013-02-23..2020-11-25) vs repealed/pre-effective dates
+        for in_force_date in ("2013-02-23", "2019-06-01", "2020-11-25"):
+            ok_hist = execute_tool(
+                "hk_stamp_duty_eval",
+                {
+                    "instrument_type": "scale1_part2",
+                    "consideration_cents": 200_000_000,
+                    "execution_date": in_force_date,
+                },
+            )
+            assert ok_hist["fact_provenance"][0]["file"] == "facts/cap117_scale1_part2_historical.json"
+            assert "stale_weight_warning" not in ok_hist
+
+        for out_of_force_date in ("2013-02-22", "2020-11-26", "2026-12-13"):
+            warn_hist = execute_tool(
+                "hk_stamp_duty_eval",
+                {
+                    "instrument_type": "scale1_part2",
+                    "consideration_cents": 200_000_000,
+                    "execution_date": out_of_force_date,
+                },
+            )
+            assert warn_hist["fact_provenance"][0]["file"] == "facts/cap117_scale1_part2_historical.json"
+            assert "stale_weight_warning" in warn_hist
+            assert "2020-11-26" in warn_hist["stale_weight_warning"]
+            assert "2016-11-05" in warn_hist["stale_weight_warning"]
+            assert "2024-02-28" in warn_hist["stale_weight_warning"]
 
         # Legislative rounding HK$1 (100-cent) dip at HK$3,290,330 and HK$4,428,580
         assert engine.eval_scale1_part2(329_033_000) == 14_806_600
@@ -558,13 +588,15 @@ def test_cap117_scale1_part2_rates_and_boundaries() -> None:
                     "arguments": {
                         "instrument_type": "scale1_part2",
                         "consideration_cents": 2_500_000_000,
-                        "execution_date": "2026-12-13",
+                        "execution_date": "2019-06-01",
                     },
                 },
             },
         )
         assert mcp_resp.status_code == 200
-        assert mcp_resp.json()["result"]["structuredContent"]["duty_cents"] == 212_500_000
+        mcp_sc = mcp_resp.json()["result"]["structuredContent"]
+        assert mcp_sc["duty_cents"] == 212_500_000
+        assert "stale_weight_warning" not in mcp_sc
 
         rest_ok = client.post(
             "/v1/eval/hk_stamp_duty_eval",
@@ -576,6 +608,7 @@ def test_cap117_scale1_part2_rates_and_boundaries() -> None:
         )
         assert rest_ok.status_code == 200
         assert rest_ok.json()["duty_cents"] == 13_000_000
+        assert "stale_weight_warning" in rest_ok.json()
 
         for bad_payload in (
             {"instrument_type": "scale1_part2", "consideration_cents": -1, "execution_date": "2026-12-13"},

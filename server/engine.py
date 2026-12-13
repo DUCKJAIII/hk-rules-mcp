@@ -122,6 +122,11 @@ S1P2_21_73913M = 2_173_913_000
 
 
 def eval_scale1_part2(p: int) -> int:
+    """Evaluate historical Cap. 117 First Schedule Head 1(1)/(1A) Part 2 of Scale 1 (1.5% to 8.5%).
+
+    In force 2013-02-23 to 2016-11-04 (residential; replaced 2016-11-05 and aligned to Scale 2
+    since 2024-02-28) and 2013-02-23 to 2020-11-25 (non-residential); repealed 2020-11-26.
+    """
     if p <= S1P2_2M:
         return ceil_div_dollar_cents(p * 3, 20_000)
     if p <= S1P2_2_17647M:
@@ -531,12 +536,16 @@ def eval_stamp(kind: str, cents: int, date_str: str, extra: int = 0) -> dict[str
         duty = eval_scale1_part2(cents)
         s3_duty = eval_scale3_post2026(cents)
         band = describe_scale1_part2_band(cents)
-        return {
+        res: dict[str, Any] = {
             "ok": True,
             "rule_id": "cap117.avd.scale1_part2",
             "verification_tier": "tier3_lean4_proved",
             "effective_date_used": d_iso,
-            "regime_applied": "Cap. 117 First Schedule Head 1(1)/(1A) Part 2 of Scale 1 (1.5% to 8.5%)",
+            "regime_applied": (
+                "Historical Cap. 117 First Schedule Head 1(1)/(1A) Part 2 of Scale 1 "
+                "(1.5% to 8.5%; 2013-02-23 to 2016-11-04 residential / "
+                "2013-02-23 to 2020-11-25 non-residential; repealed 2020-11-26)"
+            ),
             "consideration_cents": cents,
             "duty_cents": duty,
             "duty_hkd": format_hkd(duty),
@@ -551,6 +560,14 @@ def eval_stamp(kind: str, cents: int, date_str: str, extra: int = 0) -> dict[str
                 "HKRules.Rules.Cap117.StampDuty.scale1Part2_ge_scale3_above_6600hkd",
             ],
         }
+        if d_key >= 20201126 or d_key < 20130223:
+            res["stale_weight_warning"] = (
+                f"Part 2 of Scale 1 (Cap. 117 First Schedule Head 1(1)/(1A)) was repealed on 2020-11-26 "
+                f"(residential replaced 2016-11-05 and aligned to Scale 2 since 2024-02-28; historical in-force "
+                f"window: 2013-02-23 to 2016-11-04 residential / 2013-02-23 to 2020-11-25 non-residential); "
+                f"execution_date {d_iso} is outside its in-force period."
+            )
+        return res
     if kind == "stock":
         base = cents if cents >= extra else extra
         per_side = 0 if base == 0 else ceil_div_dollar_cents(base, 100_000)

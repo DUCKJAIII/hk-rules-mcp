@@ -489,7 +489,7 @@ theorem scale2_ge_scale3_post2026 (p : Nat) :
       rw [h3, h4, ← h2']
       exact Nat.add_le_add_right h1 39998
 
-/-- Exact cent thresholds for Cap. 117 First Schedule Head 1(1)/(1A) Part 2 of Scale 1. -/
+/-- Exact cent thresholds for historical Cap. 117 First Schedule Head 1(1)/(1A) Part 2 of Scale 1 (2013-02-23 to 2016-11-04 residential / 2013-02-23 to 2020-11-25 non-residential; repealed 2020-11-26). -/
 def s1p2_2M         : Nat := 200000000
 def s1p2_2_17647M   : Nat := 217647000
 def s1p2_3M         : Nat := 300000000
@@ -502,8 +502,10 @@ def s1p2_20M        : Nat := 2000000000
 def s1p2_21_73913M  : Nat := 2173913000
 
 /--
-  Cap. 117 First Schedule Head 1(1) & Head 1(1A) Part 2 of Scale 1
-  higher residential Ad Valorem Stamp Duty rates (1.5% to 8.5%).
+  Historical Cap. 117 First Schedule Head 1(1) & Head 1(1A) Part 2 of Scale 1
+  Ad Valorem Stamp Duty rates (1.5% to 8.5%; in force 2013-02-23 to 2016-11-04
+  for residential property [replaced 2016-11-05, aligned to Scale 2 since 2024-02-28]
+  and 2013-02-23 to 2020-11-25 for non-residential property; repealed 2020-11-26).
   Input `p` and output are in exact HK cents, rounded up to nearest HK$1 (`100` cents):
   - Up to HK$2,000,000: `1.5%` -> `3 * p / 20000` dollars
   - HK$2,000,001 to HK$2,176,470: `HK$30,000 + 20%` of excess over `HK$2,000,000`
@@ -565,7 +567,7 @@ def describeScale1Part2Band (p : Nat) : String :=
   else
     "Above HK$21,739,130: 8.5% rounded up to nearest HK$1"
 
-/-! ### Part 2 of Scale 1 Formal Verification Theorems -/
+/-! ### Historical Part 2 of Scale 1 (2013-02-23 to 2020-11-25, repealed 2020-11-26) Formal Verification Theorems -/
 
 theorem scale1Part2_whole_dollar (p : Nat) :
     evalScale1Part2 p % 100 = 0 := by
