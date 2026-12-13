@@ -582,6 +582,10 @@ TOOLS: list[dict[str, Any]] = [
     },
 ]
 
+from server.rules import discover_rule_plugins  # noqa: E402
+
+_PLUGIN_TOOLS, _PLUGIN_HANDLERS = discover_rule_plugins()
+TOOLS.extend(_PLUGIN_TOOLS)
 KNOWN_TOOL_NAMES: frozenset[str] = frozenset(t["name"] for t in TOOLS)
 
 
@@ -1239,6 +1243,10 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             "fact_lock": lock,
             "tools": [t["name"] for t in TOOLS],
         }
+
+    plugin_handler = _PLUGIN_HANDLERS.get(name)
+    if plugin_handler is not None:
+        return plugin_handler(arguments)
 
     raise KeyError(f"Unknown tool: {name}")
 
