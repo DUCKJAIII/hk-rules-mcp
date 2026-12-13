@@ -520,7 +520,24 @@ TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "regime": {
                     "type": "string",
-                    "enum": ["cap622_nar1", "cap117_stamping_30d"],
+                    "enum": ["cap622_nar1", "cap117_stamping_30d", "cap622_agm"],
+                },
+                "is_subsidiary_of_public_company": {
+                    "type": "boolean",
+                    "description": "For cap622_agm: True if a private company was a subsidiary of a public company during the FY (shortens s.610 AGM window from 9m to 6m).",
+                },
+                "accounting_reference_end_date": {
+                    "type": "string",
+                    "description": "For cap622_agm: accounting reference period end date in YYYY-MM-DD.",
+                },
+                "is_first_accounting_period": {"type": "boolean"},
+                "incorporation_date": {"type": "string", "description": "Optional YYYY-MM-DD (required when is_first_accounting_period is True)."},
+                "is_single_member": {"type": "boolean"},
+                "has_s613_dispensation_resolution": {"type": "boolean"},
+                "is_dormant": {"type": "boolean"},
+                "proposed_agm_or_circulation_date": {
+                    "type": "string",
+                    "description": "For cap622_agm: planned AGM holding or financial-statement circulation date in YYYY-MM-DD.",
                 },
                 "anchor_date": {
                     "type": "string",
@@ -1155,7 +1172,26 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return res
 
     if name == "hk_deadline_penalty_eval":
-        regime = _req_enum(arguments, "regime", ("cap622_nar1", "cap117_stamping_30d"))
+        regime = _req_enum(arguments, "regime", ("cap622_nar1", "cap117_stamping_30d", "cap622_agm"))
+        if regime == "cap622_agm":
+            cat_agm = _req_enum(arguments, "company_category", ("private", "guarantee", "public"), default="private")
+            raw_arp = arguments.get("accounting_reference_end_date", arguments.get("anchor_date"))
+            arp_iso = _req_iso_date(raw_arp, "accounting_reference_end_date").isoformat()
+            raw_prop = arguments.get("proposed_agm_or_circulation_date", arguments.get("submission_date"))
+            prop_iso = _req_iso_date(raw_prop, "proposed_agm_or_circulation_date").isoformat()
+            raw_inc = arguments.get("incorporation_date")
+            inc_iso = _req_iso_date(raw_inc, "incorporation_date").isoformat() if raw_inc is not None else None
+            return engine.eval_cap622_agm(
+                company_category=cat_agm,
+                accounting_reference_end_date=arp_iso,
+                proposed_agm_or_circulation_date=prop_iso,
+                is_subsidiary_of_public_company=_req_bool(arguments, "is_subsidiary_of_public_company", default=False),
+                is_first_accounting_period=_req_bool(arguments, "is_first_accounting_period", default=False),
+                incorporation_date=inc_iso,
+                is_single_member=_req_bool(arguments, "is_single_member", default=False),
+                has_s613_dispensation_resolution=_req_bool(arguments, "has_s613_dispensation_resolution", default=False),
+                is_dormant=_req_bool(arguments, "is_dormant", default=False),
+            )
         anchor = _req_iso_date(arguments.get("anchor_date"), "anchor_date")
         sub = _req_iso_date(arguments.get("submission_date"), "submission_date")
         holidays = load_holidays()
