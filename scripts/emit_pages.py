@@ -63,10 +63,11 @@ def build_outputs() -> dict[str, str]:
 - **Cap. 622 / Cap. 622K Form NAR1 Annual Return Fees & Deadlines**: Escalating private/guarantee tiers (HK$105 <=42d, HK$870 <=3m, HK$1,740 <=6m, HK$2,610 <=9m, HK$3,480 >9m); Saturday 42nd-day deadline does NOT extend, whereas Sundays/gazetted holidays ({len(holidays)} pinned 2025-2027 DATA.GOV.HK holidays, SHA-256 `{holiday_Pin['sha256'][:16]}...`) roll forward.
 - **IRD 2025/26 & 2026/27 Salaries & Corporate Profits Tax**: Lower-of progressive (2%-17%) vs two-tier standard rate (15%/16%), HK$18,000 MPF deduction cap, and two-tiered corporate Profits Tax (8.25% first HK$2M / 16.5% excess).
 - **ImmD Enhanced QMAS & TTPS**: 12-criterion QMAS General Points Test (6-of-12 minimum gate) and TTPS Cat A (HK$2.5M, 36-month initial stay) vs Cat B/C (24-month stay).
+- **Cap. 584 Deposit Protection Scheme (Enhanced Limit Effective 1 October 2024)**: Raised per-depositor, per-Scheme-member-bank protection limit from HK$500,000 to HK$800,000, with multi-account aggregation, joint-account equal-share defaults, and exclusion of structured deposits and deposits with an original maturity exceeding 5 years.
 
 ## Machine-Readable Endpoints & Full Reference
 - Full pre-solved boundary tables: `llms-full.txt`
-- MCP Tools (`POST /mcp` or `--stdio`): `hk_stamp_duty_eval`, `hk_employment_eval`, `hk_tax_eval`, `hk_visa_eval`, `hk_deadline_penalty_eval`, `hk_rules_manifest`
+- MCP Tools (`POST /mcp` or `--stdio`): `hk_stamp_duty_eval`, `hk_employment_eval`, `hk_tax_eval`, `hk_visa_eval`, `hk_deadline_penalty_eval`, `hk_deposit_protection_eval`, `hk_rules_manifest`
 - Source & Lean 4 proofs: https://github.com/DUCKJAIII/hk-rules-mcp
 """
 
@@ -254,7 +255,7 @@ def build_outputs() -> dict[str, str]:
 
   <div class="card">
     <h2 style="margin-top:0">Connect Any MCP Agent (Claude Code, Cursor, Codex, Gemini)</h2>
-    <p class="meta">6 low-token trap-signaling tools · <code>{len(holidays)}</code> live gazetted HK public holidays pinned (<code>{holiday_Pin['sha256'][:16]}…</code>) · Machine index: <a href="./llms.txt">llms.txt</a> · <a href="./llms-full.txt">llms-full.txt</a></p>
+    <p class="meta">7 low-token trap-signaling tools · <code>{len(holidays)}</code> live gazetted HK public holidays pinned (<code>{holiday_Pin['sha256'][:16]}…</code>) · Machine index: <a href="./llms.txt">llms.txt</a> · <a href="./llms-full.txt">llms-full.txt</a></p>
     <pre>{{\n  "mcpServers": {{\n    "hk-rules": {{\n      "command": "python3",\n      "args": ["-m", "server.mcp_server", "--stdio"]\n    }}\n  }}\n}}</pre>
   </div>
 </main>

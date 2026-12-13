@@ -1,0 +1,17 @@
+{
+  "dataset_id": "dpb-cap584-deposit-protection-scheme-limit",
+  "source_provider": "Deposit Protection Board (Cap. 584 Deposit Protection Scheme Ordinance)",
+  "upstream_url": "https://www.dps.org.hk/en/",
+  "retrieved_date": "2026-12-13",
+  "per_depositor_per_bank_limit_hkd": 800000,
+  "effective_date": "2024-10-01",
+  "pre_effective_date_limit_hkd": 500000,
+  "joint_account_default_share": "equal_among_holders",
+  "excluded_deposit_categories": [
+    "structured_deposits",
+    "deposits_with_original_maturity_exceeding_5_years",
+    "bearer_instruments",
+    "offshore_deposits",
+    "deposits_pledged_as_collateral_for_banking_facilities"
+  ]
+}

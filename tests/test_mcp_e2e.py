@@ -91,7 +91,7 @@ def test_mcp_streamable_http_and_rest_lifecycle() -> None:
 
     list_resp = client.post("/mcp", json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     tools = list_resp.json()["result"]["tools"]
-    assert len(tools) == len(TOOLS) == 6
+    assert len(tools) == len(TOOLS) == 7
 
     call_resp = client.post(
         "/mcp",

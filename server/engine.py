@@ -403,6 +403,74 @@ def eval_visa(
     }
 
 
+DPS_LIMIT_POST20241001_CENTS = 80_000_000
+DPS_LIMIT_PRE20241001_CENTS = 50_000_000
+DPS_MAX_PROTECTED_TERM_YEARS = 5
+
+
+def eval_deposit_protection(
+    depositor_id: str,
+    accounts: list[dict[str, Any]],
+    as_of_date: str = "2026-12-13",
+) -> dict[str, Any]:
+    d_key, d_iso = parse_ymd_key(as_of_date)
+    is_post_20241001 = d_key >= 20241001
+    limit = DPS_LIMIT_POST20241001_CENTS if is_post_20241001 else DPS_LIMIT_PRE20241001_CENTS
+
+    breakdown: list[dict[str, Any]] = []
+    eligible_total = 0
+    for idx, acct in enumerate(accounts):
+        balance = int(acct["balance_cents"])
+        holders = [str(h) for h in acct.get("holders", [depositor_id])] or [depositor_id]
+        is_structured = bool(acct.get("is_structured_deposit", False))
+        term_years = int(acct.get("term_years", 0))
+
+        excluded_reason: str | None = None
+        if is_structured:
+            excluded_reason = "structured_deposit_excluded_cap584_schedule2"
+        elif term_years > DPS_MAX_PROTECTED_TERM_YEARS:
+            excluded_reason = "maturity_exceeds_5_years_excluded_cap584_schedule2"
+
+        share_cents = 0 if excluded_reason else balance // len(holders)
+        eligible_total += share_cents
+        breakdown.append(
+            {
+                "account_index": idx,
+                "holders": holders,
+                "holder_count": len(holders),
+                "balance_cents": balance,
+                "depositor_share_cents": share_cents,
+                "included": excluded_reason is None,
+                "excluded_reason": excluded_reason,
+            }
+        )
+
+    protected_cents = eligible_total if eligible_total <= limit else limit
+    uninsured_cents = eligible_total - protected_cents
+    return {
+        "ok": True,
+        "rule_id": "cap584.dps.per_bank_depositor_limit",
+        "verification_tier": "tier1_official_vectors",
+        "effective_date_used": d_iso,
+        "regime_applied": (
+            "Cap. 584 Deposit Protection Scheme HK$800,000 per-depositor per-Scheme-member-bank "
+            "limit (effective >= 2024-10-01)"
+            if is_post_20241001
+            else "Cap. 584 Deposit Protection Scheme HK$500,000 per-depositor per-Scheme-member-bank "
+            "limit (pre-2024-10-01)"
+        ),
+        "depositor_id": depositor_id,
+        "per_bank_limit_cents": limit,
+        "aggregate_eligible_deposits_cents": eligible_total,
+        "protected_cents": protected_cents,
+        "protected_hkd": format_hkd(protected_cents),
+        "uninsured_cents": uninsured_cents,
+        "uninsured_hkd": format_hkd(uninsured_cents),
+        "fully_protected": uninsured_cents == 0,
+        "account_breakdown": breakdown,
+    }
+
+
 def emit_boundary_grid() -> list[dict[str, Any]]:
     prices_hkd = [
         3_000_000, 4_000_000, 4_200_000, 4_323_780, 4_500_000, 4_600_000, 4_935_480,

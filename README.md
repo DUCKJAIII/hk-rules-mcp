@@ -11,7 +11,7 @@ Existing Hong Kong open-data MCP servers are **read-only dataset pipes** — the
 `hk-rules-mcp` owns the missing **verified decision layer**:
 - **Live Published Govt Facts (`facts/`)**: SHA-256-locked official snapshots, including **51 gazetted Hong Kong public holidays (`2025–2027`)** from `DATA.GOV.HK` / `1823.gov.hk` and published schedules from `GovHK`, `IRD`, `Labour Department`, `ImmD`, and `Companies Registry`.
 - **Pure Lean 4.36.0 Statutory Kernel (`HKRules/`)**: Zero `Mathlib`, zero floating-point math, zero unproven assumptions, and full compilation in **under 3 seconds**. Every bracketed schedule carries machine-checked monotonicity and notch-continuity theorems.
-- **Dual Agent Distribution (`MCP` + `GitHub Pages / llms.txt` + `Official MCP Registry`)**: A zero-dependency pure-Python integer-cent runtime (`server/engine.py`, differential-checked in CI against a 154 KB compiled Lean 4.36.0 binary) powers a **6-tool MCP & REST server** (`stdio` + Streamable HTTP `POST /mcp`) with PII-free demand telemetry and per-IP rate limiting, alongside pre-rendered **static HTML boundary tables + `llms.txt`** in `docs/`.
+- **Dual Agent Distribution (`MCP` + `GitHub Pages / llms.txt` + `Official MCP Registry`)**: A zero-dependency pure-Python integer-cent runtime (`server/engine.py`, differential-checked in CI against a 154 KB compiled Lean 4.36.0 binary) powers a **7-tool MCP & REST server** (`stdio` + Streamable HTTP `POST /mcp`) with PII-free demand telemetry and per-IP rate limiting, alongside pre-rendered **static HTML boundary tables + `llms.txt`** in `docs/`.
 
 ## Verified `v0.1.0` Statutory Coverage
 
@@ -22,6 +22,7 @@ Existing Hong Kong open-data MCP servers are **read-only dataset pipes** — the
 | `hk_tax_eval` | **IRD 2025/26 & 2026/27 Tax**: Salaries Tax lower-of progressive (`2%–17%`) vs. two-tier standard rate (`15%/16%`), `HK$18,000` MPF deduction cap, and Corporate Two-Tiered Profits Tax (`8.25%` first HK$2M / `16.5%` excess) | `salaries_tax_never_exceeds_standard_rate`, `salaries_progressive_monotone`, `corp_profits_two_tier_le_flat` |
 | `hk_visa_eval` | **ImmD Talent Visas**: Enhanced **QMAS 12-criterion General Points Test** (`6-of-12` gate) and **TTPS** Category A (`HK$2.5M`, 36-month stay) vs. Categories B & C (24-month stay) | `qmas_score_bounded`, `ttps_catA_grants_36m_without_degree` |
 | `hk_deadline_penalty_eval` | **Cap. 622 Form NAR1 & Cap. 117 Stamping Deadlines**: Escalating NAR1 late-fee tiers (`HK$105` to `HK$3,480` / `HK$4,800`), **Saturday non-extension trap**, and live `DATA.GOV.HK` holiday + T8/Black Rainstorm rollovers | `nar1_saturday_does_not_extend`, `nar1_private_fee_monotone`, `nar1_public_fee_monotone` |
+| `hk_deposit_protection_eval` | **Cap. 584 Deposit Protection Scheme**: enhanced **`HK$800,000`** per-depositor, per-Scheme-member-bank limit (effective `1 Oct 2024`), multi-account aggregation, joint-account equal-share defaults, and `>5-year` / structured deposit exclusions | `tier1_official_vectors` (`vectors/official_test_vectors.json`) |
 | `hk_rules_manifest` | Active statutory effective-date cutoffs, theorem list, and `SHA-256` live government fact pins | Verified by `facts/lock.json` integrity gate |
 
 ## Quick Start

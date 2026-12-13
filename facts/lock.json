@@ -28,6 +28,13 @@
       "retrieved_date": "2026-12-13",
       "sha256": "b411d92425bf0d00f94d69335015f71d14033cf88be02a23513e731639244cb8",
       "bytes": 1065
+    },
+    {
+      "file": "facts/cap584_deposit_protection_scheme.json",
+      "upstream_url": "https://www.dps.org.hk/en/",
+      "retrieved_date": "2026-12-13",
+      "sha256": "17cb341f90cc660c3838074027cd4d0c5c8eb66c5743956197fa6c4e8dabb019",
+      "bytes": 656
     }
   ]
 }

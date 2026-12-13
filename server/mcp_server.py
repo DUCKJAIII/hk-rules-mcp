@@ -262,6 +262,52 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "hk_deposit_protection_eval",
+        "description": (
+            "Deterministic Hong Kong Cap. 584 Deposit Protection Scheme evaluator. Enforces the "
+            "HK$800,000 per-depositor, per-Scheme-member-bank protection limit (effective 1 Oct 2024; "
+            "HK$500,000 before), aggregates balances across multiple accounts at the same bank, splits "
+            "joint accounts equally across holders by default, and excludes structured deposits and "
+            "deposits with an original maturity exceeding 5 years."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "depositor_id": {
+                    "type": "string",
+                    "description": "Identifier of the depositor whose protected total at this bank is being evaluated.",
+                },
+                "accounts": {
+                    "type": "array",
+                    "description": "All deposit accounts held at the one Scheme member bank relevant to this depositor.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "balance_cents": {"type": "integer", "minimum": 0},
+                            "holders": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "description": "Account holder ids; include depositor_id. Omit for a sole account.",
+                            },
+                            "is_structured_deposit": {"type": "boolean"},
+                            "term_years": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Original term to maturity in years (>5 is excluded from protection).",
+                            },
+                        },
+                        "required": ["balance_cents"],
+                    },
+                },
+                "as_of_date": {
+                    "type": "string",
+                    "description": "Date in YYYY-MM-DD used to route the pre/post 2024-10-01 protection limit.",
+                },
+            },
+            "required": ["depositor_id", "accounts"],
+        },
+    },
+    {
         "name": "hk_rules_manifest",
         "description": (
             "Returns active Hong Kong statutory effective-date cutoffs, verified Lean 4 theorem inventory, "
@@ -587,6 +633,14 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             "rollover_trace": rollover_notes,
             "fact_provenance": [fact_pin_for("facts/hk_public_holidays.json")],
         }
+
+    if name == "hk_deposit_protection_eval":
+        depositor_id = str(arguments["depositor_id"])
+        accounts = list(arguments["accounts"])
+        as_of = str(arguments.get("as_of_date", "2026-12-13"))
+        res = engine.eval_deposit_protection(depositor_id, accounts, as_of)
+        res["fact_provenance"] = [fact_pin_for("facts/cap584_deposit_protection_scheme.json")]
+        return res
 
     if name == "hk_rules_manifest":
         lock = load_lock()
