@@ -24,3 +24,8 @@ import HKRules
 #print axioms HKRules.Rules.IRD.Tax2026.corp_profits_two_tier_le_flat
 #print axioms HKRules.Rules.ImmD.TalentVisas.qmas_score_bounded
 #print axioms HKRules.Rules.ImmD.TalentVisas.ttps_catA_grants_36m_without_degree
+#print axioms HKRules.Rules.Cap584.DepositProtection.protectedPayout_le_cap
+#print axioms HKRules.Rules.Cap584.DepositProtection.protectedPayout_le_totalEligiblePrincipal
+#print axioms HKRules.Rules.Cap584.DepositProtection.protectedPayout_bounded
+#print axioms HKRules.Rules.Cap584.DepositProtection.aggregate_le_totalEligiblePrincipal
+#print axioms HKRules.Rules.Cap584.DepositProtection.deposit_board_faq_worked_example

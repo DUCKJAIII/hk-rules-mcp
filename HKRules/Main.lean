@@ -13,6 +13,7 @@ open HKRules.Kernel.EffectiveDate
 open HKRules.Kernel.Json
 open HKRules.Rules.Cap117.StampDuty
 open HKRules.Rules.Cap57.Continuous468
+open HKRules.Rules.Cap584.DepositProtection
 open HKRules.Rules.Cap622.AnnualReturn
 open HKRules.Rules.IRD.Tax2026
 open HKRules.Rules.ImmD.TalentVisas
@@ -231,6 +232,38 @@ private def evalVisaCli (scheme : String) (a b c d : Nat) : String :=
       ("lean_theorems", jArr [jStr "HKRules.Rules.ImmD.TalentVisas.qmas_score_bounded"])
     ]
 
+private def parseAccountTriple (tok : String) : Option Account :=
+  match tok.splitOn ":" with
+  | [pStr, hStr, eStr] =>
+    match String.toNat? pStr, String.toNat? hStr, String.toNat? eStr with
+    | some p, some h, some e => some { principalCents := p, holderCount := h, eligible := e != 0 }
+    | _, _, _ => none
+  | _ => none
+
+private def evalDepositCli (spec : String) : String :=
+  let trimmed := spec.trimAscii.toString
+  let parts := if trimmed.isEmpty then [] else trimmed.splitOn ","
+  let accounts := parts.filterMap parseAccountTriple
+  let aggregate := aggregateEligibleCents accounts
+  let totalPrincipal := totalEligiblePrincipalCents accounts
+  let payout := protectedPayoutCents accounts
+  jObj [
+    ("ok", jBool true),
+    ("rule_id", jStr "cap584.deposit_protection.per_depositor_cap"),
+    ("regime_applied", jStr "Cap. 584 Deposit Protection Scheme HK$800,000 per-depositor per-Scheme-member cap (effective 2024-10-01), equal-share joint accounts, >5-year term & structured deposit exclusions"),
+    ("accounts_evaluated", jNat accounts.length),
+    ("aggregate_eligible_cents", jNat aggregate),
+    ("total_eligible_principal_cents", jNat totalPrincipal),
+    ("protected_payout_cents", jNat payout),
+    ("protected_payout_hkd", jStr (formatHKD payout)),
+    ("capped", jBool (aggregate > protectionCapCents)),
+    ("lean_theorems", jArr [
+      jStr "HKRules.Rules.Cap584.DepositProtection.protectedPayout_le_cap",
+      jStr "HKRules.Rules.Cap584.DepositProtection.protectedPayout_le_totalEligiblePrincipal",
+      jStr "HKRules.Rules.Cap584.DepositProtection.aggregate_le_totalEligiblePrincipal"
+    ])
+  ]
+
 private def emitBoundaryGrid : String :=
   let pricesHKD : List Nat := [
     3000000, 4000000, 4200000, 4323780, 4500000, 4600000, 4935480,
@@ -266,6 +299,9 @@ def main (args : List String) : IO UInt32 := do
     return 0
   | ["nar1", catStr, bandStr] =>
     IO.println (evalNar1Cli catStr ((String.toNat? bandStr).getD 0))
+    return 0
+  | ["deposit", spec] =>
+    IO.println (evalDepositCli spec)
     return 0
   | ["visa", scheme, aStr, bStr, cStr, dStr] =>
     IO.println (evalVisaCli scheme ((String.toNat? aStr).getD 0) ((String.toNat? bStr).getD 0) ((String.toNat? cStr).getD 0) ((String.toNat? dStr).getD 0))

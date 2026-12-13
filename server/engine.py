@@ -403,6 +403,50 @@ def eval_visa(
     }
 
 
+CAP584_PROTECTION_CAP_CENTS = 80_000_000
+
+
+def eval_deposit_protection(accounts: list[dict[str, Any]]) -> dict[str, Any]:
+    """Cap. 584 Deposit Protection Scheme per-depositor, per-Scheme-member payout.
+
+    Each account is `{"principal_cents": int, "holder_count": int, "eligible": bool}`.
+    `eligible=False` models Scheme-excluded holdings (structured deposits, or deposits whose
+    most recently agreed term exceeds 5 years, regardless of remaining maturity). Joint
+    accounts are split equally among `holder_count` holders before aggregation.
+    """
+    shares = [
+        int(a["principal_cents"]) // int(a["holder_count"])
+        if a["eligible"] and int(a["holder_count"]) > 0
+        else 0
+        for a in accounts
+    ]
+    eligible_principals = [int(a["principal_cents"]) if a["eligible"] else 0 for a in accounts]
+    aggregate = sum(shares)
+    total_eligible_principal = sum(eligible_principals)
+    payout = min(aggregate, CAP584_PROTECTION_CAP_CENTS)
+    return {
+        "ok": True,
+        "rule_id": "cap584.deposit_protection.per_depositor_cap",
+        "verification_tier": "tier3_lean4_proved",
+        "regime_applied": (
+            "Cap. 584 Deposit Protection Scheme HK$800,000 per-depositor per-Scheme-member "
+            "cap (effective 2024-10-01), equal-share joint accounts, >5-year term & "
+            "structured deposit exclusions"
+        ),
+        "accounts_evaluated": len(accounts),
+        "aggregate_eligible_cents": aggregate,
+        "total_eligible_principal_cents": total_eligible_principal,
+        "protected_payout_cents": payout,
+        "protected_payout_hkd": format_hkd(payout),
+        "capped": aggregate > CAP584_PROTECTION_CAP_CENTS,
+        "lean_theorems": [
+            "HKRules.Rules.Cap584.DepositProtection.protectedPayout_le_cap",
+            "HKRules.Rules.Cap584.DepositProtection.protectedPayout_le_totalEligiblePrincipal",
+            "HKRules.Rules.Cap584.DepositProtection.aggregate_le_totalEligiblePrincipal",
+        ],
+    }
+
+
 def emit_boundary_grid() -> list[dict[str, Any]]:
     prices_hkd = [
         3_000_000, 4_000_000, 4_200_000, 4_323_780, 4_500_000, 4_600_000, 4_935_480,

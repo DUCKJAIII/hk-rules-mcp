@@ -396,3 +396,90 @@ def test_python_engine_zero_float_and_tier2_boundary_sweep() -> None:
             assert d_cur % 100 == 0
             assert d_cur <= d_next, f"Monotonicity cliff at {p} -> {p + 1}"
             assert engine.eval_scale3_post2026(p) <= d_cur
+
+
+def test_cap584_deposit_board_faq_worked_example() -> None:
+    from server import engine
+
+    a_solo = {"principal_cents": 70_000_000, "holder_count": 1, "eligible": True}
+    ab_joint = {"principal_cents": 40_000_000, "holder_count": 2, "eligible": True}
+    b_structured = {"principal_cents": 50_000_000, "holder_count": 1, "eligible": False}
+    b_six_year_term = {"principal_cents": 30_000_000, "holder_count": 1, "eligible": False}
+    a_at_bank2 = {"principal_cents": 15_000_000, "holder_count": 1, "eligible": True}
+
+    depositor_a = engine.eval_deposit_protection([a_solo, ab_joint])
+    assert depositor_a["protected_payout_cents"] == 80_000_000
+    assert depositor_a["capped"] is True
+
+    depositor_b = engine.eval_deposit_protection([ab_joint, b_structured, b_six_year_term])
+    assert depositor_b["protected_payout_cents"] == 20_000_000
+    assert depositor_b["capped"] is False
+
+    depositor_a_bank2 = engine.eval_deposit_protection([a_at_bank2])
+    assert depositor_a_bank2["protected_payout_cents"] == 15_000_000
+
+
+def test_cap584_cap_boundary_sweep() -> None:
+    from server import engine
+
+    for delta in (-1, 0, 1):
+        principal = 80_000_000 + delta
+        result = engine.eval_deposit_protection(
+            [{"principal_cents": principal, "holder_count": 1, "eligible": True}]
+        )
+        assert result["protected_payout_cents"] == min(principal, 80_000_000)
+        assert result["capped"] == (principal > 80_000_000)
+
+
+def test_cap584_excluded_holdings_contribute_nothing() -> None:
+    from server import engine
+
+    result = engine.eval_deposit_protection(
+        [{"principal_cents": 10_000_000_000, "holder_count": 1, "eligible": False}]
+    )
+    assert result["aggregate_eligible_cents"] == 0
+    assert result["total_eligible_principal_cents"] == 0
+    assert result["protected_payout_cents"] == 0
+
+
+def test_cap584_joint_account_equal_split_never_exceeds_principal() -> None:
+    from server import engine
+
+    result = engine.eval_deposit_protection(
+        [{"principal_cents": 100, "holder_count": 3, "eligible": True}]
+    )
+    # Integer floor-division equal split (33 cents each) is conservative: the sum of
+    # shares across the three joint holders (99) never exceeds the account's own
+    # principal (100), matching the `Account.shareCents_le_principal` Lean theorem.
+    assert result["aggregate_eligible_cents"] == 33
+    assert result["aggregate_eligible_cents"] <= 100
+
+
+def test_cap584_zero_holder_count_is_safe_and_contributes_no_share() -> None:
+    from server import engine
+
+    result = engine.eval_deposit_protection(
+        [{"principal_cents": 50_000_000, "holder_count": 0, "eligible": True}]
+    )
+    assert result["aggregate_eligible_cents"] == 0
+    assert result["total_eligible_principal_cents"] == 50_000_000
+
+
+def test_cap584_payout_bounded_by_cap_and_total_eligible_principal_invariant_sweep() -> None:
+    import itertools
+
+    from server import engine
+
+    principals = [0, 1, 79_999_999, 80_000_000, 80_000_001, 500_000_000]
+    holder_counts = [1, 2, 3, 5]
+    eligible_flags = [True, False]
+    for combo in itertools.product(principals, holder_counts, eligible_flags, repeat=2):
+        (p1, h1, e1), (p2, h2, e2) = combo[:3], combo[3:]
+        accounts = [
+            {"principal_cents": p1, "holder_count": h1, "eligible": e1},
+            {"principal_cents": p2, "holder_count": h2, "eligible": e2},
+        ]
+        result = engine.eval_deposit_protection(accounts)
+        assert result["protected_payout_cents"] <= 80_000_000
+        assert result["protected_payout_cents"] <= result["total_eligible_principal_cents"]
+        assert result["aggregate_eligible_cents"] <= result["total_eligible_principal_cents"]

@@ -87,3 +87,28 @@ def test_tax_nar1_visa_python_vs_lean_differential_parity() -> None:
     assert engine.eval_visa("ttps", annual_income_cents=250_000_000)["initial_stay_months"] == invoke_lean(
         ["visa", "ttps", "250000000", "0", "0", "0"]
     )["initial_stay_months"]
+
+
+def test_cap584_deposit_protection_python_vs_lean_differential_parity() -> None:
+    account_lists = [
+        [],
+        [{"principal_cents": 70_000_000, "holder_count": 1, "eligible": True},
+         {"principal_cents": 40_000_000, "holder_count": 2, "eligible": True}],
+        [{"principal_cents": 40_000_000, "holder_count": 2, "eligible": True},
+         {"principal_cents": 50_000_000, "holder_count": 1, "eligible": False},
+         {"principal_cents": 30_000_000, "holder_count": 1, "eligible": False}],
+        [{"principal_cents": 80_000_000, "holder_count": 1, "eligible": True}],
+        [{"principal_cents": 80_000_001, "holder_count": 1, "eligible": True}],
+        [{"principal_cents": 300_000_000, "holder_count": 3, "eligible": True},
+         {"principal_cents": 1, "holder_count": 1, "eligible": True}],
+        [{"principal_cents": 999_999_999, "holder_count": 7, "eligible": True}],
+    ]
+    for accounts in account_lists:
+        spec = ",".join(
+            f"{a['principal_cents']}:{a['holder_count']}:{1 if a['eligible'] else 0}" for a in accounts
+        )
+        py_res = engine.eval_deposit_protection(accounts)
+        ln_res = invoke_lean(["deposit", spec])
+        assert py_res["aggregate_eligible_cents"] == ln_res["aggregate_eligible_cents"]
+        assert py_res["total_eligible_principal_cents"] == ln_res["total_eligible_principal_cents"]
+        assert py_res["protected_payout_cents"] == ln_res["protected_payout_cents"]
