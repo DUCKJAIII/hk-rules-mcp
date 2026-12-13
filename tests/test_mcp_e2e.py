@@ -1407,13 +1407,19 @@ def test_docs_disabled_and_no_subprocess_in_server() -> None:
     assert client.get("/docs").status_code == 404
     assert client.get("/openapi.json").status_code == 404
 
-    tree = ast.parse((REPO_ROOT / "server" / "mcp_server.py").read_text(encoding="utf-8"))
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                assert alias.name != "subprocess"
-        if isinstance(node, ast.ImportFrom):
-            assert node.module != "subprocess"
+    for src_path in sorted((REPO_ROOT / "server").rglob("*.py")):
+        rel_src = src_path.relative_to(REPO_ROOT)
+        tree = ast.parse(src_path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    assert alias.name != "subprocess" and not alias.name.startswith("subprocess."), (
+                        f"subprocess import banned in {rel_src}"
+                    )
+            if isinstance(node, ast.ImportFrom):
+                assert node.module is None or (
+                    node.module != "subprocess" and not node.module.startswith("subprocess.")
+                ), f"subprocess import banned in {rel_src}"
 
 
 def test_mcp_stdio_transport() -> None:
@@ -1455,7 +1461,7 @@ def test_python_engine_zero_float_and_tier2_boundary_sweep() -> None:
     rule_sources = [REPO_ROOT / "server" / "engine.py"]
     rules_dir = REPO_ROOT / "server" / "rules"
     if rules_dir.is_dir():
-        rule_sources.extend(sorted(rules_dir.glob("*.py")))
+        rule_sources.extend(sorted(rules_dir.rglob("*.py")))
     for src_path in rule_sources:
         rel_src = src_path.relative_to(REPO_ROOT)
         tree = ast.parse(src_path.read_text(encoding="utf-8"))
@@ -1480,16 +1486,6 @@ def test_python_engine_zero_float_and_tier2_boundary_sweep() -> None:
             assert d_cur <= d_next, f"Monotonicity cliff at {p} -> {p + 1}"
             assert engine.eval_scale3_post2026(p) <= d_cur
 
-
-
-def test_modular_rule_suites_autodiscovery() -> None:
-    suites_dir = REPO_ROOT / "tests" / "suites"
-    if not suites_dir.is_dir():
-        return
-    suite_files = sorted(str(p) for p in suites_dir.glob("test_*.py"))
-    if suite_files:
-        rc = pytest.main(["-q", *suite_files])
-        assert rc == 0, f"Modular test suite failure in {suite_files} (exit={rc})"
 
 
 def test_hk_2026_statutory_trap_benchmark_suite() -> None:
