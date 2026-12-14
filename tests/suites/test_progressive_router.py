@@ -519,3 +519,108 @@ def test_hk_rules_audit_draft_10_prompt_trap_benchmark_and_value_scale() -> None
     finally:
         TELEMETRY.reset()
         RATE_LIMITER.configure(limit_rpm=None)
+
+
+def test_hk_rules_audit_draft_value_scale_null_default_and_422_validation() -> None:
+    """Regresses null-default value_scale=None and HTTP 422 guards on invalid value_scale inputs."""
+    RATE_LIMITER.configure(limit_rpm=500)
+    TELEMETRY.reset()
+    client = TestClient(app)
+    try:
+        null_scale_payload = {
+            "claims": [
+                {
+                    "claim_id": "null_scale_tier3",
+                    "rule_id": "hk_stamp_duty_eval",
+                    "arguments": {
+                        "instrument_type": "residential",
+                        "consideration_cents": 10_500_000_000,
+                        "execution_date": "2026-06-15",
+                    },
+                    "asserted_field": "duty_cents",
+                    "claimed_value": 575_000_000,
+                    "value_scale": None,
+                }
+            ]
+        }
+
+        direct_res = execute_tool("hk_rules_audit_draft", null_scale_payload)
+        assert direct_res["all_passed"] is True
+        assert direct_res["passed_count"] == 1
+        assert direct_res["verification_tier"] == "tier3_lean4_proved"
+        assert "value_scale" not in direct_res["findings"][0]
+
+        rest_ok = client.post("/v1/eval/hk_rules_audit_draft", json=null_scale_payload)
+        assert rest_ok.status_code == 200
+        rest_body = rest_ok.json()
+        assert rest_body["all_passed"] is True
+        assert rest_body["passed_count"] == 1
+        assert rest_body["verification_tier"] == "tier3_lean4_proved"
+
+        for bad_scale in (0, 10, True, "100", 100.0):
+            resp = client.post(
+                "/v1/eval/hk_rules_audit_draft",
+                json={
+                    "claims": [
+                        {
+                            "claim_id": f"bad_scale_{type(bad_scale).__name__}_{bad_scale}",
+                            "rule_id": "hk_stamp_duty_eval",
+                            "arguments": {
+                                "instrument_type": "residential",
+                                "consideration_cents": 10_500_000_000,
+                                "execution_date": "2026-06-15",
+                            },
+                            "asserted_field": "duty_cents",
+                            "claimed_value": 5_750_000,
+                            "value_scale": bad_scale,
+                        }
+                    ]
+                },
+            )
+            assert resp.status_code == 422, f"Expected 422 for value_scale={bad_scale!r}, got {resp.status_code}"
+
+        for non_int_claimed, rule_id, rule_args, field in (
+            (
+                True,
+                "hk_employment_eval",
+                {
+                    "weekly_records": [
+                        {"week_end_date": "2026-01-25", "hours_tenths": 200},
+                        {"week_end_date": "2026-02-01", "hours_tenths": 200},
+                        {"week_end_date": "2026-02-08", "hours_tenths": 180},
+                        {"week_end_date": "2026-02-15", "hours_tenths": 100},
+                    ],
+                    "prior_employment_weeks": 4,
+                },
+                "is_continuous_contract",
+            ),
+            (
+                "575000000",
+                "hk_stamp_duty_eval",
+                {
+                    "instrument_type": "residential",
+                    "consideration_cents": 10_500_000_000,
+                    "execution_date": "2026-06-15",
+                },
+                "duty_cents",
+            ),
+        ):
+            resp = client.post(
+                "/v1/eval/hk_rules_audit_draft",
+                json={
+                    "claims": [
+                        {
+                            "claim_id": f"bad_non_int_{type(non_int_claimed).__name__}",
+                            "rule_id": rule_id,
+                            "arguments": rule_args,
+                            "asserted_field": field,
+                            "claimed_value": non_int_claimed,
+                            "value_scale": 100,
+                        }
+                    ]
+                },
+            )
+            assert resp.status_code == 422
+    finally:
+        TELEMETRY.reset()
+        RATE_LIMITER.configure(limit_rpm=None)

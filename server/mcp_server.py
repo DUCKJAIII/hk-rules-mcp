@@ -1935,6 +1935,7 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         passed_count = 0
         failed_count = 0
         total_abs_drift_cents = 0
+        used_non_unit_scale = False
 
         for idx, item in enumerate(raw_claims):
             if not isinstance(item, dict):
@@ -1997,6 +1998,8 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             value_scale = _req_int(item, "value_scale", default=1, min_val=1, max_val=100)
             if value_scale not in (1, 100):
                 raise ValueError(f"claims[{idx}].value_scale must be 1 or 100.")
+            if value_scale != 1:
+                used_non_unit_scale = True
             if value_scale == 100 and (claimed_kind != "int" or not segments[-1].endswith("_cents")):
                 raise ValueError(
                     f"claims[{idx}].value_scale=100 is only valid for integer claims against '*_cents' fields."
@@ -2071,10 +2074,12 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
                 finding["drift_cents"] = drift_cents
             if drift_units is not None:
                 finding["drift_units"] = drift_units
+            if value_scale != 1:
+                finding["value_scale"] = value_scale
             findings.append(finding)
 
         raw_min_rank = min((_TIER_RANK[t] for t in tiers_seen), default=1)
-        if any(int(c.get("value_scale", 1)) != 1 for c in raw_claims if isinstance(c, dict)):
+        if used_non_unit_scale:
             raw_min_rank = min(raw_min_rank, 2)
         lowest_tier = {1: "tier1_official_vectors", 2: "tier2_boundary_swept", 3: "tier3_lean4_proved"}[raw_min_rank]
         audit_res: dict[str, Any] = {
