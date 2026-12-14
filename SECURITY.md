@@ -10,8 +10,8 @@
 
 `hk-rules-mcp` operates as stateless, zero-PII public infrastructure:
 
-- **Zero Payload & Zero Application IP Retention**: Application telemetry (`TelemetryStore`, `GET /v1/telemetry/summary`) records aggregate tool call counts, verification tiers, regime tags, latency, rate-limit counters, and statutory trap-warning flags only. Property prices, incomes, dates, draft claims, and raw client IP addresses are never stored or logged by `TelemetryStore`, and rate-limit buckets hash client IPs with an ephemeral in-memory random salt (self-hosters running `uvicorn` directly behind public ingress can also pass `--no-access-log` to suppress Uvicorn's standard HTTP socket access lines).
-- **Scrubbed Unknown-Tool Slugs & Opt-Out**: Unrecognized tool names in demand telemetry (`unknown_tools_top`, capped at `64` keys) are matched strictly against `^hk_[a-z0-9_]{2,40}$`; any non-matching string is bucketed as `"__other__"` so accidental free-text or PII in tool names is dropped. Telemetry defaults to off on `stdio` and can be disabled on HTTP via `HK_RULES_TELEMETRY=0`.
+- **Zero Payload & Zero Application IP Retention**: Application telemetry (`TelemetryStore`) maintains aggregate zero-PII in-memory counters at `GET /v1/telemetry/summary` (total calls, per-tool counts, scrubbed unknown-tool counts, rate-limit counters, and statutory trap-warning flags) and emits structured JSON event logs to `stderr` (including `verification_tier`, `regime_applied`, and `latency_ms`). Property prices, incomes, dates, draft claims, and raw client IP addresses are never stored or logged by `TelemetryStore`, and rate-limit buckets hash client IPs with an ephemeral in-memory random salt (self-hosters running `uvicorn` directly behind public ingress can also pass `--no-access-log` to suppress Uvicorn's standard HTTP socket access lines).
+- **Scrubbed Unknown-Tool Slugs & Opt-Out**: Unrecognized tool names in demand telemetry (`unknown_tools_top`, capped at `64` keys) are matched strictly against `^hk_[a-z0-9_]{2,40}$`; any non-matching string is bucketed as `"__other__"` so accidental free-text or PII in tool names is dropped. Structured JSON event logging to `stderr` defaults to off on `stdio` and can be disabled on HTTP via `HK_RULES_TELEMETRY=0`, while aggregate zero-PII in-memory counters remain served at `GET /v1/telemetry/summary`.
 
 ## Runtime, Proxy & Supply-Chain Hardening
 
@@ -21,7 +21,7 @@
 
 ## Reporting a Vulnerability
 
-- **Statutory math bugs or new Gazette amendments**: Please open a normal public issue using the **Gazette Drift or Calculation Bug** template — those are domain updates, not security vulnerabilities.
+- **Statutory math bugs or new Gazette amendments**: Please open a normal public issue using the **Statutory Calculation Bug or Gazette Amendment Update** template — those are domain updates, not security vulnerabilities.
 - **Security vulnerabilities**: Please **do not** open a public issue. Report privately via **[GitHub Private Vulnerability Reporting](https://github.com/DUCKJAIII/hk-rules-mcp/security/advisories/new)** with:
   1. Affected endpoint, MCP tool, or workflow file.
   2. Minimal reproduction payload or proof of concept.

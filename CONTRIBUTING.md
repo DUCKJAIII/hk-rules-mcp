@@ -84,10 +84,11 @@ def handle_hk_example_eval(arguments: dict[str, Any]) -> dict[str, Any]:
     schedule = load_fact_json("facts/<slug>.json")
     fee_cents = 0 if is_exempt else (amount_cents * int(schedule["rate_bps"])) // 10_000
     return {
+        "ok": True,
         "fee_cents": fee_cents,
         "regime_applied": "post_2026_04_01" if eff_date >= "2026-04-01" else "pre_2026_04_01",
         "verification_tier": "tier2_boundary_swept",
-        "fact_source": fact_pin_for("facts/<slug>.json"),
+        "fact_provenance": [fact_pin_for("facts/<slug>.json")],
     }
 
 
