@@ -1,7 +1,7 @@
 {
   "vectors": [
     {
-      "id": "demand_index_cc_by_4_all_pillars",
+      "id": "demand_index_mit_all_pillars",
       "source_type": "clean_room_synthetic",
       "tool": "hk_rules_demand_index",
       "input": {
@@ -9,13 +9,14 @@
         "top_n": 5
       },
       "expect": {
-        "license": "CC BY 4.0",
+        "license": "MIT",
         "pii_policy": "zero_payload_values_recorded",
+        "regime_applied": "hk_agentic_statutory_demand_index_mit",
         "verification_tier": "tier2_boundary_swept"
       }
     },
     {
-      "id": "demand_index_cc_by_4_securities_wedge",
+      "id": "demand_index_mit_securities_wedge",
       "source_type": "clean_room_synthetic",
       "tool": "hk_rules_demand_index",
       "input": {
@@ -23,20 +24,25 @@
         "top_n": 5
       },
       "expect": {
-        "license": "CC BY 4.0",
+        "license": "MIT",
+        "pii_policy": "zero_payload_values_recorded",
+        "regime_applied": "hk_agentic_statutory_demand_index_mit",
         "verification_tier": "tier2_boundary_swept"
       }
     },
     {
-      "id": "demand_index_cc_by_4_accounting_wedge",
+      "id": "demand_index_mit_accounting_wedge",
       "source_type": "clean_room_synthetic",
       "tool": "hk_rules_demand_index",
       "input": {
         "pillar": "accounting",
-        "top_n": 5
+        "top_n": 5,
+        "include_live": true
       },
       "expect": {
-        "license": "CC BY 4.0",
+        "license": "MIT",
+        "pii_policy": "zero_payload_values_recorded",
+        "regime_applied": "hk_agentic_statutory_demand_index_mit",
         "verification_tier": "tier2_boundary_swept"
       }
     }
