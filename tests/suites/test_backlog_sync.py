@@ -1,4 +1,4 @@
-"""Tests for live Tier 1/Tier 2 Lean 4 Pages links, roadmap_issues.json overlay, and idempotent backlog issue sync."""
+"""Tests for live Tier 1/Tier 2 Lean 4 Pages links, roadmap_issues.json 21-issue overlay, and idempotent backlog issue sync."""
 
 from __future__ import annotations
 
@@ -21,6 +21,30 @@ if str(REPO_ROOT) not in sys.path:
 import scripts.emit_pages as emit_pages  # noqa: E402
 import scripts.sync_backlog_issues as sync_backlog  # noqa: E402
 
+EXPECTED_21_LEAN_ISSUES: dict[str, int] = {
+    "mcp_progressive_router_audit": 72,
+    "cap112_fund_transition_2026": 74,
+    "cap310_br": 75,
+    "cap622_agm": 76,
+    "immd_unis": 77,
+    "cap116_rates": 78,
+    "immd_pr_7yr": 79,
+    "cap7_tenancy": 80,
+    "ha_housing": 81,
+    "cap338_sct": 82,
+    "cap57_severance": 83,
+    "hkex_ch14_notifiable": 84,
+    "cap485_mpf": 85,
+    "cap622_sch3_reporting_exemption": 86,
+    "cap57_leave_smw": 87,
+    "demand_index": 88,
+    "cap112_deductions": 89,
+    "cap112_property_tax": 90,
+    "cap112_depreciation": 91,
+    "cap112_fihv_2026": 92,
+    "cap112_ufe_2026": 93,
+}
+
 
 def _extract_card_by_title(index_html: str, title_en: str) -> str:
     escaped_title = html.escape(title_en)
@@ -28,6 +52,50 @@ def _extract_card_by_title(index_html: str, title_en: str) -> str:
         if escaped_title in card:
             return card
     raise AssertionError(f"Could not find roadmap card for {title_en!r}")
+
+
+def _build_full_current_wave_roadmap(base_roadmap: dict[str, Any]) -> dict[str, Any]:
+    wave_rm = copy.deepcopy(base_roadmap)
+    if not any(p["id"] == "agent_economics" for p in wave_rm["pillars"]):
+        wave_rm["pillars"].append(
+            {
+                "id": "agent_economics",
+                "name_en": "Agent Economics & Demand Index",
+                "name_zh": "智能體代幣經濟與需求指數",
+            }
+        )
+    existing_ids = {m["id"] for m in wave_rm["modules"]}
+    extra_wave_modules = [
+        ("cap112_ufe_2026", "tax", "Cap. 112 ss.20AM–20AY", "hk_ufe_fund_eval"),
+        ("cap112_fund_transition_2026", "tax", "Cap. 112 (2026 Transition)", "hk_fund_2526_transition_eval"),
+        ("mcp_progressive_router_audit", "agent_economics", "MCP Spec 2025-03-26", "hk_rules_audit_draft"),
+        ("demand_index", "agent_economics", "CC BY 4.0 Demand Index", "hk_rules_demand_index"),
+    ]
+    for mod_id, pillar, cap, tool in extra_wave_modules:
+        if mod_id not in existing_ids:
+            wave_rm["modules"].append(
+                {
+                    "id": mod_id,
+                    "pillar": pillar,
+                    "cap": cap,
+                    "effective": "2026-12",
+                    "status": "live",
+                    "tier": "Tier 2 · Boundary Swept",
+                    "title_en": f"{cap} ({mod_id})",
+                    "title_zh": f"{cap} ({mod_id})",
+                    "summary_en": f"Deterministic evaluator for {tool}.",
+                    "summary_zh": f"{tool} 評估器。",
+                    "stages": {"vectors": "done", "fact_pin": "done", "python": "done", "lean4": "open"},
+                    "needs_roles": ["lean4"],
+                    "mcp_tool": tool,
+                }
+            )
+    for mod in wave_rm["modules"]:
+        if mod["id"] in EXPECTED_21_LEAN_ISSUES:
+            mod["status"] = "live"
+            mod["stages"] = {"vectors": "done", "fact_pin": "done", "python": "done", "lean4": "open"}
+            mod["needs_roles"] = ["lean4"]
+    return wave_rm
 
 
 def test_sync_backlog_issues_ast_zero_floats_and_stdlib_only() -> None:
@@ -40,9 +108,76 @@ def test_sync_backlog_issues_ast_zero_floats_and_stdlib_only() -> None:
             raise AssertionError(f"float() reference found in sync_backlog_issues.py line {node.lineno}")
 
 
+def test_committed_roadmap_issues_overlay_maps_all_21_live_lean_issues() -> None:
+    overlay_doc = json.loads((REPO_ROOT / "roadmap_issues.json").read_text(encoding="utf-8"))
+    assert overlay_doc["schema_version"] == "1.0.0"
+    actual_map = {mod_id: entry["lean_issue"] for mod_id, entry in overlay_doc["issues"].items()}
+    assert len(actual_map) == 21
+    assert actual_map == EXPECTED_21_LEAN_ISSUES
+
+    base_roadmap = json.loads((REPO_ROOT / "roadmap.json").read_text(encoding="utf-8"))
+    wave_roadmap = _build_full_current_wave_roadmap(base_roadmap)
+
+    # With all 21 live Lean 4 issues mapped in roadmap_issues.json, 0 current-wave specs remain unfiled
+    remaining_specs = sync_backlog.collect_backlog_specs(wave_roadmap, overlay_doc)
+    assert remaining_specs == []
+
+    # Without the overlay, collect_backlog_specs emits all 21 Lean 4 specs and match_existing_issues
+    # matches all 21 open issues (#72 markerless fallback + #74-#93 HTML markers) with 0 to_create
+    raw_wave_specs = sync_backlog.collect_backlog_specs(wave_roadmap, {})
+    assert len(raw_wave_specs) == 21
+    for sp in raw_wave_specs:
+        assert sp["track"] == "lean4"
+        sync_backlog.validate_issue_spec_hygiene(sp)
+
+    live_21_github_issues: list[dict[str, Any]] = [
+        {
+            "number": 72,
+            "state": "open",
+            "title": "[Help Wanted] Lean 4.36.0 Formal Reconciliation Proofs for hk_rules_audit_draft & hk_rules_compare",
+            "body": "Formalize `HKRules/Kernel/ClaimAudit.lean` for `hk_rules_audit_draft` and `hk_rules_compare`.",
+        }
+    ]
+    for mod_id, issue_num in sorted(EXPECTED_21_LEAN_ISSUES.items(), key=lambda kv: kv[1]):
+        if issue_num == 72:
+            continue
+        live_21_github_issues.append(
+            {
+                "number": issue_num,
+                "state": "open",
+                "title": f"[Help Wanted] Lean 4.36.0 Formalization & Parity Proofs ({mod_id})",
+                "body": f"Voluntary unpaid MIT open-source proof scope.\n\n<!-- hk-rules-backlog: {mod_id}:lean4 -->\n",
+            }
+        )
+
+    matched, to_create = sync_backlog.match_existing_issues(raw_wave_specs, live_21_github_issues)
+    assert to_create == []
+    assert len(matched) == 21
+    assert {mod_id: num for (mod_id, trk), num in matched.items() if trk == "lean4"} == EXPECTED_21_LEAN_ISSUES
+
+
 def test_emit_pages_live_tier1_tier2_lean4_links_and_tier3_exclusion(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # A. Default committed roadmap + 21-issue overlay renders live Lean 4 #<N> links across mapped live cards
+    default_outputs = emit_pages.build_outputs()
+    emit_pages.validate_compiled_outputs(default_outputs)
+    default_html = default_outputs["index.html"]
+
+    rates_default = _extract_card_by_title(default_html, "Progressive Residential Rates (5% / 8% / 12%)")
+    assert "https://github.com/DUCKJAIII/hk-rules-mcp/issues/78" in rates_default
+    assert "<span class='lang-en'>Lean 4 #78 ↗</span><span class='lang-zh'>Lean 4 #78 ↗</span>" in rates_default
+
+    ded_default = _extract_card_by_title(
+        default_html,
+        "IRD Shared-Cap Deductions (QDAP + TVC / VHIS / Domestic Rent)",
+    )
+    assert "Open Schedule ↓" in ded_default
+    assert "Calculator →" in ded_default
+    assert "https://github.com/DUCKJAIII/hk-rules-mcp/issues/89" in ded_default
+    assert "<span class='lang-en'>Lean 4 #89 ↗</span><span class='lang-zh'>Lean 4 #89 ↗</span>" in ded_default
+
+    # B. Partial overlay verifies both mapped (#72) and unmapped (Prove in Lean 4 ↗) live Tier 1/2 cards + Tier 3 exclusion
     base_roadmap = json.loads((REPO_ROOT / "roadmap.json").read_text(encoding="utf-8"))
     custom_roadmap = copy.deepcopy(base_roadmap)
     if not any(p["id"] == "agent_economics" for p in custom_roadmap["pillars"]):
@@ -158,14 +293,18 @@ def test_emit_pages_live_tier1_tier2_lean4_links_and_tier3_exclusion(
     assert emit_pages.load_roadmap_issue_overlay(missing_overlay) == {}
 
 
-def test_collect_backlog_specs_and_hygiene_validation(capsys: pytest.CaptureFixture[str]) -> None:
+def test_collect_backlog_specs_and_hygiene_validation(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     roadmap = json.loads((REPO_ROOT / "roadmap.json").read_text(encoding="utf-8"))
     overlay = json.loads((REPO_ROOT / "roadmap_issues.json").read_text(encoding="utf-8"))
 
-    assert overlay["schema_version"] == "1.0.0"
-    assert overlay["issues"]["mcp_progressive_router_audit"]["lean_issue"] == 72
+    # With populated 21-issue overlay on main's roadmap.json, 0 lean4 specs remain unmapped
+    specs_with_overlay = sync_backlog.collect_backlog_specs(roadmap, overlay)
+    assert [s for s in specs_with_overlay if s["track"] == "lean4"] == []
 
-    specs = sync_backlog.collect_backlog_specs(roadmap, overlay)
+    # Without overlay, both python and lean4 specs are emitted cleanly
+    specs = sync_backlog.collect_backlog_specs(roadmap, {})
     assert len(specs) >= 10
     py_specs = [s for s in specs if s["track"] == "python"]
     lean_specs = [s for s in specs if s["track"] == "lean4"]
@@ -183,13 +322,14 @@ def test_collect_backlog_specs_and_hygiene_validation(capsys: pytest.CaptureFixt
             assert sp["title"].startswith("[Help Wanted] Lean 4.36.0")
             assert f"<!-- hk-rules-backlog: {sp['module_id']}:lean4 -->" in sp["body"]
 
-    # CLI --dry-run with --track and --limit works cleanly
+    # CLI --dry-run with empty overlay, --track, and --limit works cleanly
+    empty_ov = tmp_path / "empty_overlay.json"
     rc = sync_backlog.main(
         [
             "--roadmap",
             str(REPO_ROOT / "roadmap.json"),
             "--overlay",
-            str(REPO_ROOT / "roadmap_issues.json"),
+            str(empty_ov),
             "--track",
             "lean4",
             "--limit",
@@ -323,7 +463,7 @@ def test_match_existing_issues_idempotency_issue72_pacing_and_overlay_persistenc
             "body": "Formalize HKRules/Kernel/ClaimAudit.lean for `hk_rules_audit_draft` and `hk_rules_compare`.",
         },
         {
-            "number": 81,
+            "number": 78,
             "state": "closed",
             "title": "[Help Wanted] Lean 4.36.0 Formalization & Differential Parity for Cap. 116 (cap116_rates)",
             "body": "<!-- hk-rules-backlog: cap116_rates:lean4 -->\nCompleted in PR.",
@@ -334,7 +474,7 @@ def test_match_existing_issues_idempotency_issue72_pacing_and_overlay_persistenc
     matched, to_create = sync_backlog.match_existing_issues(specs, remote_issues)
     assert matched == {
         ("mcp_progressive_router_audit", "lean4"): 72,
-        ("cap116_rates", "lean4"): 81,
+        ("cap116_rates", "lean4"): 78,
     }
     assert [(s["module_id"], s["track"]) for s in to_create] == [
         ("hkex_ch14_notifiable", "python"),
@@ -349,7 +489,7 @@ def test_match_existing_issues_idempotency_issue72_pacing_and_overlay_persistenc
 
     def fake_create(_repo: str, spec: dict[str, Any]) -> int:
         created_payloads.append(spec)
-        new_num = 90 + len(created_payloads)
+        new_num = 100 + len(created_payloads)
         remote_issues.append(
             {
                 "number": new_num,
@@ -360,7 +500,7 @@ def test_match_existing_issues_idempotency_issue72_pacing_and_overlay_persistenc
         )
         return new_num
 
-    # First --apply run matches #72 and #81, creates #91 and #92 with 2s pacing, and writes roadmap_issues.json
+    # First --apply run matches #72 and #78, creates #101 and #102 with 2s pacing, and writes roadmap_issues.json
     res1 = sync_backlog.run_sync(
         roadmap_path=rm_path,
         overlay_path=ov_path,
@@ -371,11 +511,11 @@ def test_match_existing_issues_idempotency_issue72_pacing_and_overlay_persistenc
     )
     assert res1["matched"] == {
         ("mcp_progressive_router_audit", "lean4"): 72,
-        ("cap116_rates", "lean4"): 81,
+        ("cap116_rates", "lean4"): 78,
     }
     assert res1["created"] == {
-        ("hkex_ch14_notifiable", "python"): 91,
-        ("cap622_sch3_reporting_exemption", "python"): 92,
+        ("hkex_ch14_notifiable", "python"): 101,
+        ("cap622_sch3_reporting_exemption", "python"): 102,
     }
     assert len(created_payloads) == 2
     assert sleep_calls == [2]
@@ -384,9 +524,9 @@ def test_match_existing_issues_idempotency_issue72_pacing_and_overlay_persistenc
     assert saved_overlay == {
         "schema_version": "1.0.0",
         "issues": {
-            "cap116_rates": {"lean_issue": 81},
-            "cap622_sch3_reporting_exemption": {"issue": 92},
-            "hkex_ch14_notifiable": {"issue": 91},
+            "cap116_rates": {"lean_issue": 78},
+            "cap622_sch3_reporting_exemption": {"issue": 102},
+            "hkex_ch14_notifiable": {"issue": 101},
             "mcp_progressive_router_audit": {"lean_issue": 72},
         },
     }
@@ -418,15 +558,15 @@ def test_match_existing_issues_idempotency_issue72_pacing_and_overlay_persistenc
     assert res3["created"] == {}
     assert res3["matched"] == {
         ("mcp_progressive_router_audit", "lean4"): 72,
-        ("cap116_rates", "lean4"): 81,
-        ("hkex_ch14_notifiable", "python"): 91,
-        ("cap622_sch3_reporting_exemption", "python"): 92,
+        ("cap116_rates", "lean4"): 78,
+        ("hkex_ch14_notifiable", "python"): 101,
+        ("cap622_sch3_reporting_exemption", "python"): 102,
     }
     updated_rm = json.loads(rm_path.read_text(encoding="utf-8"))
     rm_by_id = {m["id"]: m for m in updated_rm["modules"]}
     assert rm_by_id["mcp_progressive_router_audit"]["lean_issue"] == 72
-    assert rm_by_id["cap116_rates"]["lean_issue"] == 81
-    assert rm_by_id["hkex_ch14_notifiable"]["issue"] == 91
+    assert rm_by_id["cap116_rates"]["lean_issue"] == 78
+    assert rm_by_id["hkex_ch14_notifiable"]["issue"] == 101
     assert rm_by_id["hkex_ch14_notifiable"]["status"] == "open"
-    assert rm_by_id["cap622_sch3_reporting_exemption"]["issue"] == 92
+    assert rm_by_id["cap622_sch3_reporting_exemption"]["issue"] == 102
     assert rm_by_id["cap622_sch3_reporting_exemption"]["status"] == "open"

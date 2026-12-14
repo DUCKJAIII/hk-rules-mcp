@@ -630,10 +630,17 @@ def build_roadmap_board_html() -> str:
                 f"- [ ] **4. Lean 4 Prover:** Formalize monotonicity theorem in `HKRules/Rules/` + parity test\n"
             )
             claim_url = f"{repo_url}/issues/new?title={quote(claim_title, safe='')}&body={quote(claim_body, safe='')}"
-            actions_html = (
+            action_parts = [
                 f"<a href='{html.escape(claim_url)}' target='_blank' rel='noopener' class='btn btn-primary btn-sm'>"
                 f"<span class='lang-en'>Claim Chapter ↗</span><span class='lang-zh'>認領章節 ↗</span></a>"
-            )
+            ]
+            if "lean_issue" in m:
+                action_parts.append(
+                    f"<a href='{repo_url}/issues/{m['lean_issue']}' target='_blank' rel='noopener' class='btn btn-ghost btn-sm'>"
+                    f"<span class='lang-en'>Lean 4 #{m['lean_issue']} ↗</span>"
+                    f"<span class='lang-zh'>Lean 4 #{m['lean_issue']} ↗</span></a>"
+                )
+            actions_html = "".join(action_parts)
 
         cards.append(
             f"<article class='roadmap-card' data-roadmap-status='{html.escape(status)}' data-roadmap-pillar='{html.escape(pillar_id)}' data-roadmap-roles='{html.escape(roles_attr)}'>"

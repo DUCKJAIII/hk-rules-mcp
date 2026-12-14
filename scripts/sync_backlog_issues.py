@@ -427,32 +427,9 @@ def _resolve_github_token() -> str:
 
 def fetch_github_issues(repo: str, token: str | None = None) -> list[dict[str, Any]]:
     resolved_token = (token if token is not None else _resolve_github_token()).strip()
-    if resolved_token:
-        all_items: list[dict[str, Any]] = []
-        page = 1
-        while True:
-            url = f"https://api.github.com/repos/{repo}/issues?state=all&per_page=100&page={page}"
-            req = urllib.request.Request(
-                url,
-                headers={
-                    "Accept": "application/vnd.github+json",
-                    "Authorization": f"Bearer {resolved_token}",
-                    "X-GitHub-Api-Version": "2022-11-28",
-                    "User-Agent": "hk-rules-mcp/sync-backlog-issues",
-                },
-            )
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                batch = json.loads(resp.read().decode("utf-8"))
-            if not isinstance(batch, list):
-                raise RuntimeError(f"Unexpected GitHub issues payload type: {type(batch).__name__}")
-            all_items.extend(item for item in batch if isinstance(item, dict))
-            if len(batch) < 100:
-                break
-            page += 1
-        return all_items
-
+    user_agent = os.environ.get("HK_RULES_HTTP_USER_AGENT", "hk-rules-mcp/sync-backlog-issues").strip()
     gh_bin = shutil.which("gh")
-    if gh_bin:
+    if not resolved_token and gh_bin:
         proc = subprocess.run(
             [
                 gh_bin,
@@ -463,20 +440,41 @@ def fetch_github_issues(repo: str, token: str | None = None) -> list[dict[str, A
             ],
             text=True,
             capture_output=True,
-            check=True,
+            check=False,
             timeout=30,
         )
-        pages = json.loads(proc.stdout)
-        flattened: list[dict[str, Any]] = []
-        if isinstance(pages, list):
-            for entry in pages:
-                if isinstance(entry, list):
-                    flattened.extend(x for x in entry if isinstance(x, dict))
-                elif isinstance(entry, dict):
-                    flattened.append(entry)
-        return flattened
+        if proc.returncode == 0:
+            pages = json.loads(proc.stdout)
+            flattened: list[dict[str, Any]] = []
+            if isinstance(pages, list):
+                for entry in pages:
+                    if isinstance(entry, list):
+                        flattened.extend(x for x in entry if isinstance(x, dict))
+                    elif isinstance(entry, dict):
+                        flattened.append(entry)
+            return flattened
 
-    raise RuntimeError("Set GITHUB_TOKEN / GH_TOKEN or authenticate `gh` CLI to use --apply.")
+    all_items: list[dict[str, Any]] = []
+    page = 1
+    while True:
+        url = f"https://api.github.com/repos/{repo}/issues?state=all&per_page=100&page={page}"
+        headers = {
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": user_agent,
+        }
+        if resolved_token:
+            headers["Authorization"] = f"Bearer {resolved_token}"
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            batch = json.loads(resp.read().decode("utf-8"))
+        if not isinstance(batch, list):
+            raise RuntimeError(f"Unexpected GitHub issues payload type: {type(batch).__name__}")
+        all_items.extend(item for item in batch if isinstance(item, dict))
+        if len(batch) < 100:
+            break
+        page += 1
+    return all_items
 
 
 def create_github_issue(repo: str, spec: dict[str, Any], token: str | None = None) -> int:
