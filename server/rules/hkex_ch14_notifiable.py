@@ -335,7 +335,15 @@ def handle_hkex_ch14(arguments: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {
         "ok": True,
         "rule_id": "hkex.mb_ch14.notifiable_size_tests",
-        "verification_tier": "tier2_boundary_swept",
+        "verification_tier": "tier3_lean4_proved",
+        "lean_theorems": [
+            "HKRules.Rules.HKEX.Ch14Notifiable.ch14_ratio_threshold_monotone",
+            "HKRules.Rules.HKEX.Ch14Notifiable.ch14_sub5pct_rounding_immunity",
+            "HKRules.Rules.HKEX.Ch14Notifiable.ch14_vsd_75pct_asymmetry_below_vsa_100pct",
+            "HKRules.Rules.HKEX.Ch14Notifiable.ch14_treasury_shares_sub5pct_triggers_share_transaction",
+            "HKRules.Rules.HKEX.Ch14Notifiable.ch14_fv_disparity_consideration_monotone",
+            "HKRules.Rules.HKEX.Ch14Notifiable.ch14_ordinary_course_revenue_always_exempt",
+        ],
         "regime_applied": (
             "HKEX MB Ch. 14 rr. 14.06-14.07 (post-2024-06-11 treasury shares regime)"
             if tx_date >= treasury_cutoff

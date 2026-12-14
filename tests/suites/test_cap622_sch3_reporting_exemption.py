@@ -147,3 +147,133 @@ def test_cap622_sch3_accounting_pack_cliffs_prorata_and_transitions() -> None:
     finally:
         TELEMETRY.reset()
         RATE_LIMITER.configure(limit_rpm=None)
+
+
+def _resolve_lean_bin():
+    import os
+    from pathlib import Path
+
+    override = os.environ.get("HK_RULES_BIN", "").strip()
+    if override and Path(override).is_file():
+        return Path(override)
+    cand = Path(__file__).resolve().parent.parent.parent / ".lake" / "build" / "bin" / "hk-rules"
+    if cand.is_file():
+        return cand
+    if os.environ.get("HK_RULES_REQUIRE_LEAN") == "1":
+        raise FileNotFoundError(f"Lean binary required by HK_RULES_REQUIRE_LEAN=1 but missing at {cand}")
+    return None
+
+
+def test_cap622_sch3_python_vs_lean_differential_parity() -> None:
+    import json
+    import subprocess
+    import pytest
+
+    binary = _resolve_lean_bin()
+    if binary is None:
+        pytest.skip("Lean binary not built (--fast mode)")
+
+    parity_keys = (
+        "ok",
+        "rule_id",
+        "verification_tier",
+        "eligible",
+        "qualification_route",
+        "member_approval_required",
+        "revenue_prorated_to_12m",
+        "small_2of3_criteria_passed",
+        "eligible_2of3_criteria_passed",
+        "two_year_transition_state",
+        "lean_theorems",
+    )
+
+    private_probes = [
+        # (rev, ast, emp, months, vote_bps, flags_mask)
+        (10_000_000_000, 30_000_000_000, 100, 12, 0, 1 << 5),
+        (10_000_000_001, 30_000_000_000, 100, 12, 0, 1 << 5),
+        (10_000_000_001, 10_000_000_000, 101, 12, 0, 1 << 5),
+        (5_000_000_000, 10_000_000_000, 150, 6, 0, 1 << 5),
+        (5_000_000_001, 10_000_000_000, 150, 6, 0, 1 << 5),
+        (15_000_000_000, 10_000_000_000, 150, 18, 0, (1 << 5) | 1),
+        (15_000_000_001, 10_000_000_000, 150, 18, 0, (1 << 5) | 1),
+        (20_000_000_000, 20_000_000_000, 250, 12, 7499, 1 << 5),
+        (20_000_000_000, 20_000_000_000, 250, 12, 7500, 1 << 5),
+        (20_000_000_000, 20_000_000_000, 250, 12, 7500, (1 << 5) | 1),
+        (20_000_000_000, 20_000_000_000, 250, 12, 9500, (1 << 5) | (1 << 3)),
+        (20_000_000_000, 20_000_000_000, 250, 12, 10000, (1 << 5) | (1 << 3)),
+        (50_000_000_000, 50_000_000_000, 300, 12, 0, (1 << 5) | (1 << 4)),
+        (50_000_000_000, 50_000_000_000, 300, 12, 0, (1 << 5) | (1 << 4) | 1),
+        (50_000_000_000, 50_000_000_000, 300, 12, 0, (1 << 5) | (1 << 4) | (1 << 1)),
+        (8_000_000_000, 8_000_000_000, 120, 12, 0, 0),
+        (8_000_000_000, 8_000_000_000, 120, 12, 0, 1 << 7),
+        (8_000_000_000, 8_000_000_000, 120, 12, 0, (1 << 6) | (1 << 7)),
+        (15_000_000_000, 15_000_000_000, 120, 12, 0, (1 << 6) | (1 << 7)),
+        (15_000_000_000, 15_000_000_000, 120, 12, 0, 1 << 6),
+        (15_000_000_000, 15_000_000_000, 120, 12, 8000, (1 << 6) | (1 << 8)),
+        (1_000_000, 1_000_000, 2, 12, 10000, (1 << 5) | (1 << 2) | (1 << 4)),
+    ]
+
+    for ent, probes in (
+        ("private", private_probes),
+        (
+            "guarantee",
+            [
+                (2_500_000_000, 0, 0, 12, 0, 1 << 5),
+                (2_500_000_001, 0, 0, 12, 0, 1 << 5),
+                (1_250_000_000, 0, 0, 6, 0, (1 << 5) | 1),
+                (1_250_000_001, 0, 0, 6, 0, (1 << 5) | 1),
+                (3_000_000_000, 0, 0, 12, 0, (1 << 6) | (1 << 7)),
+                (3_000_000_000, 0, 0, 12, 0, 1 << 6),
+                (1_000_000, 0, 0, 12, 0, (1 << 5) | (1 << 2)),
+            ],
+        ),
+        (
+            "public_or_other",
+            [
+                (1_000_000, 1_000_000, 1, 12, 10000, 1 << 5),
+                (1_000_000, 1_000_000, 1, 6, 10000, (1 << 5) | (1 << 4)),
+            ],
+        ),
+    ):
+        for rev, ast, emp, months, vote_bps, fmask in probes:
+            py_args = {
+                "entity_type": ent,
+                "annual_revenue_cents": rev,
+                "total_assets_cents": ast,
+                "average_employees": emp,
+                "accounting_period_months": months,
+                "is_group": bool(fmask & 1),
+                "is_member_of_corporate_group": bool(fmask & 2),
+                "is_ineligible_regulated_entity": bool(fmask & 4),
+                "member_approval_voting_bps": vote_bps,
+                "any_member_voted_against_or_objected": bool(fmask & 8),
+                "unanimous_written_member_agreement": bool(fmask & 16),
+                "is_first_financial_year": bool(fmask & 32),
+                "qualified_in_prior_year": bool(fmask & 64),
+                "prior_year_size_met_small": bool(fmask & 128),
+                "prior_year_size_met_eligible": bool(fmask & 256),
+            }
+            py_res = execute_tool("hk_cap622_sch3_reporting_eval", py_args)
+            assert py_res["verification_tier"] == "tier3_lean4_proved"
+            assert len(py_res["lean_theorems"]) == 6
+
+            proc = subprocess.run(
+                [
+                    str(binary),
+                    "cap622-sch3",
+                    ent,
+                    str(rev),
+                    str(ast),
+                    str(emp),
+                    str(months),
+                    str(vote_bps),
+                    str(fmask),
+                ],
+                check=True,
+                text=True,
+                capture_output=True,
+                timeout=10,
+            )
+            ln_res = json.loads(proc.stdout)
+            for k in parity_keys:
+                assert py_res[k] == ln_res[k], f"Mismatch on {k} for ({ent}, rev={rev}, fmask={fmask})"

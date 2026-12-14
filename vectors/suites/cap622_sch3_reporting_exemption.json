@@ -15,7 +15,8 @@
         "eligible": true,
         "qualification_route": "small_private_company",
         "member_approval_required": false,
-        "small_2of3_criteria_passed": 2
+        "small_2of3_criteria_passed": 2,
+        "verification_tier": "tier3_lean4_proved"
       }
     },
     {
@@ -35,7 +36,8 @@
         "eligible": true,
         "qualification_route": "eligible_private_company_s360",
         "member_approval_required": true,
-        "eligible_2of3_criteria_passed": 2
+        "eligible_2of3_criteria_passed": 2,
+        "verification_tier": "tier3_lean4_proved"
       }
     },
     {
@@ -53,7 +55,8 @@
       },
       "expect": {
         "eligible": false,
-        "qualification_route": "disqualified"
+        "qualification_route": "disqualified",
+        "verification_tier": "tier3_lean4_proved"
       }
     },
     {
@@ -70,7 +73,8 @@
       },
       "expect": {
         "eligible": true,
-        "qualification_route": "standalone_private_unanimous_s359_1_b"
+        "qualification_route": "standalone_private_unanimous_s359_1_b",
+        "verification_tier": "tier3_lean4_proved"
       }
     },
     {
@@ -87,7 +91,8 @@
       },
       "expect": {
         "eligible": false,
-        "qualification_route": "disqualified"
+        "qualification_route": "disqualified",
+        "verification_tier": "tier3_lean4_proved"
       }
     },
     {
@@ -106,7 +111,8 @@
       "expect": {
         "eligible": true,
         "qualification_route": "small_private_company",
-        "two_year_transition_state": "retained_under_one_year_grace"
+        "two_year_transition_state": "retained_under_one_year_grace",
+        "verification_tier": "tier3_lean4_proved"
       }
     },
     {
@@ -121,7 +127,8 @@
       "expect": {
         "eligible": true,
         "qualification_route": "small_guarantee_company",
-        "member_approval_required": false
+        "member_approval_required": false,
+        "verification_tier": "tier3_lean4_proved"
       }
     }
   ]

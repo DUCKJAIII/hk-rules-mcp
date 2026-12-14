@@ -140,3 +140,137 @@ def test_hkex_ch14_securities_pack_discovery_and_exact_cross_multiplication_clif
     finally:
         TELEMETRY.reset()
         RATE_LIMITER.configure(limit_rpm=None)
+
+
+def _resolve_lean_bin():
+    import os
+    from pathlib import Path
+
+    override = os.environ.get("HK_RULES_BIN", "").strip()
+    if override and Path(override).is_file():
+        return Path(override)
+    cand = Path(__file__).resolve().parent.parent.parent / ".lake" / "build" / "bin" / "hk-rules"
+    if cand.is_file():
+        return cand
+    if os.environ.get("HK_RULES_REQUIRE_LEAN") == "1":
+        raise FileNotFoundError(f"Lean binary required by HK_RULES_REQUIRE_LEAN=1 but missing at {cand}")
+    return None
+
+
+def test_hkex_ch14_python_vs_lean_differential_parity() -> None:
+    import json
+    import subprocess
+    import pytest
+
+    binary = _resolve_lean_bin()
+    if binary is None:
+        pytest.skip("Lean binary not built (--fast mode)")
+
+    parity_keys = (
+        "ok",
+        "rule_id",
+        "verification_tier",
+        "classification",
+        "is_notifiable",
+        "announcement_required",
+        "circular_required",
+        "shareholders_approval_required",
+        "effective_consideration_cents",
+        "fv_disparity_override_applied",
+        "highest_applicable_ratio",
+        "highest_ratio_bps_floor",
+        "applicable_ratio_count",
+        "exchange_consultation_or_alt_test_note",
+        "ratios",
+        "lean_theorems",
+    )
+
+    den = 100_000_000
+    cases = [
+        # (tx_type, i_ast, s_ast, cons, s_fv, s_rev, i_rev, p_mode, s_prof_py, i_prof_py, n_sh, t_sh, i_sh, flags_mask)
+        ("acquisition", den, 0, 0, 0, 0, 0, 0, None, None, 0, 0, 0, 0),
+        ("acquisition", den, 4_999_999, 3_000_000, 0, 0, 0, 0, None, None, 0, 0, 0, 0),
+        ("acquisition", den, 4_999_999, 3_000_000, 0, 0, 0, 0, None, None, 1, 0, 100_000_000, 0),
+        ("acquisition", den, 4_999_999, 3_000_000, 0, 0, 0, 0, None, None, 0, 2_000_000, 100_000_000, 0),
+        ("acquisition", den, 5_000_000, 3_000_000, 0, 4_000_000, den, 2, 4_000_000, den, 0, 0, 0, 0),
+        ("acquisition", 3, 1, 0, 0, 0, 0, 0, None, None, 0, 0, 0, 0),  # non-divisible 33.3333% (exact_divisible_bps=False)
+        ("acquisition", den, 24_999_999, 24_999_999, 0, 0, 0, 0, None, None, 0, 0, 0, 0),
+        ("acquisition", den, 24_999_999, 25_000_000, 0, 0, 0, 1, -500_000, den, 0, 0, 0, 0),
+        ("acquisition", den, 49_999_999, 10_000_000, 0, 50_000_000, den, 0, None, None, 0, 0, 0, 0),
+        ("acquisition", den, 74_999_999, 50_000_000, 0, 0, 0, 0, None, None, 0, 0, 0, 2),
+        ("acquisition", den, 75_000_000, 50_000_000, 0, 0, 0, 0, None, None, 0, 0, 0, 2),
+        ("acquisition", den, 20_000_000, 30_000_000, 25_000_000, 0, 0, 0, None, None, 0, 0, 0, 1),
+        ("acquisition", den, 20_000_000, 30_000_000, 100_000_000, 0, 0, 0, None, None, 0, 0, 0, 1),
+        ("acquisition", den, 99_999_999, 99_999_999, 0, 0, 0, 2, 120_000_000, den, 0, 0, 0, 4),
+        ("acquisition", den, 10_000_000, 10_000_000, 0, 0, 0, 2, 100_000_000, den, 0, 0, 0, 0),
+        ("acquisition", den, 100_000_000, 30_000_000, 0, 0, 0, 0, None, None, 5_000_000, 2_000_000, 100_000_000, 0),
+        ("acquisition", den, 10_000_000, 10_000_000, 0, 0, 0, 0, None, None, 50_000_000, 50_000_000, 100_000_000, 0),
+        ("acquisition", den, 80_000_000, 80_000_000, 0, 0, 0, 0, None, None, 0, 0, 0, 8),
+        ("disposal", den, 4_999_999, 4_999_999, 0, 0, 0, 0, None, None, 0, 0, 0, 0),
+        ("disposal", den, 5_000_000, 4_000_000, 0, 0, 0, 0, None, None, 0, 0, 0, 0),
+        ("disposal", den, 24_999_999, 24_999_999, 0, 0, 0, 0, None, None, 0, 0, 0, 0),
+        ("disposal", den, 25_000_000, 10_000_000, 0, 5_000_000, 0, 0, None, None, 0, 0, 0, 0),
+        ("disposal", den, 74_999_999, 70_000_000, 0, 0, 0, 0, None, None, 0, 0, 0, 0),
+        ("disposal", den, 75_000_000, 70_000_000, 0, 0, 0, 0, None, None, 0, 0, 0, 0),
+        ("disposal", den, 100_000_000, 100_000_000, 0, 0, 0, 0, None, None, 0, 0, 0, 0),
+        ("disposal", den, 90_000_000, 90_000_000, 0, 0, 0, 0, None, None, 0, 0, 0, 8),
+    ]
+
+    for tx_type, i_ast, s_ast, cons, s_fv, s_rev, i_rev, p_mode, s_prof_py, i_prof_py, n_sh, t_sh, i_sh, fmask in cases:
+        py_args = {
+            "transaction_type": tx_type,
+            "transaction_date": "2026-10-15",
+            "subject_assets_cents": s_ast,
+            "issuer_total_assets_cents": i_ast,
+            "consideration_cents": cons,
+            "issuer_market_cap_5d_avg_cents": den,
+            "subject_asset_fair_value_cents": s_fv,
+            "has_significant_fv_disparity": bool(fmask & 1),
+            "subject_revenue_cents": s_rev,
+            "issuer_revenue_cents": i_rev,
+            "revenue_not_applicable": bool(fmask & 2),
+            "profits_ratio_disregarded_anomalous": bool(fmask & 4),
+            "consideration_shares_issued": n_sh,
+            "treasury_shares_transferred": t_sh,
+            "issuer_issued_shares_excl_treasury": i_sh,
+            "is_ordinary_course_revenue_nature": bool(fmask & 8),
+        }
+        if s_prof_py is not None and i_prof_py is not None:
+            py_args["subject_profits_cents"] = s_prof_py
+            py_args["issuer_profits_cents"] = i_prof_py
+
+        py_res = execute_tool("hk_hkex_ch14_notifiable_eval", py_args)
+        assert py_res["verification_tier"] == "tier3_lean4_proved"
+        assert len(py_res["lean_theorems"]) == 6
+
+        s_prof_nat = max(0, s_prof_py) if s_prof_py is not None else 0
+        i_prof_nat = max(0, i_prof_py) if i_prof_py is not None else 0
+        proc = subprocess.run(
+            [
+                str(binary),
+                "hkex-ch14",
+                tx_type,
+                "2026-10-15",
+                str(s_ast),
+                str(i_ast),
+                str(cons),
+                str(den),
+                str(s_fv),
+                str(s_rev),
+                str(i_rev),
+                str(p_mode),
+                str(s_prof_nat),
+                str(i_prof_nat),
+                str(n_sh),
+                str(t_sh),
+                str(i_sh),
+                str(fmask),
+            ],
+            check=True,
+            text=True,
+            capture_output=True,
+            timeout=10,
+        )
+        ln_res = json.loads(proc.stdout)
+        for k in parity_keys:
+            assert py_res[k] == ln_res[k], f"Mismatch on {k} for case {tx_type} s_ast={s_ast} fmask={fmask}"

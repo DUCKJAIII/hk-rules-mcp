@@ -171,7 +171,15 @@ def handle_cap622_sch3(arguments: dict[str, Any]) -> dict[str, Any]:
     base_out: dict[str, Any] = {
         "ok": True,
         "rule_id": "cap622.sch3.reporting_exemption",
-        "verification_tier": "tier2_boundary_swept",
+        "verification_tier": "tier3_lean4_proved",
+        "lean_theorems": [
+            "HKRules.Rules.Cap622.Sch3Reporting.sch3_regulated_or_public_always_ineligible",
+            "HKRules.Rules.Cap622.Sch3Reporting.sch3_small_private_antitone_in_metrics",
+            "HKRules.Rules.Cap622.Sch3Reporting.sch3_small_size_implies_eligible_size",
+            "HKRules.Rules.Cap622.Sch3Reporting.sch3_s360_single_objection_blocks_eligible_route",
+            "HKRules.Rules.Cap622.Sch3Reporting.sch3_s359_1_b_blocked_for_group_members",
+            "HKRules.Rules.Cap622.Sch3Reporting.sch3_two_year_grace_retains_single_spike_year",
+        ],
         "regime_applied": "Companies Ordinance (Cap. 622) ss. 359-366A & Schedule 3 reporting exemption",
         "entity_type": entity_type,
         "is_group": is_group,
@@ -191,6 +199,9 @@ def handle_cap622_sch3(arguments: dict[str, Any]) -> dict[str, Any]:
             "eligible": False,
             "qualification_route": "disqualified",
             "member_approval_required": False,
+            "small_2of3_criteria_passed": 0,
+            "eligible_2of3_criteria_passed": 0,
+            "two_year_transition_state": "disqualified",
             "disqualification_reasons": [reason],
         }
 
@@ -219,6 +230,8 @@ def handle_cap622_sch3(arguments: dict[str, Any]) -> dict[str, Any]:
             "qualification_route": (
                 "small_guarantee_group" if (gate_ok and is_group) else ("small_guarantee_company" if gate_ok else "disqualified")
             ),
+            "small_2of3_criteria_passed": 0,
+            "eligible_2of3_criteria_passed": 0,
             "current_year_small_size_met": curr_guar_ok,
             "two_year_transition_state": transition_state,
             "member_approval_required": False,
