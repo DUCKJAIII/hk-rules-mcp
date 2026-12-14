@@ -1,4 +1,4 @@
-"""Tests for live Tier 1/Tier 2 Lean 4 Pages links, roadmap_issues.json 21-issue overlay, and idempotent backlog issue sync."""
+"""Tests for live Tier 1/Tier 2 Lean 4 Pages links, roadmap_issues.json 31-issue overlay, Wave 3 unclaimed->open auto-promotion, and idempotent backlog issue sync."""
 
 from __future__ import annotations
 
@@ -45,6 +45,19 @@ EXPECTED_21_LEAN_ISSUES: dict[str, int] = {
     "cap112_ufe_2026": 93,
 }
 
+EXPECTED_10_WAVE3_PYTHON_ISSUES: dict[str, int] = {
+    "hkex_ch14a_connected": 95,
+    "cap571n_sfc_frr": 96,
+    "cap282_ec_caps": 97,
+    "cap622_consolidation_distributable": 98,
+    "cap112_beps_hkmtt_2025": 99,
+    "cap380_pwif_exgratia": 100,
+    "hkma_mortgage_ltv_dsr": 101,
+    "cap571d_pi_private_placement": 102,
+    "new_cies_2026": 103,
+    "cap91_legal_aid_means": 104,
+}
+
 
 def _extract_card_by_title(index_html: str, title_en: str) -> str:
     escaped_title = html.escape(title_en)
@@ -54,7 +67,7 @@ def _extract_card_by_title(index_html: str, title_en: str) -> str:
     raise AssertionError(f"Could not find roadmap card for {title_en!r}")
 
 
-def _build_full_current_wave_roadmap(base_roadmap: dict[str, Any]) -> dict[str, Any]:
+def _build_full_current_and_wave3_roadmap(base_roadmap: dict[str, Any]) -> dict[str, Any]:
     wave_rm = copy.deepcopy(base_roadmap)
     if not any(p["id"] == "agent_economics" for p in wave_rm["pillars"]):
         wave_rm["pillars"].append(
@@ -90,11 +103,49 @@ def _build_full_current_wave_roadmap(base_roadmap: dict[str, Any]) -> dict[str, 
                     "mcp_tool": tool,
                 }
             )
+            existing_ids.add(mod_id)
+
     for mod in wave_rm["modules"]:
         if mod["id"] in EXPECTED_21_LEAN_ISSUES:
             mod["status"] = "live"
             mod["stages"] = {"vectors": "done", "fact_pin": "done", "python": "done", "lean4": "open"}
             mod["needs_roles"] = ["lean4"]
+
+    wave3_unclaimed_modules = [
+        ("hkex_ch14a_connected", "securities", "HKEX MB Ch. 14A", "https://en-rules.hkex.com.hk/"),
+        ("cap571n_sfc_frr", "securities", "Cap. 571N", "https://www.elegislation.gov.hk/hk/cap571N"),
+        ("cap282_ec_caps", "employment", "Cap. 282", "https://www.elegislation.gov.hk/hk/cap282"),
+        ("cap622_consolidation_distributable", "accounting", "Cap. 622 Pt. 6 & s.379", "https://www.elegislation.gov.hk/hk/cap622"),
+        ("cap112_beps_hkmtt_2025", "tax", "Cap. 112 Pt. 4AA", "https://www.ird.gov.hk/eng/tax/bus_beps.htm"),
+        ("cap380_pwif_exgratia", "employment", "Cap. 380", "https://www.elegislation.gov.hk/hk/cap380"),
+        ("hkma_mortgage_ltv_dsr", "public_gates", "HKMA / HKMC MIP", "https://www.hkma.gov.hk/eng/"),
+        ("cap571d_pi_private_placement", "securities", "Cap. 571D / Cap. 32 Sch. 17", "https://www.elegislation.gov.hk/hk/cap571D"),
+        ("new_cies_2026", "immigration", "New CIES 2026", "https://www.newcies.gov.hk/en/"),
+        ("cap91_legal_aid_means", "public_gates", "Cap. 91 / Cap. 91B", "https://www.lad.gov.hk/eng/las/overview.html"),
+    ]
+    for mod_id, pillar, cap, src in wave3_unclaimed_modules:
+        if mod_id not in existing_ids:
+            wave_rm["modules"].append(
+                {
+                    "id": mod_id,
+                    "pillar": pillar,
+                    "cap": cap,
+                    "effective": "2026",
+                    "status": "unclaimed",
+                    "tier": "Tier 2 · Boundary Swept",
+                    "title_en": f"{cap} ({mod_id})",
+                    "title_zh": f"{cap} ({mod_id})",
+                    "summary_en": f"Clean-room statutory evaluator for {mod_id}.",
+                    "summary_zh": f"{mod_id} 法例評估器。",
+                    "stages": {"vectors": "open", "fact_pin": "open", "python": "open", "lean4": "open"},
+                    "needs_roles": ["vectors", "fact_pin", "python"],
+                    "trap_en": f"Boundary threshold trap for {mod_id}.",
+                    "trap_zh": f"{mod_id} 門檻盲點。",
+                    "source_hint": src,
+                }
+            )
+            existing_ids.add(mod_id)
+
     return wave_rm
 
 
@@ -108,29 +159,34 @@ def test_sync_backlog_issues_ast_zero_floats_and_stdlib_only() -> None:
             raise AssertionError(f"float() reference found in sync_backlog_issues.py line {node.lineno}")
 
 
-def test_committed_roadmap_issues_overlay_maps_all_21_live_lean_issues() -> None:
+def test_committed_roadmap_issues_overlay_maps_all_31_live_open_issues() -> None:
     overlay_doc = json.loads((REPO_ROOT / "roadmap_issues.json").read_text(encoding="utf-8"))
     assert overlay_doc["schema_version"] == "1.0.0"
-    actual_map = {mod_id: entry["lean_issue"] for mod_id, entry in overlay_doc["issues"].items()}
-    assert len(actual_map) == 21
-    assert actual_map == EXPECTED_21_LEAN_ISSUES
+    issues_obj = overlay_doc["issues"]
+    assert len(issues_obj) == 31
+
+    actual_lean_map = {mod_id: entry["lean_issue"] for mod_id, entry in issues_obj.items() if "lean_issue" in entry}
+    actual_py_map = {mod_id: entry["issue"] for mod_id, entry in issues_obj.items() if "issue" in entry}
+    assert len(actual_lean_map) == 21
+    assert len(actual_py_map) == 10
+    assert actual_lean_map == EXPECTED_21_LEAN_ISSUES
+    assert actual_py_map == EXPECTED_10_WAVE3_PYTHON_ISSUES
 
     base_roadmap = json.loads((REPO_ROOT / "roadmap.json").read_text(encoding="utf-8"))
-    wave_roadmap = _build_full_current_wave_roadmap(base_roadmap)
+    wave3_roadmap = _build_full_current_and_wave3_roadmap(base_roadmap)
 
-    # With all 21 live Lean 4 issues mapped in roadmap_issues.json, 0 current-wave specs remain unfiled
-    remaining_specs = sync_backlog.collect_backlog_specs(wave_roadmap, overlay_doc)
+    # With all 31 active open issues mapped in roadmap_issues.json, 0 specs remain unfiled across both waves
+    remaining_specs = sync_backlog.collect_backlog_specs(wave3_roadmap, overlay_doc)
     assert remaining_specs == []
 
-    # Without the overlay, collect_backlog_specs emits all 21 Lean 4 specs and match_existing_issues
-    # matches all 21 open issues (#72 markerless fallback + #74-#93 HTML markers) with 0 to_create
-    raw_wave_specs = sync_backlog.collect_backlog_specs(wave_roadmap, {})
-    assert len(raw_wave_specs) == 21
+    # Without the overlay, collect_backlog_specs emits all 31 specs (21 lean4 + 10 python) and
+    # match_existing_issues reconciles all 31 open issues (#72, #74-#93, #95-#104) with 0 to_create
+    raw_wave_specs = sync_backlog.collect_backlog_specs(wave3_roadmap, {})
+    assert len(raw_wave_specs) == 31
     for sp in raw_wave_specs:
-        assert sp["track"] == "lean4"
         sync_backlog.validate_issue_spec_hygiene(sp)
 
-    live_21_github_issues: list[dict[str, Any]] = [
+    live_31_github_issues: list[dict[str, Any]] = [
         {
             "number": 72,
             "state": "open",
@@ -141,7 +197,7 @@ def test_committed_roadmap_issues_overlay_maps_all_21_live_lean_issues() -> None
     for mod_id, issue_num in sorted(EXPECTED_21_LEAN_ISSUES.items(), key=lambda kv: kv[1]):
         if issue_num == 72:
             continue
-        live_21_github_issues.append(
+        live_31_github_issues.append(
             {
                 "number": issue_num,
                 "state": "open",
@@ -149,17 +205,84 @@ def test_committed_roadmap_issues_overlay_maps_all_21_live_lean_issues() -> None
                 "body": f"Voluntary unpaid MIT open-source proof scope.\n\n<!-- hk-rules-backlog: {mod_id}:lean4 -->\n",
             }
         )
+    for mod_id, issue_num in sorted(EXPECTED_10_WAVE3_PYTHON_ISSUES.items(), key=lambda kv: kv[1]):
+        live_31_github_issues.append(
+            {
+                "number": issue_num,
+                "state": "open",
+                "title": f"[Good First Issue] Wave 3 Pure-Python Statutory Rule ({mod_id})",
+                "body": f"Voluntary unpaid MIT open-source rule scope.\n\n<!-- hk-rules-backlog: {mod_id}:python -->\n",
+            }
+        )
 
-    matched, to_create = sync_backlog.match_existing_issues(raw_wave_specs, live_21_github_issues)
+    matched, to_create = sync_backlog.match_existing_issues(raw_wave_specs, live_31_github_issues)
     assert to_create == []
-    assert len(matched) == 21
+    assert len(matched) == 31
     assert {mod_id: num for (mod_id, trk), num in matched.items() if trk == "lean4"} == EXPECTED_21_LEAN_ISSUES
+    assert {mod_id: num for (mod_id, trk), num in matched.items() if trk == "python"} == EXPECTED_10_WAVE3_PYTHON_ISSUES
+
+
+def test_emit_pages_auto_promotes_unclaimed_wave3_chapter_with_overlaid_issue(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    baseline_html = emit_pages.build_outputs()["index.html"]
+    base_open_match = re.search(r"Open Issues \((\d+)\)", baseline_html)
+    base_unclaimed_match = re.search(r"Unclaimed Atlas \((\d+)\)", baseline_html)
+    assert base_open_match is not None and base_unclaimed_match is not None
+    base_open_count = int(base_open_match.group(1))
+    base_unclaimed_count = int(base_unclaimed_match.group(1))
+
+    base_roadmap = json.loads((REPO_ROOT / "roadmap.json").read_text(encoding="utf-8"))
+    wave3_roadmap = copy.deepcopy(base_roadmap)
+    wave3_roadmap["modules"].append(
+        {
+            "id": "hkex_ch14a_connected",
+            "pillar": "securities",
+            "cap": "HKEX MB Ch. 14A",
+            "effective": "2026",
+            "status": "unclaimed",
+            "tier": "Tier 2 · Boundary Swept",
+            "title_en": "HKEX Chapter 14A Connected Transactions De Minimis & Partial-Exemption Gates",
+            "title_zh": "港交所《上市規則》第 14A 章關連交易最低豁免及部分豁免門檻",
+            "summary_en": "Evaluates 0.1% / 1% / 5% connected-person & controller de minimis HK$3M/HK$10M gates.",
+            "summary_zh": "評估第 14A 章關連人士與控權人 0.1% / 1% / 5% 及 HK$300 萬／HK$1,000 萬豁免門檻。",
+            "stages": {"vectors": "open", "fact_pin": "open", "python": "open", "lean4": "open"},
+            "needs_roles": ["vectors", "fact_pin", "python"],
+            "trap_en": "LLMs miss the HK$3,000,000 de minimis floor and consideration-ratio exclusion.",
+            "trap_zh": "大模型常忽略 HK$300 萬全免門檻及代價比率豁除規定。",
+            "source_hint": "https://en-rules.hkex.com.hk/rulebook/chapter-14a-equity-securities-connected-transactions",
+        }
+    )
+
+    rm_file = tmp_path / "roadmap.json"
+    rm_file.write_text(json.dumps(wave3_roadmap, ensure_ascii=False, indent=2), encoding="utf-8")
+    monkeypatch.setattr(emit_pages, "ROADMAP_PATH", rm_file)
+
+    outputs = emit_pages.build_outputs()
+    emit_pages.validate_compiled_outputs(outputs)
+    rendered_html = outputs["index.html"]
+
+    card = _extract_card_by_title(
+        rendered_html,
+        "HKEX Chapter 14A Connected Transactions De Minimis & Partial-Exemption Gates",
+    )
+    assert "data-roadmap-status='open'" in card
+    assert "<span class='lang-en'>Open · #95</span><span class='lang-zh'>開放中 · #95</span>" in card
+    assert "https://github.com/DUCKJAIII/hk-rules-mcp/issues/95" in card
+    assert ">Issue #95 ↗</a>" in card
+    assert "Claim Chapter ↗" not in card
+    assert "status-unclaimed" not in card
+
+    # Progress bar and pillar dot also reflect status == "open" rather than "unclaimed"
+    assert f"Open Issues ({base_open_count + 1})" in rendered_html
+    assert f"Unclaimed Atlas ({base_unclaimed_count})" in rendered_html
+    assert "<span class='pillar-dot open' title='HKEX MB Ch. 14A'></span>" in rendered_html
 
 
 def test_emit_pages_live_tier1_tier2_lean4_links_and_tier3_exclusion(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # A. Default committed roadmap + 21-issue overlay renders live Lean 4 #<N> links across mapped live cards
+    # A. Default committed roadmap + 31-issue overlay renders live Lean 4 #<N> links across mapped live cards
     default_outputs = emit_pages.build_outputs()
     emit_pages.validate_compiled_outputs(default_outputs)
     default_html = default_outputs["index.html"]
@@ -299,7 +422,7 @@ def test_collect_backlog_specs_and_hygiene_validation(
     roadmap = json.loads((REPO_ROOT / "roadmap.json").read_text(encoding="utf-8"))
     overlay = json.loads((REPO_ROOT / "roadmap_issues.json").read_text(encoding="utf-8"))
 
-    # With populated 21-issue overlay on main's roadmap.json, 0 lean4 specs remain unmapped
+    # With populated 31-issue overlay on main's roadmap.json, 0 lean4 specs remain unmapped
     specs_with_overlay = sync_backlog.collect_backlog_specs(roadmap, overlay)
     assert [s for s in specs_with_overlay if s["track"] == "lean4"] == []
 

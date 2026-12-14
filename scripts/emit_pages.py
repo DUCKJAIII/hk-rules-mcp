@@ -433,6 +433,8 @@ def build_roadmap_board_html() -> str:
         for field in ("issue", "lean_issue", "secondary_issue"):
             if field not in m_copy and field in overlay_fields:
                 m_copy[field] = overlay_fields[field]
+        if m_copy.get("status") == "unclaimed" and "issue" in m_copy:
+            m_copy["status"] = "open"
         modules.append(m_copy)
     repo_url = roadmap.get("repository", "https://github.com/DUCKJAIII/hk-rules-mcp").rstrip("/")
     total = len(modules)
@@ -562,27 +564,6 @@ def build_roadmap_board_html() -> str:
                 )
             actions_html = "".join(action_parts)
         elif status == "open":
-            pill_html = (
-                f"<span class='status-pill status-open'>"
-                f"<span class='lang-en'>Open · #{m['issue']}</span>"
-                f"<span class='lang-zh'>開放中 · #{m['issue']}</span>"
-                f"</span>"
-            )
-            action_parts = [
-                f"<a href='{repo_url}/issues/{m['issue']}' target='_blank' rel='noopener' class='btn btn-primary btn-sm'>Issue #{m['issue']} ↗</a>"
-            ]
-            if "lean_issue" in m:
-                action_parts.append(
-                    f"<a href='{repo_url}/issues/{m['lean_issue']}' target='_blank' rel='noopener' class='btn btn-ghost btn-sm'>"
-                    f"<span class='lang-en'>Lean 4 #{m['lean_issue']} ↗</span>"
-                    f"<span class='lang-zh'>Lean 4 #{m['lean_issue']} ↗</span></a>"
-                )
-            if "secondary_issue" in m:
-                action_parts.append(
-                    f"<a href='{repo_url}/issues/{m['secondary_issue']}' target='_blank' rel='noopener' class='btn btn-ghost btn-sm'>Issue #{m['secondary_issue']} ↗</a>"
-                )
-            actions_html = "".join(action_parts)
-        elif status == "unclaimed" and "issue" in m:
             pill_html = (
                 f"<span class='status-pill status-open'>"
                 f"<span class='lang-en'>Open · #{m['issue']}</span>"
