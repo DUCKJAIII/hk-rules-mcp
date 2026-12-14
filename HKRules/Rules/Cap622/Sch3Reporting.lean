@@ -37,6 +37,26 @@ def Sch3EntityType.toSlug : Sch3EntityType → String
   | .guaranteeCo => "guarantee"
   | .publicOrOther => "public_or_other"
 
+inductive PriorQualRoute where
+  | none
+  | smallPrivate
+  | eligiblePrivate
+  | smallGuarantee
+  | unanimousS359_1_b
+  deriving Repr, DecidableEq
+
+def priorRouteQualifiesSmall : PriorQualRoute → Bool
+  | .smallPrivate => true
+  | _ => false
+
+def priorRouteQualifiesEligible : PriorQualRoute → Bool
+  | .eligiblePrivate => true
+  | _ => false
+
+def priorRouteQualifiesGuarantee : PriorQualRoute → Bool
+  | .smallGuarantee => true
+  | _ => false
+
 def twoYearSizeGate (isFirstYear qualifiedPrior priorMet currMet : Bool) : Bool × String :=
   if isFirstYear then
     (currMet, if currMet then "first_year_pass" else "first_year_fail")
@@ -79,7 +99,7 @@ structure Sch3Input where
   anyMemberVotedAgainstOrObjected : Bool := false
   unanimousWrittenMemberAgreement : Bool := false
   isFirstFinancialYear : Bool := true
-  qualifiedInPriorYear : Bool := false
+  priorYearQualificationRoute : PriorQualRoute := .none
   priorYearSizeMetSmall : Bool := false
   priorYearSizeMetEligible : Bool := false
   deriving Repr, DecidableEq
@@ -142,7 +162,7 @@ def evalCap622Sch3 (inp : Sch3Input) : Sch3Result :=
     | .guaranteeCo =>
       let currGuarOk := decide (inp.annualRevenueCents * standardFyMonths ≤ smallGuaranteeRevMaxCents * months)
       let (gateOk, transState) :=
-        twoYearSizeGate inp.isFirstFinancialYear inp.qualifiedInPriorYear inp.priorYearSizeMetSmall currGuarOk
+        twoYearSizeGate inp.isFirstFinancialYear (priorRouteQualifiesGuarantee inp.priorYearQualificationRoute) inp.priorYearSizeMetSmall currGuarOk
       let route :=
         if gateOk && inp.isGroup then "small_guarantee_group"
         else if gateOk then "small_guarantee_company"
@@ -173,9 +193,9 @@ def evalCap622Sch3 (inp : Sch3Input) : Sch3Result :=
       let eCount := eligiblePassedCount inp.annualRevenueCents inp.totalAssetsCents inp.averageEmployees months
       let currEligOk := decide (eCount ≥ 2)
       let (smallGateOk, smallTrans) :=
-        twoYearSizeGate inp.isFirstFinancialYear inp.qualifiedInPriorYear inp.priorYearSizeMetSmall currSmallOk
+        twoYearSizeGate inp.isFirstFinancialYear (priorRouteQualifiesSmall inp.priorYearQualificationRoute) inp.priorYearSizeMetSmall currSmallOk
       let (eligGateOk, eligTrans) :=
-        twoYearSizeGate inp.isFirstFinancialYear inp.qualifiedInPriorYear priorElig currEligOk
+        twoYearSizeGate inp.isFirstFinancialYear (priorRouteQualifiesEligible inp.priorYearQualificationRoute) priorElig currEligOk
       let s360Ok := decide (inp.memberApprovalVotingBps ≥ eligibleMinVotingBps) && (!inp.anyMemberVotedAgainstOrObjected)
       let s359_1_bOk := inp.unanimousWrittenMemberAgreement && (!inCorpGroup)
       if smallGateOk then
@@ -388,5 +408,16 @@ theorem sch3_s359_1_b_blocked_for_group_members
 theorem sch3_two_year_grace_retains_single_spike_year (currMet : Bool) :
     (twoYearSizeGate false true true currMet).1 = true := by
   cases currMet <;> rfl
+
+/--
+  Cap. 622 ss. 361-366 route-specific prior qualification theorem:
+  A private company that did not qualify under the Small Private route in the prior year
+  cannot enter the Small Private route in year 1 of meeting HK$100M size (`priorYearSizeMetSmall = false`).
+-/
+theorem sch3_non_small_prior_route_requires_two_consecutive_years
+    (route : PriorQualRoute) (currMet : Bool)
+    (hNotSmall : route ≠ .smallPrivate) :
+    (twoYearSizeGate false (priorRouteQualifiesSmall route) false currMet).1 = false := by
+  cases route <;> cases currMet <;> simp_all [priorRouteQualifiesSmall, twoYearSizeGate]
 
 end HKRules.Rules.Cap622.Sch3Reporting

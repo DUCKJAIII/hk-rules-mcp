@@ -8,6 +8,7 @@ from server.rules import fact_pin_for, load_fact_json, req_bool, req_enum, req_i
 
 PACK = "accounting"
 ENTITY_TYPES = ("private", "guarantee", "public_or_other")
+PRIOR_QUAL_ROUTES = ("none", "small_private", "eligible_private", "small_guarantee", "unanimous_s359_1_b")
 
 STATUTORY_CUTOFFS: dict[str, str] = {
     "cap622_sch3_mixed_group_amendment": "2019-02-01",
@@ -91,10 +92,14 @@ TOOLS: list[dict[str, Any]] = [
                     "default": True,
                     "description": "True for the company's first financial year; False triggers 2-consecutive-year entry/exit rules (ss. 361-366).",
                 },
-                "qualified_in_prior_year": {
-                    "type": "boolean",
-                    "default": False,
-                    "description": "When is_first_financial_year=False, True if the company/group qualified for reporting exemption last year.",
+                "prior_year_qualification_route": {
+                    "type": "string",
+                    "enum": list(PRIOR_QUAL_ROUTES),
+                    "default": "none",
+                    "description": (
+                        "When is_first_financial_year=False, the route under which the company/group qualified in the "
+                        "prior financial year: 'none', 'small_private', 'eligible_private', 'small_guarantee', or 'unanimous_s359_1_b'."
+                    ),
                 },
                 "prior_year_size_met_small": {
                     "type": "boolean",
@@ -138,7 +143,8 @@ def handle_cap622_sch3(arguments: dict[str, Any]) -> dict[str, Any]:
     months = req_int(arguments, "accounting_period_months", default=12, min_val=1, max_val=18)
 
     is_group = req_bool(arguments, "is_group", default=False)
-    in_corp_group = is_group or req_bool(arguments, "is_member_of_corporate_group", default=False)
+    is_corp_group_member = req_bool(arguments, "is_member_of_corporate_group", default=False)
+    in_corp_group = is_group or is_corp_group_member
     is_regulated = req_bool(arguments, "is_ineligible_regulated_entity", default=False)
 
     vote_bps = req_int(arguments, "member_approval_voting_bps", default=0, min_val=0, max_val=10_000)
@@ -146,9 +152,14 @@ def handle_cap622_sch3(arguments: dict[str, Any]) -> dict[str, Any]:
     unanimous_written = req_bool(arguments, "unanimous_written_member_agreement", default=False)
 
     is_first_yr = req_bool(arguments, "is_first_financial_year", default=True)
-    qual_prior = req_bool(arguments, "qualified_in_prior_year", default=False)
+    prior_route = req_enum(arguments, "prior_year_qualification_route", PRIOR_QUAL_ROUTES, default="none")
     prior_small = req_bool(arguments, "prior_year_size_met_small", default=False)
-    prior_eligible = prior_small or req_bool(arguments, "prior_year_size_met_eligible", default=False)
+    prior_elig_raw = req_bool(arguments, "prior_year_size_met_eligible", default=False)
+    prior_eligible = prior_small or prior_elig_raw
+
+    qualified_prior_guar = prior_route == "small_guarantee"
+    qualified_prior_small = prior_route == "small_private"
+    qualified_prior_elig = prior_route == "eligible_private"
 
     if entity_type == "private":
         if "total_assets_cents" not in arguments or arguments["total_assets_cents"] is None:
@@ -179,6 +190,7 @@ def handle_cap622_sch3(arguments: dict[str, Any]) -> dict[str, Any]:
             "HKRules.Rules.Cap622.Sch3Reporting.sch3_s360_single_objection_blocks_eligible_route",
             "HKRules.Rules.Cap622.Sch3Reporting.sch3_s359_1_b_blocked_for_group_members",
             "HKRules.Rules.Cap622.Sch3Reporting.sch3_two_year_grace_retains_single_spike_year",
+            "HKRules.Rules.Cap622.Sch3Reporting.sch3_non_small_prior_route_requires_two_consecutive_years",
         ],
         "regime_applied": "Companies Ordinance (Cap. 622) ss. 359-366A & Schedule 3 reporting exemption",
         "entity_type": entity_type,
@@ -212,7 +224,7 @@ def handle_cap622_sch3(arguments: dict[str, Any]) -> dict[str, Any]:
         curr_guar_ok = (rev_cents * std_months) <= (guar_rev_cap * months)
         gate_ok, transition_state = _two_year_size_gate(
             is_first_year=is_first_yr,
-            qualified_prior=qual_prior,
+            qualified_prior=qualified_prior_guar,
             prior_met=prior_small,
             curr_met=curr_guar_ok,
         )
@@ -256,13 +268,13 @@ def handle_cap622_sch3(arguments: dict[str, Any]) -> dict[str, Any]:
 
     small_gate_ok, small_transition = _two_year_size_gate(
         is_first_year=is_first_yr,
-        qualified_prior=qual_prior,
+        qualified_prior=qualified_prior_small,
         prior_met=prior_small,
         curr_met=curr_small_ok,
     )
     elig_gate_ok, elig_transition = _two_year_size_gate(
         is_first_year=is_first_yr,
-        qualified_prior=qual_prior,
+        qualified_prior=qualified_prior_elig,
         prior_met=prior_eligible,
         curr_met=curr_elig_ok,
     )

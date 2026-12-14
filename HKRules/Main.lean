@@ -607,13 +607,20 @@ private def evalHkexCh14Cli
   ]
 
 private def evalCap622Sch3Cli
-    (entStr : String)
+    (entStr priorRouteStr : String)
     (rev ast emp months voteBps flagsMask : Nat) : String :=
   let fbit (k : Nat) : Bool := ((flagsMask >>> k) &&& 1) == 1
   let ent : Sch3EntityType :=
     if entStr == "private" then .privateCo
     else if entStr == "guarantee" then .guaranteeCo
     else .publicOrOther
+  let priorRoute : PriorQualRoute :=
+    match priorRouteStr with
+    | "small_private" => .smallPrivate
+    | "eligible_private" => .eligiblePrivate
+    | "small_guarantee" => .smallGuarantee
+    | "unanimous_s359_1_b" => .unanimousS359_1_b
+    | _ => .none
   let inp : Sch3Input := {
     entityType := ent
     annualRevenueCents := rev
@@ -627,7 +634,8 @@ private def evalCap622Sch3Cli
     anyMemberVotedAgainstOrObjected := fbit 3
     unanimousWrittenMemberAgreement := fbit 4
     isFirstFinancialYear := fbit 5
-    qualifiedInPriorYear := fbit 6
+    -- bit 6 reserved (formerly qualifiedInPriorYear, superseded by priorYearQualificationRoute)
+    priorYearQualificationRoute := priorRoute
     priorYearSizeMetSmall := fbit 7
     priorYearSizeMetEligible := fbit 8
   }
@@ -649,7 +657,8 @@ private def evalCap622Sch3Cli
       jStr "HKRules.Rules.Cap622.Sch3Reporting.sch3_small_size_implies_eligible_size",
       jStr "HKRules.Rules.Cap622.Sch3Reporting.sch3_s360_single_objection_blocks_eligible_route",
       jStr "HKRules.Rules.Cap622.Sch3Reporting.sch3_s359_1_b_blocked_for_group_members",
-      jStr "HKRules.Rules.Cap622.Sch3Reporting.sch3_two_year_grace_retains_single_spike_year"
+      jStr "HKRules.Rules.Cap622.Sch3Reporting.sch3_two_year_grace_retains_single_spike_year",
+      jStr "HKRules.Rules.Cap622.Sch3Reporting.sch3_non_small_prior_route_requires_two_consecutive_years"
     ])
   ]
 
@@ -728,9 +737,10 @@ def main (args : List String) : IO UInt32 := do
       ((String.toNat? iSh).getD 0)
       ((String.toNat? flagsStr).getD 0))
     return 0
-  | ["cap622-sch3", entStr, revStr, astStr, empStr, mStr, voteStr, flagsStr] =>
+  | ["cap622-sch3", entStr, priorRouteStr, revStr, astStr, empStr, mStr, voteStr, flagsStr] =>
     IO.println (evalCap622Sch3Cli
       entStr
+      priorRouteStr
       ((String.toNat? revStr).getD 0)
       ((String.toNat? astStr).getD 0)
       ((String.toNat? empStr).getD 0)
@@ -745,5 +755,5 @@ def main (args : List String) : IO UInt32 := do
     IO.println "{\"name\": \"hk-rules-mcp\", \"version\": \"0.1.0\", \"lean\": \"4.36.0\"}"
     return 0
   | _ =>
-    IO.eprintln "Usage: hk-rules <stamp|emp468|carry2026|tax|tax-joint|nar1|stamping30d|visa|dps|roundtrip2026|sample-grid|version> ..."
+    IO.eprintln "Usage: hk-rules <stamp|emp468|carry2026|tax|tax-joint|nar1|stamping30d|visa|dps|roundtrip2026|hkex-ch14|cap622-sch3|sample-grid|version> ..."
     return 1

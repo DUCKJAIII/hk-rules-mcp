@@ -67,3 +67,4 @@ import HKRules
 #print axioms HKRules.Rules.Cap622.Sch3Reporting.sch3_s360_single_objection_blocks_eligible_route
 #print axioms HKRules.Rules.Cap622.Sch3Reporting.sch3_s359_1_b_blocked_for_group_members
 #print axioms HKRules.Rules.Cap622.Sch3Reporting.sch3_two_year_grace_retains_single_spike_year
+#print axioms HKRules.Rules.Cap622.Sch3Reporting.sch3_non_small_prior_route_requires_two_consecutive_years

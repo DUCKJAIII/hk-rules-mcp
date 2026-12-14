@@ -74,25 +74,29 @@ def test_cap622_sch3_accounting_pack_cliffs_prorata_and_transitions() -> None:
             assert r["revenue_prorated_to_12m"] is True
             assert r["eligible"] is expected_ok
 
-        # 5. Two-consecutive-year entry & exit matrix (ss. 361-366)
+        # 5. Two-consecutive-year entry & exit matrix (ss. 361-366) + cross-route regression checks
         transition_cases = [
-            # (qualified_prior, prior_small, curr_rev_cents, expected_ok, expected_state)
-            (False, False, 8_000_000_000, False, "blocked_pending_second_consecutive_qualifying_year"),
-            (False, True, 8_000_000_000, True, "entered_after_two_consecutive_passes"),
-            (True, True, 15_000_000_000, True, "retained_under_one_year_grace"),
-            (True, False, 15_000_000_000, False, "exited_after_two_consecutive_failures"),
+            # (prior_route, prior_small, prior_elig, curr_rev, curr_ast, curr_emp, expected_ok, expected_state)
+            ("none", False, False, 8_000_000_000, 8_000_000_000, 120, False, "blocked_pending_second_consecutive_qualifying_year"),
+            ("none", True, False, 8_000_000_000, 8_000_000_000, 120, True, "entered_after_two_consecutive_passes"),
+            ("small_private", True, False, 15_000_000_000, 15_000_000_000, 120, True, "retained_under_one_year_grace"),
+            ("small_private", False, False, 15_000_000_000, 15_000_000_000, 120, False, "exited_after_two_consecutive_failures"),
+            ("unanimous_s359_1_b", False, False, 8_000_000_000, 8_000_000_000, 50, False, "blocked_pending_second_consecutive_qualifying_year"),
+            ("eligible_private", False, True, 8_000_000_000, 8_000_000_000, 50, False, "blocked_pending_second_consecutive_qualifying_year"),
+            ("unanimous_s359_1_b", True, False, 15_000_000_000, 15_000_000_000, 120, False, "size_not_met"),
         ]
-        for q_prior, p_small, cur_rev, exp_ok, exp_state in transition_cases:
+        for p_route, p_small, p_elig, cur_rev, cur_ast, cur_emp, exp_ok, exp_state in transition_cases:
             r = execute_tool(
                 "hk_cap622_sch3_reporting_eval",
                 {
                     "entity_type": "private",
                     "annual_revenue_cents": cur_rev,
-                    "total_assets_cents": cur_rev,
-                    "average_employees": 120,
+                    "total_assets_cents": cur_ast,
+                    "average_employees": cur_emp,
                     "is_first_financial_year": False,
-                    "qualified_in_prior_year": q_prior,
+                    "prior_year_qualification_route": p_route,
                     "prior_year_size_met_small": p_small,
+                    "prior_year_size_met_eligible": p_elig,
                 },
             )
             assert r["eligible"] is exp_ok
@@ -140,6 +144,30 @@ def test_cap622_sch3_accounting_pack_cliffs_prorata_and_transitions() -> None:
             },
             {"entity_type": "guarantee", "annual_revenue_cents": -1},
             {"entity_type": "guarantee", "annual_revenue_cents": 123.45},
+            {
+                "entity_type": "private",
+                "annual_revenue_cents": 1_000_000,
+                "total_assets_cents": 1_000_000,
+                "average_employees": 5,
+                "is_group": True,
+                "is_member_of_corporate_group": "false",
+            },
+            {
+                "entity_type": "private",
+                "annual_revenue_cents": 1_000_000,
+                "total_assets_cents": 1_000_000,
+                "average_employees": 5,
+                "is_first_financial_year": False,
+                "prior_year_size_met_small": True,
+                "prior_year_size_met_eligible": 123,
+            },
+            {
+                "entity_type": "private",
+                "annual_revenue_cents": 1_000_000,
+                "total_assets_cents": 1_000_000,
+                "average_employees": 5,
+                "prior_year_qualification_route": "bogus",
+            },
         ]
         for bad in bad_payloads:
             resp = client.post("/v1/eval/hk_cap622_sch3_reporting_eval", json=bad)
@@ -188,29 +216,32 @@ def test_cap622_sch3_python_vs_lean_differential_parity() -> None:
     )
 
     private_probes = [
-        # (rev, ast, emp, months, vote_bps, flags_mask)
-        (10_000_000_000, 30_000_000_000, 100, 12, 0, 1 << 5),
-        (10_000_000_001, 30_000_000_000, 100, 12, 0, 1 << 5),
-        (10_000_000_001, 10_000_000_000, 101, 12, 0, 1 << 5),
-        (5_000_000_000, 10_000_000_000, 150, 6, 0, 1 << 5),
-        (5_000_000_001, 10_000_000_000, 150, 6, 0, 1 << 5),
-        (15_000_000_000, 10_000_000_000, 150, 18, 0, (1 << 5) | 1),
-        (15_000_000_001, 10_000_000_000, 150, 18, 0, (1 << 5) | 1),
-        (20_000_000_000, 20_000_000_000, 250, 12, 7499, 1 << 5),
-        (20_000_000_000, 20_000_000_000, 250, 12, 7500, 1 << 5),
-        (20_000_000_000, 20_000_000_000, 250, 12, 7500, (1 << 5) | 1),
-        (20_000_000_000, 20_000_000_000, 250, 12, 9500, (1 << 5) | (1 << 3)),
-        (20_000_000_000, 20_000_000_000, 250, 12, 10000, (1 << 5) | (1 << 3)),
-        (50_000_000_000, 50_000_000_000, 300, 12, 0, (1 << 5) | (1 << 4)),
-        (50_000_000_000, 50_000_000_000, 300, 12, 0, (1 << 5) | (1 << 4) | 1),
-        (50_000_000_000, 50_000_000_000, 300, 12, 0, (1 << 5) | (1 << 4) | (1 << 1)),
-        (8_000_000_000, 8_000_000_000, 120, 12, 0, 0),
-        (8_000_000_000, 8_000_000_000, 120, 12, 0, 1 << 7),
-        (8_000_000_000, 8_000_000_000, 120, 12, 0, (1 << 6) | (1 << 7)),
-        (15_000_000_000, 15_000_000_000, 120, 12, 0, (1 << 6) | (1 << 7)),
-        (15_000_000_000, 15_000_000_000, 120, 12, 0, 1 << 6),
-        (15_000_000_000, 15_000_000_000, 120, 12, 8000, (1 << 6) | (1 << 8)),
-        (1_000_000, 1_000_000, 2, 12, 10000, (1 << 5) | (1 << 2) | (1 << 4)),
+        # (prior_route, rev, ast, emp, months, vote_bps, flags_mask)
+        ("none", 10_000_000_000, 30_000_000_000, 100, 12, 0, 1 << 5),
+        ("none", 10_000_000_001, 30_000_000_000, 100, 12, 0, 1 << 5),
+        ("none", 10_000_000_001, 10_000_000_000, 101, 12, 0, 1 << 5),
+        ("none", 5_000_000_000, 10_000_000_000, 150, 6, 0, 1 << 5),
+        ("none", 5_000_000_001, 10_000_000_000, 150, 6, 0, 1 << 5),
+        ("none", 15_000_000_000, 10_000_000_000, 150, 18, 0, (1 << 5) | 1),
+        ("none", 15_000_000_001, 10_000_000_000, 150, 18, 0, (1 << 5) | 1),
+        ("none", 20_000_000_000, 20_000_000_000, 250, 12, 7499, 1 << 5),
+        ("none", 20_000_000_000, 20_000_000_000, 250, 12, 7500, 1 << 5),
+        ("none", 20_000_000_000, 20_000_000_000, 250, 12, 7500, (1 << 5) | 1),
+        ("none", 20_000_000_000, 20_000_000_000, 250, 12, 9500, (1 << 5) | (1 << 3)),
+        ("none", 20_000_000_000, 20_000_000_000, 250, 12, 10000, (1 << 5) | (1 << 3)),
+        ("none", 50_000_000_000, 50_000_000_000, 300, 12, 0, (1 << 5) | (1 << 4)),
+        ("none", 50_000_000_000, 50_000_000_000, 300, 12, 0, (1 << 5) | (1 << 4) | 1),
+        ("none", 50_000_000_000, 50_000_000_000, 300, 12, 0, (1 << 5) | (1 << 4) | (1 << 1)),
+        ("none", 8_000_000_000, 8_000_000_000, 120, 12, 0, 0),
+        ("none", 8_000_000_000, 8_000_000_000, 120, 12, 0, 1 << 7),
+        ("small_private", 8_000_000_000, 8_000_000_000, 120, 12, 0, 1 << 7),
+        ("small_private", 15_000_000_000, 15_000_000_000, 120, 12, 0, 1 << 7),
+        ("small_private", 15_000_000_000, 15_000_000_000, 120, 12, 0, 0),
+        ("eligible_private", 15_000_000_000, 15_000_000_000, 120, 12, 8000, 1 << 8),
+        ("unanimous_s359_1_b", 8_000_000_000, 8_000_000_000, 50, 12, 0, 0),
+        ("eligible_private", 8_000_000_000, 8_000_000_000, 50, 12, 0, 1 << 8),
+        ("unanimous_s359_1_b", 15_000_000_000, 15_000_000_000, 120, 12, 0, 1 << 7),
+        ("none", 1_000_000, 1_000_000, 2, 12, 10000, (1 << 5) | (1 << 2) | (1 << 4)),
     ]
 
     for ent, probes in (
@@ -218,24 +249,25 @@ def test_cap622_sch3_python_vs_lean_differential_parity() -> None:
         (
             "guarantee",
             [
-                (2_500_000_000, 0, 0, 12, 0, 1 << 5),
-                (2_500_000_001, 0, 0, 12, 0, 1 << 5),
-                (1_250_000_000, 0, 0, 6, 0, (1 << 5) | 1),
-                (1_250_000_001, 0, 0, 6, 0, (1 << 5) | 1),
-                (3_000_000_000, 0, 0, 12, 0, (1 << 6) | (1 << 7)),
-                (3_000_000_000, 0, 0, 12, 0, 1 << 6),
-                (1_000_000, 0, 0, 12, 0, (1 << 5) | (1 << 2)),
+                ("none", 2_500_000_000, 0, 0, 12, 0, 1 << 5),
+                ("none", 2_500_000_001, 0, 0, 12, 0, 1 << 5),
+                ("none", 1_250_000_000, 0, 0, 6, 0, (1 << 5) | 1),
+                ("none", 1_250_000_001, 0, 0, 6, 0, (1 << 5) | 1),
+                ("small_guarantee", 3_000_000_000, 0, 0, 12, 0, 1 << 7),
+                ("small_guarantee", 3_000_000_000, 0, 0, 12, 0, 0),
+                ("unanimous_s359_1_b", 2_000_000_000, 0, 0, 12, 0, 0),
+                ("none", 1_000_000, 0, 0, 12, 0, (1 << 5) | (1 << 2)),
             ],
         ),
         (
             "public_or_other",
             [
-                (1_000_000, 1_000_000, 1, 12, 10000, 1 << 5),
-                (1_000_000, 1_000_000, 1, 6, 10000, (1 << 5) | (1 << 4)),
+                ("none", 1_000_000, 1_000_000, 1, 12, 10000, 1 << 5),
+                ("none", 1_000_000, 1_000_000, 1, 6, 10000, (1 << 5) | (1 << 4)),
             ],
         ),
     ):
-        for rev, ast, emp, months, vote_bps, fmask in probes:
+        for prior_route, rev, ast, emp, months, vote_bps, fmask in probes:
             py_args = {
                 "entity_type": ent,
                 "annual_revenue_cents": rev,
@@ -249,19 +281,20 @@ def test_cap622_sch3_python_vs_lean_differential_parity() -> None:
                 "any_member_voted_against_or_objected": bool(fmask & 8),
                 "unanimous_written_member_agreement": bool(fmask & 16),
                 "is_first_financial_year": bool(fmask & 32),
-                "qualified_in_prior_year": bool(fmask & 64),
+                "prior_year_qualification_route": prior_route,
                 "prior_year_size_met_small": bool(fmask & 128),
                 "prior_year_size_met_eligible": bool(fmask & 256),
             }
             py_res = execute_tool("hk_cap622_sch3_reporting_eval", py_args)
             assert py_res["verification_tier"] == "tier3_lean4_proved"
-            assert len(py_res["lean_theorems"]) == 6
+            assert len(py_res["lean_theorems"]) == 7
 
             proc = subprocess.run(
                 [
                     str(binary),
                     "cap622-sch3",
                     ent,
+                    prior_route,
                     str(rev),
                     str(ast),
                     str(emp),
@@ -276,4 +309,4 @@ def test_cap622_sch3_python_vs_lean_differential_parity() -> None:
             )
             ln_res = json.loads(proc.stdout)
             for k in parity_keys:
-                assert py_res[k] == ln_res[k], f"Mismatch on {k} for ({ent}, rev={rev}, fmask={fmask})"
+                assert py_res[k] == ln_res[k], f"Mismatch on {k} for ({ent}, prior={prior_route}, rev={rev}, fmask={fmask})"

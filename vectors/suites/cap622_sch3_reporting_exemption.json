@@ -105,7 +105,7 @@
         "total_assets_cents": 14000000000,
         "average_employees": 90,
         "is_first_financial_year": false,
-        "qualified_in_prior_year": true,
+        "prior_year_qualification_route": "small_private",
         "prior_year_size_met_small": true
       },
       "expect": {
