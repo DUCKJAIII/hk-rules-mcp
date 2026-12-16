@@ -260,6 +260,25 @@ def test_hkex_ch14a_3m_10m_cent_cliffs_continuing_review_and_carveouts() -> None
     assert pre_2024_new_issue["ineligibility_reason"] == "issuer_new_securities_issue"
     assert pre_2024_new_issue["exemption_status"] == "non_exempt"
 
+    post_2024_treasury = execute_tool(
+        "hk_hkex_ch14a_connected_eval",
+        {
+            "transaction_date": "2024-06-11",
+            "connected_level": "issuer_level",
+            "is_normal_commercial_terms_or_better": True,
+            "consideration_cents": 10_000_000,
+            "issuer_market_cap_5d_avg_cents": 50_000_000_000,
+            "subject_assets_cents": 10_000_000,
+            "issuer_total_assets_cents": 50_000_000_000,
+            "treasury_shares_transferred": 10_000,
+            "issuer_issued_shares_excl_treasury": 100_000_000,
+        },
+    )
+    assert post_2024_treasury["regime_applied"] == "2024-06-11_treasury_shares"
+    assert post_2024_treasury["lr14a_76_de_minimis_eligible"] is False
+    assert post_2024_treasury["ineligibility_reason"] == "post_2024_06_11_treasury_share_transfer"
+    assert post_2024_treasury["exemption_status"] == "non_exempt"
+
     sub_101 = execute_tool(
         "hk_hkex_ch14a_connected_eval",
         {
