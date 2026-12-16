@@ -849,7 +849,7 @@
       },
       "needs_roles": [],
       "trap_en": "LLMs quote the pre-2025-04-17 HK$36,550 earnings cap or erroneously cap s.10 periodical work-injury sick-leave payments at HK$38,670.",
-      "trap_zh": "大模型常沿用 2025 年 4 月前 HK$36,550 舊上限，或誤對 10 條按期工傷病假款項套用月入封頂。",
+      "trap_zh": "大模型常沿用 2025 年 4 月前 HK$36,550 舊上限，或誤對第 10 條按期工傷病假款項套用月入封頂。",
       "source_hint": "https://www.labour.gov.hk/eng/news/ECO_PMCO_ODCO_Amendment_2025.htm",
       "mcp_tool": "hk_employees_comp_eval",
       "candidate_slugs": [
