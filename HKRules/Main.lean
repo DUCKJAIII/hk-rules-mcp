@@ -1399,7 +1399,7 @@ def main (args : List String) : IO UInt32 := do
   | ["dps", memberStr, dateStr, spec] =>
     runCliResult (evalDpsCli memberStr dateStr spec)
   | ["roundtrip2026", catStr, bpsStr, flagsStr, loanStr, metalStr, otherStr] =>
-    runCliResult (evalRoundtrip2026Cli catStr bpsStr flagsStr loanStr, metalStr, otherStr)
+    runCliResult (evalRoundtrip2026Cli catStr bpsStr flagsStr loanStr metalStr otherStr)
   | ["hkex-ch14", txTypeStr, dateStr, sAst, iAst, cons, mcap, sFv, sRev, iRev, pMode, sProf, iProf, nSh, tSh, iSh, flagsStr] =>
     runCliResult (evalHkexCh14Cli txTypeStr dateStr sAst iAst cons mcap sFv sRev iRev pMode sProf iProf nSh tSh iSh flagsStr)
   | ["cap622-sch3", entStr, priorRouteStr, revStr, astStr, empStr, mStr, voteStr, flagsStr] =>
@@ -1433,7 +1433,7 @@ def main (args : List String) : IO UInt32 := do
   | ["ec-caps", accDateStr, claimTypeStr, ageStr, earningsStr, funeralStr, attnStr, bpsStr, postEarnStr, sickDaysStr, headcountStr] =>
     runCliResult (HKRules.Rules.Cap282.EmployeesComp.evalEmployeesCompCli accDateStr claimTypeStr ageStr earningsStr funeralStr attnStr bpsStr postEarnStr sickDaysStr headcountStr)
   | ["pi-placement", dateStr, invTypeStr, ownStr, reStr, famStr, assocStr, holdersStr, writtenBpsStr, ihcStr, assetsStr, flagsStr, nonPiCntStr, minSubStr, totalOfferStr] =>
-    runCliResult (HKRules.Rules.SFC.PiPrivatePlacement.evalPiPlacementCli dateStr invTypeStr ownStr reStr, famStr, assocStr, holdersStr, writtenBpsStr, ihcStr, assetsStr, flagsStr, nonPiCntStr, minSubStr, totalOfferStr)
+    runCliResult (HKRules.Rules.SFC.PiPrivatePlacement.evalPiPlacementCli dateStr invTypeStr ownStr reStr famStr assocStr holdersStr writtenBpsStr ihcStr assetsStr flagsStr nonPiCntStr minSubStr totalOfferStr)
   | ["visa-uni", schemeStr, uniStr, unitStr, branchFlagStr, appDateStr, aStr, bStr, cStr, dStr] =>
     runCliResult (HKRules.Rules.ImmD.EligibleUniversities.evalVisaUniCli schemeStr uniStr unitStr branchFlagStr appDateStr aStr bStr cStr dStr)
   | ["pr7yr", paraModeStr, evalIso, residencesCsv, absencesCsv, expiryStr] =>
