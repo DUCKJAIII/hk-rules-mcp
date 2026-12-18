@@ -1401,7 +1401,7 @@ def main (args : List String) : IO UInt32 := do
   | ["dps", memberStr, dateStr, spec] =>
     runCliResult (evalDpsCli memberStr dateStr spec)
   | ["roundtrip2026", catStr, bpsStr, flagsStr, loanStr, metalStr, otherStr] =>
-    runCliResult (evalRoundtrip2026Cli catStr bpsStr flagsStr loanStr, metalStr, otherStr)
+    runCliResult (evalRoundtrip2026Cli catStr bpsStr flagsStr loanStr metalStr otherStr)
   | ["hkex-ch14", txTypeStr, dateStr, sAst, iAst, cons, mcap, sFv, sRev, iRev, pMode, sProf, iProf, nSh, tSh, iSh, flagsStr] =>
     runCliResult (evalHkexCh14Cli txTypeStr dateStr sAst iAst cons mcap sFv sRev iRev pMode sProf iProf nSh tSh iSh flagsStr)
   | ["cap622-sch3", entStr, priorRouteStr, revStr, astStr, empStr, mStr, voteStr, flagsStr] =>
