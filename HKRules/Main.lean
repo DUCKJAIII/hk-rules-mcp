@@ -1433,7 +1433,7 @@ def main (args : List String) : IO UInt32 := do
   | ["ec-caps", accDateStr, claimTypeStr, ageStr, earningsStr, funeralStr, attnStr, bpsStr, postEarnStr, sickDaysStr, headcountStr] =>
     runCliResult (HKRules.Rules.Cap282.EmployeesComp.evalEmployeesCompCli accDateStr claimTypeStr ageStr earningsStr funeralStr attnStr bpsStr postEarnStr sickDaysStr headcountStr)
   | ["pi-placement", dateStr, invTypeStr, ownStr, reStr, famStr, assocStr, holdersStr, writtenBpsStr, ihcStr, assetsStr, flagsStr, nonPiCntStr, minSubStr, totalOfferStr] =>
-    runCliResult (HKRules.Rules.SFC.PiPrivatePlacement.evalPiPlacementCli dateStr invTypeStr ownStr reStr famStr assocStr holdersStr writtenBpsStr ihcStr, assetsStr flagsStr nonPiCntStr minSubStr totalOfferStr)
+    runCliResult (HKRules.Rules.SFC.PiPrivatePlacement.evalPiPlacementCli dateStr invTypeStr ownStr reStr famStr assocStr holdersStr writtenBpsStr ihcStr assetsStr flagsStr nonPiCntStr minSubStr totalOfferStr)
   | ["visa-uni", schemeStr, uniStr, unitStr, branchFlagStr, appDateStr, aStr, bStr, cStr, dStr] =>
     runCliResult (HKRules.Rules.ImmD.EligibleUniversities.evalVisaUniCli schemeStr uniStr unitStr branchFlagStr appDateStr aStr bStr cStr dStr)
   | ["pr7yr", paraModeStr, evalIso, residencesCsv, absencesCsv, expiryStr] =>

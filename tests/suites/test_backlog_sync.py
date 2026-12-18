@@ -825,7 +825,7 @@ def test_live_roadmap_tier3_ch14_sch3_demand_index_and_wave3_pages_cards() -> No
         ("Cap. 282 Employees' Compensation 17 Apr 2025 Ceilings, Multipliers & s.40 Insurance Cover", "hk_employees_comp_eval"),
         ("Cap. 571D Professional Investor Portfolio Gates (HK$8M / HK$40M) & Cap. 32 Sch. 17 Private Placement Safe Harbours", "hk_pi_private_placement_eval"),
     ):
-        card = _extract_card_by_title(rendered_html, tier3_title if False else tier3_wave3_title)
+        card = _extract_card_by_title(rendered_html, tier3_wave3_title)
         assert "Live · Tier 3" in card
         assert f"MCP · {expected_tool}" in card
         assert "Prove in Lean 4 ↗" not in card
