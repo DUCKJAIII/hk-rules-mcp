@@ -470,7 +470,14 @@ def test_collect_backlog_specs_and_hygiene_validation(
 
     # With the 39-issue overlay, all Wave 3A/3B modules are Tier 3 and remaining Tier 2 Lean issues are mapped (#143/#144/#147).
     specs_with_overlay = sync_backlog.collect_backlog_specs(roadmap, overlay)
-    assert {(sp["module_id"], sp["track"]) for sp in specs_with_overlay} == set()
+    assert {(sp["module_id"], sp["track"]) for sp in specs_with_overlay} == {
+        ("sfc_takeovers_r26", "lean4"),
+        ("cap571_part_xv_doi", "lean4"),
+        ("cap112_rd_patent_box", "lean4"),
+        ("cap57_sickness_maternity_paternity", "lean4"),
+        ("cap619_competition_sme_gates", "lean4"),
+        ("cap344_bmo_procurement", "lean4"),
+    }
     for sp in specs_with_overlay:
         sync_backlog.validate_issue_spec_hygiene(sp)
 
@@ -869,19 +876,20 @@ def test_live_roadmap_tier3_ch14_sch3_demand_index_and_wave3_pages_cards() -> No
         assert f"Lean 4 #{expected_lean_num} ↗" in card
         assert "Prove in Lean 4 ↗" not in card
 
-    for wave4_open_title, expected_py_num in (
-        ("SFC Takeovers Code Rule 26.1 Mandatory General Offer (30% Trigger & 2% 12-Month Creeper)", 148),
-        ("Cap. 571 Part XV Disclosure of Interests (5% Threshold, Whole-Pct Crossing & 1% Short Position)", 149),
-        ("Cap. 112 Sch. 45 R&D Super-Deduction (300% / 200%) & Sch. 17FD 5% Patent Box Nexus Regime", 150),
-        ("Cap. 57 Sickness Allowance (4-Day Gate & 120d Cap), 14-Week Maternity HK$80k Cap & 5-Day Paternity Pay", 151),
-        ("Cap. 619 Competition Ordinance Conduct Rule Turnover Safe Harbours (HK$200M / HK$40M) & s.93 Penalty Cap", 152),
-        ("Cap. 344 Building Management (13 Jul 2025) High-Value Tender, HK$30k/Flat Works & In-Person Quorum Gates", 153),
+    for wave4_live_title, expected_tool in (
+        ("SFC Takeovers Code Rule 26.1 Mandatory General Offer (30% Trigger & 2% 12-Month Creeper)", "hk_sfc_takeovers_r26_eval"),
+        ("Cap. 571 Part XV Disclosure of Interests (5% Threshold, Whole-Pct Crossing & 1% Short Position)", "hk_cap571_doi_eval"),
+        ("Cap. 112 Sch. 45 R&D Super-Deduction (300% / 200%) & Sch. 17FD 5% Patent Box Nexus Regime", "hk_rd_patent_box_eval"),
+        ("Cap. 57 Sickness Allowance (4-Day Gate & 120d Cap), 14-Week Maternity HK$80k Cap & 5-Day Paternity Pay", "hk_sickness_parental_leave_eval"),
+        ("Cap. 619 Competition Ordinance Conduct Rule Turnover Safe Harbours (HK$200M / HK$40M) & s.93 Penalty Cap", "hk_cap619_competition_eval"),
+        ("Cap. 344 Building Management (13 Jul 2025) High-Value Tender, HK$30k/Flat Works & In-Person Quorum Gates", "hk_cap344_bmo_procurement_eval"),
     ):
-        card = _extract_card_by_title(rendered_html, wave4_open_title)
-        assert f"Open · #{expected_py_num}" in card
-        assert f">Issue #{expected_py_num} ↗</a>" in card
+        card = _extract_card_by_title(rendered_html, wave4_live_title)
+        assert "Live · Tier 2" in card
+        assert f"MCP · {expected_tool}" in card
+        assert "Prove in Lean 4 ↗" in card
 
-    for issue_num in (95, 98, 99, 100, 101, 103, 104):
+    for issue_num in (95, 98, 99, 100, 101, 103, 104, 148, 149, 150, 151, 152, 153):
         assert f"Open · #{issue_num}" not in rendered_html
 
 
