@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from fastapi.testclient import TestClient
+import pytest
 
 from server.mcp_server import RATE_LIMITER, TELEMETRY, app, execute_tool
+from server.rules.cap112_beps_hkmtt_2025 import eval_hkmtt_pillar2
 
 IN_SCOPE_REVS = [80_000_000_000, 78_000_000_000, 72_000_000_000, 70_000_000_000]
 
@@ -153,6 +155,7 @@ def test_cap112_hkmtt_scope_and_safe_harbour_1cent_boundaries() -> None:
             {
                 "fiscal_year_start_date": "2026-01-01",
                 "preceding_4yr_consolidated_revenues_eur_cents": IN_SCOPE_REVS,
+                "cbcr_safe_harbour_elected": True,
                 "cbcr_revenue_eur_cents": rev_eur,
                 "cbcr_profit_before_tax_eur_cents": pbt_eur,
                 "cbcr_profit_before_tax_hkd_cents": 900_000_000,
@@ -177,6 +180,7 @@ def test_cap112_hkmtt_scope_and_safe_harbour_1cent_boundaries() -> None:
                 {
                     "fiscal_year_start_date": fy_date,
                     "preceding_4yr_consolidated_revenues_eur_cents": IN_SCOPE_REVS,
+                    "cbcr_safe_harbour_elected": True,
                     "cbcr_revenue_eur_cents": 2_000_000_000,  # above De Minimis
                     "cbcr_profit_before_tax_eur_cents": 200_000_000,
                     "cbcr_profit_before_tax_hkd_cents": 1_000_000_000,
@@ -203,6 +207,7 @@ def test_cap112_hkmtt_scope_and_safe_harbour_1cent_boundaries() -> None:
             {
                 "fiscal_year_start_date": "2026-01-01",
                 "preceding_4yr_consolidated_revenues_eur_cents": IN_SCOPE_REVS,
+                "cbcr_safe_harbour_elected": True,
                 "cbcr_revenue_eur_cents": 2_000_000_000,
                 "cbcr_profit_before_tax_eur_cents": 200_000_000,
                 "cbcr_profit_before_tax_hkd_cents": cbcr_pbt,
@@ -234,6 +239,41 @@ def test_cap112_hkmtt_scope_and_safe_harbour_1cent_boundaries() -> None:
     assert fy2027["safe_harbour_qualified"] is False
     assert fy2027["full_globe_calculation_required"] is True
     assert fy2027["hkmtt_topup_tax_hkd_cents"] == 50_000_000
+
+    # 6. Omitting cbcr_safe_harbour_elected defaults to False and computes full HKMTT top-up tax (NOT de_minimis / 0)
+    omitted_election = execute_tool(
+        "hk_hkmtt_pillar2_eval",
+        {
+            "fiscal_year_start_date": "2026-01-01",
+            "preceding_4yr_consolidated_revenues_eur_cents": IN_SCOPE_REVS,
+            "net_globe_income_hkd_cents": 1_000_000_000,
+            "adjusted_covered_taxes_hkd_cents": 100_000_000,
+        },
+    )
+    assert omitted_election["safe_harbour_qualified"] is False
+    assert omitted_election["safe_harbour_basis"] == "none"
+    assert omitted_election["full_globe_calculation_required"] is True
+    assert omitted_election["hkmtt_topup_tax_hkd_cents"] == 50_000_000
+
+    # 7. cbcr_safe_harbour_elected=True in FY 2025/2026 requires all 4 CbCR fields explicitly
+    all_cbcr = {
+        "cbcr_revenue_eur_cents": 500_000_000,
+        "cbcr_profit_before_tax_eur_cents": 50_000_000,
+        "cbcr_profit_before_tax_hkd_cents": 400_000_000,
+        "cbcr_simplified_covered_taxes_hkd_cents": 40_000_000,
+    }
+    for fy_date in ("2025-01-01", "2026-01-01"):
+        for missing_field in all_cbcr:
+            partial_cbcr = {k: v for k, v in all_cbcr.items() if k != missing_field}
+            with pytest.raises(ValueError, match=missing_field):
+                eval_hkmtt_pillar2(
+                    fiscal_year_start_date=fy_date,
+                    preceding_4yr_consolidated_revenues_eur_cents=IN_SCOPE_REVS,
+                    cbcr_safe_harbour_elected=True,
+                    net_globe_income_hkd_cents=400_000_000,
+                    adjusted_covered_taxes_hkd_cents=40_000_000,
+                    **partial_cbcr,
+                )
 
 
 def test_cap112_hkmtt_subcent_ceiling_rounding_and_zero_loss_globe() -> None:
@@ -351,6 +391,18 @@ def test_cap112_hkmtt_rest_and_422_validation() -> None:
             {**base, "adjusted_covered_taxes_hkd_cents": False},
             {**base, "eligible_payroll_hkd_cents": -1},
             {**base, "eligible_tangible_assets_hkd_cents": -1},
+            {
+                **base,
+                "cbcr_safe_harbour_elected": True,
+                "cbcr_revenue_eur_cents": 500_000_000,
+                "cbcr_profit_before_tax_eur_cents": 50_000_000,
+                "cbcr_profit_before_tax_hkd_cents": 400_000_000,
+            },
+            {
+                **base,
+                "fiscal_year_start_date": "2025-01-01",
+                "cbcr_safe_harbour_elected": True,
+            },
         ]
         for bad in bad_bodies:
             resp = client.post("/v1/eval/hk_hkmtt_pillar2_eval", json=bad)

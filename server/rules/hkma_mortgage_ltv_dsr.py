@@ -179,7 +179,7 @@ def eval_hk_mortgage_ltv_dsr(
 ) -> dict[str, Any]:
     app_date = (
         application_date
-        if isinstance(application_date, dt.date)
+        if isinstance(application_date, dt.date) and not isinstance(application_date, dt.datetime)
         else req_iso_date(application_date, "application_date")
     )
     if app_date < MIN_SUPPORTED_DATE:
@@ -339,12 +339,12 @@ def eval_hk_mortgage_ltv_dsr(
         and property_type == "residential_completed"
         and is_self_occupied
         and assessment_basis == "income_dsr"
+        and existing_or_guaranteed_mortgages_count == 0
         and property_value_cents <= mip_12m_max_val
     ):
         if (
             is_first_time_hk_owner
             and has_regular_salaried_income
-            and existing_or_guaranteed_mortgages_count == 0
             and property_value_cents <= mip_9m_max_val
         ):
             if property_value_cents <= mip_90_max_val:

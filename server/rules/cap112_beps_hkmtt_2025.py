@@ -26,7 +26,9 @@ TOOLS: list[dict[str, Any]] = [
             "Pillar Two Hong Kong Minimum Top-Up Tax (15% HKMTT) and HKAS 12 current top-up tax provisioning: "
             "2025-01-01 commencement gate, EUR 750M 2-of-4 preceding fiscal year consolidated revenue scope gate, "
             "Schedule 61 Part 3 Transitional CbCR Safe Harbours (De Minimis, 2025 16% -> 2026 17% Simplified ETR "
-            "step-up, and Routine Profits), 2025-2033+ transitional Substance-Based Income Exclusion (SBIE) "
+            "step-up, and Routine Profits; requires explicit election and all 4 CbCR inputs in FY 2025/2026; "
+            "stateless calls do not track OECD 'once out, always out' prior-year non-election/failure), "
+            "2025-2033+ transitional Substance-Based Income Exclusion (SBIE) "
             "carve-out ladder, exact zero-float ceiling top-up tax in HKD cents, and mandatory 6m / 15m (18m "
             "transition year) IRD portal filing deadlines."
         ),
@@ -57,36 +59,36 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "cbcr_safe_harbour_elected": {
                     "type": "boolean",
-                    "default": True,
-                    "description": "True when electing Schedule 61 Part 3 Transitional CbCR Safe Harbour (FY 2025 or 2026).",
+                    "default": False,
+                    "description": (
+                        "True when electing Schedule 61 Part 3 Transitional CbCR Safe Harbour (FY 2025 or 2026; "
+                        "default False). Note: stateless evaluation does not track OECD 'once out, always out' "
+                        "prior-year non-election or failure."
+                    ),
                 },
                 "cbcr_revenue_eur_cents": {
                     "type": "integer",
                     "minimum": 0,
                     "maximum": SIGNED_CENTS_BOUND,
-                    "default": 0,
-                    "description": "Jurisdictional Qualified CbCR Total Revenue in integer EUR cents (>= 0).",
+                    "description": "Jurisdictional Qualified CbCR Total Revenue in integer EUR cents (>= 0; required when cbcr_safe_harbour_elected=True in FY 2025/2026).",
                 },
                 "cbcr_profit_before_tax_eur_cents": {
                     "type": "integer",
                     "minimum": -SIGNED_CENTS_BOUND,
                     "maximum": SIGNED_CENTS_BOUND,
-                    "default": 0,
-                    "description": "Jurisdictional Qualified CbCR Profit (Loss) Before Income Tax in signed EUR cents.",
+                    "description": "Jurisdictional Qualified CbCR Profit (Loss) Before Income Tax in signed EUR cents (required when cbcr_safe_harbour_elected=True in FY 2025/2026).",
                 },
                 "cbcr_profit_before_tax_hkd_cents": {
                     "type": "integer",
                     "minimum": -SIGNED_CENTS_BOUND,
                     "maximum": SIGNED_CENTS_BOUND,
-                    "default": 0,
-                    "description": "Jurisdictional Qualified CbCR Profit (Loss) Before Income Tax in signed HKD cents.",
+                    "description": "Jurisdictional Qualified CbCR Profit (Loss) Before Income Tax in signed HKD cents (required when cbcr_safe_harbour_elected=True in FY 2025/2026).",
                 },
                 "cbcr_simplified_covered_taxes_hkd_cents": {
                     "type": "integer",
                     "minimum": 0,
                     "maximum": SIGNED_CENTS_BOUND,
-                    "default": 0,
-                    "description": "Simplified Covered Taxes from Qualified Financial Statements in integer HKD cents (>= 0).",
+                    "description": "Simplified Covered Taxes from Qualified Financial Statements in integer HKD cents (>= 0; required when cbcr_safe_harbour_elected=True in FY 2025/2026).",
                 },
                 "net_globe_income_hkd_cents": {
                     "type": "integer",
@@ -162,16 +164,22 @@ def eval_hkmtt_pillar2(
     fiscal_year_start_date: str,
     preceding_4yr_consolidated_revenues_eur_cents: list[int],
     is_transition_year: bool = False,
-    cbcr_safe_harbour_elected: bool = True,
-    cbcr_revenue_eur_cents: int = 0,
-    cbcr_profit_before_tax_eur_cents: int = 0,
-    cbcr_profit_before_tax_hkd_cents: int = 0,
-    cbcr_simplified_covered_taxes_hkd_cents: int = 0,
+    cbcr_safe_harbour_elected: bool = False,
+    cbcr_revenue_eur_cents: int | None = None,
+    cbcr_profit_before_tax_eur_cents: int | None = None,
+    cbcr_profit_before_tax_hkd_cents: int | None = None,
+    cbcr_simplified_covered_taxes_hkd_cents: int | None = None,
     net_globe_income_hkd_cents: int,
     adjusted_covered_taxes_hkd_cents: int,
     eligible_payroll_hkd_cents: int = 0,
     eligible_tangible_assets_hkd_cents: int = 0,
 ) -> dict[str, Any]:
+    """Evaluate Cap. 112 Part 4AA HKMTT & Transitional CbCR Safe Harbours.
+
+    Note on OECD Transitional CbCR Safe Harbour ("once out, always out"):
+    each call is stateless and does not track whether the MNE group failed
+    to elect or failed to qualify in an earlier transitional fiscal year.
+    """
     parsed_fy_start = req_iso_date(fiscal_year_start_date, "fiscal_year_start_date")
     fy_start_iso = parsed_fy_start.isoformat()
     fiscal_year = parsed_fy_start.year
@@ -182,10 +190,26 @@ def eval_hkmtt_pillar2(
     if not isinstance(cbcr_safe_harbour_elected, bool):
         raise ValueError("Field 'cbcr_safe_harbour_elected' must be a boolean.")
 
-    cbcr_rev_eur = _require_nonneg_int(cbcr_revenue_eur_cents, "cbcr_revenue_eur_cents")
-    cbcr_pbt_eur = _require_signed_int(cbcr_profit_before_tax_eur_cents, "cbcr_profit_before_tax_eur_cents")
-    cbcr_pbt_hkd = _require_signed_int(cbcr_profit_before_tax_hkd_cents, "cbcr_profit_before_tax_hkd_cents")
-    cbcr_tax_hkd = _require_nonneg_int(cbcr_simplified_covered_taxes_hkd_cents, "cbcr_simplified_covered_taxes_hkd_cents")
+    cbcr_rev_eur = (
+        _require_nonneg_int(cbcr_revenue_eur_cents, "cbcr_revenue_eur_cents")
+        if cbcr_revenue_eur_cents is not None
+        else None
+    )
+    cbcr_pbt_eur = (
+        _require_signed_int(cbcr_profit_before_tax_eur_cents, "cbcr_profit_before_tax_eur_cents")
+        if cbcr_profit_before_tax_eur_cents is not None
+        else None
+    )
+    cbcr_pbt_hkd = (
+        _require_signed_int(cbcr_profit_before_tax_hkd_cents, "cbcr_profit_before_tax_hkd_cents")
+        if cbcr_profit_before_tax_hkd_cents is not None
+        else None
+    )
+    cbcr_tax_hkd = (
+        _require_nonneg_int(cbcr_simplified_covered_taxes_hkd_cents, "cbcr_simplified_covered_taxes_hkd_cents")
+        if cbcr_simplified_covered_taxes_hkd_cents is not None
+        else None
+    )
     globe_income_hkd = _require_signed_int(net_globe_income_hkd_cents, "net_globe_income_hkd_cents")
     covered_taxes_hkd = _require_nonneg_int(adjusted_covered_taxes_hkd_cents, "adjusted_covered_taxes_hkd_cents")
     payroll_hkd = _require_nonneg_int(eligible_payroll_hkd_cents, "eligible_payroll_hkd_cents")
@@ -239,6 +263,23 @@ def eval_hkmtt_pillar2(
         int(etr_thresholds_by_year[fy_key]) if (commenced and fy_key in etr_thresholds_by_year) else None
     )
 
+    if cbcr_safe_harbour_elected and cbcr_simplified_etr_threshold_bps is not None:
+        missing_cbcr_fields = [
+            fname
+            for fname, fval in (
+                ("cbcr_revenue_eur_cents", cbcr_rev_eur),
+                ("cbcr_profit_before_tax_eur_cents", cbcr_pbt_eur),
+                ("cbcr_profit_before_tax_hkd_cents", cbcr_pbt_hkd),
+                ("cbcr_simplified_covered_taxes_hkd_cents", cbcr_tax_hkd),
+            )
+            if fval is None
+        ]
+        if missing_cbcr_fields:
+            raise ValueError(
+                "Missing required CbCR Safe Harbour field(s) for active Transitional CbCR window: "
+                + ", ".join(missing_cbcr_fields)
+            )
+
     globe_etr_floor_bps: int | None = (
         (covered_taxes_hkd * bps_denom) // globe_income_hkd if globe_income_hkd > 0 else None
     )
@@ -261,6 +302,12 @@ def eval_hkmtt_pillar2(
         safe_harbour_qualified = False
         safe_harbour_basis = "none"
         if cbcr_safe_harbour_elected and cbcr_simplified_etr_threshold_bps is not None:
+            assert (
+                cbcr_rev_eur is not None
+                and cbcr_pbt_eur is not None
+                and cbcr_pbt_hkd is not None
+                and cbcr_tax_hkd is not None
+            )
             if cbcr_rev_eur < de_minimis_rev_lt and cbcr_pbt_eur < de_minimis_pbt_lt:
                 safe_harbour_qualified = True
                 safe_harbour_basis = "de_minimis"
@@ -333,7 +380,7 @@ def handle_hk_hkmtt_pillar2_eval(arguments: dict[str, Any]) -> dict[str, Any]:
     if "cbcr_safe_harbour_elected" in arguments and arguments["cbcr_safe_harbour_elected"] is None:
         raise ValueError("Field 'cbcr_safe_harbour_elected' must be a boolean.")
     is_transition_year = req_bool(arguments, "is_transition_year", default=False)
-    cbcr_safe_harbour_elected = req_bool(arguments, "cbcr_safe_harbour_elected", default=True)
+    cbcr_safe_harbour_elected = req_bool(arguments, "cbcr_safe_harbour_elected", default=False)
 
     for opt_int_field in (
         "cbcr_revenue_eur_cents",
@@ -346,25 +393,35 @@ def handle_hk_hkmtt_pillar2_eval(arguments: dict[str, Any]) -> dict[str, Any]:
         if opt_int_field in arguments and arguments[opt_int_field] is None:
             raise ValueError(f"Field {opt_int_field!r} cannot be null.")
 
-    cbcr_revenue_eur_cents = req_int(
-        arguments, "cbcr_revenue_eur_cents", default=0, min_val=0, max_val=SIGNED_CENTS_BOUND
+    cbcr_revenue_eur_cents = (
+        req_int(arguments, "cbcr_revenue_eur_cents", min_val=0, max_val=SIGNED_CENTS_BOUND)
+        if "cbcr_revenue_eur_cents" in arguments
+        else None
     )
-    cbcr_profit_before_tax_eur_cents = req_int(
-        arguments,
-        "cbcr_profit_before_tax_eur_cents",
-        default=0,
-        min_val=-SIGNED_CENTS_BOUND,
-        max_val=SIGNED_CENTS_BOUND,
+    cbcr_profit_before_tax_eur_cents = (
+        req_int(
+            arguments,
+            "cbcr_profit_before_tax_eur_cents",
+            min_val=-SIGNED_CENTS_BOUND,
+            max_val=SIGNED_CENTS_BOUND,
+        )
+        if "cbcr_profit_before_tax_eur_cents" in arguments
+        else None
     )
-    cbcr_profit_before_tax_hkd_cents = req_int(
-        arguments,
-        "cbcr_profit_before_tax_hkd_cents",
-        default=0,
-        min_val=-SIGNED_CENTS_BOUND,
-        max_val=SIGNED_CENTS_BOUND,
+    cbcr_profit_before_tax_hkd_cents = (
+        req_int(
+            arguments,
+            "cbcr_profit_before_tax_hkd_cents",
+            min_val=-SIGNED_CENTS_BOUND,
+            max_val=SIGNED_CENTS_BOUND,
+        )
+        if "cbcr_profit_before_tax_hkd_cents" in arguments
+        else None
     )
-    cbcr_simplified_covered_taxes_hkd_cents = req_int(
-        arguments, "cbcr_simplified_covered_taxes_hkd_cents", default=0, min_val=0, max_val=SIGNED_CENTS_BOUND
+    cbcr_simplified_covered_taxes_hkd_cents = (
+        req_int(arguments, "cbcr_simplified_covered_taxes_hkd_cents", min_val=0, max_val=SIGNED_CENTS_BOUND)
+        if "cbcr_simplified_covered_taxes_hkd_cents" in arguments
+        else None
     )
     net_globe_income_hkd_cents = req_int(
         arguments,

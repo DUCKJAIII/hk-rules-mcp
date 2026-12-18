@@ -148,7 +148,20 @@ TOOLS: list[dict[str, Any]] = [
                 "is_s5_7_excluded_institution": {
                     "type": "boolean",
                     "default": False,
-                    "description": "True if the company is a financial/regulated institution excluded from s.5 dormancy under s.5(7) (e.g. bank, insurer, SFC-licensed corp, MPF trustee).",
+                    "description": (
+                        "True if the company is a financial/regulated institution excluded from s.5 dormancy under "
+                        "s.5(7) (e.g. bank, insurer, SFC-licensed corp, MPF trustee), is a subsidiary of an s.5(7) "
+                        "institution, or was an s.5(7) institution in the preceding 5 years."
+                    ),
+                },
+                "is_private_company_limited_by_shares": {
+                    "type": "boolean",
+                    "default": True,
+                    "description": (
+                        "True if the company is a private company limited by shares (Cap. 622 ss.5(1)/5(7) statutory "
+                        "dormancy audit dispensation applies only to qualified private companies limited by shares; "
+                        "unlisted public companies and companies limited by guarantee are ineligible)."
+                    ),
                 },
             },
             "required": [
@@ -204,6 +217,7 @@ def eval_cap622_accounting_gates(
     dormant_special_resolution_delivered_to_cr: bool = False,
     non_exempt_accounting_transactions_count: int = 0,
     is_s5_7_excluded_institution: bool = False,
+    is_private_company_limited_by_shares: bool = True,
 ) -> dict[str, Any]:
     params = load_fact_json(FACT_FILE)
     cutoffs = params["cutoffs"]
@@ -260,6 +274,9 @@ def eval_cap622_accounting_gates(
         non_exempt_accounting_transactions_count, "non_exempt_accounting_transactions_count", MAX_COUNT_BOUND
     )
     s5_7_excl = _check_bool(is_s5_7_excluded_institution, "is_s5_7_excluded_institution")
+    priv_ltd_shares = _check_bool(
+        is_private_company_limited_by_shares, "is_private_company_limited_by_shares"
+    )
 
     # Part 6 Distributable Profits (ss. 297 & 298)
     s297_realized_pool_cents = max(0, real_prof - real_loss)
@@ -314,9 +331,10 @@ def eval_cap622_accounting_gates(
                 )
         consolidation_required = not s379_3_consolidation_exempt
 
-    # ss. 5 & 447 Dormant Company Audit Dispensation
+    # ss. 5 & 447 Dormant Company Audit Dispensation (private companies limited by shares only; Cap. 622 ss.5(1)/5(7))
     s447_dormant_audit_exempt = (
         (not listed)
+        and priv_ltd_shares
         and (not s5_7_excl)
         and dormant_sr
         and (non_exempt_tx == 0)
@@ -344,6 +362,7 @@ def eval_cap622_accounting_gates(
         "s379_3_consolidation_exempt": s379_3_consolidation_exempt,
         "s379_3_exemption_basis": s379_3_exemption_basis,
         "consolidation_required": consolidation_required,
+        "is_private_company_limited_by_shares": priv_ltd_shares,
         "s447_dormant_audit_exempt": s447_dormant_audit_exempt,
         "fact_provenance": [fact_pin_for(FACT_FILE)],
     }
@@ -413,6 +432,7 @@ def handle_hk_cap622_accounting_gates_eval(arguments: dict[str, Any]) -> dict[st
         max_val=MAX_COUNT_BOUND,
     )
     is_s5_7_excl = req_bool(arguments, "is_s5_7_excluded_institution", default=False)
+    is_priv_ltd_shares = req_bool(arguments, "is_private_company_limited_by_shares", default=True)
 
     return eval_cap622_accounting_gates(
         financial_year_end_date=fye_iso,
@@ -435,6 +455,7 @@ def handle_hk_cap622_accounting_gates_eval(arguments: dict[str, Any]) -> dict[st
         dormant_special_resolution_delivered_to_cr=dormant_sr,
         non_exempt_accounting_transactions_count=non_exempt_tx,
         is_s5_7_excluded_institution=is_s5_7_excl,
+        is_private_company_limited_by_shares=is_priv_ltd_shares,
     )
 
 

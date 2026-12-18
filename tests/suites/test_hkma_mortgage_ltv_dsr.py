@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import datetime as dt
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -214,7 +216,7 @@ def test_hkmc_mip_cent_level_cliffs_and_monotonicity() -> None:
         assert over["ltv_pass"] is False
         assert over["eligible"] is False
 
-    # First-timer WITHOUT regular salaried income or WITH existing mortgage gets 80% MIP, not 90%
+    # First-timer WITHOUT regular salaried income gets 80% MIP, not 90%
     non_salaried = execute_tool(
         "hk_mortgage_ltv_dsr_eval",
         {
@@ -256,6 +258,28 @@ def test_hkmc_mip_cent_level_cliffs_and_monotonicity() -> None:
         )
         assert r_no_mip["mip_tier_applied"] == "none"
         assert r_no_mip["max_loan_cents"] == 700_000_000
+
+    # Existing or guaranteed mortgage (>= 1) bars ALL high-LTV (>70%) MIP tiers (90%, 9M notch, 80%, 12M notch)
+    for val_cents in (900_000_000, 1_080_000_000, 1_400_000_000, 1_600_000_000):
+        r_multi_mort = execute_tool(
+            "hk_mortgage_ltv_dsr_eval",
+            {
+                "application_date": "2026-12-17",
+                "property_type": "residential_completed",
+                "property_value_cents": val_cents,
+                "requested_loan_cents": (val_cents * 7000) // 10_000,
+                "is_self_occupied": True,
+                "is_mip_requested": True,
+                "is_first_time_hk_owner": False,
+                "has_regular_salaried_income": True,
+                "existing_or_guaranteed_mortgages_count": 1,
+                "gross_monthly_income_cents": 20_000_000,
+                "new_mortgage_monthly_payment_cents": 5_000_000,
+            },
+        )
+        assert r_multi_mort["mip_tier_applied"] == "none"
+        assert r_multi_mort["mip_notch_cap_applied"] is False
+        assert r_multi_mort["max_loan_cents"] == (val_cents * 7000) // 10_000
 
 
 def test_exact_dsr_cross_multiplication_and_tenor_cliffs() -> None:
@@ -322,6 +346,15 @@ def test_hkma_mortgage_rest_422_and_direct_python_validation() -> None:
             property_type="residential_completed",
             property_value_cents=True,  # type: ignore[arg-type]
             requested_loan_cents=0,
+            is_self_occupied=True,
+            gross_monthly_income_cents=10_000_000,
+        )
+    with pytest.raises(ValueError):
+        eval_hk_mortgage_ltv_dsr(
+            application_date=dt.datetime(2026, 12, 17, 9, 30),
+            property_type="residential_completed",
+            property_value_cents=1_000_000_000,
+            requested_loan_cents=700_000_000,
             is_self_occupied=True,
             gross_monthly_income_cents=10_000_000,
         )

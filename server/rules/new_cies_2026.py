@@ -40,7 +40,8 @@ TOOLS: list[dict[str, Any]] = [
             "admission (from 2025-03-01), mandatory HK$3M CIES Investment Portfolio lock, single "
             "residential property price floors (excluded -> HK$50M -> HK$30M) with net-equity "
             "(price minus mortgage) HK$10M sub-cap inside HK$10M or HK$15M aggregate real-estate caps, "
-            "and Cap. 112 Sch. 16E FIHV holding-company substance and 6-month vs 0-month age gates."
+            "and Cap. 112 Sch. 16E FIHV holding-company substance and 6-month vs 0-month age gates "
+            "(fihv_holding_company verification mode relies on explicit caller-supplied qualifying-holding inputs)."
         ),
         "inputSchema": {
             "type": "object",
@@ -176,6 +177,11 @@ def eval_new_cies(
     fihv_hk_full_time_employees: int = 0,
     fihv_annual_hk_opex_cents: int = 0,
 ) -> dict[str, Any]:
+    """Evaluate New CIES net-asset, investment, real-estate, and FIHV gates.
+
+    Scope note: `holding_mode='fihv_holding_company'` relies on explicit
+    caller-supplied qualifying-holding and Cap. 112 Sch. 16E substance inputs.
+    """
     if isinstance(application_date, str):
         app_date = req_iso_date(application_date, "application_date")
     elif isinstance(application_date, dt.date) and not isinstance(application_date, dt.datetime):

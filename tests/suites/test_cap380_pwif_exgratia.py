@@ -133,6 +133,8 @@ def test_cap380_schedule_date_cutoff_cliffs() -> None:
     assert on_2025["total_pwif_exgratia_cents"] == 44_600_000
 
     # 3. Straddle: last_day_of_service=2025-03-20, termination_date=2025-03-21 routes to 2025-03-21_current
+    # On application_date=2025-09-21: arrears & statutory holidays (6m from last_day=2025-03-20 -> 2025-09-20)
+    # are time-barred, while WILON / SP / annual leave (6m from termination_date=2025-03-21 -> 2025-09-21) remain payable!
     straddle = execute_tool(
         "hk_pwif_insolvency_eval",
         {
@@ -143,9 +145,17 @@ def test_cap380_schedule_date_cutoff_cliffs() -> None:
         },
     )
     assert straddle["schedule_regime"] == "2025-03-21_current"
+    assert straddle["last_day_deadline_6m_date"] == "2025-09-20"
+    assert straddle["termination_deadline_6m_date"] == "2025-09-21"
     assert straddle["application_deadline_6m_date"] == "2025-09-21"
+    assert straddle["arrears_and_stat_holidays_time_barred"] is True
+    assert straddle["termination_heads_time_barred"] is False
     assert straddle["s16_2_f_time_barred"] is False
+    assert straddle["pwif_arrears_of_wages_cents"] == 0
+    assert straddle["pwif_wilon_cents"] == 4_500_000
     assert straddle["pwif_severance_payment_cents"] == 29_500_000
+    assert straddle["pwif_leave_and_holiday_cents"] == 2_000_000
+    assert straddle["total_pwif_exgratia_cents"] == 36_000_000
 
 
 def test_cap380_six_month_time_bar_and_leap_month_end_clamping() -> None:

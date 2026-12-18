@@ -259,21 +259,23 @@ def test_cap622_s379_3_date_cliffs_corporate_parent_and_s447_dormancy() -> None:
     assert standalone["s379_3_consolidation_exempt"] is False
     assert standalone["s379_3_exemption_basis"] == "not_holding_company"
 
-    # 5. s.5(7) financial institution, listed issuer, missing special resolution, and 0 vs 1 non-exempt tx dormancy blocks
+    # 5. s.5(7) financial institution, listed issuer, non-private-limited-by-shares, missing special resolution, and 0 vs 1 non-exempt tx dormancy blocks
     dormancy_cases = [
-        # (is_listed, is_s5_7, sr_delivered, non_exempt_tx, expected_dormant_exempt)
-        (False, False, True, 0, True),
-        (False, True, True, 0, False),
-        (True, False, True, 0, False),
-        (False, False, False, 0, False),
-        (False, False, True, 1, False),
+        # (is_listed, is_priv_ltd_shares, is_s5_7, sr_delivered, non_exempt_tx, expected_dormant_exempt)
+        (False, True, False, True, 0, True),
+        (False, False, False, True, 0, False),
+        (False, True, True, True, 0, False),
+        (True, True, False, True, 0, False),
+        (False, True, False, False, 0, False),
+        (False, True, False, True, 1, False),
     ]
-    for is_listed, is_s5_7, sr_deliv, tx_cnt, exp_dorm in dormancy_cases:
+    for is_listed, is_priv_ltd_shares, is_s5_7, sr_deliv, tx_cnt, exp_dorm in dormancy_cases:
         r = execute_tool(
             "hk_cap622_accounting_gates_eval",
             {
                 "financial_year_end_date": "2026-12-31",
                 "is_listed_company": is_listed,
+                "is_private_company_limited_by_shares": is_priv_ltd_shares,
                 "called_up_share_capital_cents": 10_000,
                 "accumulated_realized_profits_cents": 0,
                 "accumulated_realized_losses_cents": 0,
@@ -283,6 +285,7 @@ def test_cap622_s379_3_date_cliffs_corporate_parent_and_s447_dormancy() -> None:
                 "is_s5_7_excluded_institution": is_s5_7,
             },
         )
+        assert r["is_private_company_limited_by_shares"] is is_priv_ltd_shares
         assert r["s447_dormant_audit_exempt"] is exp_dorm
 
 
@@ -354,6 +357,7 @@ def test_cap622_pre_commencement_and_rest_422_validation() -> None:
             {**base, "non_exempt_accounting_transactions_count": -1},
             {**base, "non_exempt_accounting_transactions_count": False},
             {**base, "is_s5_7_excluded_institution": 1},
+            {**base, "is_private_company_limited_by_shares": "false"},
         ]
         for bad in bad_bodies:
             resp = client.post("/v1/eval/hk_cap622_accounting_gates_eval", json=bad)

@@ -196,9 +196,11 @@ def eval_pwif_insolvency(
     excess_num = int(fact_data["severance_excess_rate_numerator"])
     excess_den = int(fact_data["severance_excess_rate_denominator"])
 
-    anchor_for_6m = max(last_day_date, term_date)
-    deadline_6m_date = add_6_calendar_months(anchor_for_6m)
-    s16_2_f_time_barred = app_date > deadline_6m_date
+    last_day_deadline_6m_date = add_6_calendar_months(last_day_date)
+    termination_deadline_6m_date = add_6_calendar_months(term_date)
+    arrears_and_stat_holidays_time_barred = app_date > last_day_deadline_6m_date
+    termination_heads_time_barred = app_date > termination_deadline_6m_date
+    s16_2_f_time_barred = arrears_and_stat_holidays_time_barred and termination_heads_time_barred
 
     lsp_excluded_from_pwif = termination_entitlement_type == "long_service_payment"
 
@@ -211,13 +213,18 @@ def eval_pwif_insolvency(
         + untaken_statutory_holidays_within_4m_cents
     )
 
-    if s16_2_f_time_barred:
+    if arrears_and_stat_holidays_time_barred:
         pwif_arrears_of_wages_cents = 0
-        pwif_wilon_cents = 0
-        pwif_severance_payment_cents = 0
-        pwif_leave_and_holiday_cents = 0
+        effective_stat_holidays_cents = 0
     else:
         pwif_arrears_of_wages_cents = min(arrears_within_4m_prior_last_day_cents, arrears_cap_cents)
+        effective_stat_holidays_cents = untaken_statutory_holidays_within_4m_cents
+
+    if termination_heads_time_barred:
+        pwif_wilon_cents = 0
+        pwif_severance_payment_cents = 0
+        effective_annual_leave_cents = 0
+    else:
         pwif_wilon_cents = min(wilon_owed_cents, one_month_wages_cents, wilon_cap_cents)
         if termination_entitlement_type == "severance_payment":
             bounded_sp = min(termination_entitlement_owed_cents, cap57_sp_ceiling_cents)
@@ -230,10 +237,12 @@ def eval_pwif_insolvency(
                 )
         else:
             pwif_severance_payment_cents = 0
-        pwif_leave_and_holiday_cents = min(
-            eligible_untaken_annual_leave_cents + untaken_statutory_holidays_within_4m_cents,
-            leave_holiday_cap_cents,
-        )
+        effective_annual_leave_cents = eligible_untaken_annual_leave_cents
+
+    pwif_leave_and_holiday_cents = min(
+        effective_annual_leave_cents + effective_stat_holidays_cents,
+        leave_holiday_cap_cents,
+    )
 
     total_pwif_exgratia_cents = (
         pwif_arrears_of_wages_cents
@@ -248,7 +257,11 @@ def eval_pwif_insolvency(
         "rule_id": RULE_ID,
         "verification_tier": VERIFICATION_TIER,
         "schedule_regime": schedule_regime,
-        "application_deadline_6m_date": deadline_6m_date.isoformat(),
+        "last_day_deadline_6m_date": last_day_deadline_6m_date.isoformat(),
+        "termination_deadline_6m_date": termination_deadline_6m_date.isoformat(),
+        "application_deadline_6m_date": termination_deadline_6m_date.isoformat(),
+        "arrears_and_stat_holidays_time_barred": arrears_and_stat_holidays_time_barred,
+        "termination_heads_time_barred": termination_heads_time_barred,
         "s16_2_f_time_barred": s16_2_f_time_barred,
         "lsp_excluded_from_pwif": lsp_excluded_from_pwif,
         "severance_base_cap_cents": severance_base_cap_cents,
