@@ -2202,7 +2202,6 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
                 }
             )
 
-        lowest_tier = min(tiers_seen, key=lambda t: _TIER_RANK[t]) if tiers_seen else "tier1_official_vectors"
         candidate_cent_keys = sorted(
             {
                 k
@@ -2211,32 +2210,27 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
                 if k.endswith("_cents") and isinstance(v, int) and not isinstance(v, bool)
             }
         )
-        comparison_summary: dict[str, dict[str, Any]] = {}
-        for ckey in candidate_cent_keys:
-            vals = [
-                (sr["label"], sr["receipt"][ckey])
-                for sr in scenario_results
-                if isinstance(sr["receipt"].get(ckey), int) and not isinstance(sr["receipt"].get(ckey), bool)
-            ]
-            if len(vals) >= 2:
-                min_lbl, min_val = min(vals, key=lambda lv: lv[1])
-                max_lbl, max_val = max(vals, key=lambda lv: lv[1])
-                comparison_summary[ckey] = {
-                    "min_cents": min_val,
-                    "max_cents": max_val,
-                    "spread_cents": max_val - min_val,
-                    "lowest_label": min_lbl,
-                    "highest_label": max_lbl,
-                }
-
+        metric_series = [
+            (
+                ckey,
+                [
+                    (sr["label"], sr["receipt"][ckey])
+                    for sr in scenario_results
+                    if isinstance(sr["receipt"].get(ckey), int) and not isinstance(sr["receipt"].get(ckey), bool)
+                ],
+            )
+            for ckey in candidate_cent_keys
+        ]
+        kernel_cmp = engine.eval_scenario_compare_summary(tiers_seen, metric_series)
         compare_res: dict[str, Any] = {
             "ok": True,
-            "rule_id": "hk_rules.compare",
-            "regime_applied": "hk_rules_side_by_side_comparison",
-            "verification_tier": lowest_tier,
+            "rule_id": kernel_cmp["rule_id"],
+            "regime_applied": kernel_cmp["regime_applied"],
+            "verification_tier": kernel_cmp["verification_tier"],
             "scenarios_compared": len(scenario_results),
             "scenarios": scenario_results,
-            "comparison_summary": comparison_summary,
+            "comparison_summary": kernel_cmp["comparison_summary"],
+            "lean_theorems": kernel_cmp["lean_theorems"],
         }
         if warnings_seen:
             compare_res["stale_weight_warning"] = " | ".join(warnings_seen)
@@ -2397,10 +2391,8 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
                 finding["value_scale"] = value_scale
             findings.append(finding)
 
-        raw_min_rank = min((_TIER_RANK[t] for t in tiers_seen), default=1)
-        if used_non_unit_scale:
-            raw_min_rank = min(raw_min_rank, 2)
-        lowest_tier = {1: "tier1_official_vectors", 2: "tier2_boundary_swept", 3: "tier3_lean4_proved"}[raw_min_rank]
+        del used_non_unit_scale
+        lowest_tier = engine.min_verification_tier(tiers_seen)
         audit_res: dict[str, Any] = {
             "ok": True,
             "rule_id": "hk_rules.audit_draft",
@@ -2412,6 +2404,7 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             "all_passed": failed_count == 0,
             "total_abs_drift_cents": total_abs_drift_cents,
             "findings": findings,
+            "lean_theorems": list(engine.CLAIM_AUDIT_DRAFT_LEAN_THEOREMS),
         }
         if warnings_seen:
             audit_res["stale_weight_warning"] = " | ".join(warnings_seen)
