@@ -1437,7 +1437,7 @@ def main (args : List String) : IO UInt32 := do
   | ["pi-placement", dateStr, invTypeStr, ownStr, reStr, famStr, assocStr, holdersStr, writtenBpsStr, ihcStr, assetsStr, flagsStr, nonPiCntStr, minSubStr, totalOfferStr] =>
     runCliResult (HKRules.Rules.SFC.PiPrivatePlacement.evalPiPlacementCli dateStr invTypeStr ownStr reStr famStr assocStr holdersStr writtenBpsStr ihcStr assetsStr flagsStr nonPiCntStr minSubStr totalOfferStr)
   | ["visa-uni", schemeStr, uniStr, unitStr, branchFlagStr, appDateStr, aStr, bStr, cStr, dStr] =>
-    runCliResult (HKRules.Rules.ImmD.EligibleUniversities.evalVisaUniCli schemeStr uniStr unitStr branchFlagStr appDateStr aStr bStr cStr dStr)
+    runCliResult (HKRules.Rules.ImmD.EligibleUniversities.evalVisaUniCli schemeStr uniStr unitStr branchFlagStr appDateStr aStr, bStr, cStr, dStr)
   | ["pr7yr", paraModeStr, evalIso, residencesCsv, absencesCsv, expiryStr] =>
     runCliResult (HKRules.Rules.ImmD.OrdinaryResidence7Yr.evalPr7YrCli paraModeStr evalIso residencesCsv absencesCsv expiryStr)
   | ["tax-deductions", grossStr, mpfStr, otherDedStr, allowStr, qdapStr, tvcStr, vhisCsvStr, selfEduStr, rentStr, newbornStr, cotenantsStr] =>
@@ -1460,6 +1460,10 @@ def main (args : List String) : IO UInt32 := do
     runCliResult (HKRules.Rules.IRD.BepsHkmtt2025.evalHkmttPillar2Cli fyStartIso rev4Csv flagsStr cbcrRevStr cbcrPbtEurStr cbcrPbtHkdStr cbcrTaxHkdStr globeIncHkdStr covTaxHkdStr payrollHkdStr assetsHkdStr)
   | ["pwif", lastDayIso, termIsoOrNone, appIso, oneMonthWagesStr, arrears4mStr, arrearsOldStr, wilonOwedStr, entTypeStr, entOwedStr, annualLeaveStr, statHolsStr] =>
     runCliResult (HKRules.Rules.Cap380.PwifExGratia.evalPwifCli lastDayIso termIsoOrNone appIso oneMonthWagesStr arrears4mStr arrearsOldStr wilonOwedStr entTypeStr entOwedStr annualLeaveStr statHolsStr)
+  | ["mortgage-ltv", appDateIso, propTypeStr, assessBasisStr, flagsStr, propValStr, reqLoanStr, reqTenorStr, existCntStr, grossIncStr, newPmtStr, otherDebtStr] =>
+    runCliResult (HKRules.Rules.HKMA.MortgageLtvDsr.evalMortgageLtvCli appDateIso propTypeStr assessBasisStr flagsStr propValStr reqLoanStr reqTenorStr existCntStr grossIncStr newPmtStr otherDebtStr)
+  | ["new-cies", appDateIso, holdingModeStr, whollyOwnedStr, ownNetStr, famJointStr, holdMonthsStr, finExclStr, ciesPortStr, resPriceStr, resMortStr, nonResEqStr, fihvMonthsStr, fihvFtesStr, fihvOpexStr] =>
+    runCliResult (HKRules.Rules.ImmD.NewCies2026.evalNewCiesCli appDateIso holdingModeStr whollyOwnedStr ownNetStr famJointStr holdMonthsStr finExclStr ciesPortStr resPriceStr resMortStr nonResEqStr fihvMonthsStr fihvFtesStr fihvOpexStr)
   | ["sample-grid"] =>
     IO.println emitBoundaryGrid
     return 0
@@ -1467,5 +1471,5 @@ def main (args : List String) : IO UInt32 := do
     IO.println "{\"name\": \"hk-rules-mcp\", \"version\": \"0.1.0\", \"lean\": \"4.36.0\"}"
     return 0
   | _ =>
-    IO.eprintln "Usage: hk-rules <stamp|emp468|carry2026|tax|tax-joint|nar1|stamping30d|visa|dps|roundtrip2026|hkex-ch14|cap622-sch3|br|sdu|sct|mpf|fund-transition-2026|depreciation|fihv2026|ufe2026|agm|housing|splsp|leave-smw|sfc-frr|ec-caps|pi-placement|visa-uni|pr7yr|tax-deductions|property-tax|claim-audit|scenario-compare|demand-index|hkex-ch14a|cap622-accounting|hkmtt-pillar2|pwif|sample-grid|version> ..."
+    IO.eprintln "Usage: hk-rules <stamp|emp468|carry2026|tax|tax-joint|nar1|stamping30d|visa|dps|roundtrip2026|hkex-ch14|cap622-sch3|br|sdu|sct|mpf|fund-transition-2026|depreciation|fihv2026|ufe2026|agm|housing|splsp|leave-smw|sfc-frr|ec-caps|pi-placement|visa-uni|pr7yr|tax-deductions|property-tax|claim-audit|scenario-compare|demand-index|hkex-ch14a|cap622-accounting|hkmtt-pillar2|pwif|mortgage-ltv|new-cies|sample-grid|version> ..."
     return 1
