@@ -164,3 +164,12 @@ import HKRules
 #print axioms HKRules.Rules.IRD.PropertyTax2026.property_vs_pa_recommended_election_optimal
 #print axioms HKRules.Rules.IRD.PropertyTax2026.s5b_nav_and_standalone_property_tax_monotone
 #print axioms HKRules.Rules.IRD.PropertyTax2026.high_earner_5m_standard_rate_separate_dominates_zero_interest
+#print axioms HKRules.Kernel.ClaimAudit.whole_hkd_scale100_exact_iff
+#print axioms HKRules.Kernel.ClaimAudit.unit_separated_additive_drift_sound
+#print axioms HKRules.Kernel.ClaimAudit.scenario_delta_and_ranking_sound
+#print axioms HKRules.Kernel.ClaimAudit.batch_verification_tier_monotone_le_constituents
+#print axioms HKRules.Rules.AgentEconomics.DemandIndex.roadmap_priority_score_monotone
+#print axioms HKRules.Rules.AgentEconomics.DemandIndex.share_bps_floor_conservation_and_bounds
+#print axioms HKRules.Rules.AgentEconomics.DemandIndex.stale_trap_rate_bps_bounded_and_monotone
+#print axioms HKRules.Rules.AgentEconomics.DemandIndex.unknown_slug_demand_conservation
+#print axioms HKRules.Rules.AgentEconomics.DemandIndex.zero_pii_schema_projection_invariance
