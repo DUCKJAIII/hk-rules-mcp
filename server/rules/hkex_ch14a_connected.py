@@ -281,7 +281,7 @@ def handle_hk_hkex_ch14a_connected_eval(arguments: dict[str, Any]) -> dict[str, 
     if not is_normal_terms:
         lr14a_76_eligible = False
         ineligibility_reason: str | None = "not_normal_commercial_terms_or_better"
-    elif involves_new_issue:
+    elif involves_new_issue or consideration_shares > 0:
         lr14a_76_eligible = False
         ineligibility_reason = "issuer_new_securities_issue"
     elif tx_date >= treasury_cutoff and treasury_shares > 0:

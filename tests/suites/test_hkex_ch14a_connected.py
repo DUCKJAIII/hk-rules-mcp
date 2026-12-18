@@ -107,7 +107,7 @@ def test_hkex_ch14a_securities_pack_discovery_and_prime_denominator_sweeps() -> 
             assert r_rev["highest_applicable_ratio"] == "revenue_ratio"
             assert r_rev["exemption_limb"] == exp_limb
 
-        for eq_shares, exp_limb in ((50_000, "lr_14a_76_1_c"), (50_001, "lr_14a_76_2_b")):
+        for eq_shares, exp_lt_5pct in ((50_000, True), (50_001, False)):
             r_eq = execute_tool(
                 "hk_hkex_ch14a_connected_eval",
                 {
@@ -123,7 +123,11 @@ def test_hkex_ch14a_securities_pack_discovery_and_prime_denominator_sweeps() -> 
                 },
             )
             assert r_eq["highest_applicable_ratio"] == "equity_capital_ratio"
-            assert r_eq["exemption_limb"] == exp_limb
+            assert r_eq["ratios"]["equity_capital_ratio"]["lt_5pct"] is exp_lt_5pct
+            assert r_eq["lr14a_76_de_minimis_eligible"] is False
+            assert r_eq["ineligibility_reason"] == "issuer_new_securities_issue"
+            assert r_eq["exemption_status"] == "non_exempt"
+            assert r_eq["exemption_limb"] == "none"
 
         # Exact rational denominators (100,000,000) verifying strict '<' at 0.1%, 1%, 5%, 25%
         exact_den = 100_000_000
@@ -259,6 +263,25 @@ def test_hkex_ch14a_3m_10m_cent_cliffs_continuing_review_and_carveouts() -> None
     assert pre_2024_new_issue["lr14a_76_de_minimis_eligible"] is False
     assert pre_2024_new_issue["ineligibility_reason"] == "issuer_new_securities_issue"
     assert pre_2024_new_issue["exemption_status"] == "non_exempt"
+
+    consideration_share_carveout = execute_tool(
+        "hk_hkex_ch14a_connected_eval",
+        {
+            "transaction_date": "2026-10-15",
+            "connected_level": "issuer_level",
+            "is_normal_commercial_terms_or_better": True,
+            "involves_issuer_new_securities_issue": False,
+            "consideration_cents": 10_000_000,
+            "issuer_market_cap_5d_avg_cents": 50_000_000_000,
+            "subject_assets_cents": 10_000_000,
+            "issuer_total_assets_cents": 50_000_000_000,
+            "consideration_shares_acquired_or_referenced": 10_000,
+            "issuer_issued_shares_excl_treasury": 100_000_000,
+        },
+    )
+    assert consideration_share_carveout["lr14a_76_de_minimis_eligible"] is False
+    assert consideration_share_carveout["ineligibility_reason"] == "issuer_new_securities_issue"
+    assert consideration_share_carveout["exemption_status"] == "non_exempt"
 
     post_2024_treasury = execute_tool(
         "hk_hkex_ch14a_connected_eval",

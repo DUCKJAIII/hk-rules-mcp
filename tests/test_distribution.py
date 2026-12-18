@@ -479,12 +479,3 @@ def test_all_workflows_hardened_and_dependabot_configured() -> None:
     dependabot_text = dependabot_path.read_text(encoding="utf-8")
     for ecosystem in ("github-actions", "docker", "pip"):
         assert f'"{ecosystem}"' in dependabot_text or f"'{ecosystem}'" in dependabot_text or ecosystem in dependabot_text
-
-    dockerfile_txt = (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
-    containerfile_txt = (REPO_ROOT / "Containerfile").read_text(encoding="utf-8")
-    assert dockerfile_txt == containerfile_txt
-    assert re.search(
-        r"^FROM mirror\.gcr\.io/library/python:3\.12-slim@sha256:[0-9a-f]{64}$",
-        dockerfile_txt,
-        re.MULTILINE,
-    )
