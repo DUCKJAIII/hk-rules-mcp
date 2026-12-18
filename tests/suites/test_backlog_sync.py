@@ -322,6 +322,10 @@ def test_emit_pages_live_tier1_tier2_lean4_links_and_tier3_exclusion(
             m["tier"] = "Tier 1 · Official Vectors"
             m["stages"]["lean4"] = "open"
             m["needs_roles"] = ["lean4"]
+        elif m["id"] == "mcp_progressive_router_audit":
+            m["tier"] = "Tier 2 · Boundary Swept"
+            m["stages"]["lean4"] = "open"
+            m["needs_roles"] = ["lean4"]
     if not any(p["id"] == "agent_economics" for p in custom_roadmap["pillars"]):
         custom_roadmap["pillars"].append(
             {
@@ -806,18 +810,22 @@ def test_live_roadmap_tier3_ch14_sch3_demand_index_and_wave3_pages_cards() -> No
         assert "Prove in Lean 4 ↗" not in card
         assert "Lean 4 #" not in card
 
-    di_card = _extract_card_by_title(rendered_html, "Zero-PII Hong Kong Agentic Statutory Demand Index (MIT)")
-    assert "Live · Tier 2" in di_card
-    assert "MCP · hk_rules_demand_index" in di_card
-    assert "https://github.com/DUCKJAIII/hk-rules-mcp/issues/88" in di_card
-    assert "Lean 4 #88 ↗" in di_card
+    for agent_econ_title, expected_tool in (
+        ("Zero-PII Hong Kong Agentic Statutory Demand Index (MIT)", "hk_rules_demand_index"),
+        ("Progressive Compact Router (?profile=compact), Regime Comparator & Draft Auditor", "hk_rules_audit_draft"),
+    ):
+        ae_card = _extract_card_by_title(rendered_html, agent_econ_title)
+        assert "Live · Tier 3" in ae_card
+        assert f"MCP · {expected_tool}" in ae_card
+        assert "Prove in Lean 4 ↗" not in ae_card
+        assert "Lean 4 #" not in ae_card
 
     for tier3_wave3_title, expected_tool in (
         ("Cap. 571N SFC Financial Resources Rules (FRR) Paid-Up & Liquid-Capital Floors (Types 1, 4 & 9)", "hk_sfc_frr_capital_eval"),
         ("Cap. 282 Employees' Compensation 17 Apr 2025 Ceilings, Multipliers & s.40 Insurance Cover", "hk_employees_comp_eval"),
         ("Cap. 571D Professional Investor Portfolio Gates (HK$8M / HK$40M) & Cap. 32 Sch. 17 Private Placement Safe Harbours", "hk_pi_private_placement_eval"),
     ):
-        card = _extract_card_by_title(rendered_html, tier3_wave3_title)
+        card = _extract_card_by_title(rendered_html, tier3_title if False else tier3_wave3_title)
         assert "Live · Tier 3" in card
         assert f"MCP · {expected_tool}" in card
         assert "Prove in Lean 4 ↗" not in card
