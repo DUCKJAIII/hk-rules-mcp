@@ -215,7 +215,7 @@ def test_cap57_sp_lsp_mpf_offset_abolition_and_tier2_boundaries() -> None:
             assert r.status_code == 200
             body = r.json()
             assert body["rule_id"] == "cap57.sp_lsp.mpf_offset_abolition"
-            assert body["verification_tier"] == "tier2_boundary_swept"
+            assert body["verification_tier"] == "tier3_lean4_proved"
             assert body["post_transition_cents"] == expected_cents
             assert body["total_sp_lsp_cents"] == expected_cents
             assert body["qualifying_service_met"] is False
@@ -255,7 +255,7 @@ def test_cap57_sp_lsp_mpf_offset_abolition_and_tier2_boundaries() -> None:
             (1, 2_249_999, 1_499_999, False, 1_499_999, 38_999_999),
             # 37,500,000 + 1,500,000 = 39,000,000 (HK$390,000 exact)
             (1, 2_250_000, 1_500_000, False, 1_500_000, 39_000_000),
-            # 37,500,000 + 1,500,001 = 39,000_001 (HK$390,000 + 1 cent -> 1 cent deducted from post)
+            # 37,500,000 + 1,500,001 = 39,000,001 (HK$390,000 + 1 cent -> 1 cent deducted from post)
             (2, 1_125_001, 1_500_001, True, 1_500_000, 39_000_000),
         ]
         for post_yrs, post_wage, raw_post, cap_hit, capped_post, capped_tot in cliff_cases:
