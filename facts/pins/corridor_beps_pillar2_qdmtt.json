@@ -1,0 +1,8 @@
+{
+  "file": "facts/corridor_beps_pillar2_qdmtt.json",
+  "upstream_url": "https://www.gov.uk/government/publications/preparing-for-the-multinational-top-up-tax-and-the-domestic-top-up-tax",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2026-12-18",
+  "sha256": "76a2ac3f0efa1603f1a6b356376b3d20a7bdbb742aa288dbdc3f7c94c055e09d",
+  "bytes": 3284
+}
