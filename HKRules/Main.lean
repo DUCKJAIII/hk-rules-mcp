@@ -1401,7 +1401,7 @@ def main (args : List String) : IO UInt32 := do
   | ["dps", memberStr, dateStr, spec] =>
     runCliResult (evalDpsCli memberStr dateStr spec)
   | ["roundtrip2026", catStr, bpsStr, flagsStr, loanStr, metalStr, otherStr] =>
-    runCliResult (evalRoundtrip2026Cli catStr bpsStr flagsStr loanStr metalStr otherStr)
+    runCliResult (evalRoundtrip2026Cli catStr bpsStr flagsStr loanStr, metalStr, otherStr)
   | ["hkex-ch14", txTypeStr, dateStr, sAst, iAst, cons, mcap, sFv, sRev, iRev, pMode, sProf, iProf, nSh, tSh, iSh, flagsStr] =>
     runCliResult (evalHkexCh14Cli txTypeStr dateStr sAst iAst cons mcap sFv sRev iRev pMode sProf iProf nSh tSh iSh flagsStr)
   | ["cap622-sch3", entStr, priorRouteStr, revStr, astStr, empStr, mStr, voteStr, flagsStr] =>
@@ -1444,6 +1444,14 @@ def main (args : List String) : IO UInt32 := do
     runCliResult (HKRules.Rules.IRD.SalariesDeductions.evalTaxDeductionsCli grossStr mpfStr otherDedStr allowStr qdapStr tvcStr vhisCsvStr selfEduStr rentStr newbornStr cotenantsStr)
   | ["property-tax", yaStr, grossRentStr, irrecRentStr, ownerRatesStr, mortIntStr, salNetStr, allowStr] =>
     runCliResult (HKRules.Rules.IRD.PropertyTax2026.evalPropertyTaxCli yaStr grossRentStr irrecRentStr ownerRatesStr mortIntStr salNetStr allowStr)
+  | ["claim-audit", claimsSpec] =>
+    runCliResult (HKRules.Kernel.ClaimAudit.evalClaimAuditCli claimsSpec)
+  | ["scenario-compare", tiersCsv, metricsSpec] =>
+    runCliResult (HKRules.Kernel.ClaimAudit.evalScenarioCompareCli tiersCsv metricsSpec)
+  | ["demand-index", pillarStr, topNStr, totalCallsStr, staleFiredStr, liveCountsCsv, unknownCountsCsv] =>
+    runCliResult (HKRules.Rules.AgentEconomics.DemandIndex.evalDemandIndexCli pillarStr topNStr totalCallsStr staleFiredStr liveCountsCsv unknownCountsCsv)
+  | ["demand-index", pillarStr, topNStr, includeLiveStr, totalCallsStr, staleFiredStr, unmappedCallsStr, liveCountsCsv, unknownCountsCsv, chaptersSpec] =>
+    runCliResult (HKRules.Rules.AgentEconomics.DemandIndex.evalDemandIndexFullCli pillarStr topNStr includeLiveStr totalCallsStr staleFiredStr unmappedCallsStr liveCountsCsv unknownCountsCsv chaptersSpec)
   | ["sample-grid"] =>
     IO.println emitBoundaryGrid
     return 0
@@ -1451,5 +1459,5 @@ def main (args : List String) : IO UInt32 := do
     IO.println "{\"name\": \"hk-rules-mcp\", \"version\": \"0.1.0\", \"lean\": \"4.36.0\"}"
     return 0
   | _ =>
-    IO.eprintln "Usage: hk-rules <stamp|emp468|carry2026|tax|tax-joint|nar1|stamping30d|visa|dps|roundtrip2026|hkex-ch14|cap622-sch3|br|sdu|sct|mpf|fund-transition-2026|depreciation|fihv2026|ufe2026|agm|housing|splsp|leave-smw|sfc-frr|ec-caps|pi-placement|visa-uni|pr7yr|tax-deductions|property-tax|sample-grid|version> ..."
+    IO.eprintln "Usage: hk-rules <stamp|emp468|carry2026|tax|tax-joint|nar1|stamping30d|visa|dps|roundtrip2026|hkex-ch14|cap622-sch3|br|sdu|sct|mpf|fund-transition-2026|depreciation|fihv2026|ufe2026|agm|housing|splsp|leave-smw|sfc-frr|ec-caps|pi-placement|visa-uni|pr7yr|tax-deductions|property-tax|claim-audit|scenario-compare|demand-index|sample-grid|version> ..."
     return 1
