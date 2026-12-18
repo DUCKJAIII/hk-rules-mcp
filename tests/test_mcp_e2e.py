@@ -252,6 +252,10 @@ def test_cap57_sp_lsp_mpf_offset_abolition_and_tier2_boundaries() -> None:
         # Pre-transition fixed at 25 yrs @ HK$22,500 = HK$375,000 (37,500,000 cents)
         cliff_cases = [
             # 37,500,000 + 1,499,999 = 38,999,999 (HK$390,000 - 1 cent)
+            (1, 2_249_999, 1_499_999, False, 1_499_999, 38_999, 38_999_999),
+        ]
+        cliff_cases = [
+            # 37,500,000 + 1,499,999 = 38,999,999 (HK$390,000 - 1 cent)
             (1, 2_249_999, 1_499_999, False, 1_499_999, 38_999_999),
             # 37,500,000 + 1,500,000 = 39,000,000 (HK$390,000 exact)
             (1, 2_250_000, 1_500_000, False, 1_500_000, 39_000_000),
@@ -1171,7 +1175,7 @@ def test_immd_eligible_universities_snapshot_and_exclusions() -> None:
                     "application_date": "2026-12-13",
                 },
             )
-            assert q_res["verification_tier"] == "tier1_official_vectors"
+            assert q_res["verification_tier"] == "tier3_lean4_proved"
             assert q_res["university_verified"] is True, f"False negative on QMAS official entry: {name_en}"
             assert q_res["qmas_postgrad_institution_eligible"] is True
             assert q_res["university_exclusion_reason"] is None, f"False-positive exclusion on {name_en}"
@@ -1188,7 +1192,7 @@ def test_immd_eligible_universities_snapshot_and_exclusions() -> None:
                     "application_date": "2026-12-13",
                 },
             )
-            assert t_res["verification_tier"] == "tier1_official_vectors"
+            assert t_res["verification_tier"] == "tier3_lean4_proved"
             assert t_res["matched_university_en"] == name_en
             if inst["ttps_bachelor_eligible"]:
                 assert t_res["eligible"] is True
