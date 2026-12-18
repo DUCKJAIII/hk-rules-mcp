@@ -1275,7 +1275,7 @@ private def evalUfe2026Cli
   let prior2yNav ← parseNatStrict "prior_2yr_max_savr_nav_cents" prior2yNavStr
   let qifInv ← parseNatStrict "perpetual_24m_investor_count" qifInvStr
   let qifExtBps ← parseNatStrict "perpetual_24m_external_commitment_bps" qifExtBpsStr
-  let origBps ← parseNatStrict "originator_netProceeds_bps" origBpsStr
+  let origBps ← parseNatStrict "originator_net_proceeds_bps" origBpsStr
   let emps ← parseNatStrict "hk_qualified_employees" empsStr
   let opex ← parseNatStrict "hk_annual_opex_cents" opexStr
   let coreProf ← parseNatStrict "hk_managed_core_sch16c_profit_cents" coreProfStr
@@ -1401,7 +1401,7 @@ def main (args : List String) : IO UInt32 := do
   | ["dps", memberStr, dateStr, spec] =>
     runCliResult (evalDpsCli memberStr dateStr spec)
   | ["roundtrip2026", catStr, bpsStr, flagsStr, loanStr, metalStr, otherStr] =>
-    runCliResult (evalRoundtrip2026Cli catStr bpsStr flagsStr loanStr, metalStr, otherStr)
+    runCliResult (evalRoundtrip2026Cli catStr bpsStr flagsStr loanStr metalStr otherStr)
   | ["hkex-ch14", txTypeStr, dateStr, sAst, iAst, cons, mcap, sFv, sRev, iRev, pMode, sProf, iProf, nSh, tSh, iSh, flagsStr] =>
     runCliResult (evalHkexCh14Cli txTypeStr dateStr sAst iAst cons mcap sFv sRev iRev pMode sProf iProf nSh tSh iSh flagsStr)
   | ["cap622-sch3", entStr, priorRouteStr, revStr, astStr, empStr, mStr, voteStr, flagsStr] =>

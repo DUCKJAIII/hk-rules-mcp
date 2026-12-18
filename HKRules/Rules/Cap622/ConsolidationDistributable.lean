@@ -401,7 +401,7 @@ theorem s379_3_c_2019_02_01_cutoff_and_single_objection_veto
     ((inp.memberRequests3m ≥ 1 ∧ inp.allMembersAgreed = false) →
       (evalCap622Accounting inp).s379_3ConsolidationExempt = false ∧
         (evalCap622Accounting inp).consolidationRequired = true) ∧
-    ((¬(inp.writtenNotice6m = true ∧ memberRequests3m = 0) ∧
+    ((¬(inp.writtenNotice6m = true ∧ inp.memberRequests3m = 0) ∧
         inp.allMembersAgreed = true) →
       ((evalCap622Accounting inp).s379_3ConsolidationExempt = true ↔
         inp.fyeDate.toKey ≥ 20190201)) := by
