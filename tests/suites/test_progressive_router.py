@@ -439,7 +439,7 @@ def test_hk_rules_audit_draft_10_prompt_trap_benchmark_and_value_scale() -> None
         bench = load_benchmark()
         prompts = bench["prompts"]
 
-        # 1. All 10 ground-truth answers pass at tier3_lean4_proved (HKRules.Kernel.ClaimAudit proves value_scale=100)
+        # 1. All 10 ground-truth answers pass (batch tier steps down to tier2 due to Cap. 622 NAR1; ClaimAudit proves value_scale=100)
         gt_claims = [
             {
                 "claim_id": item["id"],
@@ -469,6 +469,30 @@ def test_hk_rules_audit_draft_10_prompt_trap_benchmark_and_value_scale() -> None
         for f in gt_res["findings"]:
             expected_tier = "tier2_boundary_swept" if f["claim_id"] in nar1_ids else "tier3_lean4_proved"
             assert f["verification_tier"] == expected_tier, f["claim_id"]
+
+        # 3. All-Tier-3 batch with value_scale=100 stays at tier3_lean4_proved
+        t3_scale_res = execute_tool(
+            "hk_rules_audit_draft",
+            {
+                "claims": [
+                    {
+                        "claim_id": "stamp_res_whole_hkd",
+                        "rule_id": "hk_stamp_duty_eval",
+                        "arguments": {
+                            "instrument_type": "residential",
+                            "consideration_cents": 460_000_000,
+                            "execution_date": "2026-06-15",
+                        },
+                        "asserted_field": "duty_cents",
+                        "claimed_value": 77_500,
+                        "value_scale": 100,
+                    }
+                ]
+            },
+        )
+        assert t3_scale_res["all_passed"] is True
+        assert t3_scale_res["verification_tier"] == "tier3_lean4_proved"
+        assert t3_scale_res["findings"][0]["value_scale"] == 100
 
         # 2. Stale pre-2026 LLM baseline JSONL: 1/10 pass, 9/10 caught, 378,926,600 cents (HK$3,789,266) drift
         stale_raw = load_jsonl_responses(DEFAULT_BASELINE_PATH)

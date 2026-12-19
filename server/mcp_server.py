@@ -2262,13 +2262,9 @@ def _execute_tool_impl(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(raw_claims, list) or not (1 <= len(raw_claims) <= MAX_AUDIT_CLAIMS):
             raise ValueError(f"claims must be a list of 1..{MAX_AUDIT_CLAIMS} claim objects.")
         seen_claim_ids: set[str] = set()
-        findings: list[dict[str, Any]] = []
-        tiers_seen: list[str] = []
+        claims_specs: list[dict[str, Any]] = []
+        envelopes: list[dict[str, Any]] = []
         warnings_seen: list[str] = []
-        passed_count = 0
-        failed_count = 0
-        total_abs_drift_cents = 0
-        used_non_unit_scale = False
 
         for idx, item in enumerate(raw_claims):
             if not isinstance(item, dict):
@@ -2331,8 +2327,6 @@ def _execute_tool_impl(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             value_scale = _req_int(item, "value_scale", default=1, min_val=1, max_val=100)
             if value_scale not in (1, 100):
                 raise ValueError(f"claims[{idx}].value_scale must be 1 or 100.")
-            if value_scale != 1:
-                used_non_unit_scale = True
             if value_scale == 100 and (claimed_kind != "int" or not segments[-1].endswith("_cents")):
                 raise ValueError(
                     f"claims[{idx}].value_scale=100 is only valid for integer claims against '*_cents' fields."
@@ -2340,8 +2334,6 @@ def _execute_tool_impl(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
 
             receipt = execute_tool(target_id, target_args)
             tier = receipt.get("verification_tier")
-            if isinstance(tier, str) and tier in _TIER_RANK:
-                tiers_seen.append(tier)
             warn = receipt.get("stale_weight_warning")
             if isinstance(warn, str) and warn and warn not in warnings_seen:
                 warnings_seen.append(warn)
@@ -2356,76 +2348,33 @@ def _execute_tool_impl(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
                     cur = None
                     break
 
-            drift_cents: int | None = None
-            drift_units: int | None = None
-            if not found:
-                status = "field_not_found"
-                passed = False
-                actual_out: Any = None
-            elif claimed_kind == "bool":
-                passed = isinstance(cur, bool) and (cur is claimed_val)
-                status = "pass" if passed else "mismatch"
-                actual_out = cur
-            elif claimed_kind == "int":
-                if isinstance(cur, int) and not isinstance(cur, bool):
-                    scaled_claimed = claimed_val * value_scale
-                    abs_diff = abs(cur - scaled_claimed)
-                    passed = abs_diff <= tol
-                    status = "pass" if passed else "mismatch"
-                    if segments[-1].endswith("_cents"):
-                        drift_cents = abs_diff
-                        if not passed:
-                            total_abs_drift_cents += drift_cents
-                    else:
-                        drift_units = abs_diff
-                else:
-                    passed = False
-                    status = "mismatch"
-                actual_out = cur
-            else:
-                passed = isinstance(cur, str) and (cur == claimed_val)
-                status = "pass" if passed else "mismatch"
-                actual_out = cur
+            actual_out: Any = cur if found else None
+            claims_specs.append(
+                {
+                    "claim_id": norm_claim_id,
+                    "is_cent_field": segments[-1].endswith("_cents"),
+                    "claimed_kind": claimed_kind,
+                    "claimed_value": claimed_val,
+                    "actual_found": found,
+                    "actual_value": actual_out,
+                    "tolerance_cents": tol,
+                    "value_scale": value_scale,
+                    "verification_tier": tier,
+                }
+            )
+            envelopes.append(
+                {
+                    "rule_id": target_id,
+                    "asserted_field": asserted_field,
+                    "claimed_value": claimed_val,
+                    "actual_value": actual_out,
+                    "regime_applied": receipt.get("regime_applied"),
+                }
+            )
 
-            if passed:
-                passed_count += 1
-            else:
-                failed_count += 1
-
-            finding: dict[str, Any] = {
-                "claim_id": norm_claim_id,
-                "rule_id": target_id,
-                "asserted_field": asserted_field,
-                "status": status,
-                "passed": passed,
-                "claimed_value": claimed_val,
-                "actual_value": actual_out,
-                "verification_tier": tier,
-                "regime_applied": receipt.get("regime_applied"),
-            }
-            if drift_cents is not None:
-                finding["drift_cents"] = drift_cents
-            if drift_units is not None:
-                finding["drift_units"] = drift_units
-            if value_scale != 1:
-                finding["value_scale"] = value_scale
-            findings.append(finding)
-
-        del used_non_unit_scale
-        lowest_tier = engine.min_verification_tier(tiers_seen)
-        audit_res: dict[str, Any] = {
-            "ok": True,
-            "rule_id": "hk_rules.audit_draft",
-            "regime_applied": "hk_rules_batch_draft_audit",
-            "verification_tier": lowest_tier,
-            "claims_checked": len(findings),
-            "passed_count": passed_count,
-            "failed_count": failed_count,
-            "all_passed": failed_count == 0,
-            "total_abs_drift_cents": total_abs_drift_cents,
-            "findings": findings,
-            "lean_theorems": list(engine.CLAIM_AUDIT_DRAFT_LEAN_THEOREMS),
-        }
+        audit_res = engine.eval_claim_audit_batch(claims_specs)
+        for finding, env_meta in zip(audit_res["findings"], envelopes):
+            finding.update(env_meta)
         if warnings_seen:
             audit_res["stale_weight_warning"] = " | ".join(warnings_seen)
             audit_res["stale_weight_warnings"] = warnings_seen

@@ -2484,9 +2484,12 @@ def test_claim_audit_and_scenario_compare_python_vs_lean_parity() -> None:
                 elif isinstance(av, int):
                     akind = "int"
                     aval_str = str(av)
-                else:
+                elif isinstance(av, str):
                     akind = "str"
-                    aval_str = str(av)
+                    aval_str = av
+                else:
+                    akind = "other"
+                    aval_str = ""
             tol_str = str(sp.get("tolerance_cents", 0))
             scale_str = str(sp.get("value_scale", 1))
             tier_str = str(sp.get("verification_tier", "tier3_lean4_proved"))
@@ -2624,11 +2627,22 @@ def test_claim_audit_and_scenario_compare_python_vs_lean_parity() -> None:
             "value_scale": 1,
             "verification_tier": "tier3_lean4_proved",
         },
+        {
+            "claim_id": "present_null_never_matches_str_none",
+            "is_cent_field": False,
+            "claimed_kind": "str",
+            "claimed_value": "None",
+            "actual_found": True,
+            "actual_value": None,
+            "tolerance_cents": 0,
+            "value_scale": 1,
+            "verification_tier": "tier3_lean4_proved",
+        },
     ]
     edge_ln = _assert_claim_audit(edge_specs)
     assert edge_ln["verification_tier"] == "tier2_boundary_swept"
     assert edge_ln["total_abs_drift_cents"] == 1
-    assert edge_ln["passed_count"] == 3 and edge_ln["failed_count"] == 3
+    assert edge_ln["passed_count"] == 3 and edge_ln["failed_count"] == 4
 
     # 3. Scenario comparison delta, tie-breaking (first-seen stability), signed FRR excess cents, and tier monotonicity
     _assert_scenario_compare(
@@ -2790,3 +2804,33 @@ def test_demand_index_python_vs_lean_parity() -> None:
                 unmapped_unknown_calls=1,
                 use_compact_6arg=True,
             )
+
+    # 4. Verify embedded defaultRoadmapCatalog matches roadmap.json when include_live=True
+    py_default_live = demand_index.eval_demand_index_snapshot(
+        pillar="all",
+        top_n=25,
+        include_live=True,
+        total_calls=35,
+        stale_fired=5,
+        unmapped_unknown_calls=6,
+        calls_by_tool=sample_live,
+        unknown_counts=sample_unk,
+        roadmap_modules=roadmap_modules,
+        known_tool_names=known_names,
+    )
+    ln_default_live = invoke_lean(
+        [
+            "demand-index",
+            "all",
+            "25",
+            "1",
+            "35",
+            "5",
+            "6",
+            ",".join(f"{k}:{v}" for k, v in sample_live.items()),
+            ",".join(f"{k}:{v}" for k, v in sample_unk.items()),
+            "default",
+        ]
+    )
+    assert py_default_live == ln_default_live
+    assert len(ln_default_live["roadmap_demand_ranking"]) == 25

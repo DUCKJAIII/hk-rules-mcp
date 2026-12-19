@@ -66,6 +66,7 @@ inductive ClaimedValue where
 
 inductive ActualFieldValue where
   | notFound
+  | otherVal
   | boolVal (b : Bool)
   | intVal (n : Int)
   | strVal (s : String)
@@ -107,6 +108,14 @@ def evalSingleClaim (c : AuditClaimSpec) : AuditClaimFinding :=
   | .notFound =>
     { claimId := c.claimId
       status := .fieldNotFound
+      passed := false
+      driftCents := none
+      driftUnits := none
+      valueScale := c.valueScale
+      constituentTier := c.constituentTier }
+  | .otherVal =>
+    { claimId := c.claimId
+      status := .mismatch
       passed := false
       driftCents := none
       driftUnits := none
@@ -255,6 +264,7 @@ private theorem non_cent_claim_zero_failed_drift
   unfold failedFindingDriftCents evalSingleClaim
   cases c.actual with
   | notFound => rfl
+  | otherVal => rfl
   | boolVal ab =>
     cases c.claimed <;> dsimp <;> split <;> rfl
   | strVal as_ =>
@@ -616,6 +626,8 @@ private def parseActualValue (kind rawVal : String) : Except String ActualFieldV
   match kind.trimAscii.toString with
   | "missing" =>
     .ok .notFound
+  | "null" | "other" =>
+    .ok .otherVal
   | "int" =>
     let z ← parseIntField "actual_val" rawVal
     .ok (.intVal z)
@@ -625,7 +637,7 @@ private def parseActualValue (kind rawVal : String) : Except String ActualFieldV
   | "str" =>
     .ok (.strVal rawVal)
   | _ =>
-    .error s!"Invalid actual_kind (expected missing, int, bool, or str): {kind}"
+    .error s!"Invalid actual_kind (expected missing, null, other, int, bool, or str): {kind}"
 
 private def parseSingleClaimSpec (rawItem : String) : Except String AuditClaimSpec := do
   match rawItem.splitOn "|" with
@@ -641,15 +653,21 @@ private def parseSingleClaimSpec (rawItem : String) : Except String AuditClaimSp
       let tol ← parseNatField "tol_cents" tolRaw
       let scale ← parseScaleField scaleRaw
       let tier ← parseTierField tierRaw
-      .ok {
-        claimId := claimId
-        isCentField := isCent
-        claimed := claimed
-        actual := actual
-        toleranceCents := tol
-        valueScale := scale
-        constituentTier := tier
-      }
+      match scale, isCent, claimed with
+      | .scale100, false, _ =>
+        .error "value_scale=100 is only valid for '*_cents' fields"
+      | .scale100, true, .boolVal _ | .scale100, true, .strVal _ =>
+        .error "value_scale=100 is only valid for integer claims"
+      | _, _, _ =>
+        .ok {
+          claimId := claimId
+          isCentField := isCent
+          claimed := claimed
+          actual := actual
+          toleranceCents := tol
+          valueScale := scale
+          constituentTier := tier
+        }
   | parts =>
     .error s!"Expected 9 '|'-separated fields in claim spec, got {parts.length}: {rawItem}"
 
