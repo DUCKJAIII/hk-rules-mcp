@@ -1,0 +1,9 @@
+{
+  "file": "facts/corridor_hk_us_aml.json",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap615",
+  "authority_class": "hksar_statute",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2026-12-19",
+  "sha256": "4c4b7a83f663df946808b633d31d8e07b983ad598af4f0d692bf6b3c10040c72",
+  "bytes": 1301
+}
