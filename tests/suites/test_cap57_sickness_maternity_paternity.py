@@ -296,6 +296,60 @@ def test_cap57_maternity_paternity_cutoffs_service_and_80k_cliff() -> None:
     assert pat_39["unpaid_leave_entitlement_days"] == 5
     assert pat_39["total_statutory_pay_cents"] == 0
 
+    # 5. Pre-confinement / pre-birth leave routes cutoffs on confinement_or_birth_date
+    mat_pre_start = execute_tool(
+        "hk_sickness_parental_leave_eval",
+        {
+            "leave_type": "maternity",
+            "leave_commencement_date": "2020-11-20",
+            "confinement_or_birth_date": "2020-12-15",
+            "total_wages_12m_cents": 36_500_000,
+            "continuous_employment_weeks": 40,
+        },
+    )
+    assert mat_pre_start["is_14_week_regime"] is True
+    assert mat_pre_start["statutory_max_days"] == 98
+
+    pat_pre_start = execute_tool(
+        "hk_sickness_parental_leave_eval",
+        {
+            "leave_type": "paternity",
+            "leave_commencement_date": "2019-01-10",
+            "confinement_or_birth_date": "2019-01-20",
+            "total_wages_12m_cents": 36_500_000,
+            "continuous_employment_weeks": 40,
+        },
+    )
+    assert pat_pre_start["statutory_max_days"] == 5
+    assert pat_pre_start["schedule_regime"] == "post_2019-01-18_5_days"
+
+    # 6. Category 2 hospital-certificate flag triggers strictly above Category 1 balance (36 days)
+    sick_36 = execute_tool(
+        "hk_sickness_parental_leave_eval",
+        {
+            "leave_type": "sickness",
+            "leave_commencement_date": "2026-06-01",
+            "total_wages_12m_cents": 36_500_000,
+            "completed_continuous_months": 30,
+            "leave_days_requested": 36,
+        },
+    )
+    assert sick_36["paid_days"] == 36
+    assert sick_36["cat2_hospital_certificate_required"] is False
+
+    sick_37 = execute_tool(
+        "hk_sickness_parental_leave_eval",
+        {
+            "leave_type": "sickness",
+            "leave_commencement_date": "2026-06-01",
+            "total_wages_12m_cents": 36_500_000,
+            "completed_continuous_months": 30,
+            "leave_days_requested": 37,
+        },
+    )
+    assert sick_37["paid_days"] == 37
+    assert sick_37["cat2_hospital_certificate_required"] is True
+
 
 def test_cap57_zero_float_ast_and_pin_hygiene() -> None:
     src = RULE_PATH.read_text(encoding="utf-8")

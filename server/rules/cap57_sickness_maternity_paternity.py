@@ -27,6 +27,7 @@ _ALLOWED_KEYS = frozenset(
     {
         "leave_type",
         "leave_commencement_date",
+        "confinement_or_birth_date",
         "total_wages_12m_cents",
         "excluded_wages_12m_cents",
         "period_calendar_days",
@@ -60,6 +61,10 @@ TOOLS: list[dict[str, Any]] = [
                 "leave_commencement_date": {
                     "type": "string",
                     "description": "First day of leave in YYYY-MM-DD format.",
+                },
+                "confinement_or_birth_date": {
+                    "type": "string",
+                    "description": "Optional confinement/birth date (YYYY-MM-DD) for statutory cutoff routing; defaults to leave_commencement_date.",
                 },
                 "total_wages_12m_cents": {
                     "type": "integer",
@@ -118,7 +123,7 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 120,
-                    "description": "Optional explicit accumulated paid sickness day balance (0..120).",
+                    "description": "Optional explicit balance (0..120); supply for >36 months service with recent sick-leave usage.",
                 },
                 "leave_days_requested": {
                     "type": "integer",
@@ -162,6 +167,7 @@ def eval_sickness_parental_leave(
     *,
     leave_type: str,
     leave_commencement_date: str,
+    confinement_or_birth_date: str | None = None,
     total_wages_12m_cents: int,
     excluded_wages_12m_cents: int = 0,
     period_calendar_days: int = 365,
@@ -179,6 +185,11 @@ def eval_sickness_parental_leave(
     if not isinstance(leave_type, str) or leave_type not in LEAVE_TYPES:
         raise ValueError(f"Field 'leave_type' must be one of {LEAVE_TYPES}.")
     commencement_date = req_iso_date(leave_commencement_date, "leave_commencement_date")
+    cutoff_ref_date = (
+        commencement_date
+        if confinement_or_birth_date is None
+        else req_iso_date(confinement_or_birth_date, "confinement_or_birth_date")
+    )
 
     _check_bounded_int(total_wages_12m_cents, "total_wages_12m_cents", 0, MAX_WAGE_CENTS)
     _check_bounded_int(excluded_wages_12m_cents, "excluded_wages_12m_cents", 0, MAX_WAGE_CENTS)
@@ -279,7 +290,7 @@ def eval_sickness_parental_leave(
     elif leave_type == "maternity":
         m_facts = facts["maternity_leave"]
         gate_weeks = int(m_facts["paid_service_gate_weeks"])
-        is_14_week_regime = commencement_date >= CUTOFF_MATERNITY_14WK
+        is_14_week_regime = cutoff_ref_date >= CUTOFF_MATERNITY_14WK
         m_sched = m_facts["post_2020_12_11"] if is_14_week_regime else m_facts["pre_2020_12_11"]
         schedule_regime = "post_2020-12-11_14_weeks" if is_14_week_regime else "pre_2020-12-11_10_weeks"
         statutory_max_days = int(m_sched["total_days"])
@@ -313,10 +324,10 @@ def eval_sickness_parental_leave(
 
     else:
         p_facts = facts["paternity_leave"]
-        if commencement_date < FLOOR_PATERNITY_DATE:
+        if cutoff_ref_date < FLOOR_PATERNITY_DATE:
             raise ValueError("Statutory paternity leave under Cap. 57 Part IIIA commenced on 2015-02-27.")
         gate_weeks = int(p_facts["paid_service_gate_weeks"])
-        is_5d = commencement_date >= CUTOFF_PATERNITY_5D
+        is_5d = cutoff_ref_date >= CUTOFF_PATERNITY_5D
         schedule_regime = "post_2019-01-18_5_days" if is_5d else "2015-02-27_to_2019-01-17_3_days"
         statutory_max_days = (
             int(p_facts["post_2019_01_18_days"])
@@ -367,6 +378,7 @@ def eval_sickness_parental_leave(
         "available_sickness_balance": available_sickness_balance,
         "cat1_balance_days": cat1_balance_days,
         "cat2_balance_days": cat2_balance_days,
+        "cat2_hospital_certificate_required": (leave_type == "sickness" and paid_days > cat1_balance_days),
         "remaining_sickness_balance_days": remaining_sickness_balance_days,
         "four_day_gate_satisfied": four_day_gate_satisfied,
         "service_40w_satisfied": service_40w_satisfied,
@@ -394,6 +406,11 @@ def handle_hk_sickness_parental_leave_eval(arguments: dict[str, Any]) -> dict[st
 
     leave_type = req_enum(arguments, "leave_type", LEAVE_TYPES)
     comm_iso = req_iso_date(arguments.get("leave_commencement_date"), "leave_commencement_date").isoformat()
+    confinement_iso = (
+        req_iso_date(arguments.get("confinement_or_birth_date"), "confinement_or_birth_date").isoformat()
+        if "confinement_or_birth_date" in arguments
+        else None
+    )
     total_wages_12m_cents = req_int(
         arguments, "total_wages_12m_cents", min_val=0, max_val=MAX_WAGE_CENTS
     )
@@ -442,6 +459,7 @@ def handle_hk_sickness_parental_leave_eval(arguments: dict[str, Any]) -> dict[st
     return eval_sickness_parental_leave(
         leave_type=leave_type,
         leave_commencement_date=comm_iso,
+        confinement_or_birth_date=confinement_iso,
         total_wages_12m_cents=total_wages_12m_cents,
         excluded_wages_12m_cents=excluded_wages_12m_cents,
         period_calendar_days=period_calendar_days,

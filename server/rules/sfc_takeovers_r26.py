@@ -25,6 +25,7 @@ _ALLOWED_KEYS = frozenset(
         "pre_tx_concert_parties_voting_shares",
         "concert_party_member_shares",
         "acquired_voting_shares",
+        "acquirer_acquired_voting_shares",
         "trailing_12m_lowest_collective_voting_shares",
         "whitewash_waiver_granted",
     }
@@ -91,6 +92,16 @@ TOOLS: list[dict[str, Any]] = [
                     "minimum": 0,
                     "maximum": MAX_SHARES,
                     "description": "Additional voting shares acquired in the transaction by the acquirer or concert group (>= 0).",
+                },
+                "acquirer_acquired_voting_shares": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": MAX_SHARES,
+                    "description": (
+                        "Optional subset of acquired_voting_shares purchased individually by the acquirer "
+                        "(defaults to acquired_voting_shares); note Rule 26.1 Note 6 individual crossings "
+                        "inside an existing 30%-50% or >50% concert group may still require SFC Executive guidance."
+                    ),
                 },
                 "trailing_12m_lowest_collective_voting_shares": {
                     "type": "integer",
@@ -166,6 +177,15 @@ def handle_hk_sfc_takeovers_r26_eval(arguments: dict[str, Any]) -> dict[str, Any
     )
     member_shares = _parse_concert_party_members(arguments, max_members)
     acquired_shares = req_int(arguments, "acquired_voting_shares", min_val=0, max_val=MAX_SHARES)
+    if "acquirer_acquired_voting_shares" in arguments:
+        acquirer_acquired_shares = req_int(
+            arguments,
+            "acquirer_acquired_voting_shares",
+            min_val=0,
+            max_val=acquired_shares,
+        )
+    else:
+        acquirer_acquired_shares = acquired_shares
     whitewash_waiver_granted = req_bool(arguments, "whitewash_waiver_granted", default=False)
 
     concert_extra = pre_concert_agg + sum(member_shares)
@@ -223,11 +243,12 @@ def handle_hk_sfc_takeovers_r26_eval(arguments: dict[str, Any]) -> dict[str, Any
         raw_mgo_triggered = (acquired_shares > 0) and (
             (post_collective - effective_creeper_base_shares) * PCT_SCALE > creep * total_shares
         )
-        trigger_limb = (
+        creeper_limb = (
             "rule_26_1_cd_2pct_12m_creeper"
-            if raw_mgo_triggered
-            else "none_within_creeper_allowance"
+            if schedule_regime == "2001-10-19_current"
+            else "rule_26_1_cd_5pct_12m_creeper"
         )
+        trigger_limb = creeper_limb if raw_mgo_triggered else "none_within_creeper_allowance"
         max_post_without_mgo = min(
             total_shares,
             effective_creeper_base_shares + (creep * total_shares) // PCT_SCALE,
@@ -243,7 +264,7 @@ def handle_hk_sfc_takeovers_r26_eval(arguments: dict[str, Any]) -> dict[str, Any
 
     acquirer_individually_crossed_trigger = (
         pre_acquirer * PCT_SCALE < trig * total_shares
-    ) and ((pre_acquirer + acquired_shares) * PCT_SCALE >= trig * total_shares)
+    ) and ((pre_acquirer + acquirer_acquired_shares) * PCT_SCALE >= trig * total_shares)
 
     tier = VERIFICATION_TIER
     extra_warn: dict[str, str] = {}

@@ -148,8 +148,38 @@ def test_cap344_tender_and_non_terminating_3yr_average_boundaries() -> None:
     )
     assert new_oc["exceeds_20pct_reference"] is True
     assert new_oc["procurement_category"] == "type_2_high_value"
-    assert new_oc["min_tenders_required"] == 5
+    assert new_oc["min_tenders_required"] == 3
     assert new_oc["oc_general_meeting_resolution_required"] is True
+
+    # 5. Tiny OC Type 2 (<= HK$10k -> 0 tenders) and small-OC LSMP (<= HK$200k -> 3 tenders)
+    tiny_type2 = execute_tool(
+        "hk_cap344_bmo_procurement_eval",
+        {
+            "procurement_date": "2026-06-01",
+            "procurement_amount_cents": 800_000,
+            "procurement_subject": "general_supplies_or_services",
+            "annual_budget_cents": 3_000_000,
+            "eligible_flats_excl_carparks": 4,
+            "total_owners": 4,
+        },
+    )
+    assert tiny_type2["exceeds_20pct_reference"] is True
+    assert tiny_type2["procurement_category"] == "type_2_high_value"
+    assert tiny_type2["min_tenders_required"] == 0
+
+    small_lsmp = execute_tool(
+        "hk_cap344_bmo_procurement_eval",
+        {
+            "procurement_date": "2026-06-01",
+            "procurement_amount_cents": 15_000_000,
+            "procurement_subject": "building_maintenance_or_works",
+            "annual_budget_cents": 100_000_000,
+            "eligible_flats_excl_carparks": 4,
+            "total_owners": 4,
+        },
+    )
+    assert small_lsmp["procurement_category"] == "large_scale_maintenance"
+    assert small_lsmp["min_tenders_required"] == 3
 
 
 def test_cap344_lsmp_cliff_subject_exclusions_and_in_person_floor_sweep() -> None:

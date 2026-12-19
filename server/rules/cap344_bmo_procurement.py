@@ -282,7 +282,7 @@ def eval_cap344_bmo_procurement(
     else:
         procurement_category = "petty_below_10k_no_tender"
 
-    if procurement_amount_cents > five_tender_floor or exceeds_20pct_reference or is_large_scale_maintenance:
+    if procurement_amount_cents > five_tender_floor:
         min_tenders_required = five_tender_min
     elif procurement_amount_cents > three_tender_floor:
         min_tenders_required = three_tender_min

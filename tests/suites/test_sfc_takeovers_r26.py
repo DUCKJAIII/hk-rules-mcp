@@ -399,6 +399,32 @@ def test_sfc_takeovers_r26_note_11_resets_leader_diagnostic_and_50_concert_membe
     assert leader_diag["mandatory_offer_required"] is False
     assert leader_diag["acquirer_individually_crossed_trigger"] is True
 
+    # 2b) Another concert-party member purchases the shares -> acquirer did not individually cross 30%
+    other_member_buy = execute_tool(
+        "hk_sfc_takeovers_r26_eval",
+        {
+            "total_voting_shares": 1_000_000,
+            "pre_tx_acquirer_voting_shares": 280_000,
+            "pre_tx_concert_parties_voting_shares": 250_000,
+            "acquired_voting_shares": 30_000,
+            "acquirer_acquired_voting_shares": 0,
+        },
+    )
+    assert other_member_buy["acquirer_individually_crossed_trigger"] is False
+
+    # 2c) Pre-2001 5% creeper trigger limb reports 5pct (not hardcoded 2pct)
+    pre2001_creeper = execute_tool(
+        "hk_sfc_takeovers_r26_eval",
+        {
+            "transaction_date": "2001-10-18",
+            "total_voting_shares": 1_000_000,
+            "pre_tx_acquirer_voting_shares": 350_000,
+            "acquired_voting_shares": 50_001,
+        },
+    )
+    assert pre2001_creeper["raw_mgo_triggered"] is True
+    assert pre2001_creeper["trigger_limb"] == "rule_26_1_cd_5pct_12m_creeper"
+
     # 3) Exact 50 concert-party members combined with pre_tx_concert_parties_voting_shares
     fifty_members = execute_tool(
         "hk_sfc_takeovers_r26_eval",

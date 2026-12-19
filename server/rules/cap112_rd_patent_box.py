@@ -150,7 +150,7 @@ TOOLS: list[dict[str, Any]] = [
                 "two_tiered_otherwise_available": {
                     "type": "boolean",
                     "default": True,
-                    "description": "Whether s.14A two-tiered profits tax rates would apply absent a Patent Box election.",
+                    "description": "Whether s.14(1)/ss.14AAA-14AAC/Sch.8 two-tiered profits tax rates apply absent a Patent Box election.",
                 },
             },
             "required": ["year_of_assessment_start"],

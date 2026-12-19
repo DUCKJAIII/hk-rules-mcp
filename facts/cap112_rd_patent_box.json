@@ -1,6 +1,6 @@
 {
   "dataset_id": "hksar-cap112-sch45-rd-sch17fd-patent-box",
-  "ordinance": "Inland Revenue Ordinance (Cap. 112) s.14(5), s.14A, s.16B, Schedule 17FD & Schedule 45",
+  "ordinance": "Inland Revenue Ordinance (Cap. 112) s.14(1), s.14(5), ss.14AAA-14AAC, s.16B, Sch. 8, Sch. 17FD & Sch. 45",
   "source_provider": "HKSAR Inland Revenue Department & Department of Justice",
   "upstream_url": "https://www.ird.gov.hk/eng/tax/bus_patentbox.htm",
   "retrieved_date": "2026-12-18",
@@ -28,7 +28,7 @@
       "trademark",
       "other_ineligible_ip"
     ],
-    "disqualifies_s14a_two_tiered_rates_under_s14_5": true
+    "disqualifies_two_tiered_rates_under_s14_5": true
   },
   "profits_tax_rates": {
     "two_tiered_first_band_cap_cents": 200000000,
