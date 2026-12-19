@@ -15,6 +15,20 @@ MAX_SHARES = 10**15
 MAX_CONCERT_PARTY_MEMBERS = 50
 BPS_SCALE = 10_000
 PCT_SCALE = 100
+PINNED_THROUGH_ISO = "2027-03-31"
+
+_ALLOWED_KEYS = frozenset(
+    {
+        "transaction_date",
+        "total_voting_shares",
+        "pre_tx_acquirer_voting_shares",
+        "pre_tx_concert_parties_voting_shares",
+        "concert_party_member_shares",
+        "acquired_voting_shares",
+        "trailing_12m_lowest_collective_voting_shares",
+        "whitewash_waiver_granted",
+    }
+)
 
 STATUTORY_CUTOFFS: dict[str, str] = {
     "sfc_takeovers_r26_30pct_2pct_creeper": "2001-10-19",
@@ -98,6 +112,7 @@ TOOLS: list[dict[str, Any]] = [
                 "pre_tx_acquirer_voting_shares",
                 "acquired_voting_shares",
             ],
+            "additionalProperties": False,
         },
     }
 ]
@@ -124,6 +139,12 @@ def _parse_concert_party_members(arguments: dict[str, Any], max_members: int) ->
 
 
 def handle_hk_sfc_takeovers_r26_eval(arguments: dict[str, Any]) -> dict[str, Any]:
+    unknown = sorted(set(arguments) - _ALLOWED_KEYS)
+    if unknown:
+        raise ValueError(f"Unknown argument(s): {', '.join(unknown)}")
+    for fname in _ALLOWED_KEYS:
+        if fname in arguments and arguments[fname] is None:
+            raise ValueError(f"Field {fname!r} cannot be null.")
     params = load_fact_json(FACT_FILE)
     cutoff_date = str(params["effective_cutoff_date"])
     default_tx_date = str(params["default_transaction_date"])
@@ -224,10 +245,20 @@ def handle_hk_sfc_takeovers_r26_eval(arguments: dict[str, Any]) -> dict[str, Any
         pre_acquirer * PCT_SCALE < trig * total_shares
     ) and ((pre_acquirer + acquired_shares) * PCT_SCALE >= trig * total_shares)
 
+    tier = VERIFICATION_TIER
+    extra_warn: dict[str, str] = {}
+    if tx_date > PINNED_THROUGH_ISO:
+        tier = "tier1_official_vectors"
+        extra_warn["stale_weight_warning"] = (
+            "Date exceeds pinned schedule horizon (2027-03-31); "
+            "verify SFC Takeovers Code Rule 26 amendments."
+        )
+
     return {
         "ok": True,
         "rule_id": RULE_ID,
-        "verification_tier": VERIFICATION_TIER,
+        "verification_tier": tier,
+        **extra_warn,
         "transaction_date": tx_date,
         "schedule_regime": schedule_regime,
         "pre_band": pre_band,

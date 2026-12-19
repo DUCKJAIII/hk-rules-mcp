@@ -26,6 +26,21 @@ MAX_SHARE_COUNT = 10**15
 HOLDER_CAPACITIES = ("substantial_shareholder", "director_or_chief_executive")
 HOLDER_ENTITY_TYPES = ("corporate", "individual")
 
+_ALLOWED_KEYS = frozenset(
+    {
+        "relevant_event_date",
+        "holder_capacity",
+        "holder_entity_type",
+        "is_initial_notification",
+        "issued_voting_shares",
+        "pre_long_shares",
+        "post_long_shares",
+        "pre_short_shares",
+        "post_short_shares",
+        "nature_of_long_interest_changed",
+    }
+)
+
 TOOLS: list[dict[str, Any]] = [
     {
         "name": "hk_cap571_doi_eval",
@@ -102,6 +117,7 @@ TOOLS: list[dict[str, Any]] = [
                 "pre_long_shares",
                 "post_long_shares",
             ],
+            "additionalProperties": False,
         },
     }
 ]
@@ -301,6 +317,12 @@ def eval_cap571_doi(
 
 
 def handle_hk_cap571_doi_eval(arguments: dict[str, Any]) -> dict[str, Any]:
+    unknown = sorted(set(arguments) - _ALLOWED_KEYS)
+    if unknown:
+        raise ValueError(f"Unknown argument(s): {', '.join(unknown)}")
+    for fname in _ALLOWED_KEYS:
+        if fname in arguments and arguments[fname] is None:
+            raise ValueError(f"Field {fname!r} cannot be null.")
     relevant_event_date = req_iso_date(arguments.get("relevant_event_date"), "relevant_event_date")
     holder_capacity = req_enum(
         arguments,

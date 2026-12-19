@@ -21,6 +21,7 @@ STATUTORY_CUTOFFS = {"cap619_conduct_rules_commencement": "2015-12-14"}
 
 COMMENCEMENT_DATE = dt.date(2015, 12, 14)
 DEFAULT_CONDUCT_DATE = "2026-12-18"
+PINNED_THROUGH_DATE = dt.date(2027, 3, 31)
 MAX_TURNOVER_CENTS = 10**16
 MAX_UNDERTAKINGS = 50
 MAX_HK_TURNOVER_YEARS = 15
@@ -32,6 +33,16 @@ SACC_TYPES = (
     "market_sharing",
     "output_restriction",
     "bid_rigging",
+)
+
+_ALLOWED_KEYS = frozenset(
+    {
+        "conduct_date",
+        "conduct_rule",
+        "undertaking_global_turnovers_cents",
+        "serious_anti_competitive_conduct",
+        "hk_local_annual_turnovers_cents",
+    }
 )
 
 TOOLS: list[dict[str, Any]] = [
@@ -92,6 +103,7 @@ TOOLS: list[dict[str, Any]] = [
                 },
             },
             "required": ["undertaking_global_turnovers_cents"],
+            "additionalProperties": False,
         },
     }
 ]
@@ -204,10 +216,20 @@ def eval_cap619_competition(
     else:
         s93_max_pecuniary_penalty_cents = s93_raw_10pct_3yr_ceiling_cents
 
+    tier = VERIFICATION_TIER
+    extra_warn: dict[str, str] = {}
+    if d > PINNED_THROUGH_DATE:
+        tier = "tier1_official_vectors"
+        extra_warn["stale_weight_warning"] = (
+            "Date exceeds pinned schedule horizon (2027-03-31); "
+            "verify gazetted Cap. 619 turnover thresholds."
+        )
+
     return {
         "ok": True,
         "rule_id": RULE_ID,
-        "verification_tier": VERIFICATION_TIER,
+        "verification_tier": tier,
+        **extra_warn,
         "conduct_date": d.isoformat(),
         "in_force": in_force,
         "conduct_rules_in_force": in_force,
@@ -234,6 +256,12 @@ def eval_cap619_competition(
 
 
 def handle_hk_cap619_competition_eval(arguments: dict[str, Any]) -> dict[str, Any]:
+    unknown = sorted(set(arguments) - _ALLOWED_KEYS)
+    if unknown:
+        raise ValueError(f"Unknown argument(s): {', '.join(unknown)}")
+    for fname in _ALLOWED_KEYS:
+        if fname in arguments and arguments[fname] is None:
+            raise ValueError(f"Field {fname!r} cannot be null.")
     raw_date = arguments.get("conduct_date")
     conduct_iso = (
         DEFAULT_CONDUCT_DATE
