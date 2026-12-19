@@ -30,7 +30,25 @@ ELIGIBLE_IP_ASSET_TYPES: tuple[str, ...] = (
 )
 MIN_YOA_START = 2018
 MAX_YOA_START = 2100
+PINNED_THROUGH_YOA_START = 2026
 MAX_CENTS_BOUND = 10**16
+
+_ALLOWED_KEYS: frozenset[str] = frozenset(
+    {
+        "year_of_assessment_start",
+        "entity_type",
+        "type_b_hk_direct_or_dlri_rd_cents",
+        "type_a_other_qualifying_rd_cents",
+        "non_qualifying_or_subsidised_rd_cents",
+        "patent_box_elected",
+        "ip_asset_type",
+        "eligible_ip_assessable_profits_cents",
+        "nexus_eligible_rd_expenditure_cents",
+        "nexus_non_eligible_expenditure_cents",
+        "other_non_ip_assessable_profits_cents",
+        "two_tiered_otherwise_available",
+    }
+)
 
 _ALL_SCHEMA_FIELDS: tuple[str, ...] = (
     "year_of_assessment_start",
@@ -136,6 +154,7 @@ TOOLS: list[dict[str, Any]] = [
                 },
             },
             "required": ["year_of_assessment_start"],
+            "additionalProperties": False,
         },
     }
 ]
@@ -300,10 +319,20 @@ def eval_rd_patent_box(
 
     patent_box_net_tax_saving_vs_baseline_cents = baseline_no_patent_box_tax_cents - effective_profits_tax_cents
 
+    tier = VERIFICATION_TIER
+    extra_warn: dict[str, str] = {}
+    if year_of_assessment_start > PINNED_THROUGH_YOA_START:
+        tier = "tier1_official_vectors"
+        extra_warn["stale_weight_warning"] = (
+            "YoA exceeds pinned schedule horizon (2026/27); "
+            "verify gazetted Cap. 112 rates and schedules."
+        )
+
     return {
         "ok": True,
         "rule_id": RULE_ID,
-        "verification_tier": VERIFICATION_TIER,
+        "verification_tier": tier,
+        **extra_warn,
         "year_of_assessment_start": year_of_assessment_start,
         "entity_type": entity_type,
         "standard_tax_rate_bps": std_bps,
@@ -337,6 +366,9 @@ def eval_rd_patent_box(
 
 
 def handle_hk_rd_patent_box_eval(arguments: dict[str, Any]) -> dict[str, Any]:
+    unknown = sorted(set(arguments) - _ALLOWED_KEYS)
+    if unknown:
+        raise ValueError(f"Unknown argument(s): {', '.join(unknown)}")
     for fname in _ALL_SCHEMA_FIELDS:
         if fname in arguments and arguments[fname] is None:
             raise ValueError(f"Field {fname!r} cannot be null.")

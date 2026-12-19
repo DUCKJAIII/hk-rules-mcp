@@ -21,6 +21,7 @@ MAX_WAGE_CENTS = 10**15
 CUTOFF_MATERNITY_14WK = dt.date(2020, 12, 11)
 CUTOFF_PATERNITY_5D = dt.date(2019, 1, 18)
 FLOOR_PATERNITY_DATE = dt.date(2015, 2, 27)
+PINNED_THROUGH_DATE = dt.date(2027, 3, 31)
 
 _ALLOWED_KEYS = frozenset(
     {
@@ -336,10 +337,20 @@ def eval_sickness_parental_leave(
         total_statutory_pay_cents = four_fifths_pay_for_days(paid_days)
         employer_net_cost_cents = total_statutory_pay_cents
 
+    tier = VERIFICATION_TIER
+    extra_warn: dict[str, str] = {}
+    if commencement_date > PINNED_THROUGH_DATE:
+        tier = "tier1_official_vectors"
+        extra_warn["stale_weight_warning"] = (
+            "Date exceeds pinned schedule horizon (2027-03-31); "
+            "verify gazetted Cap. 57 caps and thresholds."
+        )
+
     return {
         "ok": True,
         "rule_id": RULE_ID,
-        "verification_tier": VERIFICATION_TIER,
+        "verification_tier": tier,
+        **extra_warn,
         "leave_type": leave_type,
         "leave_commencement_date": commencement_date.isoformat(),
         "schedule_regime": schedule_regime,
@@ -377,6 +388,9 @@ def handle_hk_sickness_parental_leave_eval(arguments: dict[str, Any]) -> dict[st
     unknown = sorted(set(arguments) - _ALLOWED_KEYS)
     if unknown:
         raise ValueError(f"Unknown argument(s): {', '.join(unknown)}")
+    for fname in _ALLOWED_KEYS:
+        if fname in arguments and arguments[fname] is None:
+            raise ValueError(f"Field {fname!r} cannot be null.")
 
     leave_type = req_enum(arguments, "leave_type", LEAVE_TYPES)
     comm_iso = req_iso_date(arguments.get("leave_commencement_date"), "leave_commencement_date").isoformat()

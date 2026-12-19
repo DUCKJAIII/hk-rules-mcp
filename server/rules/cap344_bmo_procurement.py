@@ -25,6 +25,22 @@ PROCUREMENT_SUBJECTS = (
 MAX_CENTS_BOUND = 10**16
 MAX_FLATS_BOUND = 100_000
 MAX_OWNERS_BOUND = 200_000
+PINNED_THROUGH_DATE = dt.date(2027, 3, 31)
+
+_ALLOWED_KEYS = frozenset(
+    {
+        "procurement_date",
+        "procurement_amount_cents",
+        "procurement_subject",
+        "past_annual_expenditures_cents",
+        "annual_budget_cents",
+        "eligible_flats_excl_carparks",
+        "total_owners",
+        "owners_voting_in_person",
+        "owners_voting_by_proxy",
+        "annual_income_or_expenditure_max_cents",
+    }
+)
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -108,6 +124,7 @@ TOOLS: list[dict[str, Any]] = [
                 "eligible_flats_excl_carparks",
                 "total_owners",
             ],
+            "additionalProperties": False,
         },
     }
 ]
@@ -296,10 +313,20 @@ def eval_cap344_bmo_procurement(
         else (eligible_flats_excl_carparks > pre_2025_audit_flats_floor)
     )
 
+    tier = VERIFICATION_TIER
+    extra_warn: dict[str, str] = {}
+    if proc_date > PINNED_THROUGH_DATE:
+        tier = "tier1_official_vectors"
+        extra_warn["stale_weight_warning"] = (
+            "Date exceeds pinned schedule horizon (2027-03-31); "
+            "verify gazetted Cap. 344 thresholds."
+        )
+
     return {
         "ok": True,
         "rule_id": RULE_ID,
-        "verification_tier": VERIFICATION_TIER,
+        "verification_tier": tier,
+        **extra_warn,
         "regime_applied": schedule_regime,
         "schedule_regime": schedule_regime,
         "procurement_date": proc_date.isoformat(),
@@ -332,6 +359,12 @@ def eval_cap344_bmo_procurement(
 
 
 def handle_hk_cap344_bmo_procurement_eval(arguments: dict[str, Any]) -> dict[str, Any]:
+    unknown = sorted(set(arguments) - _ALLOWED_KEYS)
+    if unknown:
+        raise ValueError(f"Unknown argument(s): {', '.join(unknown)}")
+    for fname in _ALLOWED_KEYS:
+        if fname in arguments and arguments[fname] is None:
+            raise ValueError(f"Field {fname!r} cannot be null.")
     proc_iso = req_iso_date(arguments.get("procurement_date"), "procurement_date").isoformat()
     proc_amount = req_int(arguments, "procurement_amount_cents", min_val=0, max_val=MAX_CENTS_BOUND)
     proc_subject = req_enum(
