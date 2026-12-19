@@ -38,6 +38,12 @@
     "cap117_stock_lease": {
       "lean_issue": 144
     },
+    "cap123_mbis_mwis_cap572": {
+      "issue": 177
+    },
+    "cap163_money_lenders_caps": {
+      "issue": 174
+    },
     "cap192_maintenance_enforcement": {
       "issue": 185
     },
@@ -88,6 +94,9 @@
     "cap571n_sfc_frr": {
       "issue": 96
     },
+    "cap57_eoy_deductions_wages": {
+      "issue": 171
+    },
     "cap57_leave_smw": {
       "lean_issue": 87
     },
@@ -123,8 +132,14 @@
     "cap6_cap32_insolvency": {
       "issue": 188
     },
+    "cap73_intestacy_probate_gates": {
+      "issue": 173
+    },
     "cap7_tenancy": {
       "lean_issue": 80
+    },
+    "cap7_tenancy_cr109_forfeiture": {
+      "issue": 176
     },
     "cap91_legal_aid_means": {
       "issue": 104,
@@ -132,6 +147,12 @@
     },
     "demand_index": {
       "lean_issue": 88
+    },
+    "employment_tribunal_router": {
+      "issue": 175
+    },
+    "fdh_id407_statutory_package": {
+      "issue": 172
     },
     "ha_housing": {
       "lean_issue": 81
@@ -162,6 +183,9 @@
     "sfc_takeovers_r26": {
       "issue": 148,
       "lean_issue": 180
+    },
+    "welfare_oala_wfa_cliff_2026": {
+      "issue": 170
     }
   }
 }

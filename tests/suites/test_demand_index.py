@@ -80,7 +80,7 @@ def test_demand_index_ranks_wedges_exact_bps_and_include_live() -> None:
         ]
         assert res["live_window"]["unmapped_unknown_calls"] == 0
         assert res["live_window"]["unmapped_unknown_slugs"] == []
-        assert len(res["roadmap_demand_ranking"]) == 12
+        assert len(res["roadmap_demand_ranking"]) == 20
         assert all(r["status"] == "unclaimed" and r["observed_unfulfilled_calls"] == 0 for r in res["roadmap_demand_ranking"])
 
         res_live = execute_tool("hk_rules_demand_index", {"pillar": "all", "top_n": 25, "include_live": True})

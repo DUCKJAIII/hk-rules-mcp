@@ -85,6 +85,17 @@ EXPECTED_6_WAVE4_MODULE_LEAN_ISSUES: dict[str, int] = {
     "cap619_competition_sme_gates": 180,
 }
 
+EXPECTED_8_WAVE5_PYTHON_ISSUES: dict[str, int] = {
+    "welfare_oala_wfa_cliff_2026": 170,
+    "cap57_eoy_deductions_wages": 171,
+    "fdh_id407_statutory_package": 172,
+    "cap73_intestacy_probate_gates": 173,
+    "cap163_money_lenders_caps": 174,
+    "employment_tribunal_router": 175,
+    "cap7_tenancy_cr109_forfeiture": 176,
+    "cap123_mbis_mwis_cap572": 177,
+}
+
 EXPECTED_12_WAVE6_PYTHON_ISSUES: dict[str, int] = {
     "cap545_compulsory_sale": 182,
     "cap237_240_375_traffic_penalties": 183,
@@ -111,7 +122,7 @@ def _extract_card_by_title(index_html: str, title_en: str) -> str:
 
 def _build_full_current_and_wave3_roadmap(base_roadmap: dict[str, Any]) -> dict[str, Any]:
     wave_rm = copy.deepcopy(base_roadmap)
-    wave4_ids = set(EXPECTED_6_WAVE4_PYTHON_ISSUES) | set(EXPECTED_12_WAVE6_PYTHON_ISSUES) | {"cap117_stock_lease"}
+    wave4_ids = set(EXPECTED_6_WAVE4_PYTHON_ISSUES) | set(EXPECTED_8_WAVE5_PYTHON_ISSUES) | set(EXPECTED_12_WAVE6_PYTHON_ISSUES) | {"cap117_stock_lease"}
     wave_rm["modules"] = [m for m in wave_rm["modules"] if m["id"] not in wave4_ids]
     if not any(p["id"] == "agent_economics" for p in wave_rm["pillars"]):
         wave_rm["pillars"].append(
@@ -216,12 +227,12 @@ def test_committed_roadmap_issues_overlay_maps_all_31_live_open_issues() -> None
     overlay_doc = json.loads((REPO_ROOT / "roadmap_issues.json").read_text(encoding="utf-8"))
     assert overlay_doc["schema_version"] == "1.0.0"
     issues_obj = overlay_doc["issues"]
-    assert len(issues_obj) == 51
+    assert len(issues_obj) == 59
 
     actual_lean_map = {mod_id: entry["lean_issue"] for mod_id, entry in issues_obj.items() if "lean_issue" in entry}
     actual_py_map = {mod_id: entry["issue"] for mod_id, entry in issues_obj.items() if "issue" in entry}
     assert len(actual_lean_map) == 32
-    assert len(actual_py_map) == 28
+    assert len(actual_py_map) == 36
     assert actual_lean_map == {
         **EXPECTED_21_LEAN_ISSUES,
         **EXPECTED_5_WAVE4_LEAN_ISSUES,
@@ -230,6 +241,7 @@ def test_committed_roadmap_issues_overlay_maps_all_31_live_open_issues() -> None
     assert actual_py_map == {
         **EXPECTED_10_WAVE3_PYTHON_ISSUES,
         **EXPECTED_6_WAVE4_PYTHON_ISSUES,
+        **EXPECTED_8_WAVE5_PYTHON_ISSUES,
         **EXPECTED_12_WAVE6_PYTHON_ISSUES,
     }
 
@@ -915,6 +927,20 @@ def test_live_roadmap_tier3_ch14_sch3_demand_index_and_wave3_pages_cards() -> No
         assert f"https://github.com/DUCKJAIII/hk-rules-mcp/issues/{expected_lean_num}" in card
         assert f"Lean 4 #{expected_lean_num} ↗" in card
         assert "Prove in Lean 4 ↗" not in card
+
+    for wave5_open_title, expected_w5_num in (
+        ('SWD Old Age Living Allowance (1 Feb 2026 HK$4,345) & WFSFAA Working Family Allowance (2026/27) Benefit-Cliff Compositor', 170),
+        ('Cap. 57 Part IIA End-of-Year Payment (ss.11A–11F Probation/Pro-Rata Split) & s.32 Wage-Deduction Dual/50% Ceilings', 171),
+        ('Foreign Domestic Helper (FDH) ID 407 Package (3 Oct 2026 HK$5,220 MAW, HK$1,236 Food Floor, SMW/MPF Exemptions & 10% Agency Cap)', 172),
+        ("Cap. 73 Intestates' Estates Distribution Waterfall (HK$500k / HK$1M Spouse Legacy) & Cap. 10 Small-Estate Gates (HK$50k / HK$150k)", 173),
+        ('Cap. 163 Money Lenders Effective Interest Caps (30 Dec 2022 48% / 36% Reform), s.22 No-Compound Gate & 1 Aug 2026 Low-Income DSR Caps', 174),
+        ('Employment Dispute Forum Router: Cap. 453 MECAB (<=10 Claimants / <=HK$15k / 12m Bar) vs Cap. 25 Labour Tribunal (6y Limit & ss.32I/32J Bars)', 175),
+        ('Cap. 7 Part IV Domestic Tenancy Form CR109 (s.119L 1-Month Free vs HK$310 Late Fee & Rent-Action Bar) & s.117(3) 15-Day Forfeiture Gate', 176),
+        ('Cap. 123 MBIS (30-Year) & MWIS (10-Year) Inspection Gates, <=3-Storey Domestic Exemption & Cap. 572 Pre-1987 Fire Safety Cutoff', 177),
+    ):
+        w5_card = _extract_card_by_title(rendered_html, wave5_open_title)
+        assert f"Open · #{expected_w5_num}" in w5_card
+        assert f">Issue #{expected_w5_num} ↗</a>" in w5_card
 
     for wave6_open_title, expected_w6_num in (
         ('Cap. 545 Compulsory Sale for Redevelopment (6 Dec 2024 65%–90% Thresholds & 7 Designated Areas)', 182),
