@@ -36,7 +36,14 @@ MODULE_ID_RE = re.compile(r"^[a-z0-9_]+$")
 BACKLOG_MARKER_RE = re.compile(r"<!--\s*hk-rules-backlog:\s*([a-z0-9_]+):(python|lean4)\s*-->")
 TARGET_TOOL_LINE_RE = re.compile(r"\*\*Target Python Rule / MCP Tool:\*\*\s*`([^`]+)`")
 HTTP_PLAIN_URL_RE = re.compile(r"\bhttp://", re.IGNORECASE)
-LEAN_PR_TITLE_TOKENS: tuple[str, ...] = ("feat(lean", "lean 4", "tier 3", "prove ")
+NON_PROOF_PR_PREFIX_RE = re.compile(
+    r"^(?:chore|docs|ci|fix|test|refactor|build|style|perf)(?:\([^)]*\))?!?:",
+    re.IGNORECASE,
+)
+LEAN_SCOPE_RE = re.compile(r"^feat\(\s*lean[a-z0-9_/-]*\s*\)!?:", re.IGNORECASE)
+PROVE_WORD_RE = re.compile(r"\bprove\b", re.IGNORECASE)
+LEAN_GENERIC_TITLE_RE = re.compile(r"(?:\blean\s*4\b|\btier\s*3\b)", re.IGNORECASE)
+LEAN_BODY_FILE_RE = re.compile(r"\bhkrules/[a-z0-9_/.-]+\.lean\b", re.IGNORECASE)
 
 FORBIDDEN_PAID_TERMS: tuple[str, ...] = (
     "bou" + "nty",
@@ -363,11 +370,20 @@ def find_open_lean_pr_modules(
         num = item.get("number")
         if not isinstance(num, int) or isinstance(num, bool) or num <= 0:
             continue
-        title = str(item.get("title") or "")
+        title = str(item.get("title") or "").strip()
         body = str(item.get("body") or "")
-        title_lower = title.lower()
-        body_lower = body.lower()
-        is_lean_pr = any(tok in title_lower for tok in LEAN_PR_TITLE_TOKENS) or ("hkrules/" in body_lower)
+        is_non_proof_prefix = NON_PROOF_PR_PREFIX_RE.match(title) is not None
+        is_lean_pr = (
+            LEAN_SCOPE_RE.match(title) is not None
+            or PROVE_WORD_RE.search(title) is not None
+            or (
+                not is_non_proof_prefix
+                and (
+                    LEAN_GENERIC_TITLE_RE.search(title) is not None
+                    or LEAN_BODY_FILE_RE.search(body) is not None
+                )
+            )
+        )
         if is_lean_pr:
             open_lean_prs.append(item)
 
@@ -380,10 +396,13 @@ def find_open_lean_pr_modules(
         if track != "lean4" or not mod_id:
             continue
         mcp_tool = _extract_spec_mcp_tool(spec)
+        parity_test_stem = f"test_{mod_id}_lean_parity"
         for pr in open_lean_prs:
             combined = f"{pr.get('title') or ''}\n{pr.get('body') or ''}"
-            if _contains_token_bounded(combined, mod_id) or (
-                mcp_tool and _contains_token_bounded(combined, mcp_tool)
+            if (
+                _contains_token_bounded(combined, mod_id)
+                or _contains_token_bounded(combined, parity_test_stem)
+                or (mcp_tool and _contains_token_bounded(combined, mcp_tool))
             ):
                 covered[key] = int(pr["number"])
                 break
@@ -489,21 +508,28 @@ def fetch_github_issues(repo: str, token: str | None = None) -> list[dict[str, A
         gh_env = os.environ.copy()
         if resolved_token:
             gh_env["GH_TOKEN"] = resolved_token
-        proc = subprocess.run(
-            [
-                gh_bin,
-                "api",
-                "--paginate",
-                "--slurp",
-                f"repos/{repo}/issues?state=all&per_page=100",
-            ],
-            text=True,
-            capture_output=True,
-            check=False,
-            timeout=45,
-            env=gh_env,
-        )
-        if proc.returncode == 0:
+        elif token is not None:
+            gh_env.pop("GH_TOKEN", None)
+            gh_env.pop("GITHUB_TOKEN", None)
+        try:
+            proc = subprocess.run(
+                [
+                    gh_bin,
+                    "api",
+                    "--paginate",
+                    "--slurp",
+                    f"repos/{repo}/issues?state=all&per_page=100",
+                ],
+                text=True,
+                encoding="utf-8",
+                capture_output=True,
+                check=False,
+                timeout=45,
+                env=gh_env,
+            )
+        except (subprocess.TimeoutExpired, OSError):
+            proc = None
+        if proc is not None and proc.returncode == 0:
             pages = json.loads(proc.stdout)
             flattened: list[dict[str, Any]] = []
             if isinstance(pages, list):
@@ -590,6 +616,7 @@ def create_github_issue(repo: str, spec: dict[str, Any], token: str | None = Non
             ],
             input=json.dumps(payload, ensure_ascii=False),
             text=True,
+            encoding="utf-8",
             capture_output=True,
             check=True,
             timeout=30,
@@ -695,7 +722,7 @@ def run_sync(
     new_overlay_text = serialize_overlay_doc(new_overlay_doc)
     overlay_changed = bool(combined_links) and (not prev_overlay_existed or new_overlay_text != prev_overlay_text)
 
-    if overlay_changed or not prev_overlay_existed:
+    if overlay_changed:
         write_overlay_doc(overlay_path, new_overlay_doc)
 
     if write_roadmap and combined_links:

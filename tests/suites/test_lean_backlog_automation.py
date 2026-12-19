@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 import scripts.sync_backlog_issues as sync_backlog  # noqa: E402
 
 
@@ -219,3 +223,119 @@ def test_grouped_multi_marker_lean_issue_reconciles_all_tagged_modules() -> None
         ("cap112_rd_patent_box", "lean4"): 180,
     }
     assert [sp["module_id"] for sp in to_create] == ["cap57_sickness_maternity_paternity"]
+
+
+def test_find_open_lean_pr_modules_avoids_false_positives_and_matches_parity_tests() -> None:
+    specs = sync_backlog.collect_backlog_specs(_sample_lean_roadmap(), {})
+    items: list[dict[str, Any]] = [
+        # Non-proof PRs with substring traps ("improve ", "approve ") and prose HKRules/ mentions
+        {
+            "number": 201,
+            "state": "open",
+            "title": "fix: improve cap112_rd_patent_box validation",
+            "body": "See HKRules/ architecture notes.",
+            "pull_request": {"url": "https://api.github.com/repos/DUCKJAIII/hk-rules-mcp/pulls/201"},
+        },
+        {
+            "number": 202,
+            "state": "open",
+            "title": "chore(roadmap,ci): sync Tier 3 & Wave 3 roadmap",
+            "body": "Mentions HKRules/Rules/IRD/RdPatentBox.lean and cap112_rd_patent_box.",
+            "pull_request": {"url": "https://api.github.com/repos/DUCKJAIII/hk-rules-mcp/pulls/202"},
+        },
+        {
+            "number": 203,
+            "state": "open",
+            "title": "fix(security): harden Lean 4 kernel/CLI parsers",
+            "body": "Updates parser handling near cap112_rd_patent_box and HKRules/Main.lean.",
+            "pull_request": {"url": "https://api.github.com/repos/DUCKJAIII/hk-rules-mcp/pulls/203"},
+        },
+        {
+            "number": 204,
+            "state": "open",
+            "title": "feat: approve wording for cap112_rd_patent_box",
+            "body": "Copy edit only.",
+            "pull_request": {"url": "https://api.github.com/repos/DUCKJAIII/hk-rules-mcp/pulls/204"},
+        },
+        # Valid Lean4 PR (no space) referencing only test_<mod_id>_lean_parity.py
+        {
+            "number": 205,
+            "state": "open",
+            "title": "feat(cap57): lean4 formalization",
+            "body": "Adds tests/suites/test_cap57_sickness_maternity_paternity_lean_parity.py.",
+            "pull_request": {"url": "https://api.github.com/repos/DUCKJAIII/hk-rules-mcp/pulls/205"},
+        },
+    ]
+    covered = sync_backlog.find_open_lean_pr_modules(specs, items)
+    assert covered == {("cap57_sickness_maternity_paternity", "lean4"): 205}
+
+
+def test_run_sync_does_not_create_empty_overlay_when_all_specs_skipped(tmp_path: Path) -> None:
+    rm_path = tmp_path / "roadmap.json"
+    ov_path = tmp_path / "roadmap_issues.json"
+    rm = _sample_lean_roadmap()
+    rm["modules"] = [rm["modules"][0]]
+    rm_path.write_text(json.dumps(rm, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    remote_items = [
+        {
+            "number": 139,
+            "state": "open",
+            "title": "feat(lean): prove HKEX Ch. 14A",
+            "body": "Adds HKRules/Rules/HKEX/Ch14AConnected.lean for hkex_ch14a_connected.",
+            "pull_request": {"url": "https://api.github.com/repos/DUCKJAIII/hk-rules-mcp/pulls/139"},
+        }
+    ]
+    res = sync_backlog.run_sync(
+        roadmap_path=rm_path,
+        overlay_path=ov_path,
+        track="lean4",
+        apply=True,
+        skip_open_lean_prs=True,
+        pacing_seconds=0,
+        fetch_issues_fn=lambda _r: remote_items,
+        create_issue_fn=lambda _r, _s: pytest.fail("should not create issue"),
+    )
+    assert res["skipped_open_prs"] == {("hkex_ch14a_connected", "lean4"): 139}
+    assert res["overlay_changed"] is False
+    assert not ov_path.exists()
+
+
+def test_fetch_github_issues_falls_back_to_urllib_on_gh_timeout_and_clears_empty_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen_env: dict[str, str] = {}
+    seen_headers: dict[str, str] = {}
+
+    monkeypatch.setenv("GH_TOKEN", "ambient-gh-token")
+    monkeypatch.setenv("GITHUB_TOKEN", "ambient-github-token")
+    monkeypatch.setattr(sync_backlog.shutil, "which", lambda _name: "/usr/bin/gh")
+
+    def fake_run(cmd: list[str], **kwargs: Any) -> Any:
+        assert kwargs.get("encoding") == "utf-8"
+        seen_env.update(kwargs.get("env") or {})
+        raise subprocess.TimeoutExpired(cmd=cmd, timeout=45)
+
+    class FakeResp:
+        def __enter__(self) -> "FakeResp":
+            return self
+
+        def __exit__(self, *_args: Any) -> bool:
+            return False
+
+        def read(self) -> bytes:
+            return b'[{"number": 42, "state": "open", "title": "test \\u4e2d\\u6587"}]'
+
+    def fake_urlopen(req: Any, timeout: int = 20) -> FakeResp:
+        seen_headers.update(dict(req.header_items()))
+        return FakeResp()
+
+    monkeypatch.setattr(sync_backlog.subprocess, "run", fake_run)
+    monkeypatch.setattr(sync_backlog.urllib.request, "urlopen", fake_urlopen)
+
+    items = sync_backlog.fetch_github_issues("DUCKJAIII/hk-rules-mcp", token="")
+    assert len(items) == 1
+    assert items[0]["number"] == 42
+    assert "GH_TOKEN" not in seen_env
+    assert "GITHUB_TOKEN" not in seen_env
+    assert "Authorization" not in seen_headers
