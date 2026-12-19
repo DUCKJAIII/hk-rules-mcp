@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -339,3 +340,27 @@ def test_fetch_github_issues_falls_back_to_urllib_on_gh_timeout_and_clears_empty
     assert "GH_TOKEN" not in seen_env
     assert "GITHUB_TOKEN" not in seen_env
     assert "Authorization" not in seen_headers
+
+
+def test_sync_lean_backlog_workflow_contract() -> None:
+    wf_path = REPO_ROOT / ".github" / "workflows" / "sync-lean-backlog.yml"
+    assert wf_path.is_file()
+    text = wf_path.read_text(encoding="utf-8")
+
+    # Concurrency guard and safe defaults
+    assert "group: sync-lean-backlog" in text
+    assert "cancel-in-progress: false" in text
+
+    # All GitHub Actions uses: references must be pinned to 40-char commit SHAs
+    uses_refs = re.findall(r"^\s*(?:-\s*)?uses:\s*(\S+)", text, flags=re.MULTILINE)
+    assert len(uses_refs) >= 4
+    for ref in uses_refs:
+        assert re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}", ref), f"Unpinned action: {ref}"
+
+    # Expected synchronizer flags & PR-only branch delivery (no --write-pages, no push to main)
+    assert "--skip-open-lean-prs" in text
+    assert '--github-output "$GITHUB_OUTPUT"' in text
+    assert "--write-pages" not in text
+    assert "chore/sync-lean-backlog" in text
+    assert "git push --force origin main" not in text
+    assert "git push origin main" not in text
