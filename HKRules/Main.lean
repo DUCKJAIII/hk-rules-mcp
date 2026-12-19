@@ -1464,6 +1464,8 @@ def main (args : List String) : IO UInt32 := do
     runCliResult (HKRules.Rules.HKMA.MortgageLtvDsr.evalMortgageLtvCli appDateIso propTypeStr assessBasisStr flagsStr propValStr reqLoanStr reqTenorStr existCntStr grossIncStr newPmtStr otherDebtStr)
   | ["new-cies", appDateIso, holdingModeStr, whollyOwnedStr, ownNetStr, famJointStr, holdMonthsStr, finExclStr, ciesPortStr, resPriceStr, resMortStr, nonResEqStr, fihvMonthsStr, fihvFtesStr, fihvOpexStr] =>
     runCliResult (HKRules.Rules.ImmD.NewCies2026.evalNewCiesCli appDateIso holdingModeStr whollyOwnedStr ownNetStr famJointStr holdMonthsStr finExclStr ciesPortStr resPriceStr resMortStr nonResEqStr fihvMonthsStr fihvFtesStr fihvOpexStr)
+  | ["cap615-amlo", dateIso, instStr, custStr, holdersCsv, ctrlCntStr, smoStr, pepStr, pepHighStr, chanStr, txKindStr, txAmtStr, isOccStr, vaActStr, retExtStr] =>
+    runCliResult (HKRules.Rules.Cap615.AmloCddGates.evalCap615AmloCli dateIso instStr custStr holdersCsv ctrlCntStr smoStr pepStr pepHighStr chanStr txKindStr txAmtStr isOccStr vaActStr retExtStr)
   | ["sample-grid"] =>
     IO.println emitBoundaryGrid
     return 0
@@ -1471,5 +1473,5 @@ def main (args : List String) : IO UInt32 := do
     IO.println "{\"name\": \"hk-rules-mcp\", \"version\": \"0.1.0\", \"lean\": \"4.36.0\"}"
     return 0
   | _ =>
-    IO.eprintln "Usage: hk-rules <stamp|emp468|carry2026|tax|tax-joint|nar1|stamping30d|visa|dps|roundtrip2026|hkex-ch14|cap622-sch3|br|sdu|sct|mpf|fund-transition-2026|depreciation|fihv2026|ufe2026|agm|housing|splsp|leave-smw|sfc-frr|ec-caps|pi-placement|visa-uni|pr7yr|tax-deductions|property-tax|claim-audit|scenario-compare|demand-index|hkex-ch14a|cap622-accounting|hkmtt-pillar2|pwif|mortgage-ltv|new-cies|sample-grid|version> ..."
+    IO.eprintln "Usage: hk-rules <stamp|emp468|carry2026|tax|tax-joint|nar1|stamping30d|visa|dps|roundtrip2026|hkex-ch14|cap622-sch3|br|sdu|sct|mpf|fund-transition-2026|depreciation|fihv2026|ufe2026|agm|housing|splsp|leave-smw|sfc-frr|ec-caps|pi-placement|visa-uni|pr7yr|tax-deductions|property-tax|claim-audit|scenario-compare|demand-index|hkex-ch14a|cap622-accounting|hkmtt-pillar2|pwif|mortgage-ltv|new-cies|cap615-amlo|sample-grid|version> ..."
     return 1

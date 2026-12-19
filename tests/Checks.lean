@@ -213,3 +213,8 @@ import HKRules
 #print axioms HKRules.Rules.ImmD.NewCies2026.real_estate_residential_10m_subcap_and_10m_15m_aggregate_ceiling
 #print axioms HKRules.Rules.ImmD.NewCies2026.residential_price_floor_50m_to_30m_relaxation_monotone
 #print axioms HKRules.Rules.ImmD.NewCies2026.fihv_2026_03_01_zero_age_relaxation_preserves_2fte_2m_opex_substance
+#print axioms HKRules.Rules.Cap615.AmloCddGates.cap615_ubo_strict_gt_2500_bps
+#print axioms HKRules.Rules.Cap615.AmloCddGates.cap615_occasional_and_travel_rule_floors
+#print axioms HKRules.Rules.Cap615.AmloCddGates.cap615_former_pep_relief_cutoff_20230601
+#print axioms HKRules.Rules.Cap615.AmloCddGates.cap615_digital_id_s9_cutoff_20230601
+#print axioms HKRules.Rules.Cap615.AmloCddGates.cap615_retention_years_floor_five
