@@ -587,7 +587,7 @@
       "status": "live",
       "tier": "Tier 3 · Lean 4 Proved",
       "title_en": "PRH / HOS / GSH Income & Asset Gates",
-      "title_zh": "房委會公屋、居屋及綠置居入息及資產淨值表審查",
+      "title_zh": "房委會公屋、居屋及綠置居入息及資產限額審查",
       "summary_en": "Hash-pins Housing Authority household-size income and net asset schedules from gov.hk and verifies PRH (2026/27), White Form HOS/WSM, and Green Form/GSH eligibility gates.",
       "summary_zh": "於事實清單鎖定房委會按家庭人數劃分的入息及資產淨值表，並核實 2026/27 公屋、白表居屋／白居二及綠置居門檻。",
       "stages": {
