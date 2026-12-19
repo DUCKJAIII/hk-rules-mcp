@@ -1497,7 +1497,7 @@ def main (args : List String) : IO UInt32 := do
   | ["pi-placement", dateStr, invTypeStr, ownStr, reStr, famStr, assocStr, holdersStr, writtenBpsStr, ihcStr, assetsStr, flagsStr, nonPiCntStr, minSubStr, totalOfferStr] =>
     runCliResult (HKRules.Rules.SFC.PiPrivatePlacement.evalPiPlacementCli dateStr invTypeStr ownStr reStr famStr assocStr holdersStr writtenBpsStr ihcStr assetsStr flagsStr nonPiCntStr minSubStr totalOfferStr)
   | ["visa-uni", schemeStr, uniStr, unitStr, branchFlagStr, appDateStr, aStr, bStr, cStr, dStr] =>
-    runCliResult (HKRules.Rules.ImmD.EligibleUniversities.evalVisaUniCli schemeStr uniStr unitStr branchFlagStr appDateStr aStr, bStr, cStr, dStr)
+    runCliResult (HKRules.Rules.ImmD.EligibleUniversities.evalVisaUniCli schemeStr uniStr unitStr branchFlagStr appDateStr aStr bStr cStr dStr)
   | ["pr7yr", paraModeStr, evalIso, residencesCsv, absencesCsv, expiryStr] =>
     runCliResult (HKRules.Rules.ImmD.OrdinaryResidence7Yr.evalPr7YrCli paraModeStr evalIso residencesCsv absencesCsv expiryStr)
   | ["tax-deductions", grossStr, mpfStr, otherDedStr, allowStr, qdapStr, tvcStr, vhisCsvStr, selfEduStr, rentStr, newbornStr, cotenantsStr] =>
@@ -1527,7 +1527,7 @@ def main (args : List String) : IO UInt32 := do
   | ["rates", tStr, rvStr, dateStr, exStr, govStr] =>
     runCliResult (evalRatesCli tStr rvStr dateStr exStr govStr)
   | ["cap615-amlo", dateIso, instStr, custStr, holdersCsv, ctrlCntStr, smoStr, pepStr, pepHighStr, chanStr, txKindStr, txAmtStr, isOccStr, vaActStr, retExtStr] =>
-    runCliResult (HKRules.Rules.Cap615.AmloCddGates.evalCap615AmloCli dateIso instStr custStr holdersCsv ctrlCntStr smoStr pepStr, pepHighStr chanStr txKindStr txAmtStr isOccStr vaActStr retExtStr)
+    runCliResult (HKRules.Rules.Cap615.AmloCddGates.evalCap615AmloCli dateIso instStr custStr holdersCsv ctrlCntStr smoStr pepStr pepHighStr chanStr txKindStr txAmtStr isOccStr vaActStr retExtStr)
   | ["sample-grid"] =>
     IO.println emitBoundaryGrid
     return 0
