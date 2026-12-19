@@ -1235,6 +1235,254 @@
       "mcp_tool": "hk_cap344_bmo_procurement_eval"
     },
     {
+      "id": "welfare_oala_wfa_cliff_2026",
+      "pillar": "public_gates",
+      "cap": "SWD OALA / WFSFAA WFA",
+      "effective": "2026-02-01",
+      "status": "unclaimed",
+      "tier": "Tier 2 · Boundary Swept",
+      "title_en": "SWD Old Age Living Allowance (1 Feb 2026 HK$4,345) & WFSFAA Working Family Allowance (2026/27) Benefit-Cliff Compositor",
+      "title_zh": "社署長者生活津貼（2026 年 2 月 HK$4,345）及在職家庭津貼（2026/27）跨計劃福利懸崖合成審查",
+      "summary_en": "Evaluates 1 Feb 2026 OALA individual/couple limits (HK$10,900/HK$415k single; HK$16,680/HK$630k couple; HKMC Annuity & <65 MPF disregards), 2026/27 WFA 144h/168h/192h & single-parent 36h/54h/72h tiers, and >100% marginal benefit-loss cliffs.",
+      "summary_zh": "按 2026-02-01 限額評估長生津個人／夫婦審查（豁除香港年金本金及未滿 65 歲配偶強積金）、2026/27 職津工時級距（144／168／192 小時及單親 36／54／72 小時）及逾 100% 邊際福利流失懸崖。",
+      "stages": {
+        "vectors": "open",
+        "fact_pin": "open",
+        "python": "open",
+        "lean4": "open"
+      },
+      "needs_roles": [
+        "vectors",
+        "fact_pin",
+        "python"
+      ],
+      "trap_en": "LLMs count co-residing adult children's income toward OALA, linearly extrapolate 2026/27 WFA income caps instead of the 4p==5p and 6p+ plateaus, or miss >100% marginal benefit cliffs across household and child tiers.",
+      "trap_zh": "大模型常誤將同住成年子女入息計入長生津、線性外推職津 4 人與 5 人及 6 人以上入息上限平台，或忽略加薪 HK$1 同時跌級導致逾 100% 邊際福利流失。",
+      "source_hint": "https://www.swd.gov.hk/oala/index_e.html",
+      "candidate_slugs": [
+        "hk_oala_wfa_eval",
+        "hk_benefit_cliff_eval",
+        "hk_working_family_allowance_eval"
+      ]
+    },
+    {
+      "id": "cap57_eoy_deductions_wages",
+      "pillar": "employment",
+      "cap": "Cap. 57 Pt. IIA & s. 32",
+      "effective": "1997-06-27",
+      "status": "unclaimed",
+      "tier": "Tier 2 · Boundary Swept",
+      "title_en": "Cap. 57 Part IIA End-of-Year Payment (ss.11A–11F Probation/Pro-Rata Split) & s.32 Wage-Deduction Dual/50% Ceilings",
+      "title_zh": "《僱傭條例》第 IIA 部年終酬金（試用期資格與按比例計算分拆）及第 32 條扣薪雙重與 50% 上限",
+      "summary_en": "Evaluates Part IIA EOYP >=3-month post-probation qualification (counting full service including probation once qualified), lunar-year defaults, s.32 HK$300/25% damage & 50% aggregate deduction caps, and s.25A 7-day interest gates.",
+      "summary_zh": "評估第 IIA 部年終酬金滿 3 個月（扣除上限 3 個月試用期）資格與全期按比例計算、農曆年預設期、第 32 條損壞賠償 HK$300／25% 雙重上限及 50% 總扣薪上限（豁除缺勤與贍養費扣押令）。",
+      "stages": {
+        "vectors": "open",
+        "fact_pin": "open",
+        "python": "open",
+        "lean4": "open"
+      },
+      "needs_roles": [
+        "vectors",
+        "fact_pin",
+        "python"
+      ],
+      "trap_en": "LLMs strip probation from both the 3-month EOYP gate and the pro-rata payout numerator, omit the HK$300-per-incident sub-cap on s.32 damage deductions, or include absence/maintenance orders inside the 50% wage-deduction cap.",
+      "trap_zh": "大模型常在達標後仍從按比例年終酬金分子扣走試用期、漏套第 32 條每宗損壞 HK$300 上限，或誤將缺勤扣薪及贍養費扣押令計入 50% 總扣薪上限。",
+      "source_hint": "https://www.labour.gov.hk/eng/public/wcp/ConciseGuide/08.pdf",
+      "candidate_slugs": [
+        "hk_cap57_eoy_deductions_eval",
+        "hk_end_of_year_payment_eval",
+        "hk_wage_deduction_s32_eval"
+      ]
+    },
+    {
+      "id": "fdh_id407_statutory_package",
+      "pillar": "employment",
+      "cap": "ID 407 / Cap. 57 / 608 / 485",
+      "effective": "2026-10-03",
+      "status": "unclaimed",
+      "tier": "Tier 2 · Boundary Swept",
+      "title_en": "Foreign Domestic Helper (FDH) ID 407 Package (3 Oct 2026 HK$5,220 MAW, HK$1,236 Food Floor, SMW/MPF Exemptions & 10% Agency Cap)",
+      "title_zh": "外籍家庭傭工標準合約 ID 407（2026 年 10 月 HK$5,220 規定最低工資、HK$1,236 膳食津貼及 10% 介紹費上限）",
+      "summary_en": "Routes dated FDH MAW schedules (HK$5,220 from 2026-10-03 with 2026-10-30 ImmD submission grace cutoff) and HK$1,236 food floor, enforcing Cap. 608 SMW / Cap. 485 MPF exemptions, zero-offset 5-year LSP, free passage, and 10% agency caps.",
+      "summary_zh": "按簽約及遞交入境處寬限期判定 HK$5,220 規定最低工資（2026-10-03 生效，舊約須於 10 月 30 日或之前送達）與 HK$1,236 膳食津貼，並套用最低工資及強積金豁免、零對沖 5 年長服金及首月工資 10% 職業介紹所佣金上限。",
+      "stages": {
+        "vectors": "open",
+        "fact_pin": "open",
+        "python": "open",
+        "lean4": "open"
+      },
+      "needs_roles": [
+        "vectors",
+        "fact_pin",
+        "python"
+      ],
+      "trap_en": "LLMs deduct 5% MPF or apply Cap. 608 hourly SMW to live-in FDHs, miss the 30 Oct 2026 ImmD lodgement cutoff forcing HK$5,220 MAW on <=2 Oct 2026 contracts, or apply MPF offset to FDH 5-year Long Service Payments.",
+      "trap_zh": "大模型常誤對留宿外傭扣減 5% 強積金或套用第 608 章最低時薪、忽略舊約逾期送交入境處須改按 HK$5,220 計算，或誤對外傭 5 年長服金作強積金對沖。",
+      "source_hint": "https://www.fdh.labour.gov.hk/res/pdf/FDHguideEnglish.pdf",
+      "candidate_slugs": [
+        "hk_fdh_contract_eval",
+        "hk_foreign_domestic_helper_eval",
+        "hk_id407_maw_eval"
+      ]
+    },
+    {
+      "id": "cap73_intestacy_probate_gates",
+      "pillar": "public_gates",
+      "cap": "Cap. 73 & Cap. 10",
+      "effective": "2006-02-11",
+      "status": "unclaimed",
+      "tier": "Tier 2 · Boundary Swept",
+      "title_en": "Cap. 73 Intestates' Estates Distribution Waterfall (HK$500k / HK$1M Spouse Legacy) & Cap. 10 Small-Estate Gates (HK$50k / HK$150k)",
+      "title_zh": "第 73 章無遺囑者遺產分派次序（配偶 HK$50 萬／100 萬法定遺產）及第 10 章小額遺產簡易門檻（HK$5 萬／15 萬）",
+      "summary_en": "Computes cent-conserving Cap. 73 s.4 intestate distributions across spouse HK$500k (with issue) vs HK$1M (parents/whole-blood siblings, no issue) legacies, per-stirpes shares, and Cap. 10 s.60K (HK$50k HAD) / s.15 (HK$150k OA) fast-tracks.",
+      "summary_zh": "精算第 73 章第 4 條無遺囑遺產分派（有後嗣配偶先取 50 萬加餘額一半；無後嗣但有父母或全血親兄弟姊妹先取 100 萬加餘額一半；均無則全歸配偶）及第 10 章民政署 HK$5 萬確認書與遺產管理官 HK$15 萬簡易管理門檻。",
+      "stages": {
+        "vectors": "open",
+        "fact_pin": "open",
+        "python": "open",
+        "lean4": "open"
+      },
+      "needs_roles": [
+        "vectors",
+        "fact_pin",
+        "python"
+      ],
+      "trap_en": "LLMs swap the HK$500,000 (with issue) and HK$1,000,000 (no issue, surviving parents/whole-blood siblings) spouse legacies, treat unadopted stepchildren as issue, or conflate Cap. 10 s.60K (HK$50k) with s.15 (HK$150k).",
+      "trap_zh": "大模型常混淆配偶有後嗣（50 萬）與無後嗣（100 萬）法定遺產額、誤將未正式領養繼子女視作後嗣，或混淆民政署 5 萬確認書（第 60K 條）與遺產管理官 15 萬簡易管理（第 15 條）。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap73",
+      "candidate_slugs": [
+        "hk_intestacy_probate_eval",
+        "hk_cap73_intestate_estate_eval",
+        "hk_small_estate_probate_eval"
+      ]
+    },
+    {
+      "id": "cap163_money_lenders_caps",
+      "pillar": "public_gates",
+      "cap": "Cap. 163 & 2026 CR Conditions",
+      "effective": "2026-08-01",
+      "status": "unclaimed",
+      "tier": "Tier 2 · Boundary Swept",
+      "title_en": "Cap. 163 Money Lenders Effective Interest Caps (30 Dec 2022 48% / 36% Reform), s.22 No-Compound Gate & 1 Aug 2026 Low-Income DSR Caps",
+      "title_zh": "第 163 章放債人實際年利率上限（48%／36% 新制）、第 22 條禁複息條款及 2026 年 8 月低收入無抵押貸款供款比率上限",
+      "summary_en": "Computes Cap. 163 Sch. 2 effective annual interest rates after upfront deductions against pre/post-2022-12-30 caps (48% s.24 ban / 36% s.25 presumption), s.22/s.29(10) fee & compound bans, and 1 Aug 2026 35%/40% low-income DSR ceilings.",
+      "summary_zh": "按附表 2 扣除預扣款項計算實際年利率並核對 2022-12-30 新舊制上限（48% 刑事禁止／36% 推定敲詐）、第 22 條禁複息與第 29(10) 條禁手續費規定，以及 2026-08-01 月入 HK$6,000／12,000 以下 35%／40% 供款比率上限。",
+      "stages": {
+        "vectors": "open",
+        "fact_pin": "open",
+        "python": "open",
+        "lean4": "open"
+      },
+      "needs_roles": [
+        "vectors",
+        "fact_pin",
+        "python"
+      ],
+      "trap_en": "LLMs multiply flat monthly interest by 12 instead of computing Cap. 163 Sch. 2 effective rates, allow compound interest or s.29(10) arrangement fees, or miss the 1 Aug 2026 35%/40% DSR caps on <=HK$12,000 monthly-income borrowers.",
+      "trap_zh": "大模型常直接將每月平息乘 12 而非按附表 2 計算實際年利率、漏判複息與獨立手續費違法，或忽略 2026 年 8 月生效之低收入借款人 35%／40% 還款佔入息比率上限。",
+      "source_hint": "https://www.cr.gov.hk/en/services/money-lenders/calculator.htm",
+      "candidate_slugs": [
+        "hk_money_lenders_eval",
+        "hk_cap163_effective_rate_eval",
+        "hk_loan_usury_cap_eval"
+      ]
+    },
+    {
+      "id": "employment_tribunal_router",
+      "pillar": "employment",
+      "cap": "Cap. 453, Cap. 25 & Cap. 347",
+      "effective": "2021-09-17",
+      "status": "unclaimed",
+      "tier": "Tier 2 · Boundary Swept",
+      "title_en": "Employment Dispute Forum Router: Cap. 453 MECAB (<=10 Claimants / <=HK$15k / 12m Bar) vs Cap. 25 Labour Tribunal (6y Limit & ss.32I/32J Bars)",
+      "title_zh": "勞資糾紛審裁分流器：第 453 章小額薪酬索償仲裁處（10 人及 HK$1.5 萬／12 個月時效）與第 25 章勞資審裁處（6 年時效）",
+      "summary_en": "Routes employment claims across Cap. 453 MECAB (<=10 claimants, <=HK$15,000/claimant, 12-month bar), Cap. 25 Labour Tribunal (>HK$15,000, 6-year contract limit, no lawyers, HK$20–$50 fees), Cap. 57 ss.32I/32J 3m/9m bars, and tort exclusions.",
+      "summary_zh": "分流小額薪酬索償仲裁處（不逾 10 人及每人不逾 HK$15,000、嚴格 12 個月時效）、勞資審裁處（逾 HK$15,000、6 年合約時效、禁律師代表及 HK$20–$50 入稟費）、不合理更改或解僱 3／9 個月期限及侵權豁除案件。",
+      "stages": {
+        "vectors": "open",
+        "fact_pin": "open",
+        "python": "open",
+        "lean4": "open"
+      },
+      "needs_roles": [
+        "vectors",
+        "fact_pin",
+        "python"
+      ],
+      "trap_en": "LLMs miss the inverse limitation cliff (HK$15,000 in MECAB has a 12-month bar vs HK$15,001 in Labour Tribunal with a 6-year limit), route tort/work-injury claims to Labour Tribunal, or mis-cite Cap. 57 s.32N for s.32I/32J.",
+      "trap_zh": "大模型常忽略 HK$15,000（仲裁處 12 個月時效）與 HK$15,001（勞審處 6 年時效）的逆向時效懸崖、誤將侵權或工傷申索分流至勞審處，或將第 32I／32J 條通知期誤引為第 32N 條。",
+      "source_hint": "https://www.judiciary.hk/en/court_services_facilities/labour.html",
+      "candidate_slugs": [
+        "hk_employment_tribunal_eval",
+        "hk_labour_tribunal_mecab_eval",
+        "hk_cap25_cap453_router_eval"
+      ]
+    },
+    {
+      "id": "cap7_tenancy_cr109_forfeiture",
+      "pillar": "property",
+      "cap": "Cap. 7 Pt. IV (ss. 117 & 119L)",
+      "effective": "2004-07-09",
+      "status": "unclaimed",
+      "tier": "Tier 2 · Boundary Swept",
+      "title_en": "Cap. 7 Part IV Domestic Tenancy Form CR109 (s.119L 1-Month Free vs HK$310 Late Fee & Rent-Action Bar) & s.117(3) 15-Day Forfeiture Gate",
+      "title_zh": "第 7 章第 IV 部住宅租約 CR109 通知書（1 個月免費批署／逾期 HK$310 及追租訴訟限制）與第 117(3) 條 15 日沒收租賃權門檻",
+      "summary_en": "Evaluates Cap. 7 s.119L Form CR109 1-month agreement-date free lodgement vs HK$310 late fee and rent-recovery action bar, Part IV vs Part IVA AR2 routing, s.117(3) 15-day rent-default forfeiture / 7-day relief gates, and court/Lands Tribunal forum.",
+      "summary_zh": "評估住宅租約簽署後 1 個日曆月內免費提交 CR109（逾期收 HK$310 並於批署前不得在法院維持追租訴訟）、與劏房 AR2 分流、第 117(3) 條欠租滿 15 日隱含沒收租賃權與 7 日濟助期及審裁處管轄分流。",
+      "stages": {
+        "vectors": "open",
+        "fact_pin": "open",
+        "python": "open",
+        "lean4": "open"
+      },
+      "needs_roles": [
+        "vectors",
+        "fact_pin",
+        "python"
+      ],
+      "trap_en": "LLMs confuse CR109's 1-month window from signing with 30-day stamping or 60-day SDU AR2 windows, claim missing CR109 voids the lease instead of barring rent actions until endorsed, or quote 28-day instead of 7-day forfeiture relief.",
+      "trap_zh": "大模型常混淆簽約起 1 個月的 CR109 期限與 30 日打釐印或起租 60 日劏房 AR2 期限、誤稱漏交 CR109 令租約無效（實為批署前不得追討租金），或誤引舊制 28 日而非 7 日欠租濟助期。",
+      "source_hint": "https://www.rvd.gov.hk/en/our_services/tenancy_matters.html",
+      "candidate_slugs": [
+        "hk_tenancy_cr109_eval",
+        "hk_cap7_forfeiture_eval",
+        "hk_residential_lease_cr109_eval"
+      ]
+    },
+    {
+      "id": "cap123_mbis_mwis_cap572",
+      "pillar": "property",
+      "cap": "Cap. 123 Pt. IIA & Cap. 572",
+      "effective": "2024-12-13",
+      "status": "unclaimed",
+      "tier": "Tier 2 · Boundary Swept",
+      "title_en": "Cap. 123 MBIS (30-Year) & MWIS (10-Year) Inspection Gates, <=3-Storey Domestic Exemption & Cap. 572 Pre-1987 Fire Safety Cutoff",
+      "title_zh": "第 123 章強制驗樓（30 年）／強制驗窗（10 年）門檻、3 層或以下住用豁免及第 572 章 1987 年前消防安全指示分界",
+      "summary_en": "Evaluates Cap. 123 MBIS (>=30y age, 10y cycle, 5m RI appointment) and MWIS (>=10y age, 5y cycle), <=3-storey domestic and Cap. 121 NT village-house exemptions, and Cap. 572 pre-1 Mar 1987 composite / >3-storey domestic fire-safety scope.",
+      "summary_zh": "評估樓齡滿 30 年強制驗樓（10 年週期）及滿 10 年強制驗窗（5 年週期）、不高於 3 層純住用樓宇及新界豁免屋宇豁免，以及第 572 章 1987 年 3 月 1 日前落成或入則之綜合及逾 3 層住用樓宇消防安全指示範圍。",
+      "stages": {
+        "vectors": "open",
+        "fact_pin": "open",
+        "python": "open",
+        "lean4": "open"
+      },
+      "needs_roles": [
+        "vectors",
+        "fact_pin",
+        "python"
+      ],
+      "trap_en": "LLMs apply MBIS/MWIS or Cap. 572 directions to <=3-storey domestic buildings or Cap. 121 NT exempted houses, swap MBIS (30y/10y) and MWIS (10y/5y) cycles, or miss the 1 Mar 1987 plan-submission cutoff under Cap. 572.",
+      "trap_zh": "大模型常誤將強制驗樓／驗窗或第 572 章消防指示套用於不高於 3 層住用樓宇或新界村屋、混淆驗樓（30 年／10 年週期）與驗窗（10 年／5 年週期），或遺漏 1987 年 3 月 1 日分界線。",
+      "source_hint": "https://www.bd.gov.hk/en/safety-inspection/mbis/learn-more-about-MBIS/index_mbis_overview_time.html",
+      "candidate_slugs": [
+        "hk_building_safety_eval",
+        "hk_mbis_mwis_inspection_eval",
+        "hk_cap572_fire_safety_eval"
+      ]
+    },
+    {
       "id": "cap545_compulsory_sale",
       "pillar": "property",
       "cap": "Cap. 545 & Cap. 545A",
