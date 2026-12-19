@@ -57,14 +57,11 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$DRY_RUN" = "true" ]; then
-            python3 scripts/sync_backlog_issues.py --repo "$GITHUB_REPOSITORY" --track lean4 --dry-run
-            {
-              echo "overlay_changed=false"
-              echo "created_count=0"
-              echo "created_issues="
-              echo "matched_count=0"
-              echo "skipped_open_pr_count=0"
-            } >> "$GITHUB_OUTPUT"
+            python3 scripts/sync_backlog_issues.py \
+              --repo "$GITHUB_REPOSITORY" \
+              --track lean4 \
+              --dry-run \
+              --github-output "$GITHUB_OUTPUT"
           else
             python3 scripts/sync_backlog_issues.py \
               --repo "$GITHUB_REPOSITORY" \
@@ -119,12 +116,16 @@ jobs:
           MATCHED_COUNT: ${{ needs.sync.outputs.matched_count }}
           SKIPPED_OPEN_PR_COUNT: ${{ needs.sync.outputs.skipped_open_pr_count }}
         run: |
-          cp -f "${{ runner.temp }}/lean-backlog-overlay/roadmap_issues.json" roadmap_issues.json
+          cp -f "$RUNNER_TEMP/lean-backlog-overlay/roadmap_issues.json" roadmap_issues.json
           gh auth setup-git
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B chore/sync-lean-backlog
           git add roadmap_issues.json
+          if git diff --cached --quiet; then
+            echo "No roadmap_issues.json diff to commit."
+            exit 0
+          fi
           git commit -m "chore(roadmap): sync Lean 4 Help Wanted backlog issues"
           git push --force origin chore/sync-lean-backlog
 
