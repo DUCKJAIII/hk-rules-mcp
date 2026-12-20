@@ -408,6 +408,7 @@ def test_hk_fsie_participation_holding_months_and_subject_to_tax_gates(
     )
     hk_no_stt = res_no_stt["per_jurisdiction"]["HK"]
     assert hk_no_stt["destination_inbound_exempt"] is False
+    assert hk_no_stt["destination_exemption_basis"] == "fsie_s15o_subject_to_tax_failed_ftc"
     assert hk_no_stt["taxable_cents"] == 100_000_000
     assert hk_no_stt["credited_wht_cents"] == 5_000_000
     assert hk_no_stt["destination_residual_tax_cents"] == 11_500_000
@@ -432,17 +433,41 @@ def test_non_ip_leasing_outside_fsie_scope_and_hk_sourced_override() -> None:
     assert hk_off["taxable_cents"] == 0
     assert hk_off["credited_wht_cents"] == 0
     assert hk_off["destination_residual_tax_cents"] == 0
+    assert res_off["per_jurisdiction"]["HK_DOMESTIC_PROFITS_TAX"]["assessable_profits_cents"] == 0
 
-    res_on = execute_tool(
+    # HK-sourced leasing is taxed under Cap. 112 s. 14 regardless of pre-2023 date, remittance, or MNE status
+    for override_args in (
+        {"payment_date": "2022-12-31", "hk_route": {"leasing_profits_hk_sourced": True}},
+        {"hk_route": {"leasing_profits_hk_sourced": True, "remitted_or_received_in_destination": False}},
+        {"hk_route": {"leasing_profits_hk_sourced": True, "is_mne_entity": False}},
+    ):
+        res_on = execute_tool("hk_corridor_dta_wht_eval", {**base, **override_args})
+        hk_on = res_on["per_jurisdiction"]["HK"]
+        assert hk_on["destination_inbound_exempt"] is False
+        assert hk_on["destination_exemption_basis"] == "hk_sourced_leasing_profits_tax_with_ftc"
+        assert hk_on["taxable_cents"] == 100_000_000
+        assert hk_on["credited_wht_cents"] == 5_000_000
+        assert hk_on["destination_residual_tax_cents"] == 11_500_000
+        assert res_on["per_jurisdiction"]["HK_DOMESTIC_PROFITS_TAX"]["assessable_profits_cents"] == 100_000_000
+
+    # SG -> HK has no CDTA, so HK-sourced leasing gets no FTC
+    res_sg = execute_tool(
         "hk_corridor_dta_wht_eval",
-        {**base, "hk_route": {"meets_fsie_economic_substance": False, "leasing_profits_hk_sourced": True}},
+        {
+            "payment_date": "2026-09-15",
+            "source_jurisdiction": "SG",
+            "income_type": "royalty",
+            "royalty_category": "aircraft_or_ship_leasing",
+            "gross_payment_cents": 100_000_000,
+            "hk_route": {"leasing_profits_hk_sourced": True},
+        },
     )
-    hk_on = res_on["per_jurisdiction"]["HK"]
-    assert hk_on["destination_inbound_exempt"] is False
-    assert hk_on["destination_exemption_basis"] == "hk_sourced_leasing_profits_tax_with_ftc"
-    assert hk_on["taxable_cents"] == 100_000_000
-    assert hk_on["credited_wht_cents"] == 5_000_000
-    assert hk_on["destination_residual_tax_cents"] == 11_500_000
+    hk_sg = res_sg["per_jurisdiction"]["HK"]
+    assert hk_sg["destination_inbound_exempt"] is False
+    assert hk_sg["destination_exemption_basis"] == "hk_sourced_leasing_profits_tax_no_sg_ftc"
+    assert hk_sg["taxable_cents"] == 100_000_000
+    assert hk_sg["credited_wht_cents"] == 0
+    assert hk_sg["destination_residual_tax_cents"] == 16_500_000
 
 
 def test_hk_fsie_marketing_ip_partial_nexus_and_zero_gross_two_tier_rate() -> None:
@@ -480,6 +505,43 @@ def test_hk_fsie_marketing_ip_partial_nexus_and_zero_gross_two_tier_rate() -> No
     assert hk_part["credited_wht_cents"] == 2_800_000
     # 16.5% * 40,000,000 = 6,600,000 - 2,800,000 = 3,800,000
     assert hk_part["destination_residual_tax_cents"] == 3_800_000
+    assert res_part["per_jurisdiction"]["HK_DOMESTIC_PROFITS_TAX"]["assessable_profits_cents"] == 40_000_000
+
+    # Credited WHT capped at HK tax under two-tier elected (SG -> HK general IP, 0% and 50% nexus)
+    res_sg_0 = execute_tool(
+        "hk_corridor_dta_wht_eval",
+        {
+            "payment_date": "2026-09-15",
+            "source_jurisdiction": "SG",
+            "income_type": "royalty",
+            "royalty_category": "general_ip",
+            "gross_payment_cents": 100_000_000,
+            "hk_route": {"hk_two_tier_elected": True, "ip_nexus_qualified_ratio_bps": 0},
+        },
+    )
+    hk_sg_0 = res_sg_0["per_jurisdiction"]["HK"]
+    assert hk_sg_0["taxable_cents"] == 100_000_000
+    assert hk_sg_0["credited_wht_cents"] == 8_250_000
+    assert hk_sg_0["destination_residual_tax_cents"] == 0
+    assert res_sg_0["per_jurisdiction"]["HK_DOMESTIC_PROFITS_TAX"]["tax_payable_cents"] == 8_250_000
+
+    res_sg_50 = execute_tool(
+        "hk_corridor_dta_wht_eval",
+        {
+            "payment_date": "2026-09-15",
+            "source_jurisdiction": "SG",
+            "income_type": "royalty",
+            "royalty_category": "general_ip",
+            "gross_payment_cents": 100_000_000,
+            "hk_route": {"hk_two_tier_elected": True, "ip_nexus_qualified_ratio_bps": 5000},
+        },
+    )
+    hk_sg_50 = res_sg_50["per_jurisdiction"]["HK"]
+    assert hk_sg_50["taxable_cents"] == 50_000_000
+    assert hk_sg_50["credited_wht_cents"] == 4_125_000
+    assert hk_sg_50["destination_residual_tax_cents"] == 0
+    assert res_sg_50["per_jurisdiction"]["HK_DOMESTIC_PROFITS_TAX"]["assessable_profits_cents"] == 50_000_000
+    assert res_sg_50["per_jurisdiction"]["HK_DOMESTIC_PROFITS_TAX"]["tax_payable_cents"] == 4_125_000
 
     # Zero gross with two-tier elected uses initial 8.25% rate (247 bps standard, 825 bps s.21A 100%)
     zero_std = execute_tool(

@@ -198,7 +198,6 @@ def _pair_key(a: str, b: str) -> str:
 def _evaluate_beneficial_ownership(
     *,
     source: str,
-    recipient: str,
     income_type: str,
     pay_iso: str,
     route_cfg: dict[str, Any],
@@ -341,7 +340,6 @@ def _eval_route_leg(
     # 2. Beneficial ownership & treaty cap
     bo_ok, bo_basis = _evaluate_beneficial_ownership(
         source=source,
-        recipient=recipient,
         income_type=income_type,
         pay_iso=pay_iso,
         route_cfg=route_cfg,
@@ -401,96 +399,92 @@ def _eval_route_leg(
     hk_credited_wht_cents: int | None = None
     if recipient == "HK":
         hk_two_tier = route_cfg["hk_two_tier_elected"]
-        hk_engine_receipt = engine.eval_tax("profits", gross_cents, two_tier=hk_two_tier)
         fsie_active = pay_iso >= str(params["hk_domestic"]["fsie_commencement_date"])
+        raw_wht_credit = 0
 
-        if not fsie_active:
+        # Non-IP leasing royalties fall outside Part 4AA FSIE; HK-sourced leasing profits are taxable
+        # under Cap. 112 s. 14 regardless of FSIE commencement, remittance, or MNE status.
+        if income_type == "royalty" and royalty_cat != "general_ip":
+            if route_cfg["leasing_profits_hk_sourced"]:
+                dest_exempt = False
+                hk_taxable_cents = gross_cents
+                if comprehensive_dta:
+                    dest_basis = "hk_sourced_leasing_profits_tax_with_ftc"
+                    raw_wht_credit = eff_source_wht_cents
+                else:
+                    dest_basis = "hk_sourced_leasing_profits_tax_no_sg_ftc"
+                    raw_wht_credit = 0
+            else:
+                dest_exempt = True
+                dest_basis = "outside_fsie_scope_source_rules"
+                hk_taxable_cents = 0
+        elif not fsie_active:
             dest_exempt = True
             dest_basis = "pre_2023_territorial_offshore"
             hk_taxable_cents = 0
-            hk_credited_wht_cents = 0
-            dest_tax_cents = 0
         elif not remitted:
             dest_exempt = True
             dest_basis = "not_received_in_hk"
             hk_taxable_cents = 0
-            hk_credited_wht_cents = 0
-            dest_tax_cents = 0
         elif not route_cfg["is_mne_entity"]:
             dest_exempt = True
             dest_basis = "non_mne_territorial_offshore"
             hk_taxable_cents = 0
-            hk_credited_wht_cents = 0
-            dest_tax_cents = 0
         elif income_type == "dividend":
             if route_cfg["meets_fsie_economic_substance"]:
                 dest_exempt = True
                 dest_basis = "fsie_economic_substance"
                 hk_taxable_cents = 0
-                hk_credited_wht_cents = 0
-                dest_tax_cents = 0
             elif (
                 route_cfg["direct_equity_holding_bps"] >= int(params["hk_domestic"]["fsie_participation_min_equity_bps"])
                 and route_cfg["continuous_holding_months_prior"] >= int(params["hk_domestic"]["fsie_participation_min_holding_months"])
             ):
-                if (
-                    source_headline_bps >= int(params["hk_domestic"]["fsie_switchover_min_headline_cit_bps"])
-                    and subject_to_tax
-                ):
-                    dest_exempt = True
-                    dest_basis = "fsie_s15n_participation_exemption"
-                    hk_taxable_cents = 0
-                    hk_credited_wht_cents = 0
-                    dest_tax_cents = 0
-                else:
+                if source_headline_bps < int(params["hk_domestic"]["fsie_switchover_min_headline_cit_bps"]):
                     dest_exempt = False
                     dest_basis = "fsie_s15o_low_headline_tax_switchover_ftc"
                     hk_taxable_cents = gross_cents
-                    hk_credited_wht_cents = eff_source_wht_cents
-                    dest_tax_cents = max(0, int(hk_engine_receipt["tax_payable_cents"]) - hk_credited_wht_cents)
+                    raw_wht_credit = eff_source_wht_cents
+                elif not subject_to_tax:
+                    dest_exempt = False
+                    dest_basis = "fsie_s15o_subject_to_tax_failed_ftc"
+                    hk_taxable_cents = gross_cents
+                    raw_wht_credit = eff_source_wht_cents
+                else:
+                    dest_exempt = True
+                    dest_basis = "fsie_s15n_participation_exemption"
+                    hk_taxable_cents = 0
             else:
                 dest_exempt = False
                 dest_basis = "fsie_taxable_no_substance_or_participation_ftc"
                 hk_taxable_cents = gross_cents
-                hk_credited_wht_cents = eff_source_wht_cents
-                dest_tax_cents = max(0, int(hk_engine_receipt["tax_payable_cents"]) - hk_credited_wht_cents)
+                raw_wht_credit = eff_source_wht_cents
         else:
-            # Foreign royalty / equipment rental received in HK by an MNE entity under Part 4AA FSIE
-            if royalty_cat != "general_ip":
-                if route_cfg["leasing_profits_hk_sourced"]:
-                    dest_exempt = False
-                    dest_basis = "hk_sourced_leasing_profits_tax_with_ftc"
-                    hk_taxable_cents = gross_cents
-                    hk_credited_wht_cents = eff_source_wht_cents
-                    dest_tax_cents = max(0, int(hk_engine_receipt["tax_payable_cents"]) - hk_credited_wht_cents)
-                else:
-                    dest_exempt = True
-                    dest_basis = "outside_fsie_scope_source_rules"
-                    hk_taxable_cents = 0
-                    hk_credited_wht_cents = 0
-                    dest_tax_cents = 0
+            # Foreign general-IP royalty received in HK by an MNE entity under Part 4AA FSIE
+            exempt_ratio_bps = 0 if route_cfg["is_marketing_or_trademark_ip"] else route_cfg["ip_nexus_qualified_ratio_bps"]
+            exempt_cents = (gross_cents * exempt_ratio_bps) // bps_denom
+            taxable_cents = gross_cents - exempt_cents
+            if taxable_cents == 0:
+                dest_exempt = True
+                dest_basis = "fsie_oecd_ip_nexus_100pct_exempt"
+                hk_taxable_cents = 0
             else:
-                exempt_ratio_bps = 0 if route_cfg["is_marketing_or_trademark_ip"] else route_cfg["ip_nexus_qualified_ratio_bps"]
-                exempt_cents = (gross_cents * exempt_ratio_bps) // bps_denom
-                taxable_cents = gross_cents - exempt_cents
-                if taxable_cents == 0:
-                    dest_exempt = True
-                    dest_basis = "fsie_oecd_ip_nexus_100pct_exempt"
-                    hk_taxable_cents = 0
-                    hk_credited_wht_cents = 0
-                    dest_tax_cents = 0
-                else:
-                    dest_exempt = False
-                    dest_basis = (
-                        "fsie_marketing_ip_excluded_from_nexus_ftc"
-                        if route_cfg["is_marketing_or_trademark_ip"]
-                        else "fsie_partial_or_zero_ip_nexus_ftc"
-                    )
-                    taxable_hk_res = engine.eval_tax("profits", taxable_cents, two_tier=hk_two_tier)
-                    credited_wht = (eff_source_wht_cents * taxable_cents) // gross_cents if gross_cents > 0 else 0
-                    hk_taxable_cents = taxable_cents
-                    hk_credited_wht_cents = credited_wht
-                    dest_tax_cents = max(0, int(taxable_hk_res["tax_payable_cents"]) - credited_wht)
+                dest_exempt = False
+                dest_basis = (
+                    "fsie_marketing_ip_excluded_from_nexus_ftc"
+                    if route_cfg["is_marketing_or_trademark_ip"]
+                    else "fsie_partial_or_zero_ip_nexus_ftc"
+                )
+                hk_taxable_cents = taxable_cents
+                raw_wht_credit = (eff_source_wht_cents * taxable_cents) // gross_cents if gross_cents > 0 else 0
+
+        hk_engine_receipt = engine.eval_tax("profits", hk_taxable_cents, two_tier=hk_two_tier)
+        if hk_taxable_cents == 0:
+            hk_credited_wht_cents = 0
+            dest_tax_cents = 0
+        else:
+            hk_tax_on_taxable_cents = int(hk_engine_receipt["tax_payable_cents"])
+            hk_credited_wht_cents = min(hk_tax_on_taxable_cents, raw_wht_credit)
+            dest_tax_cents = hk_tax_on_taxable_cents - hk_credited_wht_cents
     elif recipient == "SG":
         sg_cit_bps = int(params["sg_domestic"]["prevailing_corporate_tax_rate_bps"])
         if not remitted:
