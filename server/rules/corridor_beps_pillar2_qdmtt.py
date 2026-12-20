@@ -139,11 +139,10 @@ def _eval_foreign_qdmtt_leg(
     covered_taxes = req_int(
         leg_args, "adjusted_covered_taxes_cents", min_val=0, max_val=SIGNED_CENTS_BOUND
     )
-    payroll = req_int(leg_args, "eligible_payroll_cents", default=0, min_val=0, max_val=SIGNED_CENTS_BOUND)
-    assets = req_int(leg_args, "eligible_tangible_assets_cents", default=0, min_val=0, max_val=SIGNED_CENTS_BOUND)
-    cbcr_elected = req_bool(leg_args, "cbcr_safe_harbour_elected", default=False)
-
     for opt_field in (
+        "eligible_payroll_cents",
+        "eligible_tangible_assets_cents",
+        "cbcr_safe_harbour_elected",
         "cbcr_revenue_eur_cents",
         "cbcr_profit_before_tax_eur_cents",
         "cbcr_profit_before_tax_cents",
@@ -151,6 +150,10 @@ def _eval_foreign_qdmtt_leg(
     ):
         if opt_field in leg_args and leg_args[opt_field] is None:
             raise ValueError(f"Field '{code}.{opt_field}' cannot be null.")
+
+    payroll = req_int(leg_args, "eligible_payroll_cents", default=0, min_val=0, max_val=SIGNED_CENTS_BOUND)
+    assets = req_int(leg_args, "eligible_tangible_assets_cents", default=0, min_val=0, max_val=SIGNED_CENTS_BOUND)
+    cbcr_elected = req_bool(leg_args, "cbcr_safe_harbour_elected", default=False)
 
     cbcr_rev_eur = (
         req_int(leg_args, "cbcr_revenue_eur_cents", min_val=0, max_val=SIGNED_CENTS_BOUND)
@@ -174,12 +177,17 @@ def _eval_foreign_qdmtt_leg(
     )
 
     commenced = fy_start_iso >= str(jcfg["qdmtt_commencement_date"])
+    rev_gate_met = years_meeting_750m >= min_qual_years
     group_structure_eligible = is_mne or bool(jcfg["applies_to_wholly_domestic_groups"])
-    in_scope = commenced and group_structure_eligible and (years_meeting_750m >= min_qual_years)
+    in_scope = commenced and group_structure_eligible and rev_gate_met
 
     utpr_start = jcfg["utpr_commencement_date"]
-    utpr_in_force = bool(utpr_start is not None and fy_start_iso >= str(utpr_start) and is_mne)
-    iir_in_force = bool(fy_start_iso >= str(jcfg["iir_commencement_date"]) and is_mne)
+    utpr_in_force = bool(utpr_start is not None and fy_start_iso >= str(utpr_start) and is_mne and rev_gate_met)
+    iir_in_force = bool(
+        rev_gate_met
+        and fy_start_iso >= str(jcfg["iir_commencement_date"])
+        and (is_mne or bool(jcfg.get("iir_applies_to_wholly_domestic_groups", False)))
+    )
 
     fy_key = str(fiscal_year)
     if not commenced:
@@ -188,9 +196,11 @@ def _eval_foreign_qdmtt_leg(
     elif fy_key in sbie_table:
         sbie_pay_bps = int(sbie_table[fy_key]["payroll_bps"])
         sbie_ast_bps = int(sbie_table[fy_key]["tangible_asset_bps"])
-    else:
+    elif fiscal_year >= 2033:
         sbie_pay_bps = int(sbie_perm["payroll_bps"])
         sbie_ast_bps = int(sbie_perm["tangible_asset_bps"])
+    else:
+        raise ValueError(f"Missing SBIE transitional rate for fiscal year {fiscal_year} on {code}.")
 
     sbie_total = (payroll * sbie_pay_bps) // bps_denom + (assets * sbie_ast_bps) // bps_denom
     cbcr_etr_bps: int | None = int(etr_by_year[fy_key]) if (commenced and fy_key in etr_by_year) else None
@@ -294,6 +304,8 @@ def handle_hk_corridor_pillar2_qdmtt_eval(arguments: dict[str, Any]) -> dict[str
     parsed_fy = req_iso_date(arguments["fiscal_year_start_date"], "fiscal_year_start_date")
     fy_iso = parsed_fy.isoformat()
 
+    if "is_transition_year" in arguments and arguments["is_transition_year"] is None:
+        raise ValueError("Field 'is_transition_year' cannot be null.")
     is_mne = req_bool(arguments, "is_multinational_group", default=True)
     is_trans = req_bool(arguments, "is_transition_year", default=False)
     fy_months = req_int(arguments, "fiscal_year_months", default=12, min_val=1, max_val=18)
@@ -315,7 +327,9 @@ def handle_hk_corridor_pillar2_qdmtt_eval(arguments: dict[str, Any]) -> dict[str
         ),
         "is_transition_year": is_trans,
     }
-    hk_raw = handle_hk_hkmtt_pillar2_eval(hk_merged)
+    from server.mcp_server import _annotate_lean_theorem_kinds
+
+    hk_raw = _annotate_lean_theorem_kinds(handle_hk_hkmtt_pillar2_eval(hk_merged))
     years_750m = int(hk_raw["years_meeting_750m_eur_threshold"])
 
     # Cap. 112 Part 4AA HKMTT/IIR applies strictly to MNE groups; preserve raw HK receipt while applying MNE scope gate if wholly domestic
@@ -335,6 +349,7 @@ def handle_hk_corridor_pillar2_qdmtt_eval(arguments: dict[str, Any]) -> dict[str
         # Step down HK leg tier when corridor applies the unproved wholly-domestic MNE exclusion override
         hk_leg["verification_tier"] = "tier2_boundary_swept"
         hk_leg.pop("lean_theorems", None)
+        hk_leg.pop("lean_theorem_kinds", None)
     else:
         hk_leg["wholly_domestic_mne_exclusion_applied"] = False
 
@@ -401,24 +416,78 @@ def handle_hk_corridor_pillar2_qdmtt_eval(arguments: dict[str, Any]) -> dict[str
         and upe_cit_bps >= int(utpr_sh_cfg["min_upe_statutory_cit_rate_bps"])
     )
 
-    # Identify pre-QDMTT low-taxed jurisdictions (<15% ETR) exposed to foreign IIR/UTPR (e.g. HK/SG in FY 2024)
+    # Identify pre-QDMTT low-taxed jurisdictions (<minimum_etr_bps) with positive potential excess profit
+    # exposed to foreign IIR/UTPR (e.g. HK/SG in FY 2024). Transitional UTPR safe harbour blocks UTPR exposure.
     rev_gate_met = years_750m >= int(params["scope_gate"]["min_qualifying_years"])
+    min_etr_bps = int(params["globe_minimum_tax"]["minimum_etr_bps"])
+    bps_denom = int(params["globe_minimum_tax"]["bps_denominator"])
+    sbie_table = params["sbie_transitional_bps_by_year"]
+    sbie_perm = params["sbie_permanent_2033_plus_bps"]
+    fy_key = str(parsed_fy.year)
+    if fy_key in sbie_table:
+        exposure_pay_bps = int(sbie_table[fy_key]["payroll_bps"])
+        exposure_ast_bps = int(sbie_table[fy_key]["tangible_asset_bps"])
+    elif parsed_fy.year >= 2033:
+        exposure_pay_bps = int(sbie_perm["payroll_bps"])
+        exposure_ast_bps = int(sbie_perm["tangible_asset_bps"])
+    else:
+        exposure_pay_bps = 0
+        exposure_ast_bps = 0
+
     iir_active_upe = (
         (upe_jur == "UK" and uk_leg["iir_in_force"])
         or (upe_jur == "IE" and ie_leg["iir_in_force"])
         or (upe_jur == "HK" and bool(hk_leg["in_pillar2_scope"]) and is_mne)
         or (upe_jur == "SG" and sg_leg["iir_in_force"])
     )
+    effective_utpr_exposure = len(utpr_active_jurs) > 0 and not transitional_utpr_safe_harbour_active
     unshielded_low_tax_jurs: list[str] = []
-    if is_mne and rev_gate_met and (iir_active_upe or len(utpr_active_jurs) > 0):
-        for code, in_q_scope, etr_bps in (
-            ("HK", bool(hk_leg["in_pillar2_scope"]), hk_leg["globe_etr_floor_bps"]),
-            ("SG", bool(sg_leg["in_pillar2_scope"]), sg_leg["globe_etr_floor_bps"]),
-            ("UK", bool(uk_leg["in_pillar2_scope"]), uk_leg["globe_etr_floor_bps"]),
-            ("IE", bool(ie_leg["in_pillar2_scope"]), ie_leg["globe_etr_floor_bps"]),
+    if is_mne and rev_gate_met and (iir_active_upe or effective_utpr_exposure):
+        for code, in_q_scope, etr_bps, leg_dict, inc_key, pay_key, ast_key in (
+            (
+                "HK",
+                bool(hk_leg["in_pillar2_scope"]),
+                hk_leg["globe_etr_floor_bps"],
+                arguments["hk"],
+                "net_globe_income_hkd_cents",
+                "eligible_payroll_hkd_cents",
+                "eligible_tangible_assets_hkd_cents",
+            ),
+            (
+                "SG",
+                bool(sg_leg["in_pillar2_scope"]),
+                sg_leg["globe_etr_floor_bps"],
+                arguments["sg"],
+                "net_globe_income_cents",
+                "eligible_payroll_cents",
+                "eligible_tangible_assets_cents",
+            ),
+            (
+                "UK",
+                bool(uk_leg["in_pillar2_scope"]),
+                uk_leg["globe_etr_floor_bps"],
+                arguments["uk"],
+                "net_globe_income_cents",
+                "eligible_payroll_cents",
+                "eligible_tangible_assets_cents",
+            ),
+            (
+                "IE",
+                bool(ie_leg["in_pillar2_scope"]),
+                ie_leg["globe_etr_floor_bps"],
+                arguments["ie"],
+                "net_globe_income_cents",
+                "eligible_payroll_cents",
+                "eligible_tangible_assets_cents",
+            ),
         ):
-            if not in_q_scope and etr_bps is not None and etr_bps < 1500:
-                unshielded_low_tax_jurs.append(code)
+            if not in_q_scope and etr_bps is not None and etr_bps < min_etr_bps:
+                inc_val = req_int(leg_dict, inc_key, min_val=-SIGNED_CENTS_BOUND, max_val=SIGNED_CENTS_BOUND)
+                pay_val = req_int(leg_dict, pay_key, default=0, min_val=0, max_val=SIGNED_CENTS_BOUND)
+                ast_val = req_int(leg_dict, ast_key, default=0, min_val=0, max_val=SIGNED_CENTS_BOUND)
+                pot_sbie = (pay_val * exposure_pay_bps) // bps_denom + (ast_val * exposure_ast_bps) // bps_denom
+                if inc_val - pot_sbie > 0:
+                    unshielded_low_tax_jurs.append(code)
 
     return {
         "ok": True,
