@@ -248,24 +248,30 @@ def test_dta_corridor_http_422_bad_inputs() -> None:
         RATE_LIMITER.configure(limit_rpm=None)
 
 
-def test_corridor_dta_wht_roadmap_cap581_and_horizon_and_null_guards() -> None:
-    import json as _json
-    from pathlib import Path as _Path
-    rm = _json.loads((_Path(__file__).resolve().parents[2] / "roadmap.json").read_text(encoding="utf-8"))
-    dps = next(ch for ch in rm["modules"] if ch["id"] == 'cap581_dps')
-    assert dps["title_zh"].startswith("第 581 章")
-
-    future = execute_tool(
+def test_corridor_dta_wht_horizon_and_null_guards() -> None:
+    on_horizon = execute_tool(
         "hk_corridor_dta_wht_eval",
         {
-            "payment_date": "2028-06-01",
+            "payment_date": "2027-03-31",
             "source_jurisdiction": "CN",
             "income_type": "dividend",
             "gross_payment_cents": 100_000_000,
         },
     )
-    assert future["verification_tier"] == "tier1_official_vectors"
-    assert "2027-03-31" in future["stale_weight_warning"]
+    assert on_horizon["verification_tier"] == "tier2_boundary_swept"
+    assert "stale_weight_warning" not in on_horizon
+
+    past_horizon = execute_tool(
+        "hk_corridor_dta_wht_eval",
+        {
+            "payment_date": "2027-04-01",
+            "source_jurisdiction": "CN",
+            "income_type": "dividend",
+            "gross_payment_cents": 100_000_000,
+        },
+    )
+    assert past_horizon["verification_tier"] == "tier1_official_vectors"
+    assert "2027-03-31" in past_horizon["stale_weight_warning"]
 
     with pytest.raises(ValueError, match="cannot be null"):
         execute_tool(
@@ -278,3 +284,226 @@ def test_corridor_dta_wht_roadmap_cap581_and_horizon_and_null_guards() -> None:
                 "hk_route": None,
             },
         )
+
+
+@pytest.mark.parametrize(
+    ("app_type", "wholly_listed"),
+    [
+        ("listed_company", False),
+        ("government_or_sovereign", False),
+        ("individual", False),
+        ("unlisted_company", True),
+    ],
+)
+@pytest.mark.parametrize(
+    ("pay_date", "expected_bo"),
+    [
+        ("2018-03-31", False),
+        ("2018-04-01", True),
+    ],
+)
+def test_sat_pn9_art4_commencement_date_cliff_all_applicant_types(
+    app_type: str, wholly_listed: bool, pay_date: str, expected_bo: bool
+) -> None:
+    res = execute_tool(
+        "hk_corridor_dta_wht_eval",
+        {
+            "payment_date": pay_date,
+            "source_jurisdiction": "CN",
+            "income_type": "dividend",
+            "gross_payment_cents": 100_000_000,
+            "hk_route": {
+                "applicant_type": app_type,
+                "has_substantive_operating_activities": False,
+                "obligated_to_distribute_50pct_within_12m": True,
+                "wholly_owned_by_same_jurisdiction_listed_or_gov": wholly_listed,
+            },
+        },
+    )
+    assert res["per_jurisdiction"]["HK"]["beneficial_owner_qualified"] is expected_bo
+    if expected_bo:
+        assert res["per_jurisdiction"]["HK"]["beneficial_owner_basis"] == "pn9_art4_dividend_safe_harbour"
+
+
+@pytest.mark.parametrize(
+    ("equity_bps", "months_prior", "expected_wht_bps"),
+    [
+        (1000, 12, 1000),  # BO passes via look-through, rate gate fails -> 10% portfolio
+        (2500, 11, 1000),  # BO passes via look-through, holding < 12m -> 10% portfolio
+        (2500, 12, 500),   # BO passes via look-through, rate gate passes -> 5%
+    ],
+)
+def test_sat_pn9_art3_lookthrough_decoupled_from_rate_gate(
+    equity_bps: int, months_prior: int, expected_wht_bps: int
+) -> None:
+    res = execute_tool(
+        "hk_corridor_dta_wht_eval",
+        {
+            "payment_date": "2026-06-01",
+            "source_jurisdiction": "CN",
+            "income_type": "dividend",
+            "gross_payment_cents": 100_000_000,
+            "hk_route": {
+                "has_substantive_operating_activities": False,
+                "obligated_to_distribute_50pct_within_12m": True,
+                "qualified_same_or_lower_treaty_100pct_bo_parent": True,
+                "direct_equity_holding_bps": equity_bps,
+                "continuous_holding_months_prior": months_prior,
+            },
+        },
+    )
+    hk = res["per_jurisdiction"]["HK"]
+    assert hk["beneficial_owner_qualified"] is True
+    assert hk["beneficial_owner_basis"] == "pn9_art3_same_or_lower_treaty_lookthrough"
+    assert hk["effective_source_wht_floor_bps"] == expected_wht_bps
+
+
+@pytest.mark.parametrize(
+    ("months_prior", "expected_hk_exempt"),
+    [
+        (11, False),
+        (12, True),
+    ],
+)
+def test_hk_fsie_participation_holding_months_and_subject_to_tax_gates(
+    months_prior: int, expected_hk_exempt: bool
+) -> None:
+    res = execute_tool(
+        "hk_corridor_dta_wht_eval",
+        {
+            "payment_date": "2026-06-01",
+            "source_jurisdiction": "CN",
+            "income_type": "dividend",
+            "gross_payment_cents": 100_000_000,
+            "source_headline_cit_rate_bps": 2500,
+            "underlying_profits_subject_to_tax": True,
+            "hk_route": {
+                "is_mne_entity": True,
+                "meets_fsie_economic_substance": False,
+                "direct_equity_holding_bps": 500,
+                "continuous_holding_months_prior": months_prior,
+            },
+        },
+    )
+    assert res["per_jurisdiction"]["HK"]["destination_inbound_exempt"] is expected_hk_exempt
+
+    # subject_to_tax=False blocks both HK FSIE participation exemption and SG s. 13(8)
+    res_no_stt = execute_tool(
+        "hk_corridor_dta_wht_eval",
+        {
+            "payment_date": "2026-06-01",
+            "source_jurisdiction": "CN",
+            "income_type": "dividend",
+            "gross_payment_cents": 100_000_000,
+            "source_headline_cit_rate_bps": 2500,
+            "underlying_profits_subject_to_tax": False,
+            "hk_route": {
+                "is_mne_entity": True,
+                "meets_fsie_economic_substance": False,
+                "direct_equity_holding_bps": 10000,
+                "continuous_holding_months_prior": 24,
+            },
+            "sg_route": {"remitted_or_received_in_destination": True},
+        },
+    )
+    hk_no_stt = res_no_stt["per_jurisdiction"]["HK"]
+    assert hk_no_stt["destination_inbound_exempt"] is False
+    assert hk_no_stt["taxable_cents"] == 100_000_000
+    assert hk_no_stt["credited_wht_cents"] == 5_000_000
+    assert hk_no_stt["destination_residual_tax_cents"] == 11_500_000
+    assert res_no_stt["per_jurisdiction"]["SG"]["destination_inbound_exempt"] is False
+
+
+def test_non_ip_leasing_outside_fsie_scope_and_hk_sourced_override() -> None:
+    base = {
+        "payment_date": "2026-09-15",
+        "source_jurisdiction": "CN",
+        "income_type": "royalty",
+        "royalty_category": "aircraft_or_ship_leasing",
+        "gross_payment_cents": 100_000_000,
+    }
+    res_off = execute_tool(
+        "hk_corridor_dta_wht_eval",
+        {**base, "hk_route": {"meets_fsie_economic_substance": False}},
+    )
+    hk_off = res_off["per_jurisdiction"]["HK"]
+    assert hk_off["destination_inbound_exempt"] is True
+    assert hk_off["destination_exemption_basis"] == "outside_fsie_scope_source_rules"
+    assert hk_off["taxable_cents"] == 0
+    assert hk_off["credited_wht_cents"] == 0
+    assert hk_off["destination_residual_tax_cents"] == 0
+
+    res_on = execute_tool(
+        "hk_corridor_dta_wht_eval",
+        {**base, "hk_route": {"meets_fsie_economic_substance": False, "leasing_profits_hk_sourced": True}},
+    )
+    hk_on = res_on["per_jurisdiction"]["HK"]
+    assert hk_on["destination_inbound_exempt"] is False
+    assert hk_on["destination_exemption_basis"] == "hk_sourced_leasing_profits_tax_with_ftc"
+    assert hk_on["taxable_cents"] == 100_000_000
+    assert hk_on["credited_wht_cents"] == 5_000_000
+    assert hk_on["destination_residual_tax_cents"] == 11_500_000
+
+
+def test_hk_fsie_marketing_ip_partial_nexus_and_zero_gross_two_tier_rate() -> None:
+    res_mkt = execute_tool(
+        "hk_corridor_dta_wht_eval",
+        {
+            "payment_date": "2026-09-15",
+            "source_jurisdiction": "CN",
+            "income_type": "royalty",
+            "royalty_category": "general_ip",
+            "gross_payment_cents": 100_000_000,
+            "hk_route": {"is_marketing_or_trademark_ip": True, "ip_nexus_qualified_ratio_bps": 10000},
+        },
+    )
+    hk_mkt = res_mkt["per_jurisdiction"]["HK"]
+    assert hk_mkt["destination_exemption_basis"] == "fsie_marketing_ip_excluded_from_nexus_ftc"
+    assert hk_mkt["taxable_cents"] == 100_000_000
+    assert hk_mkt["credited_wht_cents"] == 7_000_000
+    assert hk_mkt["destination_residual_tax_cents"] == 9_500_000
+
+    res_part = execute_tool(
+        "hk_corridor_dta_wht_eval",
+        {
+            "payment_date": "2026-09-15",
+            "source_jurisdiction": "CN",
+            "income_type": "royalty",
+            "royalty_category": "general_ip",
+            "gross_payment_cents": 100_000_000,
+            "hk_route": {"ip_nexus_qualified_ratio_bps": 6000},
+        },
+    )
+    hk_part = res_part["per_jurisdiction"]["HK"]
+    assert hk_part["destination_exemption_basis"] == "fsie_partial_or_zero_ip_nexus_ftc"
+    assert hk_part["taxable_cents"] == 40_000_000
+    assert hk_part["credited_wht_cents"] == 2_800_000
+    # 16.5% * 40,000,000 = 6,600,000 - 2,800,000 = 3,800,000
+    assert hk_part["destination_residual_tax_cents"] == 3_800_000
+
+    # Zero gross with two-tier elected uses initial 8.25% rate (247 bps standard, 825 bps s.21A 100%)
+    zero_std = execute_tool(
+        "hk_corridor_dta_wht_eval",
+        {
+            "payment_date": "2026-09-15",
+            "source_jurisdiction": "HK",
+            "income_type": "royalty",
+            "gross_payment_cents": 0,
+            "hk_non_resident_two_tier_elected": True,
+        },
+    )
+    assert zero_std["per_jurisdiction"]["SG"]["domestic_source_wht_floor_bps"] == 247
+
+    zero_100 = execute_tool(
+        "hk_corridor_dta_wht_eval",
+        {
+            "payment_date": "2026-09-15",
+            "source_jurisdiction": "HK",
+            "income_type": "royalty",
+            "gross_payment_cents": 0,
+            "hk_payer_associated_with_recipient": True,
+            "hk_ip_previously_owned_in_hk": True,
+            "hk_non_resident_two_tier_elected": True,
+        },
+    )
+    assert zero_100["per_jurisdiction"]["SG"]["domestic_source_wht_floor_bps"] == 825

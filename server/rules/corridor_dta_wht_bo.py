@@ -58,6 +58,7 @@ _ROUTE_ALLOWED_KEYS = frozenset(
         "meets_fsie_economic_substance",
         "ip_nexus_qualified_ratio_bps",
         "is_marketing_or_trademark_ip",
+        "leasing_profits_hk_sourced",
         "hk_two_tier_elected",
     }
 )
@@ -117,6 +118,7 @@ _ROUTE_SCHEMA: dict[str, Any] = {
             "default": 10000,
         },
         "is_marketing_or_trademark_ip": {"type": "boolean", "default": False},
+        "leasing_profits_hk_sourced": {"type": "boolean", "default": False},
         "hk_two_tier_elected": {"type": "boolean", "default": False},
     },
     "additionalProperties": False,
@@ -219,24 +221,19 @@ def _evaluate_beneficial_ownership(
     pn9_active = pay_iso >= str(params["cn_domestic"]["sat_pn9_commencement_date"])
 
     # SAT Public Notice [2018] No. 9 Art. 4 Safe Harbour applies strictly to dividends (never royalties)
-    if income_type == "dividend" and (source == "CN" or recipient == "CN"):
-        if app_type in ("listed_company", "government_or_sovereign", "individual"):
-            return True, "pn9_art4_dividend_safe_harbour"
-        if pn9_active and wholly_listed_gov:
+    if income_type == "dividend" and pn9_active and source == "CN":
+        if app_type in ("listed_company", "government_or_sovereign", "individual") or wholly_listed_gov:
             return True, "pn9_art4_dividend_safe_harbour"
 
     if has_sub and not conduit_50:
         return True, "substantive_operations"
 
     # SAT Public Notice [2018] No. 9 Art. 3 Look-Through applies strictly to dividends
+    # (decoupled from Art. 10(2)(a) 25%/12m rate gate, which decides 5% vs 10% below).
     if income_type == "dividend" and pn9_active and source == "CN":
         if same_jur_bo:
             return True, "pn9_art3_same_jurisdiction_lookthrough"
-        if (
-            same_rate_bo
-            and route_cfg["direct_equity_holding_bps"] >= int(params["cn_domestic"]["dta_reduced_dividend_min_direct_equity_bps"])
-            and route_cfg["continuous_holding_months_prior"] >= int(params["cn_domestic"]["dta_reduced_dividend_min_continuous_months"])
-        ):
+        if same_rate_bo:
             return True, "pn9_art3_same_or_lower_treaty_lookthrough"
 
     return False, "failed_conduit_or_no_substance"
@@ -272,6 +269,7 @@ def _parse_route_args(raw: Any, field_name: str) -> dict[str, Any]:
         "meets_fsie_economic_substance": req_bool(d, "meets_fsie_economic_substance", default=True),
         "ip_nexus_qualified_ratio_bps": req_int(d, "ip_nexus_qualified_ratio_bps", default=10_000, min_val=0, max_val=10_000),
         "is_marketing_or_trademark_ip": req_bool(d, "is_marketing_or_trademark_ip", default=False),
+        "leasing_profits_hk_sourced": req_bool(d, "leasing_profits_hk_sourced", default=False),
         "hk_two_tier_elected": req_bool(d, "hk_two_tier_elected", default=False),
     }
 
@@ -333,7 +331,12 @@ def _eval_route_leg(
             deemed_profits_cents = (gross_cents * hk_deemed_bps) // bps_denom
             hk_engine_receipt = engine.eval_tax("profits", deemed_profits_cents, two_tier=hk_nr_two_tier)
             dom_wht_cents = int(hk_engine_receipt["tax_payable_cents"])
-            dom_rate_bps = (dom_wht_cents * bps_denom) // gross_cents if gross_cents > 0 else (1650 if s21a_100 else 495)
+            init_rate_bps = 825 if hk_nr_two_tier else 1650
+            dom_rate_bps = (
+                (dom_wht_cents * bps_denom) // gross_cents
+                if gross_cents > 0
+                else (init_rate_bps * hk_deemed_bps) // bps_denom
+            )
 
     # 2. Beneficial ownership & treaty cap
     bo_ok, bo_basis = _evaluate_beneficial_ownership(
@@ -394,6 +397,8 @@ def _eval_route_leg(
 
     # 3. Inbound destination tax in recipient jurisdiction
     remitted = route_cfg["remitted_or_received_in_destination"]
+    hk_taxable_cents: int | None = None
+    hk_credited_wht_cents: int | None = None
     if recipient == "HK":
         hk_two_tier = route_cfg["hk_two_tier_elected"]
         hk_engine_receipt = engine.eval_tax("profits", gross_cents, two_tier=hk_two_tier)
@@ -402,47 +407,68 @@ def _eval_route_leg(
         if not fsie_active:
             dest_exempt = True
             dest_basis = "pre_2023_territorial_offshore"
+            hk_taxable_cents = 0
+            hk_credited_wht_cents = 0
             dest_tax_cents = 0
         elif not remitted:
             dest_exempt = True
             dest_basis = "not_received_in_hk"
+            hk_taxable_cents = 0
+            hk_credited_wht_cents = 0
             dest_tax_cents = 0
         elif not route_cfg["is_mne_entity"]:
             dest_exempt = True
             dest_basis = "non_mne_territorial_offshore"
+            hk_taxable_cents = 0
+            hk_credited_wht_cents = 0
             dest_tax_cents = 0
         elif income_type == "dividend":
             if route_cfg["meets_fsie_economic_substance"]:
                 dest_exempt = True
                 dest_basis = "fsie_economic_substance"
+                hk_taxable_cents = 0
+                hk_credited_wht_cents = 0
                 dest_tax_cents = 0
             elif (
                 route_cfg["direct_equity_holding_bps"] >= int(params["hk_domestic"]["fsie_participation_min_equity_bps"])
                 and route_cfg["continuous_holding_months_prior"] >= int(params["hk_domestic"]["fsie_participation_min_holding_months"])
             ):
-                if source_headline_bps >= int(params["hk_domestic"]["fsie_switchover_min_headline_cit_bps"]):
+                if (
+                    source_headline_bps >= int(params["hk_domestic"]["fsie_switchover_min_headline_cit_bps"])
+                    and subject_to_tax
+                ):
                     dest_exempt = True
                     dest_basis = "fsie_s15n_participation_exemption"
+                    hk_taxable_cents = 0
+                    hk_credited_wht_cents = 0
                     dest_tax_cents = 0
                 else:
                     dest_exempt = False
                     dest_basis = "fsie_s15o_low_headline_tax_switchover_ftc"
-                    dest_tax_cents = max(0, int(hk_engine_receipt["tax_payable_cents"]) - eff_source_wht_cents)
+                    hk_taxable_cents = gross_cents
+                    hk_credited_wht_cents = eff_source_wht_cents
+                    dest_tax_cents = max(0, int(hk_engine_receipt["tax_payable_cents"]) - hk_credited_wht_cents)
             else:
                 dest_exempt = False
                 dest_basis = "fsie_taxable_no_substance_or_participation_ftc"
-                dest_tax_cents = max(0, int(hk_engine_receipt["tax_payable_cents"]) - eff_source_wht_cents)
+                hk_taxable_cents = gross_cents
+                hk_credited_wht_cents = eff_source_wht_cents
+                dest_tax_cents = max(0, int(hk_engine_receipt["tax_payable_cents"]) - hk_credited_wht_cents)
         else:
             # Foreign royalty / equipment rental received in HK by an MNE entity under Part 4AA FSIE
             if royalty_cat != "general_ip":
-                if route_cfg["meets_fsie_economic_substance"]:
-                    dest_exempt = True
-                    dest_basis = "fsie_non_ip_leasing_economic_substance"
-                    dest_tax_cents = 0
-                else:
+                if route_cfg["leasing_profits_hk_sourced"]:
                     dest_exempt = False
-                    dest_basis = "fsie_non_ip_leasing_no_substance_ftc"
-                    dest_tax_cents = max(0, int(hk_engine_receipt["tax_payable_cents"]) - eff_source_wht_cents)
+                    dest_basis = "hk_sourced_leasing_profits_tax_with_ftc"
+                    hk_taxable_cents = gross_cents
+                    hk_credited_wht_cents = eff_source_wht_cents
+                    dest_tax_cents = max(0, int(hk_engine_receipt["tax_payable_cents"]) - hk_credited_wht_cents)
+                else:
+                    dest_exempt = True
+                    dest_basis = "outside_fsie_scope_source_rules"
+                    hk_taxable_cents = 0
+                    hk_credited_wht_cents = 0
+                    dest_tax_cents = 0
             else:
                 exempt_ratio_bps = 0 if route_cfg["is_marketing_or_trademark_ip"] else route_cfg["ip_nexus_qualified_ratio_bps"]
                 exempt_cents = (gross_cents * exempt_ratio_bps) // bps_denom
@@ -450,6 +476,8 @@ def _eval_route_leg(
                 if taxable_cents == 0:
                     dest_exempt = True
                     dest_basis = "fsie_oecd_ip_nexus_100pct_exempt"
+                    hk_taxable_cents = 0
+                    hk_credited_wht_cents = 0
                     dest_tax_cents = 0
                 else:
                     dest_exempt = False
@@ -460,6 +488,8 @@ def _eval_route_leg(
                     )
                     taxable_hk_res = engine.eval_tax("profits", taxable_cents, two_tier=hk_two_tier)
                     credited_wht = (eff_source_wht_cents * taxable_cents) // gross_cents if gross_cents > 0 else 0
+                    hk_taxable_cents = taxable_cents
+                    hk_credited_wht_cents = credited_wht
                     dest_tax_cents = max(0, int(taxable_hk_res["tax_payable_cents"]) - credited_wht)
     elif recipient == "SG":
         sg_cit_bps = int(params["sg_domestic"]["prevailing_corporate_tax_rate_bps"])
@@ -521,6 +551,9 @@ def _eval_route_leg(
     }
     if hk_deemed_bps is not None:
         leg_receipt["hk_s21a_deemed_assessable_profit_bps"] = hk_deemed_bps
+    if recipient == "HK":
+        leg_receipt["taxable_cents"] = hk_taxable_cents
+        leg_receipt["credited_wht_cents"] = hk_credited_wht_cents
     return leg_receipt, hk_engine_receipt
 
 
@@ -534,7 +567,7 @@ def handle_hk_corridor_dta_wht_eval(arguments: dict[str, Any]) -> dict[str, Any]
         if k in arguments and arguments[k] is None:
             raise ValueError(f"Field {k!r} cannot be null.")
 
-    if "payment_date" not in arguments or arguments["payment_date"] is None:
+    if "payment_date" not in arguments:
         raise ValueError("Missing required string field: payment_date")
     pay_dt = req_iso_date(arguments["payment_date"], "payment_date")
     pay_iso = pay_dt.isoformat()
@@ -556,8 +589,6 @@ def handle_hk_corridor_dta_wht_eval(arguments: dict[str, Any]) -> dict[str, Any]
     hk_nr_two_tier = req_bool(arguments, "hk_non_resident_two_tier_elected", default=False)
 
     default_headline = int(params["default_headline_cit_rate_bps"][source])
-    if "source_headline_cit_rate_bps" in arguments and arguments["source_headline_cit_rate_bps"] is None:
-        raise ValueError("Field 'source_headline_cit_rate_bps' cannot be null.")
     source_headline_bps = req_int(
         arguments,
         "source_headline_cit_rate_bps",
