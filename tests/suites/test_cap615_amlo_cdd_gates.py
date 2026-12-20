@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -40,7 +41,7 @@ PARITY_KEYS: tuple[str, ...] = (
     "va_authorization_required",
     "va_authorization_route",
     "va_bank_blanket_exemption_available",
-    "va_transitional_grace_days",
+    "va_transitional_window_days",
     "va_min_paid_up_capital_cents",
     "max_unlicensed_va_fine_cents",
     "max_unlicensed_va_imprisonment_months",
@@ -49,15 +50,36 @@ PARITY_KEYS: tuple[str, ...] = (
 )
 
 
+def _is_runnable_binary(p: Path) -> bool:
+    if not p.is_file():
+        return False
+    if sys.platform == "win32":
+        try:
+            with p.open("rb") as fh:
+                if fh.read(4) == b"\x7fELF":
+                    return False
+        except OSError:
+            return False
+    return True
+
+
 def _resolve_lean_bin() -> Path | None:
     override = os.environ.get("HK_RULES_BIN", "").strip()
-    if override and Path(override).is_file():
-        return Path(override)
-    cand = REPO_ROOT / ".lake" / "build" / "bin" / "hk-rules"
-    if cand.is_file():
-        return cand
+    if override:
+        p = Path(override)
+        if _is_runnable_binary(p):
+            return p
+    if sys.platform == "win32":
+        exe_candidate = REPO_ROOT / ".lake" / "build" / "bin" / "hk-rules.exe"
+        if _is_runnable_binary(exe_candidate):
+            return exe_candidate
+    candidate = REPO_ROOT / ".lake" / "build" / "bin" / "hk-rules"
+    if _is_runnable_binary(candidate):
+        return candidate
     if os.environ.get("HK_RULES_REQUIRE_LEAN") == "1":
-        raise FileNotFoundError(f"Lean binary required by HK_RULES_REQUIRE_LEAN=1 but missing at {cand}")
+        raise FileNotFoundError(
+            f"Compiled Lean binary not found at {candidate}. Run `lake build` first."
+        )
     return None
 
 

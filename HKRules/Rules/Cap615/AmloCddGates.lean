@@ -324,7 +324,7 @@ structure Cap615Result where
   vaAuthorizationRequired : Bool
   vaAuthorizationRoute : String
   vaBankBlanketExemptionAvailable : Bool
-  vaTransitionalGraceDays : Nat
+  vaTransitionalWindowDays : Nat
   vaMinPaidUpCapitalCents : Cents
   maxUnlicensedVaFineCents : Cents
   maxUnlicensedVaImprisonmentMonths : Nat
@@ -415,7 +415,7 @@ def evalCap615Enacted (inp : Cap615Input) : Cap615Result :=
     vaAuthorizationRequired := vaReq
     vaAuthorizationRoute := vaRoute
     vaBankBlanketExemptionAvailable := false
-    vaTransitionalGraceDays := vaGrace
+    vaTransitionalWindowDays := vaGrace
     vaMinPaidUpCapitalCents := vaCap
     maxUnlicensedVaFineCents := fineCents
     maxUnlicensedVaImprisonmentMonths := prisonMonths
@@ -573,7 +573,7 @@ def renderCap615JsonReceipt (r : Cap615Result) : String :=
     ("va_authorization_required", jBool r.vaAuthorizationRequired),
     ("va_authorization_route", jStr r.vaAuthorizationRoute),
     ("va_bank_blanket_exemption_available", jBool r.vaBankBlanketExemptionAvailable),
-    ("va_transitional_grace_days", jNat r.vaTransitionalGraceDays),
+    ("va_transitional_window_days", jNat r.vaTransitionalWindowDays),
     ("va_min_paid_up_capital_cents", jNat r.vaMinPaidUpCapitalCents),
     ("max_unlicensed_va_fine_cents", jNat r.maxUnlicensedVaFineCents),
     ("max_unlicensed_va_imprisonment_months", jNat r.maxUnlicensedVaImprisonmentMonths),

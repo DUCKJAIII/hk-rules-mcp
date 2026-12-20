@@ -210,7 +210,7 @@
         "va_authorization_required": true,
         "va_authorization_route": "ai_or_svf_registered_va_provider",
         "va_bank_blanket_exemption_available": false,
-        "va_transitional_grace_days": 0,
+        "va_transitional_window_days": 0,
         "va_min_paid_up_capital_cents": 0,
         "max_unlicensed_va_fine_cents": 500000000,
         "max_unlicensed_va_imprisonment_months": 84,

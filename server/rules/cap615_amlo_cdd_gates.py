@@ -341,28 +341,28 @@ def handle_hk_cap615_amlo_eval(arguments: dict[str, Any]) -> dict[str, Any]:
     if va_activity == "none":
         va_req = False
         va_route = "not_applicable"
-        va_grace_days = 0
+        va_window_days = 0
         va_min_cap = 0
     elif va_activity == "vatp_exchange":
         if post_2023:
             va_req = True
             va_route = "sfc_part5b_vatp_licence"
-            va_grace_days = vatp_grace if assess_dt <= CUTOFF_2024_05_31 else 0
+            va_window_days = vatp_grace if assess_dt <= CUTOFF_2024_05_31 else 0
             va_min_cap = vatp_cap
         else:
             va_req = False
             va_route = "pre_2023_06_01_part5b_not_commenced"
-            va_grace_days = 0
+            va_window_days = 0
             va_min_cap = 0
     else:
         if regulatory_overlay == "enacted_only":
             va_req = False
             va_route = "outside_enacted_part5b_vatp_scope"
-            va_grace_days = 0
+            va_window_days = 0
             va_min_cap = 0
         else:
             va_req = True
-            va_grace_days = bill_grace
+            va_window_days = bill_grace
             if institution_type in ("hkma_ai", "hkma_svf"):
                 va_route = "ai_or_svf_registered_va_provider"
                 va_min_cap = 0
@@ -408,7 +408,7 @@ def handle_hk_cap615_amlo_eval(arguments: dict[str, Any]) -> dict[str, Any]:
         "va_authorization_required": va_req,
         "va_authorization_route": va_route,
         "va_bank_blanket_exemption_available": False,
-        "va_transitional_grace_days": va_grace_days,
+        "va_transitional_window_days": va_window_days,
         "va_min_paid_up_capital_cents": va_min_cap,
         "max_unlicensed_va_fine_cents": max_fine,
         "max_unlicensed_va_imprisonment_months": max_prison,
