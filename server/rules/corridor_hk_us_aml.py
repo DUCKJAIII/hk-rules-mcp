@@ -16,6 +16,7 @@ from server.rules import (
 )
 from server.rules.cap615_amlo_cdd_gates import (
     FACT_FILE as _HK_CAP615_FACT_FILE,
+    MIN_DATE as _HK_MIN_DATE,
     TOOLS as _HK_CAP615_TOOLS,
     handle_hk_cap615_amlo_eval,
 )
@@ -34,11 +35,13 @@ STATUTORY_CUTOFFS: dict[str, str] = {
 BPS_DENOMINATOR = 10_000
 MAX_HOLDERS = 32
 MAX_SAFE_CENTS = 10**15
-MIN_DATE = dt.date(2018, 3, 1)
+US_MIN_DATE = dt.date(2018, 5, 11)
+MIN_DATE = max(_HK_MIN_DATE, US_MIN_DATE)
 
 US_OVERLAYS = ("enacted_only", "fincen_cdd_20261119_nprm_preview")
 FORMATION_JURISDICTIONS = ("HK", "US", "OTHER_NON_US")
 SUBMITTED_ID_TYPES = ("passport", "hkid", "ssn", "itin", "other_gov_id")
+WIRE_TRANSACTION_KINDS = ("wire_transfer", "va_transfer")
 
 ALLOWED_TOP_KEYS: frozenset[str] = frozenset({"hk", "us"})
 ALLOWED_US_KEYS: frozenset[str] = frozenset(
@@ -47,12 +50,14 @@ ALLOWED_US_KEYS: frozenset[str] = frozenset(
         "us_regulatory_overlay",
         "has_usd_clearing_or_us_nexus",
         "entity_formation_jurisdiction",
+        "entity_formation_or_registration_date",
         "registered_to_do_business_in_us_state",
         "non_us_ubo_bps",
         "us_person_ubo_bps",
         "ofac_non_un_sdn_holdings_bps",
         "un_gazetted_holdings_bps",
         "ofac_sdn_controls_entity",
+        "block_on_sdn_control_policy",
         "usd_amount_cents",
         "submitted_id_type",
         "is_repeat_subaccount_opening",
@@ -68,12 +73,13 @@ TOOLS: list[dict[str, Any]] = [
             "Evaluates cross-border Hong Kong and United States banking AML, CDD, CTA BOI, Travel Rule, "
             "and sanctions obligations on USD-clearing accounts and wires. Delegates the Hong Kong leg "
             "directly to Cap. 615 (`hk_cap615_amlo_eval`) and reconciles US FinCEN `31 CFR 1010.230` "
-            "(>=2,500 bps inclusive equity UBO + 1 mandatory control person vs HK strict >2,500 bps), "
-            "OFAC `31 CFR 501.601` 10-year recordkeeping (effective 2025-03-12 vs HK 5-year AMLO floor), "
-            "FinCEN CTA BOI foreign-only 30-day reporting (effective 2025-03-21 / 2026-08-14, excluding "
-            "US-person beneficial owners), OFAC 50% Rule (>=5,000 bps aggregate SDN blocking vs HK "
-            "UN-only Cap. 537 / 575 freezes), HK$8,000 vs US$3,000 Travel Rule floors, and opt-in "
-            "FinCEN 2026-11-19 CDD NPRM preview."
+            "(effective 2018-05-11; >=2,500 bps inclusive equity UBO + 1 mandatory control person vs HK "
+            "strict >2,500 bps), OFAC `31 CFR 501.601` 10-year recordkeeping (effective 2025-03-12 vs HK "
+            "5-year AMLO floor), FinCEN CTA BOI foreign-only reporting (2025-03-21 IFR announcement / "
+            "2025-03-26 FR effective 90 FR 13688 / 2026-08-14 final rule 91 FR 52508, excluding US-person "
+            "beneficial owners), OFAC 50% Rule (>=5,000 bps aggregate SDN ownership blocking with separate "
+            "SDN control risk flag vs HK UN-only Cap. 537 / 575 freezes), HK$8,000 vs US$3,000 Travel Rule "
+            "floors, and opt-in FinCEN 2026-11-19 CDD NPRM preview."
         ),
         "inputSchema": {
             "type": "object",
@@ -86,7 +92,10 @@ TOOLS: list[dict[str, Any]] = [
                     "properties": {
                         "assessment_date": {
                             "type": "string",
-                            "description": "US assessment date in YYYY-MM-DD format (>= 2018-03-01).",
+                            "description": (
+                                "US assessment date in YYYY-MM-DD format; must match hk.assessment_date and be "
+                                ">= 2018-05-11 (later of HK Cap. 615 2018-03-01 and US FinCEN CDD 2018-05-11)."
+                            ),
                         },
                         "us_regulatory_overlay": {
                             "type": "string",
@@ -102,6 +111,14 @@ TOOLS: list[dict[str, Any]] = [
                             "enum": list(FORMATION_JURISDICTIONS),
                             "default": "HK",
                         },
+                        "entity_formation_or_registration_date": {
+                            "type": "string",
+                            "description": (
+                                "Optional entity formation date (US entities) or US state registration date "
+                                "(foreign entities) in YYYY-MM-DD format (<= us.assessment_date) used to "
+                                "compute exact FinCEN CTA BOI initial filing deadlines."
+                            ),
+                        },
                         "registered_to_do_business_in_us_state": {
                             "type": "boolean",
                             "default": False,
@@ -110,13 +127,21 @@ TOOLS: list[dict[str, Any]] = [
                             "type": "array",
                             "items": {"type": "integer", "minimum": 0, "maximum": BPS_DENOMINATOR},
                             "maxItems": MAX_HOLDERS,
-                            "default": [],
+                            "description": (
+                                "Non-US-person natural-person equity holdings in bps; null is treated as omitted. "
+                                "When hk.equity_holders_bps is non-empty, non_us_ubo_bps + us_person_ubo_bps "
+                                "must be provided and match hk.equity_holders_bps as a multiset."
+                            ),
                         },
                         "us_person_ubo_bps": {
                             "type": "array",
                             "items": {"type": "integer", "minimum": 0, "maximum": BPS_DENOMINATOR},
                             "maxItems": MAX_HOLDERS,
-                            "default": [],
+                            "description": (
+                                "US-person natural-person equity holdings in bps; null is treated as omitted. "
+                                "When hk.equity_holders_bps is non-empty, non_us_ubo_bps + us_person_ubo_bps "
+                                "must be provided and match hk.equity_holders_bps as a multiset."
+                            ),
                         },
                         "ofac_non_un_sdn_holdings_bps": {
                             "type": "array",
@@ -134,11 +159,24 @@ TOOLS: list[dict[str, Any]] = [
                             "type": "boolean",
                             "default": False,
                         },
+                        "block_on_sdn_control_policy": {
+                            "type": "boolean",
+                            "default": False,
+                            "description": (
+                                "Optional institution policy flag to prohibit USD clearing when an OFAC SDN "
+                                "controls the entity below the 50% ownership threshold (OFAC's 50% Rule itself "
+                                "blocks by ownership only)."
+                            ),
+                        },
                         "usd_amount_cents": {
                             "type": "integer",
                             "minimum": 0,
                             "maximum": MAX_SAFE_CENTS,
                             "default": 0,
+                            "description": (
+                                "USD transfer amount in integer cents; must be 0 unless hk.transaction_kind "
+                                "is 'wire_transfer' or 'va_transfer'."
+                            ),
                         },
                         "submitted_id_type": {
                             "type": "string",
@@ -159,8 +197,10 @@ TOOLS: list[dict[str, Any]] = [
 ]
 
 
-def _req_bps_array(obj: dict[str, Any], key: str) -> list[int]:
-    raw = obj.get(key, [])
+def _req_bps_array(obj: dict[str, Any], key: str) -> list[int] | None:
+    if key not in obj or obj[key] is None:
+        return None
+    raw = obj[key]
     if not isinstance(raw, list):
         raise ValueError(f"Field 'us.{key}' must be an array of integers.")
     if len(raw) > MAX_HOLDERS:
@@ -198,13 +238,19 @@ def handle_hk_corridor_aml_sanctions_eval(arguments: dict[str, Any]) -> dict[str
     hk_res = handle_hk_cap615_amlo_eval(hk_args)
     facts = load_fact_json(FACT_FILE)
 
+    us_min_dt = dt.date.fromisoformat(str(facts["us_fincen_cdd_applicability_date"]))
+    effective_min_dt = max(_HK_MIN_DATE, us_min_dt)
     us_ubo_inc_bps = int(facts["us_fincen_cdd_inclusive_ubo_bps"])
     us_ctrl_cnt = int(facts["us_fincen_cdd_mandatory_control_persons"])
     ofac_ret_cutoff = dt.date.fromisoformat(str(facts["us_ofac_retention_cutoff_date"]))
     ofac_pre_ret = int(facts["us_ofac_pre_20250312_retention_years"])
     ofac_post_ret = int(facts["us_ofac_post_20250312_retention_years"])
     cta_launch_dt = dt.date.fromisoformat(str(facts["us_cta_boi_launch_date"]))
+    cta_pre_2024_deadline = str(facts["us_cta_boi_pre_2024_deadline_date"])
     cta_ifr_dt = dt.date.fromisoformat(str(facts["us_cta_boi_foreign_only_ifr_date"]))
+    cta_ifr_eff_dt = dt.date.fromisoformat(str(facts["us_cta_boi_foreign_only_ifr_effective_date"]))
+    cta_ifr_existing_deadline = str(facts["us_cta_boi_ifr_existing_foreign_deadline_date"])
+    cta_final_dt = dt.date.fromisoformat(str(facts["us_cta_boi_foreign_only_final_date"]))
     cta_2024_days = int(facts["us_cta_boi_2024_initial_filing_days"])
     cta_std_days = int(facts["us_cta_boi_standard_filing_days"])
     ofac_50pct_bps = int(facts["us_ofac_50pct_rule_aggregate_bps"])
@@ -212,9 +258,15 @@ def handle_hk_corridor_aml_sanctions_eval(arguments: dict[str, Any]) -> dict[str
     us_travel_floor_cents = int(facts["us_bsa_travel_rule_floor_usd_cents"])
     nprm_dt = dt.date.fromisoformat(str(facts["fincen_cdd_nprm_2026_date"]))
 
+    hk_dt = req_iso_date(hk_args.get("assessment_date"), "hk.assessment_date")
     us_dt = req_iso_date(us_args.get("assessment_date"), "us.assessment_date")
-    if us_dt < MIN_DATE:
-        raise ValueError("Field 'us.assessment_date' must be >= 2018-03-01.")
+    if hk_dt != us_dt:
+        raise ValueError("Fields 'hk.assessment_date' and 'us.assessment_date' must be equal.")
+    if us_dt < effective_min_dt:
+        raise ValueError(
+            f"Field 'us.assessment_date' must be >= {effective_min_dt.isoformat()} "
+            f"(later of HK Cap. 615 {_HK_MIN_DATE.isoformat()} and US FinCEN CDD {us_min_dt.isoformat()})."
+        )
 
     us_overlay = req_enum(us_args, "us_regulatory_overlay", US_OVERLAYS, default="enacted_only")
     if us_overlay == "fincen_cdd_20261119_nprm_preview" and us_dt < nprm_dt:
@@ -224,29 +276,54 @@ def handle_hk_corridor_aml_sanctions_eval(arguments: dict[str, Any]) -> dict[str
 
     has_us_nexus = req_bool(us_args, "has_usd_clearing_or_us_nexus", default=True)
     formation = req_enum(us_args, "entity_formation_jurisdiction", FORMATION_JURISDICTIONS, default="HK")
+    raw_formation_dt = us_args.get("entity_formation_or_registration_date")
+    formation_dt: dt.date | None = None
+    if raw_formation_dt is not None:
+        formation_dt = req_iso_date(raw_formation_dt, "us.entity_formation_or_registration_date")
+        if formation_dt > us_dt:
+            raise ValueError("Field 'us.entity_formation_or_registration_date' cannot be after 'us.assessment_date'.")
     us_state_reg = req_bool(us_args, "registered_to_do_business_in_us_state", default=False)
 
-    non_us_ubos = _req_bps_array(us_args, "non_us_ubo_bps")
-    us_person_ubos = _req_bps_array(us_args, "us_person_ubo_bps")
+    hk_eq_raw = hk_args.get("equity_holders_bps")
+    hk_eq_list = list(hk_eq_raw) if hk_eq_raw is not None else []
+    non_us_raw = _req_bps_array(us_args, "non_us_ubo_bps")
+    us_person_raw = _req_bps_array(us_args, "us_person_ubo_bps")
+    if hk_eq_list and non_us_raw is None and us_person_raw is None:
+        raise ValueError(
+            "When 'hk.equity_holders_bps' is non-empty, provide 'us.non_us_ubo_bps' and/or 'us.us_person_ubo_bps'."
+        )
+    non_us_ubos = non_us_raw if non_us_raw is not None else []
+    us_person_ubos = us_person_raw if us_person_raw is not None else []
     if sum(non_us_ubos) + sum(us_person_ubos) > BPS_DENOMINATOR:
         raise ValueError("Combined sum of 'us.non_us_ubo_bps' and 'us.us_person_ubo_bps' cannot exceed 10000 bps.")
+    if sorted(non_us_ubos + us_person_ubos) != sorted(hk_eq_list):
+        raise ValueError(
+            "Multiset union of 'us.non_us_ubo_bps' and 'us.us_person_ubo_bps' must equal 'hk.equity_holders_bps'."
+        )
 
-    ofac_non_un_bps = _req_bps_array(us_args, "ofac_non_un_sdn_holdings_bps")
-    un_gazetted_bps = _req_bps_array(us_args, "un_gazetted_holdings_bps")
+    ofac_non_un_bps = _req_bps_array(us_args, "ofac_non_un_sdn_holdings_bps") or []
+    un_gazetted_bps = _req_bps_array(us_args, "un_gazetted_holdings_bps") or []
     if sum(ofac_non_un_bps) + sum(un_gazetted_bps) > BPS_DENOMINATOR:
         raise ValueError(
             "Combined sum of 'us.ofac_non_un_sdn_holdings_bps' and 'us.un_gazetted_holdings_bps' cannot exceed 10000 bps."
         )
 
     sdn_controls = req_bool(us_args, "ofac_sdn_controls_entity", default=False)
+    block_on_ctrl_policy = req_bool(us_args, "block_on_sdn_control_policy", default=False)
     usd_cents = req_int(us_args, "usd_amount_cents", default=0, min_val=0, max_val=MAX_SAFE_CENTS)
+    tx_kind = hk_args.get("transaction_kind") or "account_relationship"
+    if usd_cents > 0 and tx_kind not in WIRE_TRANSACTION_KINDS:
+        raise ValueError(
+            "Field 'us.usd_amount_cents' must be 0 unless 'hk.transaction_kind' is 'wire_transfer' or 'va_transfer'."
+        )
     id_type = req_enum(us_args, "submitted_id_type", SUBMITTED_ID_TYPES, default="passport")
     is_repeat_sub = req_bool(us_args, "is_repeat_subaccount_opening", default=False)
 
     is_individual = hk_res["customer_type"] == "individual"
+    us_corp_cdd_applies = (not is_individual) and has_us_nexus
     hk_eq_ubos = int(hk_res["ubo_equity_qualifying_count"])
 
-    if is_individual or not has_us_nexus:
+    if not us_corp_cdd_applies:
         us_eq_ubos = 0
         us_ctrl_ubos = 0
     else:
@@ -262,24 +339,69 @@ def handle_hk_corridor_aml_sanctions_eval(arguments: dict[str, Any]) -> dict[str
     reconciled_ret_years = us_ofac_ret_years if us_ofac_ret_years >= hk_ret_years else hk_ret_years
     ret_gap_years = reconciled_ret_years - hk_ret_years
 
+    cta_deadline_date: str | None = None
+    cta_requires_formation_dt = False
     if is_individual or us_dt < cta_launch_dt:
         cta_req = False
         cta_days = 0
         cta_reportable_cnt = 0
-    elif us_dt >= cta_ifr_dt:
+        cta_phase = "pre_cta_launch" if us_dt < cta_launch_dt else "individual_exempt"
+    elif us_dt >= cta_final_dt:
+        cta_phase = "foreign_only_final"
         if formation != "US" and us_state_reg:
             cta_req = True
-            cta_days = cta_std_days
             cta_reportable_cnt = sum(1 for b in non_us_ubos if b >= us_ubo_inc_bps)
+            if formation_dt is None:
+                cta_days = cta_std_days
+                cta_deadline_date = None
+                cta_requires_formation_dt = True
+            elif formation_dt < cta_ifr_eff_dt:
+                cta_days = cta_std_days
+                cta_deadline_date = cta_ifr_existing_deadline
+            else:
+                cta_days = cta_std_days
+                cta_deadline_date = (formation_dt + dt.timedelta(days=cta_std_days)).isoformat()
+        else:
+            cta_req = False
+            cta_days = 0
+            cta_reportable_cnt = 0
+    elif us_dt >= cta_ifr_dt:
+        cta_phase = "foreign_only_ifr"
+        if formation != "US" and us_state_reg:
+            cta_req = True
+            cta_reportable_cnt = sum(1 for b in non_us_ubos if b >= us_ubo_inc_bps)
+            if formation_dt is None:
+                cta_days = cta_std_days
+                cta_deadline_date = None
+                cta_requires_formation_dt = True
+            elif formation_dt < cta_ifr_eff_dt:
+                cta_days = cta_std_days
+                cta_deadline_date = cta_ifr_existing_deadline
+            else:
+                cta_days = cta_std_days
+                cta_deadline_date = (formation_dt + dt.timedelta(days=cta_std_days)).isoformat()
         else:
             cta_req = False
             cta_days = 0
             cta_reportable_cnt = 0
     else:
+        cta_phase = "pre_ifr_all_reporting_companies"
         if formation == "US" or us_state_reg:
             cta_req = True
-            cta_days = cta_2024_days if us_dt.year == 2024 else cta_std_days
             cta_reportable_cnt = sum(1 for b in (non_us_ubos + us_person_ubos) if b >= us_ubo_inc_bps)
+            if formation_dt is None:
+                cta_days = cta_2024_days if us_dt.year == 2024 else cta_std_days
+                cta_deadline_date = None
+                cta_requires_formation_dt = True
+            elif formation_dt < cta_launch_dt:
+                cta_days = 0
+                cta_deadline_date = cta_pre_2024_deadline
+            elif formation_dt.year == 2024:
+                cta_days = cta_2024_days
+                cta_deadline_date = (formation_dt + dt.timedelta(days=cta_2024_days)).isoformat()
+            else:
+                cta_days = cta_std_days
+                cta_deadline_date = (formation_dt + dt.timedelta(days=cta_std_days)).isoformat()
         else:
             cta_req = False
             cta_days = 0
@@ -288,26 +410,39 @@ def handle_hk_corridor_aml_sanctions_eval(arguments: dict[str, Any]) -> dict[str
     agg_un_bps = sum(un_gazetted_bps)
     agg_ofac_bps = sum(ofac_non_un_bps) + agg_un_bps
     hk_un_freeze = agg_un_bps >= hk_un_freeze_bps
-    us_ofac_blocked = (agg_ofac_bps >= ofac_50pct_bps) or sdn_controls
-    usd_prohibited = has_us_nexus and us_ofac_blocked
+    us_ofac_blocked = agg_ofac_bps >= ofac_50pct_bps
+    us_sdn_control_warning = (
+        "OFAC 50% Rule applies by ownership only; SDN control below 50% triggers heightened "
+        "designation/enforcement risk and requires legal/OFAC review."
+        if sdn_controls
+        else None
+    )
+    usd_prohibited = has_us_nexus and (us_ofac_blocked or (sdn_controls and block_on_ctrl_policy))
 
     hk_travel = bool(hk_res["travel_rule_triggered"])
     us_travel = (
         has_us_nexus
-        and (hk_args.get("transaction_kind", "account_relationship") in ("wire_transfer", "va_transfer"))
+        and (tx_kind in WIRE_TRANSACTION_KINDS)
         and (usd_cents >= us_travel_floor_cents)
     )
     reconciled_travel = hk_travel or us_travel
 
-    if us_overlay == "fincen_cdd_20261119_nprm_preview":
-        us_repeat_bo_req = (not is_repeat_sub) and has_us_nexus and (not is_individual)
+    if us_overlay == "fincen_cdd_20261119_nprm_preview" and us_corp_cdd_applies:
+        us_repeat_bo_req = not is_repeat_sub
         us_id_valid = id_type != "itin"
     else:
-        us_repeat_bo_req = has_us_nexus and (not is_individual)
+        us_repeat_bo_req = us_corp_cdd_applies
         us_id_valid = True
+    reconciled_material_refresh = us_corp_cdd_applies
 
-    us_regime = "us_ofac_10y_cta_foreign_only" if us_dt >= cta_ifr_dt else (
-        "us_ofac_10y_pre_cta_ifr" if us_dt >= ofac_ret_cutoff else "us_ofac_5y_legacy"
+    us_regime = (
+        "us_ofac_10y_cta_foreign_only_final"
+        if us_dt >= cta_final_dt
+        else (
+            "us_ofac_10y_cta_foreign_only_ifr"
+            if us_dt >= cta_ifr_dt
+            else ("us_ofac_10y_pre_cta_ifr" if us_dt >= ofac_ret_cutoff else "us_ofac_5y_legacy")
+        )
     )
     if us_overlay != "enacted_only":
         us_regime = f"{us_regime}+{us_overlay}"
@@ -317,6 +452,7 @@ def handle_hk_corridor_aml_sanctions_eval(arguments: dict[str, Any]) -> dict[str
         "rule_id": RULE_ID,
         "verification_tier": VERIFICATION_TIER,
         "lean_theorems": [],
+        "assessment_date": us_dt.isoformat(),
         "regime_applied": f"{hk_res['regime_applied']}|{us_regime}",
         "hk_equity_ubo_count": hk_eq_ubos,
         "us_fincen_equity_ubo_count": us_eq_ubos,
@@ -326,20 +462,25 @@ def handle_hk_corridor_aml_sanctions_eval(arguments: dict[str, Any]) -> dict[str
         "us_ofac_retention_years": us_ofac_ret_years,
         "reconciled_retention_years": reconciled_ret_years,
         "retention_gap_years": ret_gap_years,
+        "us_cta_boi_regime": cta_phase,
         "us_cta_boi_filing_required": cta_req,
         "us_cta_boi_deadline_days": cta_days,
+        "us_cta_boi_deadline_date": cta_deadline_date,
+        "us_cta_deadline_requires_formation_date": cta_requires_formation_dt,
         "us_cta_reportable_beneficial_owner_count": cta_reportable_cnt,
         "aggregate_un_gazetted_bps": agg_un_bps,
         "aggregate_ofac_sdn_bps": agg_ofac_bps,
         "hk_domestic_un_freeze_triggered": hk_un_freeze,
         "us_ofac_blocked_by_50pct_rule": us_ofac_blocked,
+        "us_ofac_sdn_control_flag": sdn_controls,
+        "us_ofac_sdn_control_risk_warning": us_sdn_control_warning,
         "usd_correspondent_prohibited": usd_prohibited,
         "hk_travel_rule_triggered": hk_travel,
         "us_travel_rule_triggered": us_travel,
         "reconciled_travel_rule_required": reconciled_travel,
         "us_repeat_account_bo_cert_required": us_repeat_bo_req,
         "us_submitted_owner_id_valid": us_id_valid,
-        "reconciled_material_trigger_refresh_required": True,
+        "reconciled_material_trigger_refresh_required": reconciled_material_refresh,
         "hk_domestic_receipt": hk_res,
         "fact_provenance": [fact_pin_for(FACT_FILE), fact_pin_for(_HK_CAP615_FACT_FILE)],
     }

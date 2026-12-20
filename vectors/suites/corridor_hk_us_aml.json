@@ -145,6 +145,8 @@
         "verification_tier": "tier2_boundary_swept",
         "us_cta_boi_filing_required": true,
         "us_cta_boi_deadline_days": 30,
+        "us_cta_boi_deadline_date": null,
+        "us_cta_deadline_requires_formation_date": true,
         "us_cta_reportable_beneficial_owner_count": 1,
         "hk_equity_ubo_count": 3,
         "us_fincen_equity_ubo_count": 3

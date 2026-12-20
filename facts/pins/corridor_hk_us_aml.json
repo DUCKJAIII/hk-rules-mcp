@@ -1,9 +1,8 @@
 {
   "file": "facts/corridor_hk_us_aml.json",
-  "upstream_url": "https://www.elegislation.gov.hk/hk/cap615",
-  "authority_class": "hksar_statute",
+  "upstream_url": "https://www.ecfr.gov/current/title-31/subtitle-B/chapter-X/part-1010/subpart-B/section-1010.230",
   "content_kind": "clean_room_parameters",
-  "retrieved_date": "2026-12-19",
-  "sha256": "4c4b7a83f663df946808b633d31d8e07b983ad598af4f0d692bf6b3c10040c72",
-  "bytes": 1301
+  "retrieved_date": "2026-12-20",
+  "sha256": "fc0f5b9185cb1c6922703e6b2bae7c2d141a1be0163c377e2360343470a5eadc",
+  "bytes": 1722
 }
