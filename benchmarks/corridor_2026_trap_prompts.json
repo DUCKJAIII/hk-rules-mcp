@@ -644,9 +644,9 @@
       "receipt_divisor": 100,
       "expected_answer": 3299800,
       "known_failure_modes": {
-        "3342500": "applied_permanent_5pct_5pct_sbie_instead_of_fy2025_9_6pct_7_6pct_transitional_rates (used S$1.75M SBIE instead of S$2.86M; off by +S$42,700)",
+        "3377500": "applied_permanent_5pct_5pct_sbie_instead_of_fy2025_9_6pct_7_6pct_transitional_rates (used S$1.75M SBIE instead of S$2.86M; off by +S$77,700)",
         "3500000": "omitted_sbie_carve_out_on_singapore_dtt (charged 7% on full S$50M instead of S$47.14M excess profit; off by +S$200,200)",
-        "3295600": "applied_fy2024_9_8pct_7_8pct_sbie_rates_in_fy2025"
+        "3294900": "applied_fy2024_9_8pct_7_8pct_sbie_rates_in_fy2025"
       }
     },
     {

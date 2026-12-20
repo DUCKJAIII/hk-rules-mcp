@@ -67,6 +67,7 @@
           "annual_income_12m_cents": 24000000,
           "opted_in": true,
           "total_offerees_12m": 100,
+          "total_purchasers_12m": 20,
           "all_other_offerees_effective_ai": true,
           "total_offer_size_12m_cents": 1350000000
         },
@@ -78,7 +79,8 @@
           "income_year2_cents": 18000000,
           "credential": "series_82",
           "credential_in_good_standing": true,
-          "other_non_accredited_purchasers_90d": 35
+          "other_non_accredited_purchasers_90d": 35,
+          "all_non_accredited_purchasers_sophisticated": true
         }
       },
       "expect": {
@@ -115,6 +117,7 @@
           "dpt_market_value_cents": 60000000,
           "opted_in": true,
           "total_offerees_12m": 60,
+          "total_purchasers_12m": 10,
           "total_offer_size_12m_cents": 900000000
         },
         "us": {

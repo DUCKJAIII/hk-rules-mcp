@@ -123,10 +123,18 @@ def _eval_sg_leg(sg_args: dict[str, Any], sg_facts: dict[str, Any]) -> dict[str,
 
     opted_in = req_bool(sg_args, "opted_in", default=False)
     is_joint = req_bool(sg_args, "is_joint_account", default=False)
-    all_joint_opted = req_bool(sg_args, "all_joint_holders_opted_in", default=True)
+    all_joint_opted = req_bool(sg_args, "all_joint_holders_opted_in", default=False)
+    if ("total_offerees_12m" in sg_args) != ("total_purchasers_12m" in sg_args):
+        raise ValueError("Fields 'total_offerees_12m' and 'total_purchasers_12m' must be provided together.")
+    if "total_offerees_12m" in sg_args and (
+        sg_args["total_offerees_12m"] is None or sg_args["total_purchasers_12m"] is None
+    ):
+        raise ValueError("Fields 'total_offerees_12m' and 'total_purchasers_12m' cannot be null.")
     offerees = req_int(sg_args, "total_offerees_12m", default=1, min_val=1, max_val=1_000_000)
     purchasers = req_int(sg_args, "total_purchasers_12m", default=1, min_val=0, max_val=1_000_000)
-    others_ai = req_bool(sg_args, "all_other_offerees_effective_ai", default=True)
+    if purchasers > offerees:
+        raise ValueError("total_purchasers_12m cannot exceed total_offerees_12m.")
+    others_ai = req_bool(sg_args, "all_other_offerees_effective_ai", default=False)
     offer_size = req_int(sg_args, "total_offer_size_12m_cents", default=0, min_val=0)
     is_personal = req_bool(sg_args, "is_personal_preidentified_offer", default=False)
     has_ad = req_bool(sg_args, "has_public_advertisement", default=False)
@@ -194,19 +202,19 @@ def _eval_us_leg(us_args: dict[str, Any], us_facts: dict[str, Any]) -> dict[str,
     inc_y1 = req_int(us_args, "income_year1_cents", default=0, min_val=0)
     inc_y2 = req_int(us_args, "income_year2_cents", default=0, min_val=0)
     joint_inc = req_bool(us_args, "is_joint_income_with_spouse_both_years", default=False)
-    exp_inc = req_bool(us_args, "expects_current_year_income_threshold", default=True)
+    exp_inc = req_bool(us_args, "expects_current_year_income_threshold", default=False)
     cred = req_enum(us_args, "credential", US_CREDENTIALS, default="none")
-    cred_good = req_bool(us_args, "credential_in_good_standing", default=True)
+    cred_good = req_bool(us_args, "credential_in_good_standing", default=False)
     know_emp = req_bool(us_args, "is_knowledgeable_employee_of_private_fund", default=False)
 
     ent_assets = req_int(us_args, "entity_or_trust_assets_cents", default=0, min_val=0)
     formed_for = req_bool(us_args, "formed_for_specific_offering", default=False)
     all_owners_acc = req_bool(us_args, "all_equity_owners_accredited", default=False)
-    trust_soph = req_bool(us_args, "trust_directed_by_sophisticated_person", default=True)
+    trust_soph = req_bool(us_args, "trust_directed_by_sophisticated_person", default=False)
 
     gen_sol = req_bool(us_args, "uses_general_solicitation", default=False)
     other_non_acc = req_int(us_args, "other_non_accredited_purchasers_90d", default=0, min_val=0, max_val=100_000)
-    non_acc_soph = req_bool(us_args, "all_non_accredited_purchasers_sophisticated", default=True)
+    non_acc_soph = req_bool(us_args, "all_non_accredited_purchasers_sophisticated", default=False)
     verif = req_enum(us_args, "verification_method", US_VERIFICATION_METHODS, default="self_certification_only")
 
     underwater_excess = max(0, res_mtg - res_fmv)
@@ -240,13 +248,16 @@ def _eval_us_leg(us_args: dict[str, Any], us_facts: dict[str, Any]) -> dict[str,
     is_acc = len(routes) > 0
     total_non_acc_90d = other_non_acc + (0 if is_acc else 1)
 
+    verif_valid = verif != "self_certification_only" and (
+        verif != "rule506c_tax_or_brokerage_docs" or inv_type == "individual"
+    )
     exempt_routes: list[str] = []
     if not gen_sol:
         if total_non_acc_90d == 0 or (
             total_non_acc_90d <= int(us_facts["rule506b_max_non_accredited_purchasers_90d"]) and non_acc_soph
         ):
             exempt_routes.append("rule506b_private_offering")
-    elif total_non_acc_90d == 0 and verif != "self_certification_only":
+    elif total_non_acc_90d == 0 and verif_valid:
         exempt_routes.append("rule506c_verified_general_solicitation")
 
     return {
@@ -266,8 +277,10 @@ def handle_hk_corridor_private_placement_eval(arguments: dict[str, Any]) -> dict
         if not isinstance(arguments.get(leg), dict):
             raise ValueError(f"Field {leg!r} must be a JSON object.")
 
+    from server.mcp_server import _annotate_lean_theorem_kinds
+
     facts = load_fact_json(FACT_FILE)
-    hk_receipt = handle_hk_pi_private_placement_eval(arguments["hk"])
+    hk_receipt = _annotate_lean_theorem_kinds(handle_hk_pi_private_placement_eval(arguments["hk"]))
     sg_receipt = _eval_sg_leg(arguments["sg"], facts["sg"])
     us_receipt = _eval_us_leg(arguments["us"], facts["us"])
 

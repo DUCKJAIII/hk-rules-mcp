@@ -153,7 +153,12 @@ def verify_remote_mcp_endpoint(
         receipt = by_id[idx + 1]
         val = extract_dotted_field(receipt, item["extract_receipt_field"])
         divisor = item.get("receipt_divisor")
-        truth = int(val // divisor) if divisor else val
+        if divisor:
+            if not isinstance(val, int) or isinstance(val, bool) or val % divisor != 0:
+                raise AssertionError(f"Non-exact divisible remote receipt {val!r} / {divisor!r} on {item['id']}")
+            truth = int(val // divisor)
+        else:
+            truth = val
         if type(truth) is not type(item["expected_answer"]) or truth != item["expected_answer"]:
             raise AssertionError(f"Remote MCP drift on {item['id']}: {truth!r} != {item['expected_answer']!r}")
         verified.append({**item, "verified_truth": truth})
@@ -175,6 +180,8 @@ def score_responses(
     by_jurisdiction: dict[str, dict[str, int]] = {}
     drift_by_currency_minor: dict[str, int] = {}
     drift_by_currency_major: dict[str, int] = {}
+    unparseable_monetary_count = 0
+    unparseable_monetary_ids: list[str] = []
 
     for item in verified:
         pid = item["id"]
@@ -199,6 +206,9 @@ def score_responses(
                 if not ok:
                     drift_by_currency_major[currency] += abs_major_drift
                     drift_by_currency_minor[currency] += abs_major_drift * divisor
+            else:
+                unparseable_monetary_count += 1
+                unparseable_monetary_ids.append(pid)
 
         if ok:
             passed += 1
@@ -244,6 +254,8 @@ def score_responses(
         "by_jurisdiction": by_jurisdiction,
         "drift_by_currency_major": drift_by_currency_major,
         "drift_by_currency_minor": drift_by_currency_minor,
+        "unparseable_monetary_count": unparseable_monetary_count,
+        "unparseable_monetary_ids": unparseable_monetary_ids,
         "rows": rows,
     }
 
@@ -282,6 +294,14 @@ def format_markdown_report(report: dict[str, Any]) -> str:
                 maj = report["drift_by_currency_major"][curr]
                 min_u = report["drift_by_currency_minor"][curr]
                 lines.append(f"| {curr} | {maj:,} | {min_u:,} | 0 |")
+        unparseable = int(report.get("unparseable_monetary_count", 0))
+        if unparseable > 0:
+            ids_str = ", ".join(report.get("unparseable_monetary_ids", []))
+            lines.append("")
+            lines.append(
+                f"*Warning:* {unparseable} monetary prompt(s) had missing or unparseable answers and are "
+                f"excluded from numeric drift totals ({ids_str})."
+            )
 
     lines.extend(
         [

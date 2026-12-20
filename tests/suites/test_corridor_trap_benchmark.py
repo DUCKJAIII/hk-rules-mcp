@@ -98,18 +98,20 @@ def test_corridor_baseline_scorecard_and_multi_currency_drift() -> None:
     assert report["by_corridor"]["pillar2_qdmtt"] == {"passed": 1, "total": 10}
     assert report["drift_by_currency_major"] == {
         "HKD": 10_879_000,
-        "SGD": 242_700,
+        "SGD": 277_700,
         "USD": 300_000,
         "GBP": 35_000,
         "EUR": 100_000,
     }
     assert report["drift_by_currency_minor"] == {
         "HKD": 1_087_900_000,
-        "SGD": 24_270_000,
+        "SGD": 27_770_000,
         "USD": 30_000_000,
         "GBP": 3_500_000,
         "EUR": 10_000_000,
     }
+    assert report["unparseable_monetary_count"] == 0
+    assert report["unparseable_monetary_ids"] == []
 
     md = format_markdown_report(report)
     assert "2/20 (10.0%)" in md
@@ -189,3 +191,54 @@ def test_corridor_filter_and_url_security_reuse() -> None:
     with pytest.raises(ValueError):
         validate_remote_url("http://example.com/mcp", flag_name="--verify-remote-mcp")
     assert validate_remote_url("https://example.com/mcp") == "https://example.com/mcp"
+
+
+def test_unparseable_monetary_answer_counted_and_reported() -> None:
+    report = score_responses(
+        {"p2_15_sg_fy2025_dtt_sbie_9_6_7_6_arithmetic": "Sorry, I cannot compute this."},
+        label="unparseable-probe",
+    )
+    assert report["unparseable_monetary_count"] >= 1
+    assert "p2_15_sg_fy2025_dtt_sbie_9_6_7_6_arithmetic" in report["unparseable_monetary_ids"]
+    md = format_markdown_report(report)
+    assert "excluded from numeric drift totals" in md
+
+
+def test_verify_remote_mcp_rejects_bool_and_non_divisible_receipts(monkeypatch: pytest.MonkeyPatch) -> None:
+    from benchmarks import run_corridor_trap_benchmark as mod
+
+    bench = load_corridor_benchmark()
+    prompts = bench["prompts"]
+
+    def _fake_batch_non_div(_req: object, timeout: int = 30) -> list[dict[str, object]]:
+        rows = []
+        for idx, it in enumerate(prompts):
+            divisor = it.get("receipt_divisor")
+            val: object = it["expected_answer"] * int(divisor) if divisor else it["expected_answer"]
+            if it["id"] == "p2_15_sg_fy2025_dtt_sbie_9_6_7_6_arithmetic":
+                val = 329_980_001  # remainder 1
+            cur: dict[str, object] = {}
+            segs = it["extract_receipt_field"].split(".")
+            d = cur
+            for s in segs[:-1]:
+                nxt: dict[str, object] = {}
+                d[s] = nxt
+                d = nxt
+            d[segs[-1]] = val
+            rows.append({"id": idx + 1, "result": {"structuredContent": cur}})
+        return rows
+
+    monkeypatch.setattr(mod, "_open_and_read_json", _fake_batch_non_div)
+    with pytest.raises(AssertionError, match="Non-exact divisible remote receipt"):
+        mod.verify_remote_mcp_endpoint("https://example.com/mcp")
+
+    def _fake_batch_bool(_req: object, timeout: int = 30) -> list[dict[str, object]]:
+        rows = _fake_batch_non_div(_req, timeout=timeout)
+        for idx, it in enumerate(prompts):
+            if it["id"] == "p2_15_sg_fy2025_dtt_sbie_9_6_7_6_arithmetic":
+                rows[idx]["result"]["structuredContent"]["per_jurisdiction"]["SG"]["qdmtt_topup_tax_cents"] = True  # type: ignore[index]
+        return rows
+
+    monkeypatch.setattr(mod, "_open_and_read_json", _fake_batch_bool)
+    with pytest.raises(AssertionError, match="Non-exact divisible remote receipt"):
+        mod.verify_remote_mcp_endpoint("https://example.com/mcp")
