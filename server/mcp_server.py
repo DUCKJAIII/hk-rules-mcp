@@ -3,7 +3,7 @@
 
 Bridges published Hong Kong government fact snapshots (`facts/*.json`, SHA-256 locked)
 with the pure-Python integer-cent runtime (`server/engine.py`, differential-verified in CI
-against Lean 4.36.0) to return deterministic Proof-Carrying Receipts, PII-free demand
+against Lean 4.37.1) to return deterministic Proof-Carrying Receipts, PII-free demand
 telemetry, bounded per-IP rate limiting, and Official MCP Registry discovery.
 """
 
@@ -2279,7 +2279,7 @@ def _execute_tool_impl(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         )
         manifest_res: dict[str, Any] = {
             "ok": True,
-            "server": {"name": "hk-rules-mcp", "version": __version__, "runtime": "pure-python-int-cents", "lean_oracle": "4.36.0"},
+            "server": {"name": "hk-rules-mcp", "version": __version__, "runtime": "pure-python-int-cents", "lean_oracle": "4.37.1"},
             "verification_tiers_supported": [
                 "tier1_official_vectors",
                 "tier2_boundary_swept",

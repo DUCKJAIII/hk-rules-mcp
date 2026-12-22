@@ -1,4 +1,4 @@
-"""Python-vs-Lean 4.36.0 differential parity for the Cap. 91 / 91B legal aid means test (#147).
+"""Python-vs-Lean 4.37.1 differential parity for the Cap. 91 / 91B legal aid means test (#147).
 
 Compares the whole `hk_legal_aid_means_eval` output (every field except the Python-only
 `fact_provenance` and `lean_theorem_kinds`) with `hk-rules legal-aid ...`.

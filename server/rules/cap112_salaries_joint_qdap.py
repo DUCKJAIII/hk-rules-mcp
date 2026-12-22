@@ -27,7 +27,7 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Proof-carrying Hong Kong Cap. 112 s.10(1)/s.10(2)/s.10(3) & s.12B(2)(b) Married Couple Joint vs. "
             "Separate Salaries Tax election and s.26O/s.26S shared HK$60,000 QDAP + TVC deduction cap evaluator "
-            "(Tier 3 Lean 4.36.0 verified). Routes YA 2025/26 (HK$132k/HK$264k) vs. YA 2026/27 (HK$145k/HK$290k) "
+            "(Tier 3 Lean 4.37.1 verified). Routes YA 2025/26 (HK$132k/HK$264k) vs. YA 2026/27 (HK$145k/HK$290k) "
             "personal allowances, aggregates unabsorbed spouse deductions under s.12B(2)(b), and prevents "
             "joint-assessment progressive-band / two-tier standard-rate backfire on dual-earner couples. "
             "YA 2025/26 applies the one-off 100% tax reduction capped at HK$3,000 per case (per spouse under "

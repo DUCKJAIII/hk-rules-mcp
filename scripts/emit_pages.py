@@ -401,11 +401,11 @@ def build_lean4_claim_url(repo_url: str, m: dict[str, Any], p_info: dict[str, An
     mod_id = str(m["id"])
     target_tool = str(m.get("mcp_tool") or m.get("tool") or mod_id)
     paired_suffix = f" (paired Python Issue #{m['issue']})" if "issue" in m else ""
-    title = f"[Help Wanted] Lean 4.36.0 Formalization & Differential Parity for {m['cap']} ({mod_id})"
+    title = f"[Help Wanted] Lean 4.37.1 Formalization & Differential Parity for {m['cap']} ({mod_id})"
     body = (
         f"<!-- hk-rules-backlog: {mod_id}:lean4 -->\n"
         f"## Voluntary Unpaid MIT Open-Source Contribution\n"
-        f"All Lean proofs compile on pure `Lean 4.36.0` (`0` `Mathlib`, `0` `Float`, `0` `sorry` / `admit` / `axiom` / `native_decide`) "
+        f"All Lean proofs compile on pure `Lean 4.37.1` (`0` `Mathlib`, `0` `Float`, `0` `sorry` / `admit` / `axiom` / `native_decide`) "
         f"under the MIT License (`CONTRIBUTING.md` / `NOTICE`).\n\n"
         f"### Target Python Rule / MCP Tool & Paired Issue\n"
         f"- **Chapter ID:** `{mod_id}`\n"
@@ -414,7 +414,7 @@ def build_lean4_claim_url(repo_url: str, m: dict[str, Any], p_info: dict[str, An
         f"- **Ordinance / Effective Date:** {m['cap']} · `{m['effective']}`\n"
         f"- **Summary:** {m['summary_en']}\n\n"
         f"### Target Constructive Theorems (`tests/Checks.lean`)\n"
-        f"- [ ] Formalize pure `Lean 4.36.0` definitions and constructive monotonicity, ceiling-bound, conservation, or effective-date routing theorems under `HKRules/Rules/`\n"
+        f"- [ ] Formalize pure `Lean 4.37.1` definitions and constructive monotonicity, ceiling-bound, conservation, or effective-date routing theorems under `HKRules/Rules/`\n"
         f"- [ ] Register `#print axioms` verification in `tests/Checks.lean`\n\n"
         f"### CLI Subcommand & Differential Parity Sweep (`tests/test_lean_parity.py`)\n"
         f"- [ ] Wire a deterministic CLI subcommand in `HKRules/Main.lean` and add Python-vs-Lean differential parity sweeps in `tests/test_lean_parity.py` (or `tests/suites/test_{mod_id}_lean_parity.py`)\n"

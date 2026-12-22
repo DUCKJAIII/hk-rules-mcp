@@ -356,7 +356,7 @@ def test_qmas_general_points_test_matches_lean(lean: Any) -> None:
 
 
 def test_visa_receipts_with_university_lookup_match_lean_tier3(lean: Any) -> None:
-    # Issue #77 embeds the full 206-institution ImmD Aggregate List + delisting/branch exclusions in Lean 4.36.0.
+    # Issue #77 embeds the full 206-institution ImmD Aggregate List + delisting/branch exclusions in Lean 4.37.1.
     py = execute_tool(
         "hk_visa_eval",
         {

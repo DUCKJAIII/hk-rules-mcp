@@ -27,7 +27,7 @@ fi
 T0="$("$PYTHON" -c 'import time; print(time.monotonic())')"
 
 if [ "$FAST_ONLY" -eq 0 ]; then
-  echo "[1/4] Lean 4.36.0 kernel build & axiom audit..."
+  echo "[1/4] Lean 4.37.1 kernel build & axiom audit..."
   AXIOM_OUT="$(lake build HKRules Checks hk-rules 2>&1)"
   echo "$AXIOM_OUT"
   if echo "$AXIOM_OUT" | grep -E "sorryAx|ofReduceBool|ofReduceNat" >/dev/null; then

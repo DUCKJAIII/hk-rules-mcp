@@ -2,7 +2,7 @@
 """Idempotent GitHub Issue backlog synchronizer for unclaimed Python chapters and open Lean 4 proofs.
 
 Reads `roadmap.json` and the optional `roadmap_issues.json` sidecar overlay, emits deterministic
-`[Good First Issue]` (pure-Python statutory rules) and `[Help Wanted]` (Lean 4.36.0 proofs) issue
+`[Good First Issue]` (pure-Python statutory rules) and `[Help Wanted]` (Lean 4.37.1 proofs) issue
 specifications tagged with HTML markers (`<!-- hk-rules-backlog: <module_id>:<track> -->`), enforces
 clean-room unpaid MIT terminology hygiene, reconciles against existing open/closed GitHub issues
 (and optionally open Lean 4 Pull Requests) without creating duplicates, and writes resolved issue
@@ -250,11 +250,11 @@ def collect_backlog_specs(roadmap: dict[str, Any], overlay: dict[str, Any] | Non
                 paired_refs.append(f"PR #{m['pr']}")
             paired_suffix = f" ({', '.join(paired_refs)})" if paired_refs else ""
             source_line = f"- **Primary Official Source:** {raw_source_hint}\n" if raw_source_hint else ""
-            title = f"[Help Wanted] Lean 4.36.0 Formalization & Differential Parity for {m['cap']} ({mod_id})"
+            title = f"[Help Wanted] Lean 4.37.1 Formalization & Differential Parity for {m['cap']} ({mod_id})"
             body = (
                 f"{marker}\n"
                 f"## Voluntary Unpaid MIT Open-Source Contribution\n\n"
-                f"All Lean proofs in `hk-rules-mcp` compile on pure `Lean 4.36.0` (`0` `Mathlib`, `0` `Float`, `0` `sorry` / `admit` / `axiom` / `native_decide`) "
+                f"All Lean proofs in `hk-rules-mcp` compile on pure `Lean 4.37.1` (`0` `Mathlib`, `0` `Float`, `0` `sorry` / `admit` / `axiom` / `native_decide`) "
                 f"in under 5 seconds under the [MIT License]({repo_url}/blob/main/LICENSE). "
                 f"Open a Draft PR (`Closes #<issue>`) early to signal work in progress (no need to wait for issue assignment before starting), and review [`CONTRIBUTING.md`]({repo_url}/blob/main/CONTRIBUTING.md).\n\n"
                 f"### Target Python Rule / MCP Tool & Paired Issue\n\n"
@@ -265,7 +265,7 @@ def collect_backlog_specs(roadmap: dict[str, Any], overlay: dict[str, Any] | Non
                 f"{source_line}"
                 f"- **Summary:** {m['summary_en']}\n\n"
                 f"### Target Constructive Theorems (`tests/Checks.lean`)\n\n"
-                f"- [ ] Formalize pure `Lean 4.36.0` kernel definitions and decision rules under `HKRules/Rules/` (`0` `Mathlib`, `0` `Float`) and import in `HKRules.lean`\n"
+                f"- [ ] Formalize pure `Lean 4.37.1` kernel definitions and decision rules under `HKRules/Rules/` (`0` `Mathlib`, `0` `Float`) and import in `HKRules.lean`\n"
                 f"- [ ] Prove constructive monotonicity, ceiling-bound, conservation, or effective-date routing theorems and audit every exported theorem via `#print axioms` in `tests/Checks.lean`\n"
                 f"- [ ] Classify new public theorems in `server/lean_theorem_kinds.py` via `python3 scripts/lean_audit.py --write-kinds`\n\n"
                 f"### CLI Subcommand & Differential Parity Sweep (`tests/test_lean_parity.py`)\n\n"

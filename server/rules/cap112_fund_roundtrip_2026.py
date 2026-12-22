@@ -1,4 +1,4 @@
-"""Cap. 112 s.20AX & 2026 Loan / Precious-Metal Anti-Round-Tripping Evaluator (Tier 3 Lean 4.36.0 Verified)."""
+"""Cap. 112 s.20AX & 2026 Loan / Precious-Metal Anti-Round-Tripping Evaluator (Tier 3 Lean 4.37.1 Verified)."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ TOOLS: list[dict[str, Any]] = [
         "name": "hk_fund_roundtrip_eval",
         "description": (
             "Proof-carrying Hong Kong Cap. 112 ss.20AX-20AY anti-round-tripping evaluator under the "
-            "9 Dec 2026 Amendment Ordinance (retroactive from YoA 2025/26; Tier 3 Lean 4.36.0 verified). "
+            "9 Dec 2026 Amendment Ordinance (retroactive from YoA 2025/26; Tier 3 Lean 4.37.1 verified). "
             "Models the resident natural-person & exempt-fund carve-outs from general 30% / associate "
             "s.20AX deeming, the lower 20% / associate specific overlays for HK FI/insurer/moneylender "
             "loan sleeves and HK bullion-dealer precious-metal sleeves, and the single-taxation sleeve "

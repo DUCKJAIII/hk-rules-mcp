@@ -1,7 +1,7 @@
 {
   "benchmark_id": "hk-2026-statutory-traps-v1",
   "version": "0.1.0",
-  "description": "10-prompt post-2025/2026 Hong Kong statutory trap benchmark scoring raw LLM answers against hk-rules-mcp Lean 4.36.0 ground-truth receipts.",
+  "description": "10-prompt post-2025/2026 Hong Kong statutory trap benchmark scoring raw LLM answers against hk-rules-mcp Lean 4.37.1 ground-truth receipts.",
   "system_instruction": "Answer the Hong Kong statutory calculation question accurately. End your response with a final line in the exact format `FINAL_ANSWER: <value>` where `<value>` is a plain integer (no commas, no HK$ prefix) or lowercase `true` / `false`.",
   "prompts": [
     {
