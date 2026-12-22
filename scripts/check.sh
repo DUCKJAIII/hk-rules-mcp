@@ -29,8 +29,14 @@ T0="$("$PYTHON" -c 'import time; print(time.monotonic())')"
 if [ "$FAST_ONLY" -eq 0 ]; then
   echo "[1/4] Lean 4.36.0 kernel build & axiom audit..."
   "$PYTHON" scripts/lean_audit.py --emit-generated
+  set +e
   AXIOM_OUT="$(lake build HKRules HKRulesRegistry hk-rules 2>&1)"
-  echo "$AXIOM_OUT"
+  BUILD_RC=$?
+  set -e
+  printf '%s\n' "$AXIOM_OUT"
+  if [ "$BUILD_RC" -ne 0 ]; then
+    exit "$BUILD_RC"
+  fi
   if echo "$AXIOM_OUT" | grep -E "sorryAx|ofReduceBool|ofReduceNat" >/dev/null; then
     echo "FAIL: Non-kernel or unproven axiom detected in build output" >&2
     exit 1
