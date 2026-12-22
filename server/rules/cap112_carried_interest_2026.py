@@ -27,7 +27,7 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Proof-carrying Hong Kong Cap. 112 ss.40AC-40AD & Schedule 16D Eligible Carried Interest "
             "evaluator (9 Dec 2026 Amendment Ordinance & Committee Stage Amendments, retroactive from "
-            "2025-04-01 / YoA 2025/26; Tier 3 Lean 4.36.0 verified). Supports multi-strategy hedge fund "
+            "2025-04-01 / YoA 2025/26; Tier 3 Lean 4.37.1 verified). Supports multi-strategy hedge fund "
             "pod/sub-portfolio performance waterfalls (non-tainted by sibling pod losses), abolishes HKMA "
             "certification and hurdle-rate gates, delinks employee 100% Salaries Tax exclusion from "
             "BEPS 2.0 Pillar Two manager 0% Profits Tax elections (including via employee-owned carry "

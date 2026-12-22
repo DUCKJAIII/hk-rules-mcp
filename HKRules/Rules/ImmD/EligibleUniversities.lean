@@ -1,6 +1,6 @@
 /-
   HKRules.Rules.ImmD.EligibleUniversities
-  Issue #77 (`immd_unis`): Pure Lean 4.36.0 formalization of the Hong Kong Immigration
+  Issue #77 (`immd_unis`): Pure Lean 4.37.1 formalization of the Hong Kong Immigration
   Department (ImmD) TTPS & QMAS Aggregate Lists (206 active + 4 delisted effective 2026-01-01),
   Unicode NFKD/diacritic/casefold/alias normalization, honorary & continuing-education / branch-arm
   disqualification precedence, and TTPS / QMAS visa eligibility integration.

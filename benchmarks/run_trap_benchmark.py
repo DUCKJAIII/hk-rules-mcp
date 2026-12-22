@@ -250,7 +250,7 @@ def format_markdown_report(report: dict[str, Any]) -> str:
         f"## HK 2026 Statutory Trap Benchmark (`{report['label']}` vs `hk-rules-mcp`)",
         "",
         f"- **Raw LLM (`{report['label']}`):** `{report['passed']}/{report['total']}` (`{report['accuracy_pct']}%`)",
-        f"- **`hk-rules-mcp` (Lean 4.36.0 + `DATA.GOV.HK` Fact Lock):** `{report['total']}/{report['total']}` (`100.0%`)",
+        f"- **`hk-rules-mcp` (Lean 4.37.1 + `DATA.GOV.HK` Fact Lock):** `{report['total']}/{report['total']}` (`100.0%`)",
         "",
         "| # | Statutory Trap | `hk-rules-mcp` Truth | Raw LLM | Verdict & Failure Diagnosis |",
         "| :---: | :--- | :---: | :---: | :--- |",

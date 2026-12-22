@@ -1,4 +1,4 @@
-"""Python-vs-Lean 4.36.0 differential parity for Cap. 116 progressive rates (#78).
+"""Python-vs-Lean 4.37.1 differential parity for Cap. 116 progressive rates (#78).
 
 Compares the whole `hk_property_rates_eval` output (every field except the Python-only
 `fact_provenance`, `lean_theorem_kinds` and `schedule_*` coverage fields, #142) with `hk-rules rates ...` across the band

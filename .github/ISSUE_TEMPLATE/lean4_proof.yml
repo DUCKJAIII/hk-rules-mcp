@@ -1,12 +1,12 @@
-name: "[Help Wanted] Lean 4.36.0 Statutory Proof & Differential Parity (Tier 3)"
-description: Propose or claim a pure Lean 4.36.0 formalization and Python-vs-Lean differential parity proof for an existing or paired rule.
+name: "[Help Wanted] Lean 4.37.1 Statutory Proof & Differential Parity (Tier 3)"
+description: Propose or claim a pure Lean 4.37.1 formalization and Python-vs-Lean differential parity proof for an existing or paired rule.
 title: "[Help Wanted] Lean 4 <Theorem / Invariant Summary> for Cap. <X>"
 labels: ["help wanted"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thank you for contributing formal verification to `hk-rules-mcp`! All Lean proofs compile on pure `Lean 4.36.0` (`0` `Mathlib`, `0` `Float`, `0` `sorry` / `native_decide`) in under 5 seconds. Review [`CONTRIBUTING.md`](https://github.com/DUCKJAIII/hk-rules-mcp/blob/main/CONTRIBUTING.md) before starting.
+        Thank you for contributing formal verification to `hk-rules-mcp`! All Lean proofs compile on pure `Lean 4.37.1` (`0` `Mathlib`, `0` `Float`, `0` `sorry` / `native_decide`) in under 5 seconds. Review [`CONTRIBUTING.md`](https://github.com/DUCKJAIII/hk-rules-mcp/blob/main/CONTRIBUTING.md) before starting.
   - type: input
     id: target_rule
     attributes:

@@ -514,7 +514,7 @@ def test_emit_pages_live_tier1_tier2_lean4_links_and_tier3_exclusion(
     parsed_qs = parse_qs(urlparse(claim_url).query)
     assert parsed_qs["labels"] == ["help wanted"]
     assert parsed_qs["title"] == [
-        "[Help Wanted] Lean 4.36.0 Formalization & Differential Parity for Cap. 116 (cap116_rates)"
+        "[Help Wanted] Lean 4.37.1 Formalization & Differential Parity for Cap. 116 (cap116_rates)"
     ]
     claim_body = parsed_qs["body"][0]
     assert "<!-- hk-rules-backlog: cap116_rates:lean4 -->" in claim_body
@@ -642,7 +642,7 @@ def test_collect_backlog_specs_and_hygiene_validation(
             assert f"<!-- hk-rules-backlog: {sp['module_id']}:python -->" in sp["body"]
         else:
             assert sp["labels"] == ["help wanted"]
-            assert sp["title"].startswith("[Help Wanted] Lean 4.36.0")
+            assert sp["title"].startswith("[Help Wanted] Lean 4.37.1")
             assert f"<!-- hk-rules-backlog: {sp['module_id']}:lean4 -->" in sp["body"]
 
     # CLI --dry-run with empty overlay, --track, and --limit works cleanly on synthetic fixture

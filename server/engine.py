@@ -2,7 +2,7 @@
 
 Allows new Hong Kong statutory rules and live DATA.GOV.HK adapters to ship in 5 minutes
 at `tier1_official_vectors` / `tier2_boundary_swept`, while Gold-tier rules
-(`tier3_lean4_proved`) are differential-tested in CI against the compiled Lean 4.36.0
+(`tier3_lean4_proved`) are differential-tested in CI against the compiled Lean 4.37.1
 kernel binary (`.lake/build/bin/hk-rules`).
 """
 

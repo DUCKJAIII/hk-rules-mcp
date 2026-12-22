@@ -1,6 +1,6 @@
 # Multi-Jurisdiction Statutory Corridor Trap Benchmark & Hallucination Scorecard
 
-Deterministic 20-prompt cross-border evaluation suite (30 prompts when combined with the 10-prompt domestic Hong Kong 2026 suite) scoring raw LLM outputs against `hk-rules-mcp` receipts and the Lean 4.36.0 `HKRules.Kernel.ClaimAudit` batch verifier across five jurisdictions (Hong Kong, Singapore, the United States, the United Kingdom, and Ireland).
+Deterministic 20-prompt cross-border evaluation suite (30 prompts when combined with the 10-prompt domestic Hong Kong 2026 suite) scoring raw LLM outputs against `hk-rules-mcp` receipts and the Lean 4.37.1 `HKRules.Kernel.ClaimAudit` batch verifier across five jurisdictions (Hong Kong, Singapore, the United States, the United Kingdom, and Ireland).
 
 The illustrative baseline fixture (`benchmarks/fixtures/ungrounded_corridor_llm_responses.jsonl`) records representative unassisted failure modes across post-2024/2026 statutory cutoffs and strict-vs-inclusive boundary asymmetries without attributing outputs to any named model vendor or evaluation date. Users can score any live OpenAI-compatible `/chat/completions` model at temperature 0 with `benchmarks/run_corridor_trap_benchmark.py --live-llm`.
 
@@ -11,7 +11,7 @@ The illustrative baseline fixture (`benchmarks/fixtures/ungrounded_corridor_llm_
 | Private Placement Corridor | `hk_corridor_private_placement_eval` | HK, SG, US | 10/10 (100.0%) | 1/10 (10.0%) | HK Tier 3 Lean 4 (5 SFC theorems) + SG/US Tier 2 |
 | BEPS Pillar Two QDMTT Corridor | `hk_corridor_pillar2_qdmtt_eval` | HK, SG, UK, IE | 10/10 (100.0%) | 1/10 (10.0%) | HK Tier 3 Lean 4 (5 IRD theorems) + SG/UK/IE Tier 2 |
 | Cross-Border Corridor Total | Both Corridor Plugins | HK, SG, US, UK, IE | 20/20 (100.0%) | 2/20 (10.0%) | Reconciled in 1 batch via `hk_rules_audit_draft` |
-| HK Domestic 2026 Traps (`--include-domestic`) | Stamp Duty, Cap. 57, NAR1, ImmD | HK | 10/10 (100.0%) | 1/10 (10.0%) | Lean 4.36.0 + `DATA.GOV.HK` Fact Lock |
+| HK Domestic 2026 Traps (`--include-domestic`) | Stamp Duty, Cap. 57, NAR1, ImmD | HK | 10/10 (100.0%) | 1/10 (10.0%) | Lean 4.37.1 + `DATA.GOV.HK` Fact Lock |
 | Unified Headline Total (30 Prompts) | 6 Evaluators + `hk_rules_audit_draft` | HK, SG, US, UK, IE | 30/30 (100.0%) | 3/30 (10.0%) | Zero-float integer cents + Lean `ClaimAudit` |
 
 ## 2. Cumulative Monetary Drift Across Five Currencies
