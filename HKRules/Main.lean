@@ -1415,31 +1415,31 @@ private def runUsageError (cmd : String) : IO UInt32 := do
   return 1
 
 private def coreCommands : List (String × (List String → IO UInt32)) := [
-  ("stamp", fun args =>
+  ("stamp", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [kind, centsStr, dateStr, extraStr] =>
       runCliResult (evalStampCli kind centsStr dateStr extraStr)
-    | _ => runUsageError "stamp"),
-  ("emp468", fun args =>
+    | _ => runUsageError "stamp")),
+  ("emp468", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [spec, priorStr] =>
       runCliResult (eval468Cli spec priorStr)
     | [spec, priorStr, priorHoursCsv] =>
       runCliResult (eval468Cli spec priorStr priorHoursCsv)
-    | _ => runUsageError "emp468"),
-  ("carry2026", fun args =>
+    | _ => runUsageError "emp468")),
+  ("carry2026", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [flagsStr, scopeStr, targetStr, otherStr, dateStr, empStr, opexStr, mgrAllocStr, empAllocStr] =>
       runCliResult (evalCarry2026Cli flagsStr scopeStr targetStr otherStr dateStr empStr opexStr mgrAllocStr empAllocStr)
-    | _ => runUsageError "carry2026"),
-  ("tax", fun args =>
+    | _ => runUsageError "carry2026")),
+  ("tax", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [kind, gStr, mStr, dStr, aStr, twoTierStr] =>
       runCliResult (evalTaxCli kind gStr mStr dStr aStr twoTierStr)
     | [kind, gStr, mStr, dStr, aStr, twoTierStr, yaStr] =>
       runCliResult (evalTaxCli kind gStr mStr dStr aStr twoTierStr yaStr)
-    | _ => runUsageError "tax"),
-  ("tax-joint", fun args =>
+    | _ => runUsageError "tax")),
+  ("tax-joint", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [s1Spec, s2Spec] =>
       runCliResult (evalTaxJointCli "2026/27" s1Spec s2Spec)
@@ -1447,201 +1447,201 @@ private def coreCommands : List (String × (List String → IO UInt32)) := [
       runCliResult (evalTaxJointCli yaStr s1Spec s2Spec)
     | [yaStr, s1Spec, s2Spec, paFlag] =>
       runCliResult (evalTaxJointCli yaStr s1Spec s2Spec paFlag)
-    | _ => runUsageError "tax-joint"),
-  ("nar1", fun args =>
+    | _ => runUsageError "tax-joint")),
+  ("nar1", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [catStr, bandStr] =>
       runCliResult (evalNar1Cli catStr bandStr)
-    | _ => runUsageError "nar1"),
-  ("stamping30d", fun args =>
+    | _ => runUsageError "nar1")),
+  ("stamping30d", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [anchorStr, subStr, holCsv, weatherCsv] =>
       runCliResult (evalStamping30dCli anchorStr subStr holCsv weatherCsv)
-    | _ => runUsageError "stamping30d"),
-  ("visa", fun args =>
+    | _ => runUsageError "stamping30d")),
+  ("visa", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [scheme, aStr, bStr, cStr, dStr] =>
       runCliResult (evalVisaCli scheme aStr bStr cStr dStr)
-    | _ => runUsageError "visa"),
-  ("dps", fun args =>
+    | _ => runUsageError "visa")),
+  ("dps", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [memberStr, dateStr, spec] =>
       runCliResult (evalDpsCli memberStr dateStr spec)
-    | _ => runUsageError "dps"),
-  ("roundtrip2026", fun args =>
+    | _ => runUsageError "dps")),
+  ("roundtrip2026", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [catStr, bpsStr, flagsStr, loanStr, metalStr, otherStr] =>
       runCliResult (evalRoundtrip2026Cli catStr bpsStr flagsStr loanStr metalStr otherStr)
-    | _ => runUsageError "roundtrip2026"),
-  ("hkex-ch14", fun args =>
+    | _ => runUsageError "roundtrip2026")),
+  ("hkex-ch14", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [txTypeStr, dateStr, sAst, iAst, cons, mcap, sFv, sRev, iRev, pMode, sProf, iProf, nSh, tSh, iSh, flagsStr] =>
       runCliResult (evalHkexCh14Cli txTypeStr dateStr sAst iAst cons mcap sFv sRev iRev pMode sProf iProf nSh tSh iSh flagsStr)
-    | _ => runUsageError "hkex-ch14"),
-  ("cap622-sch3", fun args =>
+    | _ => runUsageError "hkex-ch14")),
+  ("cap622-sch3", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [entStr, priorRouteStr, revStr, astStr, empStr, mStr, voteStr, flagsStr] =>
       runCliResult (evalCap622Sch3Cli entStr priorRouteStr revStr astStr empStr mStr voteStr flagsStr)
-    | _ => runUsageError "cap622-sch3"),
-  ("br", fun args =>
+    | _ => runUsageError "cap622-sch3")),
+  ("br", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [scopeStr, yearsStr, modeStr, commStr, crSubStr] =>
       runCliResult (evalBrCli scopeStr yearsStr modeStr commStr crSubStr)
-    | _ => runUsageError "br"),
-  ("sdu", fun args =>
+    | _ => runUsageError "br")),
+  ("sdu", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [firstRentStr, indexBpsStr, proposedRentStr, officialBillStr, tenantSumStr, nonPermStr, commStr] =>
       runCliResult (evalSduCli firstRentStr indexBpsStr proposedRentStr officialBillStr tenantSumStr nonPermStr commStr)
-    | _ => runUsageError "sdu"),
-  ("sct", fun args =>
+    | _ => runUsageError "sdu")),
+  ("sct", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [claimStr, causeStr, flagsStr, witnessStr] =>
       runCliResult (evalSctCli claimStr causeStr flagsStr witnessStr)
-    | _ => runUsageError "sct"),
-  ("mpf", fun args =>
+    | _ => runUsageError "sct")),
+  ("mpf", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [incomeStr, periodStr, startStr] =>
       runCliResult (evalMpfCli incomeStr periodStr startStr)
-    | _ => runUsageError "mpf"),
-  ("fund-transition-2026", fun args =>
+    | _ => runUsageError "mpf")),
+  ("fund-transition-2026", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [regimeStr, yoaStr, accrualStr, flagsStr, noticeStr, evalStr, empsStr, opexStr] =>
       runCliResult (evalFundTransition2026Cli regimeStr yoaStr accrualStr flagsStr noticeStr evalStr empsStr opexStr)
-    | _ => runUsageError "fund-transition-2026"),
-  ("depreciation", fun args =>
+    | _ => runUsageError "fund-transition-2026")),
+  ("depreciation", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [treatStr, leasedStr, fbRateStr, openWdvStr, additionsStr, disposalStr] =>
       runCliResult (evalDepreciationCli treatStr leasedStr fbRateStr openWdvStr additionsStr disposalStr)
-    | _ => runUsageError "depreciation"),
-  ("fihv2026", fun args =>
+    | _ => runUsageError "depreciation")),
+  ("fihv2026", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [famBpsStr, charBpsStr, fihvCntStr, currNavStr, p1NavStr, p2NavStr, empsStr, opexStr, nonBulProfStr, bulProfStr, ovProfStr, bulBpsStr, bulAssocStr] =>
       runCliResult (evalFihv2026Cli famBpsStr charBpsStr fihvCntStr currNavStr p1NavStr p2NavStr empsStr opexStr nonBulProfStr bulProfStr ovProfStr bulBpsStr bulAssocStr)
-    | _ => runUsageError "fihv2026"),
-  ("ufe2026", fun args =>
+    | _ => runUsageError "fihv2026")),
+  ("ufe2026", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [vehStr, flagsStr, yoaStr, directNavStr, speNavStr, speBpsStr, prior2yNavStr, qifInvStr, qifExtBpsStr, origBpsStr, empsStr, opexStr, coreProfStr, commProfStr, commVolStr, totCommVolStr, hkPropProfStr, ovProfStr, speProfStr] =>
       runCliResult (evalUfe2026Cli vehStr flagsStr yoaStr directNavStr speNavStr speBpsStr prior2yNavStr qifInvStr qifExtBpsStr origBpsStr empsStr opexStr coreProfStr commProfStr commVolStr totCommVolStr hkPropProfStr ovProfStr speProfStr)
-    | _ => runUsageError "ufe2026"),
-  ("agm", fun args =>
+    | _ => runUsageError "ufe2026")),
+  ("agm", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [catStr, arpIso, propIso, incStr, flagsStr] =>
       runCliResult (HKRules.Rules.Cap622.AgmDeadline.evalAgmCli catStr arpIso propIso incStr flagsStr)
-    | _ => runUsageError "agm"),
-  ("housing", fun args =>
+    | _ => runUsageError "agm")),
+  ("housing", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [schemeStr, sizeStr, unbornStr, grossStr, mpfStr, earnersStr, assetsStr, appDateStr, flagsStr] =>
       runCliResult (HKRules.Rules.HousingAuthority.Eligibility2026.evalHousingCli schemeStr sizeStr unbornStr grossStr mpfStr earnersStr assetsStr appDateStr flagsStr)
-    | _ => runUsageError "housing"),
-  ("splsp", fun args =>
+    | _ => runUsageError "housing")),
+  ("splsp", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [payTypeStr, termDateStr, commDateStr, preWageStr, termWageStr, splitSpec, ermcStr, ervcStr] =>
       runCliResult (HKRules.Rules.Cap57.SeveranceLsp.evalSplspCli payTypeStr termDateStr commDateStr preWageStr termWageStr splitSpec ermcStr ervcStr)
-    | _ => runUsageError "splsp"),
-  ("leave-smw", fun args =>
+    | _ => runUsageError "splsp")),
+  ("leave-smw", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [evalDateStr, serviceYearsStr, dutyTenthsStr, mealTenthsStr, mealCountedStr, wagesCentsStr, isMonthlyStr, wageDaysStr, exemptionStr] =>
       runCliResult (HKRules.Rules.Cap57.LeaveAndSmw.evalLeaveSmwCli evalDateStr serviceYearsStr dutyTenthsStr mealTenthsStr mealCountedStr wagesCentsStr isMonthlyStr wageDaysStr exemptionStr)
-    | _ => runUsageError "leave-smw"),
-  ("sfc-frr", fun args =>
+    | _ => runUsageError "leave-smw")),
+  ("sfc-frr", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [rasCsv, holdsAssetsStr, type1ModeStr, paidUpStr, liquidCapSignedStr, adjLiabStr, evalDateStr] =>
       runCliResult (HKRules.Rules.SFC.FrrCapital.evalSfcFrrCli rasCsv holdsAssetsStr type1ModeStr paidUpStr liquidCapSignedStr adjLiabStr evalDateStr)
-    | _ => runUsageError "sfc-frr"),
-  ("ec-caps", fun args =>
+    | _ => runUsageError "sfc-frr")),
+  ("ec-caps", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [accDateStr, claimTypeStr, ageStr, earningsStr, funeralStr, attnStr, bpsStr, postEarnStr, sickDaysStr, headcountStr] =>
       runCliResult (HKRules.Rules.Cap282.EmployeesComp.evalEmployeesCompCli accDateStr claimTypeStr ageStr earningsStr funeralStr attnStr bpsStr postEarnStr sickDaysStr headcountStr)
-    | _ => runUsageError "ec-caps"),
-  ("pi-placement", fun args =>
+    | _ => runUsageError "ec-caps")),
+  ("pi-placement", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [dateStr, invTypeStr, ownStr, reStr, famStr, assocStr, holdersStr, writtenBpsStr, ihcStr, assetsStr, flagsStr, nonPiCntStr, minSubStr, totalOfferStr] =>
       runCliResult (HKRules.Rules.SFC.PiPrivatePlacement.evalPiPlacementCli dateStr invTypeStr ownStr reStr famStr assocStr holdersStr writtenBpsStr ihcStr assetsStr flagsStr nonPiCntStr minSubStr totalOfferStr)
-    | _ => runUsageError "pi-placement"),
-  ("visa-uni", fun args =>
+    | _ => runUsageError "pi-placement")),
+  ("visa-uni", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [schemeStr, uniStr, unitStr, branchFlagStr, appDateStr, aStr, bStr, cStr, dStr] =>
       runCliResult (HKRules.Rules.ImmD.EligibleUniversities.evalVisaUniCli schemeStr uniStr unitStr branchFlagStr appDateStr aStr bStr cStr dStr)
-    | _ => runUsageError "visa-uni"),
-  ("pr7yr", fun args =>
+    | _ => runUsageError "visa-uni")),
+  ("pr7yr", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [paraModeStr, evalIso, residencesCsv, absencesCsv, expiryStr] =>
       runCliResult (HKRules.Rules.ImmD.OrdinaryResidence7Yr.evalPr7YrCli paraModeStr evalIso residencesCsv absencesCsv expiryStr)
-    | _ => runUsageError "pr7yr"),
-  ("tax-deductions", fun args =>
+    | _ => runUsageError "pr7yr")),
+  ("tax-deductions", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [grossStr, mpfStr, otherDedStr, allowStr, qdapStr, tvcStr, vhisCsvStr, selfEduStr, rentStr, newbornStr, cotenantsStr] =>
       runCliResult (HKRules.Rules.IRD.SalariesDeductions.evalTaxDeductionsCli grossStr mpfStr otherDedStr allowStr qdapStr tvcStr vhisCsvStr selfEduStr rentStr newbornStr cotenantsStr)
     | [grossStr, mpfStr, otherDedStr, allowStr, qdapStr, tvcStr, vhisCsvStr, selfEduStr, rentStr, newbornStr, cotenantsStr, yaStr] =>
       runCliResult (HKRules.Rules.IRD.SalariesDeductions.evalTaxDeductionsCli grossStr mpfStr otherDedStr allowStr qdapStr tvcStr vhisCsvStr selfEduStr rentStr newbornStr cotenantsStr yaStr)
-    | _ => runUsageError "tax-deductions"),
-  ("property-tax", fun args =>
+    | _ => runUsageError "tax-deductions")),
+  ("property-tax", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [yaStr, grossRentStr, irrecRentStr, ownerRatesStr, mortIntStr, salNetStr, allowStr] =>
       runCliResult (HKRules.Rules.IRD.PropertyTax2026.evalPropertyTaxCli yaStr grossRentStr irrecRentStr ownerRatesStr mortIntStr salNetStr allowStr)
-    | _ => runUsageError "property-tax"),
-  ("claim-audit", fun args =>
+    | _ => runUsageError "property-tax")),
+  ("claim-audit", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [claimsSpec] =>
       runCliResult (HKRules.Kernel.ClaimAudit.evalClaimAuditCli claimsSpec)
-    | _ => runUsageError "claim-audit"),
-  ("scenario-compare", fun args =>
+    | _ => runUsageError "claim-audit")),
+  ("scenario-compare", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [tiersCsv, metricsSpec] =>
       runCliResult (HKRules.Kernel.ClaimAudit.evalScenarioCompareCli tiersCsv metricsSpec)
-    | _ => runUsageError "scenario-compare"),
-  ("demand-index", fun args =>
+    | _ => runUsageError "scenario-compare")),
+  ("demand-index", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [pillarStr, topNStr, includeLiveStr, totalCallsStr, staleFiredStr, unmappedCallsStr, liveCountsCsv, unknownCountsCsv, chaptersSpec, knownToolsCsv] =>
       runCliResult (HKRules.Rules.AgentEconomics.DemandIndex.evalDemandIndexFullCli pillarStr topNStr includeLiveStr totalCallsStr staleFiredStr unmappedCallsStr liveCountsCsv unknownCountsCsv chaptersSpec knownToolsCsv)
-    | _ => runUsageError "demand-index"),
-  ("hkex-ch14a", fun args =>
+    | _ => runUsageError "demand-index")),
+  ("hkex-ch14a", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [txDateStr, connLevelStr, flagsStr, consStr, mcapStr, subjAstStr, issAstStr, subjRevStr, issRevStr, subjProfStr, issProfStr, treasuryShStr, consShStr, issuedExclTrStr] =>
       runCliResult (HKRules.Rules.HKEX.Ch14AConnected.evalHkexCh14aCli txDateStr connLevelStr flagsStr consStr mcapStr subjAstStr issAstStr subjRevStr issRevStr subjProfStr issProfStr treasuryShStr consShStr issuedExclTrStr)
-    | _ => runUsageError "hkex-ch14a"),
-  ("cap622-accounting", fun args =>
+    | _ => runUsageError "hkex-ch14a")),
+  ("cap622-accounting", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [fyeIso, flagsStr, realProfStr, realLossStr, unrealProfStr, unrealLossStr, shareCapStr, otherUndistStr, netAssetsSignedStr, propDivStr, req3mStr, nonExemptTxStr] =>
       runCliResult (HKRules.Rules.Cap622.ConsolidationDistributable.evalCap622AccountingCli fyeIso flagsStr realProfStr realLossStr unrealProfStr unrealLossStr shareCapStr otherUndistStr netAssetsSignedStr propDivStr req3mStr nonExemptTxStr)
-    | _ => runUsageError "cap622-accounting"),
-  ("hkmtt-pillar2", fun args =>
+    | _ => runUsageError "cap622-accounting")),
+  ("hkmtt-pillar2", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [fyStartIso, rev4Csv, flagsStr, cbcrRevStr, cbcrPbtEurStr, cbcrPbtHkdStr, cbcrTaxHkdStr, globeIncHkdStr, covTaxHkdStr, payrollHkdStr, assetsHkdStr] =>
       runCliResult (HKRules.Rules.IRD.BepsHkmtt2025.evalHkmttPillar2Cli fyStartIso rev4Csv flagsStr cbcrRevStr cbcrPbtEurStr cbcrPbtHkdStr cbcrTaxHkdStr globeIncHkdStr covTaxHkdStr payrollHkdStr assetsHkdStr)
-    | _ => runUsageError "hkmtt-pillar2"),
-  ("pwif", fun args =>
+    | _ => runUsageError "hkmtt-pillar2")),
+  ("pwif", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [lastDayIso, termIsoOrNone, appIso, oneMonthWagesStr, arrears4mStr, arrearsOldStr, wilonOwedStr, entTypeStr, entOwedStr, annualLeaveStr, statHolsStr] =>
       runCliResult (HKRules.Rules.Cap380.PwifExGratia.evalPwifCli lastDayIso termIsoOrNone appIso oneMonthWagesStr arrears4mStr arrearsOldStr wilonOwedStr entTypeStr entOwedStr annualLeaveStr statHolsStr)
-    | _ => runUsageError "pwif"),
-  ("mortgage-ltv", fun args =>
+    | _ => runUsageError "pwif")),
+  ("mortgage-ltv", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [appDateIso, propTypeStr, assessBasisStr, flagsStr, propValStr, reqLoanStr, reqTenorStr, existCntStr, grossIncStr, newPmtStr, otherDebtStr] =>
       runCliResult (HKRules.Rules.HKMA.MortgageLtvDsr.evalMortgageLtvCli appDateIso propTypeStr assessBasisStr flagsStr propValStr reqLoanStr reqTenorStr existCntStr grossIncStr newPmtStr otherDebtStr)
-    | _ => runUsageError "mortgage-ltv"),
-  ("new-cies", fun args =>
+    | _ => runUsageError "mortgage-ltv")),
+  ("new-cies", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [appDateIso, holdingModeStr, whollyOwnedStr, ownNetStr, famJointStr, holdMonthsStr, finExclStr, ciesPortStr, resPriceStr, resMortStr, nonResEqStr, fihvMonthsStr, fihvFtesStr, fihvOpexStr] =>
       runCliResult (HKRules.Rules.ImmD.NewCies2026.evalNewCiesCli appDateIso holdingModeStr whollyOwnedStr ownNetStr famJointStr holdMonthsStr finExclStr ciesPortStr resPriceStr resMortStr nonResEqStr fihvMonthsStr fihvFtesStr fihvOpexStr)
-    | _ => runUsageError "new-cies"),
-  ("legal-aid", fun args =>
+    | _ => runUsageError "new-cies")),
+  ("legal-aid", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [dateStr, ageStr, forumStr, slasStr, residentStr, homeStr, incomeStr, capitalStr, spouseStr, contraryStr, apartStr, spouseIncomeStr, spouseCapitalStr] =>
       runCliResult (HKRules.Rules.Cap91.LegalAidMeans.evalLegalAidCli dateStr ageStr forumStr slasStr residentStr homeStr incomeStr capitalStr spouseStr contraryStr apartStr spouseIncomeStr spouseCapitalStr)
-    | _ => runUsageError "legal-aid"),
-  ("sample-grid", fun args =>
+    | _ => runUsageError "legal-aid")),
+  ("sample-grid", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [] => do
       IO.println emitBoundaryGrid
       return 0
-    | _ => runUsageError "sample-grid"),
-  ("version", fun args =>
+    | _ => runUsageError "sample-grid")),
+  ("version", (show List String → IO UInt32 from fun (args : List String) =>
     match args with
     | [] => do
       IO.println "{\"name\": \"hk-rules-mcp\", \"version\": \"0.1.0\", \"lean\": \"4.36.0\"}"
       return 0
-    | _ => runUsageError "version")
+    | _ => runUsageError "version"))
 ]
 
 def main (args : List String) : IO UInt32 := do
