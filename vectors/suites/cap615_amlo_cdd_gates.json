@@ -79,6 +79,7 @@
     {
       "id": "amlo_synth_03_pre2023_cutoff_former_pep_and_remote_digital_id_strict",
       "source_type": "clean_room_synthetic",
+      "note": "Occasional-tx scope (pep_edd_mode=not_applicable_occasional_tx); see amlo_synth_10 for pre-2023 business-relationship former-PEP rule.",
       "tool": "hk_cap615_amlo_eval",
       "input": {
         "assessment_date": "2023-05-31",
@@ -115,6 +116,7 @@
     {
       "id": "amlo_synth_04_post2023_cutoff_former_pep_relief_digital_id_and_8k_s13a_travel_rule",
       "source_type": "clean_room_synthetic",
+      "note": "Occasional-tx scope (pep_edd_mode=not_applicable_occasional_tx); see amlo_synth_12 for post-2023 business-relationship former-PEP relief.",
       "tool": "hk_cap615_amlo_eval",
       "input": {
         "assessment_date": "2023-06-01",
@@ -200,6 +202,7 @@
         "customer_type": "corporation",
         "equity_holders_bps": [3000, 7000],
         "controlling_natural_person_count": 0,
+        "beneficial_owners_verified": true,
         "has_senior_managing_official_verified": true,
         "pep_category": "hk_domestic_pep",
         "pep_residual_risk_high": false,

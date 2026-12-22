@@ -158,9 +158,11 @@ TOOLS: list[dict[str, Any]] = [
                     "description": (
                         "Asserts that beneficial owners have been identified and verified. For 'corporation', "
                         "required when ubo_equity_qualifying_count > 0 or controlling_natural_person_count > 0; "
-                        "otherwise falls back to has_senior_managing_official_verified. For 'trust', asserts "
-                        "that all applicable Sch. 2 s. 1(1)(c) roles (settlor, trustee, protector/enforcer, "
-                        "vested beneficiaries, and ultimate controller) are identified and verified."
+                        "otherwise falls back to has_senior_managing_official_verified. For 'trust', on/after "
+                        "2023-06-01 (Ord. No. 15 of 2022) covers settlor, trustee, protector/enforcer, vested "
+                        "beneficiaries (no 25% threshold), and ultimate controller; before 2023-06-01 applies "
+                        "Sch. 2 s. 1(1)(c) as originally enacted (no statutory trustee limb and >25% "
+                        "vested-capital-interest threshold for beneficiaries)."
                     ),
                 },
                 "has_senior_managing_official_verified": {
