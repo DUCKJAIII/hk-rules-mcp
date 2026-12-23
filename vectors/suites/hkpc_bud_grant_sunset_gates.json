@@ -28,7 +28,7 @@
     {
       "id": "hkpc_bud_02_tvp_last_day_2024_12_31",
       "source_type": "clean_room_synthetic",
-      "summary": "TVP application submitted on 2024-12-31 is not sunset-blocked (legacy gate only, zero calculated grant).",
+      "summary": "TVP application submitted on 2024-12-31 is not sunset-blocked; steps down to tier1_official_vectors since legacy TVP grant math is unmodeled.",
       "tool": "hk_sme_grant_bud_eval",
       "input": {
         "programme": "tvp",
@@ -37,6 +37,8 @@
       },
       "expect": {
         "regime_applied": "tvp_pre_closure_legacy",
+        "verification_tier": "tier1_official_vectors",
+        "matching_ratio_label": "legacy_unmodeled_pre_closure",
         "eligible": true,
         "sunset_blocked": false,
         "ineligibility_reasons": [],
@@ -293,6 +295,48 @@
           "listed_company_ineligible",
           "bud_lifetime_project_limit_reached"
         ],
+        "approved_grant_cents": 0
+      }
+    },
+    {
+      "id": "hkpc_bud_13_emf_100k_cap_and_1m_cumulative",
+      "source_type": "clean_room_synthetic",
+      "summary": "Standalone EMF claim on HK$2M spend (raw HK$500k at 1:3) is capped at HK$100k per application (and bounded by HK$1M cumulative ceiling).",
+      "tool": "hk_sme_grant_bud_eval",
+      "input": {
+        "programme": "emf_standalone",
+        "application_date": "2026-07-05",
+        "activity_completion_date": "2026-06-30",
+        "eligible_spend_cents": 200000000,
+        "emf_prior_cumulative_grant_cents": 92000000
+      },
+      "expect": {
+        "regime_applied": "emf_transitional_post_merger_claim",
+        "eligible": true,
+        "per_app_cap_cents": 10000000,
+        "raw_matched_grant_cents": 50000000,
+        "remaining_emf_cents": 8000000,
+        "emf_claim_deadline_date": "2026-08-29",
+        "approved_grant_cents": 8000000,
+        "initial_payment_cents": 1600000
+      }
+    },
+    {
+      "id": "hkpc_bud_14_emf_60d_claim_window_expired",
+      "source_type": "clean_room_synthetic",
+      "summary": "Standalone EMF transitional claim filed 61 calendar days after 2026-06-30 completion (2026-08-30) is rejected.",
+      "tool": "hk_sme_grant_bud_eval",
+      "input": {
+        "programme": "emf_standalone",
+        "application_date": "2026-08-30",
+        "activity_completion_date": "2026-06-30",
+        "eligible_spend_cents": 40000000
+      },
+      "expect": {
+        "eligible": false,
+        "sunset_blocked": false,
+        "emf_claim_deadline_date": "2026-08-29",
+        "ineligibility_reasons": ["emf_claim_window_60d_expired"],
         "approved_grant_cents": 0
       }
     }

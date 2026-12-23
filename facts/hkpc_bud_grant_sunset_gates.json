@@ -35,10 +35,13 @@
   "easy_bud_cooldown_months": 3,
   "easy_bud_audit_fee_cap_cents": 500000,
   "general_audit_fee_cap_cents": 1000000,
+  "emf_per_app_cap_cents": 10000000,
+  "emf_cumulative_cap_cents": 100000000,
+  "emf_claim_window_calendar_days": 60,
   "economies_pre_2026_06_15": 40,
   "economies_from_2026_06_15": 48,
   "procurement_tier1_max_cents": 500000,
   "procurement_tier2_max_cents": 5000000,
   "procurement_tier3_max_cents": 30000000,
-  "procurement_tier4_max_cents": 140000000
+  "procurement_tier4_max_cents": 136000000
 }

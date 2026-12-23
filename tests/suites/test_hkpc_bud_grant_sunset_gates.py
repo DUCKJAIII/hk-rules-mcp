@@ -31,7 +31,11 @@ def test_tvp_and_emf_date_cutoff_sweeps() -> None:
     r_pre = execute_tool("hk_sme_grant_bud_eval", {"programme": "tvp", "application_date": "2024-12-31", "eligible_spend_cents": 100000})
     r_post = execute_tool("hk_sme_grant_bud_eval", {"programme": "tvp", "application_date": "2025-01-01", "eligible_spend_cents": 100000})
     assert r_pre["sunset_blocked"] is False and r_pre["eligible"] is True
+    assert r_pre["verification_tier"] == "tier1_official_vectors"
+    assert r_pre["matching_ratio_label"] == "legacy_unmodeled_pre_closure"
     assert r_post["sunset_blocked"] is True and r_post["eligible"] is False
+    assert r_post["verification_tier"] == "tier3_lean4_proved"
+    assert r_post["matching_ratio_label"] == "closed"
 
     # EMF: activity completion 2026-06-30 allowed, 2026-07-01 blocked
     e_pre = execute_tool(
@@ -44,6 +48,27 @@ def test_tvp_and_emf_date_cutoff_sweeps() -> None:
     )
     assert e_pre["eligible"] is True and e_pre["sunset_blocked"] is False and e_pre["approved_grant_cents"] == 1000000
     assert e_post["eligible"] is False and e_post["sunset_blocked"] is True and e_post["approved_grant_cents"] == 0
+
+
+    # EMF > HK$400k spend capped at HK$100k per application
+    e_cap = execute_tool(
+        "hk_sme_grant_bud_eval",
+        {"programme": "emf_standalone", "application_date": "2026-07-05", "activity_completion_date": "2026-06-30", "eligible_spend_cents": 200000000},
+    )
+    assert e_cap["eligible"] is True and e_cap["raw_matched_grant_cents"] == 50000000 and e_cap["approved_grant_cents"] == 10000000
+    assert e_cap["per_app_cap_cents"] == 10000000
+
+    # EMF 60-day claim window boundary (2026-06-30 + 60d = 2026-08-29 allowed, 2026-08-30 expired)
+    e_d60 = execute_tool(
+        "hk_sme_grant_bud_eval",
+        {"programme": "emf_standalone", "application_date": "2026-08-29", "activity_completion_date": "2026-06-30", "eligible_spend_cents": 4000000},
+    )
+    e_d61 = execute_tool(
+        "hk_sme_grant_bud_eval",
+        {"programme": "emf_standalone", "application_date": "2026-08-30", "activity_completion_date": "2026-06-30", "eligible_spend_cents": 4000000},
+    )
+    assert e_d60["eligible"] is True and e_d60["emf_claim_deadline_date"] == "2026-08-29"
+    assert e_d61["eligible"] is False and "emf_claim_window_60d_expired" in e_d61["ineligibility_reasons"]
 
 
 def test_matching_ratio_and_easy_bud_cap_cutoffs() -> None:
@@ -64,19 +89,19 @@ def test_matching_ratio_and_easy_bud_cap_cutoffs() -> None:
 
 def test_procurement_tier_cliffs_and_monotonicity() -> None:
     cliffs = [
-        (0, "up_to_5k", 1, False),
-        (499999, "up_to_5k", 1, False),
-        (500000, "up_to_5k", 1, False),
+        (0, "up_to_5k", 0, False),
+        (499999, "up_to_5k", 0, False),
+        (500000, "up_to_5k", 0, False),
         (500001, "over_5k_to_50k", 2, False),
         (4999999, "over_5k_to_50k", 2, False),
         (5000000, "over_5k_to_50k", 2, False),
         (5000001, "over_50k_to_300k", 3, False),
         (29999999, "over_50k_to_300k", 3, False),
         (30000000, "over_50k_to_300k", 3, False),
-        (30000001, "over_300k_to_1_4m", 5, False),
-        (139999999, "over_300k_to_1_4m", 5, False),
-        (140000000, "over_300k_to_1_4m", 5, False),
-        (140000001, "open_tender", 5, True),
+        (30000001, "over_300k_to_1_36m", 5, False),
+        (135999999, "over_300k_to_1_36m", 5, False),
+        (136000000, "over_300k_to_1_36m", 5, False),
+        (136000001, "open_tender", 5, True),
     ]
     prev_q = 0
     for val, exp_tier, exp_q, exp_tender in cliffs:
@@ -153,6 +178,7 @@ def test_schedule_coverage_guard_past_2027_03_31() -> None:
         {"programme": "bud_general", "application_date": "2026-08-01", "eligible_spend_cents": 100, "extra_key": 1},
         {"programme": "bud_general", "application_date": "2026-13-01", "eligible_spend_cents": 100},
         {"programme": "bud_general", "application_date": "2026-08-01", "eligible_spend_cents": 100, "has_valid_br": "yes"},
+        {"programme": "emf_standalone", "application_date": "2026-07-05", "eligible_spend_cents": 100, "emf_prior_cumulative_grant_cents": -1},
     ],
 )
 def test_http_422_validation(bad_payload: dict[str, Any]) -> None:

@@ -44,6 +44,8 @@ PARITY_FIELDS: tuple[str, ...] = (
     "remaining_lifetime_cents",
     "remaining_ecom_cents",
     "remaining_ip_cents",
+    "remaining_emf_cents",
+    "emf_claim_deadline_date",
     "approved_grant_cents",
     "initial_payment_cents",
     "enterprise_cash_cents",
@@ -94,6 +96,7 @@ def _to_cli_args(inp: dict[str, Any]) -> list[str]:
         str(inp.get("cumulative_ecom_used_cents", 0)),
         str(inp.get("ip_spend_cents", 0)),
         str(inp.get("cumulative_ip_used_cents", 0)),
+        str(inp.get("emf_prior_cumulative_grant_cents", 0)),
         str(inp["prior_easy_bud_submission_date"]) if "prior_easy_bud_submission_date" in inp else "-",
         str(inp["earliest_contract_or_deposit_date"]) if "earliest_contract_or_deposit_date" in inp else "-",
         str(inp["activity_completion_date"]) if "activity_completion_date" in inp else "-",
@@ -135,10 +138,12 @@ def test_hkpc_bud_randomized_lean_parity(lean_bin: Path) -> None:
         "2026-06-15",
         "2026-06-30",
         "2026-07-01",
+        "2026-08-29",
+        "2026-08-30",
         "2026-10-15",
         "2027-03-31",
     )
-    proc_vals = (0, 500000, 500001, 5000000, 5000001, 30000000, 30000001, 140000000, 140000001)
+    proc_vals = (0, 500000, 500001, 5000000, 5000001, 30000000, 30000001, 136000000, 136000001)
     for _ in range(40):
         spend = rng.choice((0, 1, 3, 4, 100_000, 40_000_000, 60_000_000, 120_000_000, 400_000_000))
         ip_spend = rng.randint(0, spend)
@@ -157,6 +162,7 @@ def test_hkpc_bud_randomized_lean_parity(lean_bin: Path) -> None:
             "cumulative_ecom_used_cents": rng.choice((0, 50_000_000, 95_000_000, 100_000_000, 110_000_000)),
             "ip_spend_cents": ip_spend,
             "cumulative_ip_used_cents": rng.choice((0, 30_000_000, 58_000_000, 60_000_000, 65_000_000)),
+            "emf_prior_cumulative_grant_cents": rng.choice((0, 50_000_000, 92_000_000, 100_000_000, 105_000_000)),
             "procurement_item_value_cents": rng.choice(proc_vals),
         }
         if rng.random() < 0.5:

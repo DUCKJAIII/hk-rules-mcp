@@ -35,6 +35,7 @@ LEAN_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.HKPC.BudGrantSunset.easy_bud_cooldown_and_next_day_soundness",
     "HKRules.Rules.HKPC.BudGrantSunset.tvp_and_standalone_emf_sunset_soundness",
     "HKRules.Rules.HKPC.BudGrantSunset.bud_ecommerce_and_ip_subcaps_bound",
+    "HKRules.Rules.HKPC.BudGrantSunset.emf_standalone_cap_and_window_bound",
     "HKRules.Rules.HKPC.BudGrantSunset.bud_procurement_quotations_monotone",
 )
 
@@ -133,6 +134,13 @@ _PROPERTIES: dict[str, Any] = {
         "default": 0,
         "description": "Cumulative lifetime IP registration grant used in HK cents (against HK$600,000 sub-cap).",
     },
+    "emf_prior_cumulative_grant_cents": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": MAX_AMOUNT_CENTS,
+        "default": 0,
+        "description": "Prior cumulative standalone EMF grant used in HK cents (against HK$1,000,000 enterprise ceiling).",
+    },
     "prior_easy_bud_submission_date": {
         "type": "string",
         "format": "date",
@@ -200,13 +208,13 @@ def _procurement_tier(value_cents: int, facts: dict[str, Any]) -> tuple[str, int
     t3 = int(facts["procurement_tier3_max_cents"])
     t4 = int(facts["procurement_tier4_max_cents"])
     if value_cents <= t1:
-        return "up_to_5k", 1, False
+        return "up_to_5k", 0, False
     if value_cents <= t2:
         return "over_5k_to_50k", 2, False
     if value_cents <= t3:
         return "over_50k_to_300k", 3, False
     if value_cents <= t4:
-        return "over_300k_to_1_4m", 5, False
+        return "over_300k_to_1_36m", 5, False
     return "open_tender", 5, True
 
 
@@ -233,6 +241,7 @@ def evaluate_bud_grant_sunset(arguments: dict[str, Any]) -> dict[str, Any]:
     cum_ecom = req_int(arguments, "cumulative_ecom_used_cents", default=0, min_val=0, max_val=MAX_AMOUNT_CENTS)
     ip_spend = req_int(arguments, "ip_spend_cents", default=0, min_val=0, max_val=MAX_AMOUNT_CENTS)
     cum_ip = req_int(arguments, "cumulative_ip_used_cents", default=0, min_val=0, max_val=MAX_AMOUNT_CENTS)
+    emf_prior_cum = req_int(arguments, "emf_prior_cumulative_grant_cents", default=0, min_val=0, max_val=MAX_AMOUNT_CENTS)
     proc_val = req_int(arguments, "procurement_item_value_cents", default=0, min_val=0, max_val=MAX_AMOUNT_CENTS)
 
     if ip_spend > eligible_spend:
@@ -277,15 +286,22 @@ def evaluate_bud_grant_sunset(arguments: dict[str, Any]) -> dict[str, Any]:
 
     sunset_blocked = False
     stale_warning: str | None = None
+    verification_tier = "tier3_lean4_proved"
+    emf_claim_deadline: str | None = None
+
+    emf_per_app_cap = int(facts["emf_per_app_cap_cents"])
+    emf_cum_cap = int(facts["emf_cumulative_cap_cents"])
+    emf_window_days = int(facts["emf_claim_window_calendar_days"])
+    rem_emf = max(0, emf_cum_cap - emf_prior_cum)
 
     if programme == "tvp":
         matching_bps = 0
-        matching_label = "closed"
         initial_pct = 0
         audit_cap = 0
         per_app_cap = 0
         max_duration = 0
         if app_date > tvp_last:
+            matching_label = "closed"
             sunset_blocked = True
             reasons.append("tvp_permanently_closed_2024_12_31")
             regime = "tvp_permanently_closed"
@@ -294,12 +310,19 @@ def evaluate_bud_grant_sunset(arguments: dict[str, Any]) -> dict[str, Any]:
                 "Do not recommend new TVP submissions."
             )
         else:
+            matching_label = "legacy_unmodeled_pre_closure"
             regime = "tvp_pre_closure_legacy"
+            verification_tier = "tier1_official_vectors"
     elif programme == "emf_standalone":
         audit_cap = 0
-        per_app_cap = 0
+        per_app_cap = emf_per_app_cap
         max_duration = 0
         eff_act_date = completion_date if completion_date is not None else app_date
+        if completion_date is not None:
+            claim_deadline_dt = completion_date + dt.timedelta(days=emf_window_days)
+            emf_claim_deadline = claim_deadline_dt.isoformat()
+            if app_date > claim_deadline_dt and eff_act_date <= emf_last_act:
+                reasons.append("emf_claim_window_60d_expired")
         if eff_act_date > emf_last_act:
             sunset_blocked = True
             reasons.append("emf_consolidated_into_bud_2026_07_01")
@@ -388,7 +411,7 @@ def evaluate_bud_grant_sunset(arguments: dict[str, Any]) -> dict[str, Any]:
     elif programme == "tvp":
         approved_grant = 0
     elif programme == "emf_standalone":
-        approved_grant = raw_matched_grant
+        approved_grant = min(raw_matched_grant, per_app_cap, rem_emf)
     else:
         approved_grant = min(
             effective_raw_grant,
@@ -412,7 +435,7 @@ def evaluate_bud_grant_sunset(arguments: dict[str, Any]) -> dict[str, Any]:
     res: dict[str, Any] = {
         "ok": True,
         "rule_id": RULE_ID,
-        "verification_tier": "tier3_lean4_proved",
+        "verification_tier": verification_tier,
         "regime_applied": regime,
         "programme": programme,
         "application_date": app_date.isoformat(),
@@ -436,6 +459,8 @@ def evaluate_bud_grant_sunset(arguments: dict[str, Any]) -> dict[str, Any]:
         "remaining_lifetime_cents": rem_lifetime,
         "remaining_ecom_cents": rem_ecom,
         "remaining_ip_cents": rem_ip,
+        "remaining_emf_cents": rem_emf,
+        "emf_claim_deadline_date": emf_claim_deadline,
         "approved_grant_cents": approved_grant,
         "initial_payment_cents": initial_payment_cents,
         "enterprise_cash_cents": enterprise_cash_cents,

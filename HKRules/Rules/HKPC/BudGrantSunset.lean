@@ -12,8 +12,10 @@
   - 2026-07-01: Standalone EMF consolidated into BUD Fund
                 (transitional claims only for activities completed on or before 2026-06-30)
 
-  Every exported theorem is stated about `evalBudGrant`, the function invoked by
-  the `hk-rules hkpc-bud-grant` CLI command.
+  The `evalBudGrant` evaluator backs the `hk-rules hkpc-bud-grant` CLI command;
+  the soundness and cap theorems quantify over `evalBudGrant`, while the matching-rate,
+  initial-payment, Easy BUD expansion, and procurement monotonicity theorems state
+  properties directly over the underlying statutory schedule functions.
 -/
 
 import HKRules.Kernel.EffectiveDate
@@ -57,13 +59,17 @@ def easyBudCooldownMonths : Nat := 3
 def easyBudAuditFeeCapCents : Nat := 500000
 def generalAuditFeeCapCents : Nat := 1000000
 
+def emfPerAppCapCents : Nat := 10000000
+def emfCumulativeCapCents : Nat := 100000000
+def emfClaimWindowDays : Nat := 60
+
 def economiesPre2026 : Nat := 40
 def economiesFrom2026 : Nat := 48
 
 def procTier1MaxCents : Nat := 500000
 def procTier2MaxCents : Nat := 5000000
 def procTier3MaxCents : Nat := 30000000
-def procTier4MaxCents : Nat := 140000000
+def procTier4MaxCents : Nat := 136000000
 
 /-! ## Types -/
 
@@ -96,15 +102,27 @@ def addMonthsClamped (d : YMD) (months : Nat) : YMD :=
   let maxD := daysInMonth y m
   { year := y, month := m, day := Nat.min d.day maxD }
 
+def nextDay (d : YMD) : YMD :=
+  if d.day < daysInMonth d.year d.month then
+    { year := d.year, month := d.month, day := d.day + 1 }
+  else if d.month < 12 then
+    { year := d.year, month := d.month + 1, day := 1 }
+  else
+    { year := d.year + 1, month := 1, day := 1 }
+
+def addDays (d : YMD) : Nat → YMD
+  | 0 => d
+  | n + 1 => addDays (nextDay d) n
+
 def procurementTier (valueCents : Nat) : String × Nat × Bool :=
   if valueCents ≤ procTier1MaxCents then
-    ("up_to_5k", 1, false)
+    ("up_to_5k", 0, false)
   else if valueCents ≤ procTier2MaxCents then
     ("over_5k_to_50k", 2, false)
   else if valueCents ≤ procTier3MaxCents then
     ("over_50k_to_300k", 3, false)
   else if valueCents ≤ procTier4MaxCents then
-    ("over_300k_to_1_4m", 5, false)
+    ("over_300k_to_1_36m", 5, false)
   else
     ("open_tender", 5, true)
 
@@ -130,6 +148,7 @@ structure BudGrantInput where
   cumulativeEcomUsedCents : Nat := 0
   ipSpendCents : Nat := 0
   cumulativeIpUsedCents : Nat := 0
+  emfPriorCumulativeGrantCents : Nat := 0
   priorEasyBudSubmissionDate : Option YMD := none
   earliestContractOrDepositDate : Option YMD := none
   activityCompletionDate : Option YMD := none
@@ -160,6 +179,8 @@ structure BudGrantResult where
   remainingLifetimeCents : Nat
   remainingEcomCents : Nat
   remainingIpCents : Nat
+  remainingEmfCents : Nat
+  emfClaimDeadlineDate : Option YMD
   approvedGrantCents : Nat
   initialPaymentCents : Nat
   enterpriseCashCents : Nat
@@ -176,8 +197,13 @@ def matchingBpsFor (p : Programme) (appDate : YMD) : Nat :=
 
 def matchingLabelFor (p : Programme) (appDate : YMD) : String :=
   match p with
-  | .tvp => "closed"
+  | .tvp => if tvpLastDate.toKey < appDate.toKey then "closed" else "legacy_unmodeled_pre_closure"
   | _ => if match1to3Date.toKey ≤ appDate.toKey then "1:3" else "1:1"
+
+def verificationTierFor (p : Programme) (appDate : YMD) : String :=
+  match p with
+  | .tvp => if tvpLastDate.toKey < appDate.toKey then "tier3_lean4_proved" else "tier1_official_vectors"
+  | _ => "tier3_lean4_proved"
 
 def initialPctFor (p : Programme) (appDate : YMD) : Nat :=
   match p with
@@ -199,7 +225,7 @@ def perAppCapFor (p : Programme) (appDate : YMD) : Nat :=
     if easyBud150kDate.toKey ≤ appDate.toKey then easyBudCapFrom2026Cents else easyBudCapPre2026Cents
   | .budGeneral => generalBudCapCents
   | .budEcommerceEasy => ecomPerAppCapCents
-  | .emfStandalone => 0
+  | .emfStandalone => emfPerAppCapCents
   | .tvp => 0
 
 def maxDurationFor (p : Programme) : Nat :=
@@ -216,12 +242,12 @@ def economiesCountFor (appDate : YMD) : Nat :=
 def approvedGrantFor
     (eligible : Bool)
     (prog : Programme)
-    (effRaw perAppCap remConcurrent remLifetime remEcom rawMatched : Nat) : Nat :=
+    (effRaw perAppCap remConcurrent remLifetime remEcom remEmf rawMatched : Nat) : Nat :=
   if !eligible then 0
   else
     match prog with
     | .tvp => 0
-    | .emfStandalone => rawMatched
+    | .emfStandalone => Nat.min (Nat.min rawMatched perAppCap) remEmf
     | .budEcommerceEasy =>
       Nat.min (Nat.min (Nat.min (Nat.min effRaw perAppCap) remConcurrent) remLifetime) remEcom
     | _ =>
@@ -244,14 +270,21 @@ def BudGrantInput.receipt (inp : BudGrantInput) : BudGrantResult :=
       else
         ([], false, "tvp_pre_closure_legacy")
     | .emfStandalone =>
+      let dlR := match inp.activityCompletionDate with
+        | some cd =>
+          let dl := addDays cd emfClaimWindowDays
+          if dl.toKey < inp.applicationDate.toKey && effActDate.toKey ≤ emfLastActivityDate.toKey then
+            ["emf_claim_window_60d_expired"]
+          else []
+        | none => []
       if emfLastActivityDate.toKey < effActDate.toKey then
-        (["emf_consolidated_into_bud_2026_07_01"], true, "emf_consolidated_closed")
+        (dlR ++ ["emf_consolidated_into_bud_2026_07_01"], true, "emf_consolidated_closed")
       else if isPostEmfMerger then
-        ([], false, "emf_transitional_post_merger_claim")
+        (dlR, false, "emf_transitional_post_merger_claim")
       else if isPost1to3 then
-        ([], false, "emf_1to3_matching_2025")
+        (dlR, false, "emf_1to3_matching_2025")
       else
-        ([], false, "emf_legacy_1to1_matching")
+        (dlR, false, "emf_legacy_1to1_matching")
     | .easyBud =>
       let durR := if maxDurationFor .easyBud < inp.projectDurationMonths then ["project_duration_exceeds_track_limit"] else []
       let cdR := match inp.priorEasyBudSubmissionDate with
@@ -293,6 +326,11 @@ def BudGrantInput.receipt (inp : BudGrantInput) : BudGrantResult :=
   let remLifetime := lifetimeCapCents - inp.cumulativeBudUsedCents
   let remEcom := ecomLifetimeCapCents - inp.cumulativeEcomUsedCents
   let remIp := ipLifetimeCapCents - inp.cumulativeIpUsedCents
+  let remEmf := emfCumulativeCapCents - inp.emfPriorCumulativeGrantCents
+  let emfDl :=
+    match inp.programme, inp.activityCompletionDate with
+    | .emfStandalone, some cd => some (addDays cd emfClaimWindowDays)
+    | _, _ => none
   let cappedAud := Nat.min inp.auditFeeCents audCap
   let totalElig := inp.eligibleSpendCents + cappedAud
   let rawMatched := (totalElig * mBps) / bpsScale
@@ -302,7 +340,7 @@ def BudGrantInput.receipt (inp : BudGrantInput) : BudGrantResult :=
   let ipExcess := ipRaw - ipCapped
   let effRaw := rawMatched - ipExcess
   let approved :=
-    approvedGrantFor eligible inp.programme effRaw perAppCap remConcurrent remLifetime remEcom rawMatched
+    approvedGrantFor eligible inp.programme effRaw perAppCap remConcurrent remLifetime remEcom remEmf rawMatched
   let initPay := (approved * initPct) / 100
   let entCash := totalElig - approved
   let nextCd := inp.priorEasyBudSubmissionDate.map (fun pd => addMonthsClamped pd easyBudCooldownMonths)
@@ -331,6 +369,8 @@ def BudGrantInput.receipt (inp : BudGrantInput) : BudGrantResult :=
     remainingLifetimeCents := remLifetime
     remainingEcomCents := remEcom
     remainingIpCents := remIp
+    remainingEmfCents := remEmf
+    emfClaimDeadlineDate := emfDl
     approvedGrantCents := approved
     initialPaymentCents := initPay
     enterpriseCashCents := entCash
@@ -379,12 +419,12 @@ private theorem min4_le (a b c d : Nat) :
 
 private theorem approvedGrantFor_bud_bounds
     (eligible : Bool) (prog : Programme)
-    (effRaw perAppCap remConcurrent remLifetime remEcom rawMatched : Nat)
+    (effRaw perAppCap remConcurrent remLifetime remEcom remEmf rawMatched : Nat)
     (hBud : prog.isBud = true) :
-    approvedGrantFor eligible prog effRaw perAppCap remConcurrent remLifetime remEcom rawMatched ≤ effRaw ∧
-      approvedGrantFor eligible prog effRaw perAppCap remConcurrent remLifetime remEcom rawMatched ≤ perAppCap ∧
-      approvedGrantFor eligible prog effRaw perAppCap remConcurrent remLifetime remEcom rawMatched ≤ remConcurrent ∧
-      approvedGrantFor eligible prog effRaw perAppCap remConcurrent remLifetime remEcom rawMatched ≤ remLifetime := by
+    approvedGrantFor eligible prog effRaw perAppCap remConcurrent remLifetime remEcom remEmf rawMatched ≤ effRaw ∧
+      approvedGrantFor eligible prog effRaw perAppCap remConcurrent remLifetime remEcom remEmf rawMatched ≤ perAppCap ∧
+      approvedGrantFor eligible prog effRaw perAppCap remConcurrent remLifetime remEcom remEmf rawMatched ≤ remConcurrent ∧
+      approvedGrantFor eligible prog effRaw perAppCap remConcurrent remLifetime remEcom remEmf rawMatched ≤ remLifetime := by
   unfold approvedGrantFor
   cases eligible
   · exact ⟨Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, Nat.zero_le _⟩
@@ -399,12 +439,22 @@ private theorem approvedGrantFor_bud_bounds
 
 private theorem approvedGrantFor_ecom_bound
     (eligible : Bool)
-    (effRaw perAppCap remConcurrent remLifetime remEcom rawMatched : Nat) :
-    approvedGrantFor eligible .budEcommerceEasy effRaw perAppCap remConcurrent remLifetime remEcom rawMatched ≤ remEcom := by
+    (effRaw perAppCap remConcurrent remLifetime remEcom remEmf rawMatched : Nat) :
+    approvedGrantFor eligible .budEcommerceEasy effRaw perAppCap remConcurrent remLifetime remEcom remEmf rawMatched ≤ remEcom := by
   unfold approvedGrantFor
   cases eligible
   · exact Nat.zero_le _
   · exact Nat.min_le_right _ _
+
+private theorem approvedGrantFor_emf_bound
+    (eligible : Bool)
+    (effRaw perAppCap remConcurrent remLifetime remEcom remEmf rawMatched : Nat) :
+    approvedGrantFor eligible .emfStandalone effRaw perAppCap remConcurrent remLifetime remEcom remEmf rawMatched ≤ perAppCap ∧
+      approvedGrantFor eligible .emfStandalone effRaw perAppCap remConcurrent remLifetime remEcom remEmf rawMatched ≤ remEmf := by
+  unfold approvedGrantFor
+  cases eligible
+  · exact ⟨Nat.zero_le _, Nat.zero_le _⟩
+  · exact ⟨Nat.min_le_right _ _ |> fun h => Nat.le_trans (Nat.min_le_left _ _) h, Nat.min_le_right _ _⟩
 
 private theorem mul_2500_div_10000 (n : Nat) : (n * newMatchingBps) / bpsScale = n / 4 := by
   unfold newMatchingBps bpsScale
@@ -435,13 +485,13 @@ theorem bud_grant_four_cap_upper_bound
       approvedGrantFor inp.receipt.eligible inp.programme
         (inp.receipt.rawMatchedGrantCents - (inp.receipt.ipRawGrantCents - inp.receipt.ipGrantCappedCents))
         inp.receipt.perAppCapCents inp.receipt.remainingConcurrentCents
-        inp.receipt.remainingLifetimeCents inp.receipt.remainingEcomCents
+        inp.receipt.remainingLifetimeCents inp.receipt.remainingEcomCents inp.receipt.remainingEmfCents
         inp.receipt.rawMatchedGrantCents := rfl
   have hm := approvedGrantFor_bud_bounds
     inp.receipt.eligible inp.programme
     (inp.receipt.rawMatchedGrantCents - (inp.receipt.ipRawGrantCents - inp.receipt.ipGrantCappedCents))
     inp.receipt.perAppCapCents inp.receipt.remainingConcurrentCents
-    inp.receipt.remainingLifetimeCents inp.receipt.remainingEcomCents
+    inp.receipt.remainingLifetimeCents inp.receipt.remainingEcomCents inp.receipt.remainingEmfCents
     inp.receipt.rawMatchedGrantCents hBud
   have hRaw : inp.receipt.rawMatchedGrantCents = inp.receipt.totalEligibleSpendCents / 4 := by
     have : inp.receipt.rawMatchedGrantCents =
@@ -533,16 +583,61 @@ theorem bud_ecommerce_and_ip_subcaps_bound
         approvedGrantFor inp.receipt.eligible .budEcommerceEasy
           (inp.receipt.rawMatchedGrantCents - (inp.receipt.ipRawGrantCents - inp.receipt.ipGrantCappedCents))
           inp.receipt.perAppCapCents inp.receipt.remainingConcurrentCents
-          inp.receipt.remainingLifetimeCents inp.receipt.remainingEcomCents
+          inp.receipt.remainingLifetimeCents inp.receipt.remainingEcomCents inp.receipt.remainingEmfCents
           inp.receipt.rawMatchedGrantCents := by
       unfold BudGrantInput.receipt
       simp [hEcom]
     rw [hApp]
-    exact approvedGrantFor_ecom_bound _ _ _ _ _ _ _
+    exact approvedGrantFor_ecom_bound _ _ _ _ _ _ _ _
   · unfold BudGrantInput.receipt
     exact Nat.min_le_right _ _
 
-/-- Required independent quotation counts (1, 2, 3, 5, 5), procurement tier rank (1..5),
+/-- Standalone EMF approved grants never exceed the HK$100,000 per-application cap or
+    remaining HK$1,000,000 cumulative cap, and claims filed more than 60 calendar days
+    after activity completion evaluate to `eligible = false` and `approvedGrantCents = 0`. -/
+theorem emf_standalone_cap_and_window_bound
+    (inp : BudGrantInput) (r : BudGrantResult)
+    (h : evalBudGrant inp = .ok r)
+    (hEmf : inp.programme = .emfStandalone) :
+    r.approvedGrantCents ≤ emfPerAppCapCents ∧
+      r.approvedGrantCents ≤ r.remainingEmfCents ∧
+      (∀ cd, inp.activityCompletionDate = some cd →
+        cd.toKey ≤ emfLastActivityDate.toKey →
+        (addDays cd emfClaimWindowDays).toKey < inp.applicationDate.toKey →
+        r.eligible = false ∧ r.approvedGrantCents = 0) := by
+  obtain ⟨_, rfl⟩ := (eval_ok_iff inp r).mp h
+  have hCap : inp.receipt.perAppCapCents = emfPerAppCapCents := by
+    unfold BudGrantInput.receipt
+    simp [hEmf, perAppCapFor]
+  have hApp : inp.receipt.approvedGrantCents =
+      approvedGrantFor inp.receipt.eligible .emfStandalone
+        (inp.receipt.rawMatchedGrantCents - (inp.receipt.ipRawGrantCents - inp.receipt.ipGrantCappedCents))
+        inp.receipt.perAppCapCents inp.receipt.remainingConcurrentCents
+        inp.receipt.remainingLifetimeCents inp.receipt.remainingEcomCents inp.receipt.remainingEmfCents
+        inp.receipt.rawMatchedGrantCents := by
+    unfold BudGrantInput.receipt
+    simp [hEmf]
+  have hb := approvedGrantFor_emf_bound
+    inp.receipt.eligible
+    (inp.receipt.rawMatchedGrantCents - (inp.receipt.ipRawGrantCents - inp.receipt.ipGrantCappedCents))
+    inp.receipt.perAppCapCents inp.receipt.remainingConcurrentCents
+    inp.receipt.remainingLifetimeCents inp.receipt.remainingEcomCents inp.receipt.remainingEmfCents
+    inp.receipt.rawMatchedGrantCents
+  refine ⟨?_, ?_, ?_⟩
+  · rw [hApp, ← hCap]; exact hb.1
+  · rw [hApp]; exact hb.2
+  · intro cd hCd hLe hLate
+    unfold BudGrantInput.receipt
+    simp only [hEmf, hCd, Option.getD_some, hLe, hLate, decide_true, Bool.and_true, ite_true]
+    have hNotGt : ¬ (emfLastActivityDate.toKey < cd.toKey) := Nat.not_lt.mpr hLe
+    simp only [hNotGt, ite_false]
+    by_cases h1 : emfMergerDate.toKey ≤ inp.applicationDate.toKey
+    · simp [h1, approvedGrantFor]
+    · by_cases h2 : match1to3Date.toKey ≤ inp.applicationDate.toKey
+      · simp [h1, h2, approvedGrantFor]
+      · simp [h1, h2, approvedGrantFor]
+
+/-- Required independent quotation counts (0, 2, 3, 5, 5), procurement tier rank (1..5),
     and open-tender requirement are monotone non-decreasing in item procurement value. -/
 theorem bud_procurement_quotations_monotone (v1 v2 : Nat) (hLe : v1 ≤ v2) :
     (procurementTier v1).2.1 ≤ (procurementTier v2).2.1 ∧
@@ -561,6 +656,7 @@ def budGrantLeanTheorems : List String := [
   "HKRules.Rules.HKPC.BudGrantSunset.easy_bud_cooldown_and_next_day_soundness",
   "HKRules.Rules.HKPC.BudGrantSunset.tvp_and_standalone_emf_sunset_soundness",
   "HKRules.Rules.HKPC.BudGrantSunset.bud_ecommerce_and_ip_subcaps_bound",
+  "HKRules.Rules.HKPC.BudGrantSunset.emf_standalone_cap_and_window_bound",
   "HKRules.Rules.HKPC.BudGrantSunset.bud_procurement_quotations_monotone"
 ]
 
@@ -603,7 +699,7 @@ private def jOptIso : Option YMD → String
 
 def evalBudGrantCli (args : List String) : Except String String := do
   match args with
-  | [progS, appS, spendS, audS, brS, listedS, hkOpsS, durS, actBudS, cumBudS, cumProjS, cumEcomS, ipSpendS, cumIpS, priorEasyS, contractS, compS, procS] =>
+  | [progS, appS, spendS, audS, brS, listedS, hkOpsS, durS, actBudS, cumBudS, cumProjS, cumEcomS, ipSpendS, cumIpS, emfCumS, priorEasyS, contractS, compS, procS] =>
     let inp : BudGrantInput := {
       programme := ← parseProgrammeStrict progS
       applicationDate := ← parseIsoStrict "application_date" appS
@@ -619,6 +715,7 @@ def evalBudGrantCli (args : List String) : Except String String := do
       cumulativeEcomUsedCents := ← parseNatStrict "cumulative_ecom_used_cents" cumEcomS
       ipSpendCents := ← parseNatStrict "ip_spend_cents" ipSpendS
       cumulativeIpUsedCents := ← parseNatStrict "cumulative_ip_used_cents" cumIpS
+      emfPriorCumulativeGrantCents := ← parseNatStrict "emf_prior_cumulative_grant_cents" emfCumS
       priorEasyBudSubmissionDate := ← parseOptIsoStrict "prior_easy_bud_submission_date" priorEasyS
       earliestContractOrDepositDate := ← parseOptIsoStrict "earliest_contract_or_deposit_date" contractS
       activityCompletionDate := ← parseOptIsoStrict "activity_completion_date" compS
@@ -628,7 +725,7 @@ def evalBudGrantCli (args : List String) : Except String String := do
     return jObj [
       ("ok", jBool true),
       ("rule_id", jStr "hk_statutes.hkpc.bud_grant_sunset_gates"),
-      ("verification_tier", jStr "tier3_lean4_proved"),
+      ("verification_tier", jStr (verificationTierFor r.programme r.applicationDate)),
       ("regime_applied", jStr r.regimeApplied),
       ("programme", jStr r.programme.toSlug),
       ("application_date", jStr r.applicationDate.toISO),
@@ -652,6 +749,8 @@ def evalBudGrantCli (args : List String) : Except String String := do
       ("remaining_lifetime_cents", jNat r.remainingLifetimeCents),
       ("remaining_ecom_cents", jNat r.remainingEcomCents),
       ("remaining_ip_cents", jNat r.remainingIpCents),
+      ("remaining_emf_cents", jNat r.remainingEmfCents),
+      ("emf_claim_deadline_date", jOptIso r.emfClaimDeadlineDate),
       ("approved_grant_cents", jNat r.approvedGrantCents),
       ("initial_payment_cents", jNat r.initialPaymentCents),
       ("enterprise_cash_cents", jNat r.enterpriseCashCents),
@@ -662,7 +761,7 @@ def evalBudGrantCli (args : List String) : Except String String := do
       ("lean_theorems", jArr (budGrantLeanTheorems.map jStr))
     ]
   | _ =>
-    .error "Usage: hk-rules hkpc-bud-grant <programme> <app_date> <spend> <audit> <has_br> <is_listed> <hk_ops> <dur_m> <active_bud> <cum_bud> <cum_proj> <cum_ecom> <ip_spend> <cum_ip> <prior_easy|-> <contract|-> <completion|-> <proc_val>"
+    .error "Usage: hk-rules hkpc-bud-grant <programme> <app_date> <spend> <audit> <has_br> <is_listed> <hk_ops> <dur_m> <active_bud> <cum_bud> <cum_proj> <cum_ecom> <ip_spend> <cum_ip> <emf_cum> <prior_easy|-> <contract|-> <completion|-> <proc_val>"
 
 private def runBudGrantCli (args : List String) : IO UInt32 := do
   match evalBudGrantCli args with
