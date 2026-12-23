@@ -399,7 +399,7 @@ def eval_cap652_cispo(
     anb_deadline, anb_skipped = _advance_working_days(adj_anchor, anb_wd, holidays, years_checked)
     det_work_days = base_det_wd + agreed_extension_working_days
     det_deadline, det_skipped = _advance_working_days(
-        adj_anchor, det_work_days, holidays, years_checked
+        anb_deadline, det_work_days, holidays, years_checked
     )
 
     det_anchor = (

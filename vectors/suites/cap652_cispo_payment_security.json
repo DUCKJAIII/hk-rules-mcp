@@ -28,9 +28,9 @@
         "adjudication_initiation_deadline_date": "2026-08-27",
         "anb_appointment_deadline_date": "2026-09-07",
         "adjudication_determination_working_days": 55,
-        "adjudication_determination_deadline_date": "2026-11-16",
-        "adjudicated_amount_payment_deadline_date": "2026-12-16",
-        "set_aside_application_deadline_date": "2026-11-30",
+        "adjudication_determination_deadline_date": "2026-11-25",
+        "adjudicated_amount_payment_deadline_date": "2026-12-25",
+        "set_aside_application_deadline_date": "2026-12-09",
         "earliest_suspension_date": "2026-08-06",
         "holiday_coverage_complete": true
       }
@@ -157,7 +157,7 @@
     {
       "id": "cap652_cispo_synth_07_easter_adjudication_and_invalid_dual_notice",
       "source_type": "clean_room_synthetic",
-      "summary": "Notice on Thu 2026-04-02 skips Easter/Ching Ming holidays for 7wd ANB (2026-04-16), 60wd determination (2026-07-06), and 5wd suspension (2026-04-14); missing site owner invalidates notice.",
+      "summary": "Notice on Thu 2026-04-02 skips Easter/Ching Ming holidays for 7wd ANB (2026-04-16), 60wd determination from ANB (2026-07-15), and 5wd suspension (2026-04-14); missing site owner invalidates notice.",
       "tool": "hk_cap652_cispo_eval",
       "input": {
         "main_contract_date": "2025-11-01",
@@ -184,7 +184,7 @@
           "2026-04-12"
         ],
         "adjudication_determination_working_days": 60,
-        "adjudication_determination_deadline_date": "2026-07-06",
+        "adjudication_determination_deadline_date": "2026-07-15",
         "adjudicated_amount_payment_deadline_date": "2026-08-14",
         "set_aside_application_deadline_date": "2026-07-29",
         "suspension_notice_valid": false,

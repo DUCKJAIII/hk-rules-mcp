@@ -225,7 +225,7 @@ def evalCispo (inp : CispoInput) (holidayDays : List Nat) : CispoResult :=
 
   let (anbDueDay, anbSkipped) := advanceWorkingDays holidayDays adjAnchorDay anbAppointmentWorkingDays
   let detWorkDays := baseDeterminationWorkingDays + inp.agreedExtensionWorkingDays
-  let (detDueDay, detSkipped) := advanceWorkingDays holidayDays adjAnchorDay detWorkDays
+  let (detDueDay, detSkipped) := advanceWorkingDays holidayDays anbDueDay detWorkDays
 
   let detAnchorDay :=
     match inp.adjudicationDeterminationDate? with
@@ -671,9 +671,10 @@ theorem cispo_no_response_bars_setoff (inp : CispoInput) (hols : List Nat)
     simp [hApplies] at hUntimely ⊢
     exact hUntimely
 
-/-- Exact working-day clock accounting: ANB appointment (7wd), adjudication determination (55wd +
-    agreed extension), and suspension notice (5wd) each strictly advance past their anchor day,
-    land on a HK working day, skip only non-working days, and satisfy
+/-- Exact working-day clock accounting: ANB appointment (7wd from adjudication anchor), adjudication
+    determination (55wd + agreed extension from ANB appointment deadline), and suspension notice
+    (5wd from suspension anchor) each strictly advance past their anchor day, land on a HK working
+    day, skip only non-working days, and satisfy
     `deadlineDay = anchorDay + windowWorkingDays + skippedDays.length`. -/
 theorem cispo_working_day_clock_accounting (inp : CispoInput) (hols : List Nat) :
     let r := evalCispo inp hols
@@ -681,10 +682,10 @@ theorem cispo_working_day_clock_accounting (inp : CispoInput) (hols : List Nat) 
       isWorkingDay hols r.anbAppointmentDeadlineDay = true ∧
       (∀ z ∈ r.anbSkippedDays, isWorkingDay hols z = false) ∧
       r.anbAppointmentDeadlineDay = r.adjudicationAnchorDay + anbAppointmentWorkingDays + r.anbSkippedDays.length) ∧
-    (r.adjudicationAnchorDay < r.determinationDeadlineDay ∧
+    (r.anbAppointmentDeadlineDay < r.determinationDeadlineDay ∧
       isWorkingDay hols r.determinationDeadlineDay = true ∧
       (∀ z ∈ r.determinationSkippedDays, isWorkingDay hols z = false) ∧
-      r.determinationDeadlineDay = r.adjudicationAnchorDay + r.determinationWorkingDays + r.determinationSkippedDays.length) ∧
+      r.determinationDeadlineDay = r.anbAppointmentDeadlineDay + r.determinationWorkingDays + r.determinationSkippedDays.length) ∧
     (r.suspensionAnchorDay < r.earliestSuspensionDay ∧
       isWorkingDay hols r.earliestSuspensionDay = true ∧
       (∀ z ∈ r.suspensionSkippedDays, isWorkingDay hols z = false) ∧
