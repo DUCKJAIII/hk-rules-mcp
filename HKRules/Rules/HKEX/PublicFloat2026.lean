@@ -4,11 +4,11 @@
   (MB LR 8.08(1), 13.32B-13.32G, 19A.28B-19A.28G; GEM LR 11.23, 17.37B-17.37G, 25.21B-25.21G),
   mirroring `hk_hkex_public_float_eval` in `hk_rules_mcp/rules/hkex_public_float_2026.py`:
   - Treasury share denominator exclusion via exact integer cross-multiplication
-  - Standard issuers: initial prescribed (25% or bespoke 15%-25%) OR (HK$1B AND 10%)
-  - A+H / PRC issuers: HK$1B OR 5% of H+A class excluding treasury
+  - Standard issuers: initial prescribed (25% or bespoke 15%-25%) OR (>= 125 trading days AND HK$1B AND 10%)
+  - A+H / PRC issuers: (>= 125 trading days AND HK$1B) OR 5% of H+A class excluding treasury
   - Significant shortfall: exact half-threshold for bespoke < 25%, >= 125-trading-day
     HK$500M + 5% safe harbour for standard issuers, conjunctive < HK$500M AND < 5% for A+H
-  - Zero automatic trading suspension and zero special stock marker from 2026-01-01
+  - Zero automatic trading suspension from 2026-01-01; -PF special stock marker on significant shortfall only
   - 18-month Main Board vs 12-month GEM delisting cure windows
 
   Every exported theorem is stated about `evalPublicFloat`, the function called by
@@ -36,6 +36,7 @@ def defaultPrescribedBps : Nat := 2500
 def minBespokePrescribedBps : Nat := 1500
 def maxBespokePrescribedBps : Nat := 2500
 
+def altMinTradingDays : Nat := 125
 def altMinMvCents : Nat := 100000000000
 def altMinShareBps : Nat := 1000
 def ahMinClassBps : Nat := 500
@@ -164,7 +165,10 @@ def PublicFloatInput.receipt (inp : PublicFloatInput) : PublicFloatResult :=
     match inp.issuerCategory with
     | .standard =>
       let mInit := decide (presc * denom ≤ p * bpsScale)
-      let mAlt := decide (altMinMvCents ≤ mv) && decide (altMinShareBps * denom ≤ p * bpsScale)
+      let mAlt :=
+        decide (altMinTradingDays ≤ days) &&
+        decide (altMinMvCents ≤ mv) &&
+        decide (altMinShareBps * denom ≤ p * bpsScale)
       let comp := mInit || mAlt
       let pth :=
         if mInit && mAlt then "initial_prescribed_and_alternative"
@@ -188,7 +192,7 @@ def PublicFloatInput.receipt (inp : PublicFloatInput) : PublicFloatResult :=
         let st := if sSh then ComplianceStatus.significantShortfall else ComplianceStatus.ordinaryShortfall
         (mInit, mAlt, false, false, pth, st, raw, sApp, sSh)
     | .ahPrc =>
-      let mMv := decide (altMinMvCents ≤ mv)
+      let mMv := decide (altMinTradingDays ≤ days) && decide (altMinMvCents ≤ mv)
       let mPct := decide (ahMinClassBps * denom ≤ p * bpsScale)
       let comp := mMv || mPct
       let pth :=
@@ -233,7 +237,7 @@ def PublicFloatInput.receipt (inp : PublicFloatInput) : PublicFloatResult :=
     announcementWithin1BusinessDay := nonComp
     monthlyReturnRequired := nonComp
     automaticTradingSuspension := false
-    specialStockMarker := false
+    specialStockMarker := status == ComplianceStatus.significantShortfall
     delistingCureMonths := cureOut
     takeoversOfferorUndertaking := inp.takeoversOfferorUndertaking
   }
@@ -287,31 +291,36 @@ theorem hkex_public_float_treasury_denominator_monotone
     (inp.publicShares * bpsScale) / (inp.issuedShares - t2)
   exact Nat.div_le_div_left hDenomLe hDenomPos
 
-/-- Any valid standard issuer satisfying the HK$1,000,000,000 market value AND 10%
-    Alternative Threshold is compliant and never enters Ordinary or Significant Shortfall. -/
+/-- Any valid standard issuer satisfying >= 125 trading days, HK$1,000,000,000 market value,
+    AND 10% Alternative Threshold is compliant and never enters ordinary or significant shortfall
+    (and carries no -PF marker). -/
 theorem hkex_alt_threshold_precludes_significant_shortfall
     (inp : PublicFloatInput) (r : PublicFloatResult)
     (h : evalPublicFloat inp = .ok r)
     (hStd : inp.issuerCategory = .standard)
+    (hDays : altMinTradingDays ≤ inp.tradingDaysSinceListing)
     (hMv : altMinMvCents ≤ inp.publicFloatMarketValueCents)
     (hRatio : altMinShareBps * inp.denominator ≤ inp.publicShares * bpsScale) :
     r.status = .compliant ∧
       r.isCompliant = true ∧
       r.meetsAltThreshold = true ∧
       r.significantShortfall = false ∧
+      r.specialStockMarker = false ∧
       r.announcementWithin1BusinessDay = false ∧
       r.delistingCureMonths = 0 := by
   obtain ⟨_, rfl⟩ := (eval_ok_iff inp r).mp h
   unfold PublicFloatInput.receipt
-  simp [hStd, hMv, hRatio]
+  simp [hStd, hDays, hMv, hRatio]
 
-/-- Disjunctive A+H (HK$1B OR 5%) vs conjunctive standard (initial prescribed OR HK$1B AND 10%):
-    for any valid issuer at >= HK$1B public-float market value and ratio in [5%, 10%),
+/-- Disjunctive A+H ((>= 125 trading days AND HK$1B) OR 5%) vs conjunctive standard
+    (initial prescribed OR (>= 125 trading days AND HK$1B AND 10%)): for any valid issuer
+    with >= 125 trading days, >= HK$1B public-float market value and ratio in [5%, 10%),
     an A+H issuer complies whereas a standard 25%-prescribed issuer does not. -/
 theorem hkex_ah_disjunctive_vs_standard_conjunctive
     (inp : PublicFloatInput) (rAh rStd : PublicFloatResult)
     (hAh : evalPublicFloat { inp with issuerCategory := .ahPrc } = .ok rAh)
     (hStd : evalPublicFloat { inp with issuerCategory := .standard, prescribedBps := defaultPrescribedBps } = .ok rStd)
+    (hDays : altMinTradingDays ≤ inp.tradingDaysSinceListing)
     (hMv : altMinMvCents ≤ inp.publicFloatMarketValueCents)
     (hGe5 : ahMinClassBps * inp.denominator ≤ inp.publicShares * bpsScale)
     (hLt10 : inp.publicShares * bpsScale < altMinShareBps * inp.denominator) :
@@ -329,7 +338,7 @@ theorem hkex_ah_disjunctive_vs_standard_conjunctive
   have hNotAlt : ¬ (altMinShareBps * inp.denominator ≤ inp.publicShares * bpsScale) := by omega
   unfold PublicFloatInput.receipt
   simp only [PublicFloatInput.denominator] at hGe5 hNotInit hNotAlt ⊢
-  simp [hMv, hGe5, hNotInit, hNotAlt]
+  simp [hDays, hMv, hGe5, hNotInit, hNotAlt]
   split <;> decide
 
 /-- GEM delisting cure window (12 months) is strictly less than Main Board (18 months),
@@ -357,12 +366,13 @@ theorem hkex_gem_cure_window_lt_main_board
     have : inp.receipt.status ≠ ComplianceStatus.significantShortfall := hNotSig
     simp [this]
 
-/-- Effective 2026-01-01, no public float evaluation triggers automatic trading suspension
-    or assigns a special stock-name marker. -/
+/-- Effective 2026-01-01, no public float evaluation triggers automatic trading suspension,
+    and the -PF special stock marker applies iff status is significant shortfall. -/
 theorem hkex_no_auto_suspension_or_marker_2026
     (inp : PublicFloatInput) (r : PublicFloatResult)
     (h : evalPublicFloat inp = .ok r) :
-    r.automaticTradingSuspension = false ∧ r.specialStockMarker = false := by
+    r.automaticTradingSuspension = false ∧
+      r.specialStockMarker = (r.status == ComplianceStatus.significantShortfall) := by
   obtain ⟨_, rfl⟩ := (eval_ok_iff inp r).mp h
   exact ⟨rfl, rfl⟩
 
@@ -378,8 +388,9 @@ theorem hkex_standard_safe_harbour_precludes_significant_shortfall
     (hRatio : sigSafeHarbourMinBps * inp.denominator ≤ inp.publicShares * bpsScale) :
     r.status = .ordinaryShortfall ∧ r.significantShortfall = false ∧ r.delistingCureMonths = 0 := by
   obtain ⟨_, rfl⟩ := (eval_ok_iff inp r).mp h
+  have hAltDays : altMinTradingDays ≤ inp.tradingDaysSinceListing := hDays
   unfold PublicFloatInput.receipt at hNotComp ⊢
-  simp only [hStd, hDays, hMv, hRatio, decide_true, Bool.true_and] at hNotComp ⊢
+  simp only [hStd, hDays, hAltDays, hMv, hRatio, decide_true, Bool.true_and] at hNotComp ⊢
   by_cases hComp :
       (decide (inp.prescribedBps * inp.denominator ≤ inp.publicShares * bpsScale) ||
         (decide (altMinMvCents ≤ inp.publicFloatMarketValueCents) &&
@@ -403,7 +414,8 @@ theorem hkex_bespoke_prescribed_half_threshold_exact
   simp only [hStd, hBespoke, ite_true] at hNotComp ⊢
   by_cases hComp :
       (decide (inp.prescribedBps * inp.denominator ≤ inp.publicShares * bpsScale) ||
-        (decide (altMinMvCents ≤ inp.publicFloatMarketValueCents) &&
+        (decide (altMinTradingDays ≤ inp.tradingDaysSinceListing) &&
+          decide (altMinMvCents ≤ inp.publicFloatMarketValueCents) &&
           decide (altMinShareBps * inp.denominator ≤ inp.publicShares * bpsScale))) = true
   · simp [hComp] at hNotComp
   · simp only [Bool.not_eq_true] at hComp
@@ -421,18 +433,19 @@ theorem hkex_ah_ordinary_vs_significant_shortfall_partition
   obtain ⟨_, rfl⟩ := (eval_ok_iff inp r).mp h
   unfold PublicFloatInput.receipt at hNotComp ⊢
   simp only [hAh] at hNotComp ⊢
-  by_cases hMv : altMinMvCents ≤ inp.publicFloatMarketValueCents
-  · simp [hMv] at hNotComp
+  by_cases hMv : altMinTradingDays ≤ inp.tradingDaysSinceListing ∧ altMinMvCents ≤ inp.publicFloatMarketValueCents
+  · simp [hMv.1, hMv.2] at hNotComp
   · by_cases hPct : ahMinClassBps * inp.denominator ≤ inp.publicShares * bpsScale
-    · simp [hMv, hPct] at hNotComp
+    · simp [hPct] at hNotComp
     · have hLt5 : inp.publicShares * bpsScale < sigSafeHarbourMinBps * inp.denominator := by
         unfold ahMinClassBps at hPct
         unfold sigSafeHarbourMinBps
         omega
+      have hNotAltMv : ¬ (altMinTradingDays ≤ inp.tradingDaysSinceListing ∧ altMinMvCents ≤ inp.publicFloatMarketValueCents) := hMv
       by_cases hSigMv : inp.publicFloatMarketValueCents < sigSafeHarbourMinMvCents
-      · simp [hMv, hPct, hLt5, hSigMv]
+      · simp [hNotAltMv, hPct, hLt5, hSigMv]
       · have hGe500 : sigSafeHarbourMinMvCents ≤ inp.publicFloatMarketValueCents := by omega
-        simp [hMv, hPct, hLt5, hSigMv, hGe500]
+        simp [hNotAltMv, hPct, hLt5, hSigMv, hGe500]
 
 /-! ## CLI -/
 

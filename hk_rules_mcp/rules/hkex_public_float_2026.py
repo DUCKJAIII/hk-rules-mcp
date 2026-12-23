@@ -56,10 +56,11 @@ TOOLS: list[dict[str, Any]] = [
             "Evaluates HKEX 1 Jan 2026 ongoing public float requirements (MB LR 8.08(1), 13.32B-13.32G, "
             "19A.28B-19A.28G; GEM LR 11.23, 17.37B-17.37G, 25.21B-25.21G) using exact integer "
             "cross-multiplication (0 floats). Excludes treasury shares from the denominator, tests "
-            "standard initial prescribed (25% or bespoke 15%-25%) vs HK$1B AND 10% Alternative Threshold, "
-            "A+H HK$1B OR 5% disjunctive threshold, >=125-trading-day HK$500M + 5% safe harbour against "
-            "Significant Public Float Shortfall, 18m Main Board / 12m GEM delisting cure clocks, and "
-            "abolition of automatic trading suspension and special stock markers."
+            "standard initial prescribed (25% or bespoke 15%-25%) vs >=125-trading-day HK$1B AND 10% "
+            "Alternative Threshold, A+H >=125-trading-day HK$1B OR 5% disjunctive threshold, "
+            ">=125-trading-day HK$500M + 5% safe harbour against Significant Public Float Shortfall, "
+            "18m Main Board / 12m GEM delisting cure clocks, abolition of automatic trading suspension, "
+            "and -PF special stock marker on significant shortfall."
         ),
         "inputSchema": {
             "type": "object",
@@ -132,7 +133,8 @@ TOOLS: list[dict[str, Any]] = [
                     "default": 0,
                     "description": (
                         "Trading days elapsed since listing (default 0; >= 125 required for the "
-                        "HK$500M + 5% standard Significant Shortfall safe harbour)."
+                        "125-trading-day VWAP HK$1B market-value limbs under MB 13.32B/19A.28B and "
+                        "the HK$500M + 5% standard Significant Shortfall safe harbour)."
                     ),
                 },
                 "takeovers_offeror_undertaking": {
@@ -219,6 +221,7 @@ def handle_hk_hkex_public_float_eval(arguments: dict[str, Any]) -> dict[str, Any
     public_float_bps_floor = (public_shares * BPS_SCALE) // denominator
     exact_ratio_bps = (public_shares * BPS_SCALE) % denominator == 0
 
+    alt_min_days = int(std_cfg["alt_min_trading_days"])
     alt_mv_min = int(std_cfg["alt_min_market_value_cents"])
     alt_bps_min = int(std_cfg["alt_min_share_bps"])
     sig_default_lt_bps = int(std_cfg["sig_shortfall_default_lt_bps"])
@@ -227,6 +230,7 @@ def handle_hk_hkex_public_float_eval(arguments: dict[str, Any]) -> dict[str, Any
     safe_min_mv = int(std_cfg["sig_shortfall_safe_harbour_min_mv_cents"])
     safe_min_bps = int(std_cfg["sig_shortfall_safe_harbour_min_bps"])
 
+    ah_min_days = int(ah_cfg["alt_min_trading_days"])
     ah_mv_min = int(ah_cfg["alt_min_market_value_cents"])
     ah_bps_min = int(ah_cfg["min_class_share_bps"])
     ah_sig_mv_lt = int(ah_cfg["sig_shortfall_mv_lt_cents"])
@@ -240,7 +244,11 @@ def handle_hk_hkex_public_float_eval(arguments: dict[str, Any]) -> dict[str, Any
 
     if issuer_category == "standard":
         meets_initial_prescribed = public_shares * BPS_SCALE >= prescribed_bps * denominator
-        meets_alt_threshold = (mv_cents >= alt_mv_min) and (public_shares * BPS_SCALE >= alt_bps_min * denominator)
+        meets_alt_threshold = (
+            (trading_days >= alt_min_days)
+            and (mv_cents >= alt_mv_min)
+            and (public_shares * BPS_SCALE >= alt_bps_min * denominator)
+        )
         meets_ah_mv = False
         meets_ah_pct = False
         is_compliant = meets_initial_prescribed or meets_alt_threshold
@@ -276,7 +284,7 @@ def handle_hk_hkex_public_float_eval(arguments: dict[str, Any]) -> dict[str, Any
     else:
         meets_initial_prescribed = False
         meets_alt_threshold = False
-        meets_ah_mv = mv_cents >= ah_mv_min
+        meets_ah_mv = (trading_days >= ah_min_days) and (mv_cents >= ah_mv_min)
         meets_ah_pct = public_shares * BPS_SCALE >= ah_bps_min * denominator
         is_compliant = meets_ah_mv or meets_ah_pct
 
@@ -304,12 +312,37 @@ def handle_hk_hkex_public_float_eval(arguments: dict[str, Any]) -> dict[str, Any
 
     announcement_req = status != "compliant"
     monthly_return_req = status != "compliant"
+    special_stock_marker = status == "significant_shortfall"
     delisting_cure_months = cure_window_for_board if status == "significant_shortfall" else 0
 
     warnings: list[str] = []
-    if status != "compliant":
+    if status == "ordinary_shortfall":
         warnings.append(
-            "Effective 2026-01-01, public float breaches do not trigger automatic trading suspension or a special stock marker."
+            "Effective 2026-01-01, ordinary public float shortfall triggers neither automatic trading suspension nor the -PF special stock marker."
+        )
+    elif status == "significant_shortfall":
+        warnings.append(
+            "Effective 2026-01-01, significant public float shortfall triggers no automatic trading suspension, "
+            "but appends the -PF special stock marker (MB LR 13.32F/13.32G)."
+        )
+    if (
+        issuer_category == "standard"
+        and not is_compliant
+        and trading_days < alt_min_days
+        and mv_cents >= alt_mv_min
+        and public_shares * BPS_SCALE >= alt_bps_min * denominator
+    ):
+        warnings.append(
+            "The HK$1B + 10% Alternative Threshold uses a 125-trading-day VWAP and requires at least 125 trading days since listing."
+        )
+    if (
+        issuer_category == "ah_prc"
+        and not is_compliant
+        and trading_days < ah_min_days
+        and mv_cents >= ah_mv_min
+    ):
+        warnings.append(
+            "The A+H HK$1B market-value limb uses a 125-trading-day VWAP and requires at least 125 trading days since listing."
         )
     if (
         issuer_category == "standard"
@@ -360,7 +393,7 @@ def handle_hk_hkex_public_float_eval(arguments: dict[str, Any]) -> dict[str, Any
         "announcement_within_1_business_day": announcement_req,
         "monthly_return_required": monthly_return_req,
         "automatic_trading_suspension": False,
-        "special_stock_marker": False,
+        "special_stock_marker": special_stock_marker,
         "delisting_cure_months": delisting_cure_months,
         "takeovers_offeror_undertaking": takeovers_undertaking,
         "lean_theorems": list(LEAN_THEOREMS),

@@ -56,7 +56,7 @@ def _base_ah(**overrides: Any) -> dict[str, Any]:
 def test_all_vectors_match_python_evaluator() -> None:
     doc = json.loads(VECTOR_FILE.read_text(encoding="utf-8"))
     vectors = doc["vectors"]
-    assert len(vectors) >= 10
+    assert len(vectors) >= 12
     for vec in vectors:
         assert vec["source_type"] == "clean_room_synthetic"
         res = execute_tool(vec["tool"], vec["input"])
@@ -98,13 +98,21 @@ def test_standard_alt_threshold_conjunctive_boundaries() -> None:
     assert sh_eq["is_compliant"] is True and sh_eq["meets_alt_threshold"] is True
     assert sh_hi["is_compliant"] is True and sh_hi["meets_alt_threshold"] is True
 
+    # 125-trading-day VWAP gate on Standard Alternative Threshold (MB 13.32B)
+    d124 = execute_tool("hk_hkex_public_float_eval", _base_std(public_shares=100_000_000, public_float_market_value_cents=100_000_000_000, trading_days_since_listing=124))
+    d125 = execute_tool("hk_hkex_public_float_eval", _base_std(public_shares=100_000_000, public_float_market_value_cents=100_000_000_000, trading_days_since_listing=125))
+    assert d124["is_compliant"] is False and d124["meets_alt_threshold"] is False
+    assert d124["status"] == "significant_shortfall" and d124["special_stock_marker"] is True
+    assert d125["is_compliant"] is True and d125["meets_alt_threshold"] is True
+    assert d125["special_stock_marker"] is False
+
 
 def test_standard_significant_shortfall_15pct_and_safe_harbour_boundaries() -> None:
     # Default 25% prescribed -> raw sig shortfall < 15% (150,000,000 / 1B), MV < HK$500M so no safe harbour
     lo = execute_tool("hk_hkex_public_float_eval", _base_std(public_shares=149_999_999, public_float_market_value_cents=49_999_999_999))
     eq = execute_tool("hk_hkex_public_float_eval", _base_std(public_shares=150_000_000, public_float_market_value_cents=49_999_999_999))
-    assert lo["status"] == "significant_shortfall" and lo["delisting_cure_months"] == 18
-    assert eq["status"] == "ordinary_shortfall" and eq["delisting_cure_months"] == 0
+    assert lo["status"] == "significant_shortfall" and lo["delisting_cure_months"] == 18 and lo["special_stock_marker"] is True
+    assert eq["status"] == "ordinary_shortfall" and eq["delisting_cure_months"] == 0 and eq["special_stock_marker"] is False
 
     # Safe harbour requires ALL THREE: >= 125 trading days, >= HK$500M MV, >= 5% shares
     assert execute_tool("hk_hkex_public_float_eval", _base_std(public_shares=50_000_000, public_float_market_value_cents=50_000_000_000, trading_days_since_listing=124))["status"] == "significant_shortfall"
@@ -147,19 +155,23 @@ def test_ah_disjunctive_vs_standard_conjunctive_and_shortfall_partition() -> Non
     assert ah["is_compliant"] is True and ah["compliance_path"] == "ah_both"
     assert std["is_compliant"] is False
 
-    # A+H complies via MV alone even with 1% shares
-    ah_mv = execute_tool("hk_hkex_public_float_eval", _base_ah(public_shares=10_000_000, public_float_market_value_cents=100_000_000_000))
-    assert ah_mv["is_compliant"] is True and ah_mv["compliance_path"] == "ah_market_value"
+    # A+H complies via MV alone even with 1% shares (requires >= 125 trading days)
+    ah_mv_124 = execute_tool("hk_hkex_public_float_eval", _base_ah(public_shares=10_000_000, public_float_market_value_cents=100_000_000_000, trading_days_since_listing=124))
+    ah_mv_125 = execute_tool("hk_hkex_public_float_eval", _base_ah(public_shares=10_000_000, public_float_market_value_cents=100_000_000_000, trading_days_since_listing=125))
+    assert ah_mv_124["is_compliant"] is False and ah_mv_124["meets_ah_market_value"] is False
+    assert ah_mv_124["status"] == "ordinary_shortfall" and ah_mv_124["special_stock_marker"] is False
+    assert ah_mv_125["is_compliant"] is True and ah_mv_125["compliance_path"] == "ah_market_value"
+    assert ah_mv_125["special_stock_marker"] is False
 
-    # A+H complies via 5% ratio alone even with HK$100M MV
-    ah_pct = execute_tool("hk_hkex_public_float_eval", _base_ah(public_shares=50_000_000, public_float_market_value_cents=10_000_000_000))
+    # A+H complies via 5% ratio alone even with HK$100M MV and < 125 trading days
+    ah_pct = execute_tool("hk_hkex_public_float_eval", _base_ah(public_shares=50_000_000, public_float_market_value_cents=10_000_000_000, trading_days_since_listing=10))
     assert ah_pct["is_compliant"] is True and ah_pct["compliance_path"] == "ah_class_ratio"
 
-    # A+H below 5% (49,999,999): HK$499,999,999.99 -> significant shortfall; HK$500,000,000.00 -> ordinary shortfall
+    # A+H below 5% (49,999,999): HK$499,999,999.99 -> significant shortfall (-PF marker); HK$500,000,000.00 -> ordinary shortfall (no marker)
     ah_sig = execute_tool("hk_hkex_public_float_eval", _base_ah(public_shares=49_999_999, public_float_market_value_cents=49_999_999_999))
     ah_ord = execute_tool("hk_hkex_public_float_eval", _base_ah(public_shares=49_999_999, public_float_market_value_cents=50_000_000_000))
-    assert ah_sig["status"] == "significant_shortfall" and ah_sig["delisting_cure_months"] == 18
-    assert ah_ord["status"] == "ordinary_shortfall" and ah_ord["delisting_cure_months"] == 0
+    assert ah_sig["status"] == "significant_shortfall" and ah_sig["delisting_cure_months"] == 18 and ah_sig["special_stock_marker"] is True
+    assert ah_ord["status"] == "ordinary_shortfall" and ah_ord["delisting_cure_months"] == 0 and ah_ord["special_stock_marker"] is False
 
 
 def test_treasury_denominator_monotonicity_and_board_cure_windows() -> None:

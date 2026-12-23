@@ -125,10 +125,11 @@ def test_lean_parity_boundary_sweeps(lean_bin: Path) -> None:
         {"evaluation_date": "2026-06-01", "board": "main_board", "issuer_category": "standard", "issued_shares": 1_000_000_000, "treasury_shares": 0, "public_shares": 249_999_999, "public_float_market_value_cents": 50_000_000_000},
         {"evaluation_date": "2026-06-01", "board": "main_board", "issuer_category": "standard", "issued_shares": 1_000_000_000, "treasury_shares": 0, "public_shares": 250_000_000, "public_float_market_value_cents": 50_000_000_000},
         {"evaluation_date": "2026-06-01", "board": "main_board", "issuer_category": "standard", "issued_shares": 1_000_000_000, "treasury_shares": 0, "public_shares": 250_000_001, "public_float_market_value_cents": 50_000_000_000},
-        # Alternative Threshold HK$1B / 10% cliffs
-        {"evaluation_date": "2026-06-01", "board": "main_board", "issuer_category": "standard", "issued_shares": 1_000_000_000, "treasury_shares": 0, "public_shares": 100_000_000, "public_float_market_value_cents": 99_999_999_999},
-        {"evaluation_date": "2026-06-01", "board": "main_board", "issuer_category": "standard", "issued_shares": 1_000_000_000, "treasury_shares": 0, "public_shares": 100_000_000, "public_float_market_value_cents": 100_000_000_000},
-        {"evaluation_date": "2026-06-01", "board": "main_board", "issuer_category": "standard", "issued_shares": 1_000_000_000, "treasury_shares": 0, "public_shares": 99_999_999, "public_float_market_value_cents": 100_000_000_000},
+        # Alternative Threshold HK$1B / 10% / 125 trading days cliffs
+        {"evaluation_date": "2026-06-01", "board": "main_board", "issuer_category": "standard", "issued_shares": 1_000_000_000, "treasury_shares": 0, "public_shares": 100_000_000, "public_float_market_value_cents": 99_999_999_999, "trading_days_since_listing": 125},
+        {"evaluation_date": "2026-06-01", "board": "main_board", "issuer_category": "standard", "issued_shares": 1_000_000_000, "treasury_shares": 0, "public_shares": 100_000_000, "public_float_market_value_cents": 100_000_000_000, "trading_days_since_listing": 124},
+        {"evaluation_date": "2026-06-01", "board": "main_board", "issuer_category": "standard", "issued_shares": 1_000_000_000, "treasury_shares": 0, "public_shares": 100_000_000, "public_float_market_value_cents": 100_000_000_000, "trading_days_since_listing": 125},
+        {"evaluation_date": "2026-06-01", "board": "main_board", "issuer_category": "standard", "issued_shares": 1_000_000_000, "treasury_shares": 0, "public_shares": 99_999_999, "public_float_market_value_cents": 100_000_000_000, "trading_days_since_listing": 125},
         # Bespoke 1501 bps exact half threshold (15,009 / 15,010 / 15,011 of 200,000)
         {"evaluation_date": "2026-06-01", "board": "gem", "issuer_category": "standard", "issued_shares": 200_000, "treasury_shares": 0, "public_shares": 15_009, "public_float_market_value_cents": 10_000_000_000, "prescribed_bps": 1501},
         {"evaluation_date": "2026-06-01", "board": "gem", "issuer_category": "standard", "issued_shares": 200_000, "treasury_shares": 0, "public_shares": 15_010, "public_float_market_value_cents": 10_000_000_000, "prescribed_bps": 1501},
@@ -137,11 +138,12 @@ def test_lean_parity_boundary_sweeps(lean_bin: Path) -> None:
         {"evaluation_date": "2026-06-01", "board": "main_board", "issuer_category": "standard", "issued_shares": 1_000_000_000, "treasury_shares": 0, "public_shares": 50_000_000, "public_float_market_value_cents": 50_000_000_000, "trading_days_since_listing": 124},
         {"evaluation_date": "2026-06-01", "board": "main_board", "issuer_category": "standard", "issued_shares": 1_000_000_000, "treasury_shares": 0, "public_shares": 50_000_000, "public_float_market_value_cents": 50_000_000_000, "trading_days_since_listing": 125},
         {"evaluation_date": "2026-06-01", "board": "main_board", "issuer_category": "standard", "issued_shares": 1_000_000_000, "treasury_shares": 0, "public_shares": 50_000_000, "public_float_market_value_cents": 50_000_000_000, "trading_days_since_listing": 126},
-        # A+H 5% & HK$500M / HK$1B cliffs
+        # A+H 5% & HK$500M / HK$1B / 125 trading days cliffs
         {"evaluation_date": "2026-06-01", "board": "gem", "issuer_category": "ah_prc", "issued_shares": 1_000_000_000, "treasury_shares": 0, "public_shares": 49_999_999, "public_float_market_value_cents": 49_999_999_999},
         {"evaluation_date": "2026-06-01", "board": "gem", "issuer_category": "ah_prc", "issued_shares": 1_000_000_000, "treasury_shares": 0, "public_shares": 49_999_999, "public_float_market_value_cents": 50_000_000_000},
         {"evaluation_date": "2026-06-01", "board": "gem", "issuer_category": "ah_prc", "issued_shares": 1_000_000_000, "treasury_shares": 0, "public_shares": 50_000_000, "public_float_market_value_cents": 0},
-        {"evaluation_date": "2026-06-01", "board": "main_board", "issuer_category": "ah_prc", "issued_shares": 1_000_000_000, "treasury_shares": 0, "public_shares": 0, "public_float_market_value_cents": 100_000_000_000},
+        {"evaluation_date": "2026-06-01", "board": "main_board", "issuer_category": "ah_prc", "issued_shares": 1_000_000_000, "treasury_shares": 0, "public_shares": 0, "public_float_market_value_cents": 100_000_000_000, "trading_days_since_listing": 124},
+        {"evaluation_date": "2026-06-01", "board": "main_board", "issuer_category": "ah_prc", "issued_shares": 1_000_000_000, "treasury_shares": 0, "public_shares": 0, "public_float_market_value_cents": 100_000_000_000, "trading_days_since_listing": 125},
         # Upper bounds
         {"evaluation_date": "2027-12-31", "board": "main_board", "issuer_category": "standard", "issued_shares": MAX_SHARES, "treasury_shares": 0, "public_shares": MAX_SHARES, "public_float_market_value_cents": MAX_MARKET_VALUE_CENTS, "prescribed_bps": 2500, "trading_days_since_listing": MAX_TRADING_DAYS, "takeovers_offeror_undertaking": True},
     ]
