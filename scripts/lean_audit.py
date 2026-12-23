@@ -8,7 +8,7 @@ Static checks (no Lean toolchain needed, run by `scripts/check.sh --fast`):
   --checks              Verify `>= 30` discovered public theorems, zero duplicate theorem FQNames,
                         zero duplicate CLI subcommand names across `coreCommands` and plugin
                         `cliCommands`, and that every `"HKRules.*"` theorem referenced in
-                        `HKRules/Main.lean`, `server/engine.py`, and `server/rules/*.py` exists.
+                        `HKRules/**/*.lean`, `server/engine.py`, and `server/rules/*.py` exists.
   --kinds               Require `server/lean_kinds/*.json` to match the per-module theorem
                         classification derived from the Lean source (regenerate with `--write-kinds`).
 
@@ -422,18 +422,18 @@ _DECL_START_RE = re.compile(
 )
 
 
-def _find_decl_body_end(code_no_comments: str, start_after_header: int, def_indent: int) -> int:
+def _find_decl_body_end(code_no_strings: str, start_after_header: int, def_indent: int) -> int:
     """Return index of the next declaration/block starter at indent <= `def_indent`."""
-    pos = code_no_comments.find("\n", start_after_header)
+    pos = code_no_strings.find("\n", start_after_header)
     if pos < 0:
-        return len(code_no_comments)
+        return len(code_no_strings)
     pos += 1
-    n = len(code_no_comments)
+    n = len(code_no_strings)
     while pos < n:
-        nl = code_no_comments.find("\n", pos)
+        nl = code_no_strings.find("\n", pos)
         line_end = n if nl < 0 else nl
-        line = code_no_comments[pos:line_end]
-        stripped = line.lstrip(" ")
+        line = code_no_strings[pos:line_end]
+        stripped = line.lstrip(" \t")
         if stripped and (len(line) - len(stripped)) <= def_indent and _DECL_START_RE.match(stripped):
             return pos
         if nl < 0:
@@ -447,21 +447,23 @@ def _extract_command_names_from_def(
     def_name: str,
     *,
     allow_private: bool = False,
+    code_no_strings: str | None = None,
 ) -> list[str]:
     """Extract top-level literal command keys from `def <def_name> : ... := [ ("cmd", ...), ... ]` (with `++`).
 
     Returns `[]` (failing closed) when the declaration body is missing, empty, or contains non-literal
     list segments or tuple keys that cannot be statically audited.
     """
-    vis = r"(?:private\s+|protected\s+)?" if allow_private else r"(?:protected\s+)?"
-    m = re.search(rf"^\s*(?:@\[[^\]]*\]\s*)?{vis}def\s+{re.escape(def_name)}\b", code_no_comments, re.M)
+    scan = code_no_strings if code_no_strings is not None else strip_comments_and_strings(code_no_comments)
+    vis = r"(?:private[ \t]+|protected[ \t]+)?" if allow_private else r"(?:protected[ \t]+)?"
+    m = re.search(rf"^[ \t]*(?:@\[[^\]]*\][ \t]+)?{vis}def[ \t]+{re.escape(def_name)}\b", scan, re.M)
     if not m:
         return []
-    line_start = code_no_comments.rfind("\n", 0, m.start()) + 1
-    def_line = code_no_comments[line_start : m.end()]
-    def_indent = len(def_line) - len(def_line.lstrip(" "))
-    body_end = _find_decl_body_end(code_no_comments, m.end(), def_indent)
-    eq_idx = code_no_comments.find(":=", m.end(), body_end)
+    line_start = scan.rfind("\n", 0, m.start()) + 1
+    def_line = scan[line_start : m.end()]
+    def_indent = len(def_line) - len(def_line.lstrip(" \t"))
+    body_end = _find_decl_body_end(scan, m.end(), def_indent)
+    eq_idx = scan.find(":=", m.end(), body_end)
     if eq_idx < 0:
         return []
 
@@ -588,11 +590,16 @@ def discover_cli_plugins(
     plugins: list[tuple[str, str, list[str]]] = []
     for path in candidates:
         raw = path.read_text(encoding="utf-8")
-        sym = _find_cli_commands_symbol(strip_comments_and_strings(raw))
+        code_no_strings = strip_comments_and_strings(raw)
+        sym = _find_cli_commands_symbol(code_no_strings)
         if sym is None:
             continue
         mod = module_name_for_path(path, root)
-        cmd_names = _extract_command_names_from_def(strip_comments_preserve_strings(raw), "cliCommands")
+        cmd_names = _extract_command_names_from_def(
+            strip_comments_preserve_strings(raw),
+            "cliCommands",
+            code_no_strings=code_no_strings,
+        )
         plugins.append((mod, sym, cmd_names))
     return sorted(plugins, key=lambda item: item[0])
 
@@ -605,6 +612,7 @@ def extract_core_commands(main_path: Path = MAIN_PATH) -> list[str]:
         strip_comments_preserve_strings(raw),
         "coreCommands",
         allow_private=True,
+        code_no_strings=strip_comments_and_strings(raw),
     )
 
 
@@ -636,32 +644,47 @@ def emit_checks(
     return out_path
 
 
+def _validate_cli_commands(
+    plugins: list[tuple[str, str, list[str]]],
+    root: Path = REPO_ROOT,
+) -> list[str]:
+    """Validate non-empty, globally unique CLI commands across `coreCommands` and plugins."""
+    problems: list[str] = []
+    cmd_owners: dict[str, str] = {}
+    main_path = root / "HKRules" / "Main.lean"
+    if main_path.is_file():
+        core_cmds = extract_core_commands(main_path)
+        if not core_cmds:
+            problems.append("coreCommands in HKRules/Main.lean yielded no statically extractable commands")
+        for cmd in core_cmds:
+            if cmd in cmd_owners:
+                problems.append(f"duplicate CLI command `{cmd}` in {cmd_owners[cmd]} and coreCommands")
+            else:
+                cmd_owners[cmd] = "coreCommands"
+    for mod, sym, cmds in plugins:
+        if not cmds:
+            problems.append(
+                f"CLI plugin `{sym}` ({mod}) yielded no statically extractable commands "
+                '(use literal `[("cmd", handler), ...]` entries joined with `++`)'
+            )
+            continue
+        for cmd in cmds:
+            if cmd in cmd_owners:
+                problems.append(f"duplicate CLI command `{cmd}` in {cmd_owners[cmd]} and {sym} ({mod})")
+            else:
+                cmd_owners[cmd] = f"{sym} ({mod})"
+    return problems
+
+
 def render_registry_lean(
     paths: list[Path] | None = None,
     root: Path = REPO_ROOT,
 ) -> str:
     """Render `.lake/build/gen/HKRulesRegistry.lean` aggregating all plugin `cliCommands`."""
     plugins = discover_cli_plugins(paths, root)
-    cmd_owners: dict[str, str] = {}
-    main_path = root / "HKRules" / "Main.lean"
-    if main_path.is_file():
-        core_cmds = extract_core_commands(main_path)
-        if not core_cmds:
-            raise ValueError("coreCommands in HKRules/Main.lean yielded no statically extractable commands")
-        for cmd in core_cmds:
-            if cmd in cmd_owners:
-                raise ValueError(f"Duplicate CLI command `{cmd}` in {cmd_owners[cmd]} and coreCommands")
-            cmd_owners[cmd] = "coreCommands"
-    for mod, sym, cmds in plugins:
-        if not cmds:
-            raise ValueError(
-                f"CLI plugin `{sym}` ({mod}) yielded no statically extractable commands "
-                '(use literal `[("cmd", handler), ...]` entries joined with `++`)'
-            )
-        for cmd in cmds:
-            if cmd in cmd_owners:
-                raise ValueError(f"Duplicate CLI command `{cmd}` in {cmd_owners[cmd]} and {sym} ({mod})")
-            cmd_owners[cmd] = f"{sym} ({mod})"
+    problems = _validate_cli_commands(plugins, root=root)
+    if problems:
+        raise ValueError(problems[0])
     lines = ["-- Generated by scripts/lean_audit.py --emit-registry. Do not commit."]
     for mod, _sym, _cmds in plugins:
         lines.append(f"import {mod}")
@@ -687,12 +710,9 @@ def emit_registry(
 
 def _referenced_theorems(root: Path = REPO_ROOT) -> set[str]:
     targets: list[Path] = []
-    main_path = root / "HKRules" / "Main.lean"
-    if main_path.is_file():
-        targets.append(main_path)
-    rules_lean_dir = root / "HKRules" / "Rules"
-    if rules_lean_dir.is_dir():
-        targets.extend(sorted(rules_lean_dir.rglob("*.lean")))
+    hk_dir = root / "HKRules"
+    if hk_dir.is_dir():
+        targets.extend(sorted(hk_dir.rglob("*.lean")))
     engine_path = root / "server" / "engine.py"
     if engine_path.is_file():
         targets.append(engine_path)
@@ -718,29 +738,7 @@ def check_checks_coverage(root: Path = REPO_ROOT) -> list[str]:
     for name in missing_refs:
         problems.append(f"referenced theorem `{name}` is not a public theorem under HKRules/")
 
-    cmd_owners: dict[str, str] = {}
-    main_path = root / "HKRules" / "Main.lean"
-    if main_path.is_file():
-        core_cmds = extract_core_commands(main_path)
-        if not core_cmds:
-            problems.append("coreCommands in HKRules/Main.lean yielded no statically extractable commands")
-        for cmd in core_cmds:
-            if cmd in cmd_owners:
-                problems.append(f"duplicate CLI command `{cmd}` in {cmd_owners[cmd]} and coreCommands")
-            else:
-                cmd_owners[cmd] = "coreCommands"
-    for mod, sym, cmds in discover_cli_plugins(root=root):
-        if not cmds:
-            problems.append(
-                f"CLI plugin `{sym}` ({mod}) yielded no statically extractable commands "
-                '(use literal `[("cmd", handler), ...]` entries joined with `++`)'
-            )
-            continue
-        for cmd in cmds:
-            if cmd in cmd_owners:
-                problems.append(f"duplicate CLI command `{cmd}` in {cmd_owners[cmd]} and {sym} ({mod})")
-            else:
-                cmd_owners[cmd] = f"{sym} ({mod})"
+    problems.extend(_validate_cli_commands(discover_cli_plugins(root=root), root=root))
     return problems
 
 
