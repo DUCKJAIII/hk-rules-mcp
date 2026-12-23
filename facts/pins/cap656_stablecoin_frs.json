@@ -1,0 +1,9 @@
+{
+  "file": "facts/cap656_stablecoin_frs.json",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap656",
+  "authority_class": "hksar_statute",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2026-12-23",
+  "sha256": "a4df5d04512fdc307e0c0fdc990fb53043204a09c5166411acb5b8337de89536",
+  "bytes": 1055
+}
