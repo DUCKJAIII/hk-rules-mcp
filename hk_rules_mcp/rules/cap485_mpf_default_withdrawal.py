@@ -425,7 +425,7 @@ def eval_cap485_mpf_default(
         notice_dt = req_iso_date(payment_notice_date, "payment_notice_date")
         _check_supported_year(notice_dt, "payment_notice_date")
 
-    sw_days = _parse_severe_weather_days(list(severe_weather_days) if severe_weather_days is not None else None)
+    sw_days = _parse_severe_weather_days(severe_weather_days)
     sw_set = frozenset(sw_days)
 
     fact = load_fact_json(FACT_FILE)

@@ -194,6 +194,7 @@ def test_cap485_all_six_early_withdrawal_and_normal_retirement_boundaries() -> N
         {"contribution_period_end_date": "2026-01-31", "withdrawal_ground": "bogus"},
         {"contribution_period_end_date": "2026-01-31", "severe_weather_days": ["2026-01-01"] * 31},
         {"contribution_period_end_date": "2026-01-31", "severe_weather_days": "2026-01-01"},
+        {"contribution_period_end_date": "2026-01-31", "severe_weather_days": {"2026-05-11": 1}},
         {"contribution_period_end_date": "not-a-date"},
     ],
 )
