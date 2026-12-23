@@ -75,6 +75,7 @@ _ALLOWED_KEYS = frozenset(
         "prior_unrepaid_s283_cents",
         "member_notice_date",
         "unanimous_written_approval",
+        "limited_by_shares",
         "total_voting_rights",
         "dissenting_voting_rights",
         "total_members",
@@ -141,7 +142,7 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "board_resolution_date": {
                     "type": "string",
-                    "description": "FA board resolution date (YYYY-MM-DD; must match solvency_statement_date under ss. 283-285).",
+                    "description": "FA board resolution date (YYYY-MM-DD; required for FA tracks and must match solvency_statement_date under ss. 283-285).",
                 },
                 "resolution_date": {
                     "type": "string",
@@ -219,33 +220,42 @@ TOOLS: list[dict[str, Any]] = [
                     "default": False,
                     "description": "True if 100% of members approved in writing under s. 284.",
                 },
+                "limited_by_shares": {
+                    "type": "boolean",
+                    "default": True,
+                    "description": (
+                        "True if the company is limited by shares (s. 286(1)(a): voting-rights 5% standing only); "
+                        "False for any other company (s. 286(1)(b): member-headcount 5% standing only). "
+                        "Under s. 286(2), members who consented to or voted in favour are excluded."
+                    ),
+                },
                 "total_voting_rights": {
                     "type": "integer",
                     "minimum": 0,
                     "maximum": MAX_VOTES,
                     "default": 0,
-                    "description": "Total voting rights for s. 286(2) minority court standing test.",
+                    "description": "Total voting rights for s. 286(1)(a) minority court standing test (limited_by_shares=true).",
                 },
                 "dissenting_voting_rights": {
                     "type": "integer",
                     "minimum": 0,
                     "maximum": MAX_VOTES,
                     "default": 0,
-                    "description": "Dissenting members' voting rights for s. 286(2) minority standing (>= 5%).",
+                    "description": "Non-consenting dissenting members' voting rights for s. 286(1)(a) standing (>= 5%; s. 286(2) excludes approving members).",
                 },
                 "total_members": {
                     "type": "integer",
                     "minimum": 0,
                     "maximum": MAX_MEMBERS,
                     "default": 0,
-                    "description": "Total number of members for s. 286(2) minority headcount standing test.",
+                    "description": "Total number of members for s. 286(1)(b) minority headcount standing test (limited_by_shares=false).",
                 },
                 "dissenting_members": {
                     "type": "integer",
                     "minimum": 0,
                     "maximum": MAX_MEMBERS,
                     "default": 0,
-                    "description": "Number of dissenting members for s. 286(2) minority headcount standing (>= 5%).",
+                    "description": "Non-consenting dissenting members for s. 286(1)(b) headcount standing (>= 5%; s. 286(2) excludes approving members).",
                 },
                 "court_application_served_date": {
                     "type": "string",
@@ -265,6 +275,7 @@ TOOLS: list[dict[str, Any]] = [
                 "solvency_statement_date",
                 "total_directors",
                 "signed_directors",
+                "completion_date",
             ],
             "additionalProperties": False,
         },
@@ -368,8 +379,9 @@ def handle_hk_share_capital_part5_eval(arguments: dict[str, Any]) -> dict[str, A
     cashflow_passed = req_bool(arguments, "solvency_test_12m_cashflow_passed", default=True)
     court_objection_filed = req_bool(arguments, "court_objection_filed", default=False)
     unanimous_written_approval = req_bool(arguments, "unanimous_written_approval", default=False)
+    limited_by_shares = req_bool(arguments, "limited_by_shares", default=True)
 
-    board_res_date = _req_strict_iso(arguments, "board_resolution_date")
+    board_res_date = _req_strict_iso(arguments, "board_resolution_date", required=is_fa)
     res_date = _req_strict_iso(arguments, "resolution_date", required=not is_fa)
     sr_reg_date = _req_strict_iso(arguments, "sr_registration_date")
     earliest_notice_date = _req_strict_iso(arguments, "earliest_notice_date")
@@ -537,7 +549,8 @@ def handle_hk_share_capital_part5_eval(arguments: dict[str, Any]) -> dict[str, A
             and directors_in_favour <= total_directors
             and signed_directors == directors_in_favour
         )
-        same_day_board_solvency_ok = True if board_res_date is None else (board_res_date == solv_date)
+        assert board_res_date is not None
+        same_day_board_solvency_ok = board_res_date == solv_date
         solv_12m_expiry_date = _add_calendar_months_clamped(solv_date, fa_validity_months)
         solv_within_12m = solv_date <= comp_date <= solv_12m_expiry_date
 
@@ -586,7 +599,13 @@ def handle_hk_share_capital_part5_eval(arguments: dict[str, Any]) -> dict[str, A
             comp_earliest_date = res_date
             comp_latest_date = solv_12m_expiry_date
             comp_days_from_res = (comp_date - res_date).days
-            if comp_date < solv_date:
+            if res_date < solv_date:
+                comp_window_status = "resolution_before_solvency_statement"
+                comp_window_ok = False
+                warnings.append(
+                    "Cap. 622 s. 284 requires the solvency statement to be made on or before the unanimous members' written resolution."
+                )
+            elif comp_date < solv_date:
                 comp_window_status = "too_early_before_solvency_statement"
                 comp_window_ok = False
             elif comp_date < res_date:
@@ -615,13 +634,15 @@ def handle_hk_share_capital_part5_eval(arguments: dict[str, Any]) -> dict[str, A
                 s285_info_ok = res_date >= member_notice_date + dt.timedelta(days=s285_info_min_days)
             comp_days_from_res = (comp_date - res_date).days
             s285_wait_ok = comp_days_from_res >= s285_wait_min_days
-            vote_standing = (total_votes > 0) and (s286_vote_denom * dissenting_votes >= total_votes)
-            member_standing = (total_members > 0) and (s286_member_denom * dissenting_members >= total_members)
-            s286_standing = vote_standing or member_standing
+            if limited_by_shares:
+                s286_standing = (total_votes > 0) and (s286_vote_denom * dissenting_votes >= total_votes)
+            else:
+                s286_standing = (total_members > 0) and (s286_member_denom * dissenting_members >= total_members)
             if s286_standing:
                 warnings.append(
-                    "Cap. 622 s. 286(2) minority court restraint standing triggered (>= 5% voting rights "
-                    "or >= 5% of total members)."
+                    "Cap. 622 s. 286(1) minority court restraint standing triggered "
+                    "(>= 5% voting rights for companies limited by shares, or >= 5% of total members otherwise; "
+                    "s. 286(2) excludes members who consented to or voted in favour)."
                 )
             if court_app_served_date is not None and nsc9_filing_date is not None:
                 s286_nsc9_ok = court_app_served_date <= nsc9_filing_date <= court_app_served_date + dt.timedelta(days=nsc9_max_days)
@@ -630,7 +651,13 @@ def handle_hk_share_capital_part5_eval(arguments: dict[str, Any]) -> dict[str, A
 
             comp_earliest_date = res_date + dt.timedelta(days=s285_wait_min_days)
             comp_latest_date = solv_12m_expiry_date
-            if comp_date < solv_date:
+            if res_date < solv_date:
+                comp_window_status = "resolution_before_solvency_statement"
+                comp_window_ok = False
+                warnings.append(
+                    "Cap. 622 s. 285 requires the solvency statement to be made on or before the members' ordinary resolution."
+                )
+            elif comp_date < solv_date:
                 comp_window_status = "too_early_before_solvency_statement"
                 comp_window_ok = False
             elif comp_date < res_date:

@@ -239,12 +239,13 @@ def test_s285_28day_14day_nsc9_order_and_dual_standing_sweeps() -> None:
         )
         assert res["s285_prior_info_notice_ok"] is expected
 
-    # Dual 5% standing sweep (votes & members)
-    for diss_v, diss_m, expected_standing in (
-        (49, 0, False),
-        (50, 0, True),
-        (0, 0, False),
-        (0, 1, True),
+    # s. 286(1) standing sweep: limited_by_shares=True uses voting rights ONLY; False uses headcount ONLY
+    for lim_shares, diss_v, diss_m, expected_standing in (
+        (True, 49, 0, False),
+        (True, 50, 0, True),
+        (True, 20, 1, False),
+        (False, 50, 0, False),
+        (False, 20, 1, True),
     ):
         res = _run(
             {
@@ -255,6 +256,7 @@ def test_s285_28day_14day_nsc9_order_and_dual_standing_sweeps() -> None:
                 "signed_directors": 2,
                 "resolution_date": res_dt.isoformat(),
                 "completion_date": (res_dt + dt.timedelta(days=28)).isoformat(),
+                "limited_by_shares": lim_shares,
                 "total_voting_rights": 1000,
                 "dissenting_voting_rights": diss_v,
                 "total_members": 20,
@@ -262,6 +264,27 @@ def test_s285_28day_14day_nsc9_order_and_dual_standing_sweeps() -> None:
             }
         )
         assert res["s286_minority_restraint_standing"] is expected_standing
+
+    # Regression: resolution_date < solvency_statement_date must fail on FA Tracks 2 & 3
+    for tx, extra in (
+        ("fa_s284_unanimous", {"unanimous_written_approval": True}),
+        ("fa_s285_ordinary", {}),
+    ):
+        bad_order = _run(
+            {
+                "transaction_type": tx,
+                "solvency_statement_date": "2026-02-10",
+                "board_resolution_date": "2026-02-10",
+                "total_directors": 2,
+                "signed_directors": 2,
+                "resolution_date": "2026-02-05",
+                "completion_date": "2026-03-10",
+                **extra,
+            }
+        )
+        assert bad_order["completion_window_status"] == "resolution_before_solvency_statement"
+        assert bad_order["completion_window_ok"] is False
+        assert bad_order["all_gates_passed"] is False
 
     # NSC9 7-day sweep & s. 289 15-day sweep
     srv_dt = dt.date(2026, 3, 1)
@@ -324,9 +347,19 @@ def test_http_422_rejects_bad_inputs() -> None:
             {**base, "solvency_statement_date": "2026/03/01"},
             {**base, "transaction_type": "invalid_tx"},
             {k: v for k, v in base.items() if k != "resolution_date"},
-            {**base, "transaction_type": "fa_s283_5pct", "new_assistance_cents": 1.5},
-            {**base, "transaction_type": "fa_s285_ordinary", "total_voting_rights": 10, "dissenting_voting_rights": 11},
-            {**base, "transaction_type": "fa_s285_ordinary", "total_members": 5, "dissenting_members": 6},
+            {k: v for k, v in base.items() if k != "completion_date"},
+            {
+                "transaction_type": "fa_s283_5pct",
+                "solvency_statement_date": "2026-03-01",
+                "total_directors": 2,
+                "signed_directors": 2,
+                "completion_date": "2026-03-10",
+                "shareholders_funds_cents": 1000000000,
+                "new_assistance_cents": 10000000,
+            },
+            {**base, "transaction_type": "fa_s283_5pct", "board_resolution_date": "2026-03-01", "new_assistance_cents": 1.5},
+            {**base, "transaction_type": "fa_s285_ordinary", "board_resolution_date": "2026-03-01", "total_voting_rights": 10, "dissenting_voting_rights": 11},
+            {**base, "transaction_type": "fa_s285_ordinary", "board_resolution_date": "2026-03-01", "total_members": 5, "dissenting_members": 6},
             {**base, "court_order_date": None},
         ]
         for payload in bad_payloads:

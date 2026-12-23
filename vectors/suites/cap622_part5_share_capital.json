@@ -283,7 +283,7 @@
     {
       "id": "cap622_p5_12_s285_day27_blocked_minority_headcount",
       "source_type": "clean_room_synthetic",
-      "summary": "s. 285/286 Track 3: info notice 14d prior, assistance attempted on day 27 (< 28), 1 of 20 members (5% headcount, 2% votes) triggers minority standing.",
+      "summary": "s. 285/286(1)(b) Track 3 (non-share company): info notice 14d prior, assistance attempted on day 27 (< 28), 1 of 20 members (5% headcount, 2% votes) triggers minority standing.",
       "tool": "hk_share_capital_part5_eval",
       "input": {
         "transaction_type": "fa_s285_ordinary",
@@ -295,6 +295,7 @@
         "member_notice_date": "2026-02-01",
         "resolution_date": "2026-02-15",
         "completion_date": "2026-03-14",
+        "limited_by_shares": false,
         "total_voting_rights": 1000,
         "dissenting_voting_rights": 20,
         "total_members": 20,

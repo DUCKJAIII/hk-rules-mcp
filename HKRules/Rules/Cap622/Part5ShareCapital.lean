@@ -116,11 +116,17 @@ def solvencySignatureCheck
 def s283CapCheck (shareholdersFundsCents newAssistanceCents priorUnrepaidS283Cents : Nat) : Bool :=
   decide (s283Denom * (newAssistanceCents + priorUnrepaidS283Cents) ≤ shareholdersFundsCents)
 
-/-- Pure s. 286(2) minority court restraint standing check (>= 5% votes OR >= 5% members). -/
+/-- Pure s. 286(1) minority court restraint standing check:
+    `(a)` company limited by shares -> `>= 5%` voting rights;
+    `(b)` in any other case -> `>= 5%` total members.
+    (Note: s. 286(2) disqualifies members who consented to or voted in favour.) -/
 def s286MinorityStanding
+    (limitedByShares : Bool)
     (totalVotes dissentingVotes totalMembers dissentingMembers : Nat) : Bool :=
-  (decide (0 < totalVotes) && decide (s286VoteDenom * dissentingVotes ≥ totalVotes)) ||
-    (decide (0 < totalMembers) && decide (s286MemberDenom * dissentingMembers ≥ totalMembers))
+  if limitedByShares then
+    decide (0 < totalVotes) && decide (s286VoteDenom * dissentingVotes ≥ totalVotes)
+  else
+    decide (0 < totalMembers) && decide (s286MemberDenom * dissentingMembers ≥ totalMembers)
 
 /-- Pure unopposed 5-to-7-week completion window check (day 36 to day 49 inclusive). -/
 def unopposedWindowStatus (srDay compDay : Nat) : String × Bool :=
@@ -140,9 +146,11 @@ def opposedS225WindowStatus (orderDay compDay : Nat) : String × Bool :=
   else
     ("ok", true)
 
-/-- Pure FA Track 3 ordinary-resolution window status. -/
+/-- Pure FA Track 3 ordinary-resolution window status (requires `solvDay ≤ resDay`). -/
 def faS285WindowStatus (solvDay resDay expiryDay compDay : Nat) : String × Bool :=
-  if decide (compDay < solvDay) then
+  if decide (resDay < solvDay) then
+    ("resolution_before_solvency_statement", false)
+  else if decide (compDay < solvDay) then
     ("too_early_before_solvency_statement", false)
   else if decide (compDay < resDay) then
     ("too_early_before_resolution", false)
@@ -176,6 +184,7 @@ structure Part5Input where
   priorUnrepaidS283Cents : Nat
   memberNoticeDate? : Option YMD
   unanimousWrittenApproval : Bool
+  limitedByShares : Bool := true
   totalVotingRights : Nat
   dissentingVotingRights : Nat
   totalMembers : Nat
@@ -355,10 +364,8 @@ def evalPart5 (inp : Part5Input) : Part5Result :=
       staleWeightWarning := if warns.isEmpty then none else some (String.intercalate " | " warns)
     }
   | .faS283 =>
-    let sameDayOk :=
-      match inp.boardResolutionDate? with
-      | none => true
-      | some br => br == inp.solvencyStatementDate
+    let sameDayOk : Option Bool :=
+      inp.boardResolutionDate?.map (fun br => br == inp.solvencyStatementDate)
     let expiryDate := addCalendarMonthsClamped inp.solvencyStatementDate faSolvencyValidityMonths
     let expiryDay := toDayNum expiryDate
     let within12m := decide (solvDay ≤ compDay ∧ compDay ≤ expiryDay)
@@ -379,7 +386,7 @@ def evalPart5 (inp : Part5Input) : Part5Result :=
       else
         []
     let allOk :=
-      inp.solvencyTest12mPassed && solvSigOk && sameDayOk && within12m && capOk && winOk &&
+      inp.solvencyTest12mPassed && solvSigOk && sameDayOk.getD false && within12m && capOk && winOk &&
         optAllTrue [noticeOk]
     {
       txType := .faS283
@@ -392,7 +399,7 @@ def evalPart5 (inp : Part5Input) : Part5Result :=
       signedDirectors := inp.signedDirectors
       solvencyTest12mPassed := inp.solvencyTest12mPassed
       solvencySignatureOk := solvSigOk
-      sameDayBoardSolvencyOk := some sameDayOk
+      sameDayBoardSolvencyOk := sameDayOk
       srDeadlineDate := none
       srWithin15Days := none
       srRegistrationDeadlineDate := none
@@ -422,27 +429,28 @@ def evalPart5 (inp : Part5Input) : Part5Result :=
       staleWeightWarning := if warns.isEmpty then none else some (String.intercalate " | " warns)
     }
   | .faS284 =>
-    let sameDayOk :=
-      match inp.boardResolutionDate? with
-      | none => true
-      | some br => br == inp.solvencyStatementDate
+    let sameDayOk : Option Bool :=
+      inp.boardResolutionDate?.map (fun br => br == inp.solvencyStatementDate)
     let resDate := inp.resolutionDate?.getD inp.solvencyStatementDate
     let resDay := toDayNum resDate
     let expiryDate := addCalendarMonthsClamped inp.solvencyStatementDate faSolvencyValidityMonths
     let expiryDay := toDayNum expiryDate
     let within12m := decide (solvDay ≤ compDay ∧ compDay ≤ expiryDay)
     let compDaysFromRes : Int := (compDay : Int) - (resDay : Int)
-    let (winStatus, winOk) :=
-      if decide (compDay < solvDay) then
-        ("too_early_before_solvency_statement", false)
+    let (winStatus, winOk, warns) :=
+      if decide (resDay < solvDay) then
+        ("resolution_before_solvency_statement", false,
+          ["Cap. 622 s. 284 requires the solvency statement to be made on or before the unanimous members' written resolution."])
+      else if decide (compDay < solvDay) then
+        ("too_early_before_solvency_statement", false, [])
       else if decide (compDay < resDay) then
-        ("too_early_before_resolution", false)
+        ("too_early_before_resolution", false, [])
       else if decide (compDay > expiryDay) then
-        ("too_late_past_12month_solvency_validity", false)
+        ("too_late_past_12month_solvency_validity", false, [])
       else
-        ("ok", true)
+        ("ok", true, [])
     let allOk :=
-      inp.solvencyTest12mPassed && solvSigOk && sameDayOk && within12m &&
+      inp.solvencyTest12mPassed && solvSigOk && sameDayOk.getD false && within12m &&
         inp.unanimousWrittenApproval && winOk
     {
       txType := .faS284
@@ -455,7 +463,7 @@ def evalPart5 (inp : Part5Input) : Part5Result :=
       signedDirectors := inp.signedDirectors
       solvencyTest12mPassed := inp.solvencyTest12mPassed
       solvencySignatureOk := solvSigOk
-      sameDayBoardSolvencyOk := some sameDayOk
+      sameDayBoardSolvencyOk := sameDayOk
       srDeadlineDate := none
       srWithin15Days := none
       srRegistrationDeadlineDate := none
@@ -482,13 +490,11 @@ def evalPart5 (inp : Part5Input) : Part5Result :=
       s289CourtOrderFilingOk := none
       allGatesPassed := allOk
       effectiveUpon := "unanimous_members_written_resolution"
-      staleWeightWarning := none
+      staleWeightWarning := if warns.isEmpty then none else some (String.intercalate " | " warns)
     }
   | .faS285 =>
-    let sameDayOk :=
-      match inp.boardResolutionDate? with
-      | none => true
-      | some br => br == inp.solvencyStatementDate
+    let sameDayOk : Option Bool :=
+      inp.boardResolutionDate?.map (fun br => br == inp.solvencyStatementDate)
     let resDate := inp.resolutionDate?.getD inp.solvencyStatementDate
     let resDay := toDayNum resDate
     let expiryDate := addCalendarMonthsClamped inp.solvencyStatementDate faSolvencyValidityMonths
@@ -498,7 +504,7 @@ def evalPart5 (inp : Part5Input) : Part5Result :=
     let compDaysFromRes : Int := (compDay : Int) - (resDay : Int)
     let waitOk := decide (compDaysFromRes ≥ (s285WaitingMinDays : Int))
     let standing :=
-      s286MinorityStanding inp.totalVotingRights inp.dissentingVotingRights inp.totalMembers inp.dissentingMembers
+      s286MinorityStanding inp.limitedByShares inp.totalVotingRights inp.dissentingVotingRights inp.totalMembers inp.dissentingMembers
     let nsc9Ok :=
       match inp.courtApplicationServedDate?, inp.nsc9FilingDate? with
       | some srv, some fil => some (withinDayWindow (toDayNum srv) (toDayNum fil) s286Nsc9MaxDays)
@@ -508,13 +514,19 @@ def evalPart5 (inp : Part5Input) : Part5Result :=
       | some od, some fil => some (withinDayWindow (toDayNum od) (toDayNum fil) s289OrderMaxDays)
       | _, _ => none
     let (winStatus, winOk) := faS285WindowStatus solvDay resDay expiryDay compDay
-    let warns :=
-      if standing then
-        ["Cap. 622 s. 286(2) minority court restraint standing triggered (>= 5% voting rights or >= 5% of total members)."]
+    let resOrderWarn :=
+      if decide (resDay < solvDay) then
+        ["Cap. 622 s. 285 requires the solvency statement to be made on or before the members' ordinary resolution."]
       else
         []
+    let standWarn :=
+      if standing then
+        ["Cap. 622 s. 286(1) minority court restraint standing triggered (>= 5% voting rights for companies limited by shares, or >= 5% of total members otherwise; s. 286(2) excludes members who consented to or voted in favour)."]
+      else
+        []
+    let warns := standWarn ++ resOrderWarn
     let allOk :=
-      inp.solvencyTest12mPassed && solvSigOk && sameDayOk && within12m && waitOk && winOk &&
+      inp.solvencyTest12mPassed && solvSigOk && sameDayOk.getD false && within12m && waitOk && winOk &&
         optAllTrue [infoOk, nsc9Ok, orderFileOk]
     {
       txType := .faS285
@@ -527,7 +539,7 @@ def evalPart5 (inp : Part5Input) : Part5Result :=
       signedDirectors := inp.signedDirectors
       solvencyTest12mPassed := inp.solvencyTest12mPassed
       solvencySignatureOk := solvSigOk
-      sameDayBoardSolvencyOk := some sameDayOk
+      sameDayBoardSolvencyOk := sameDayOk
       srDeadlineDate := none
       srWithin15Days := none
       srRegistrationDeadlineDate := none
@@ -634,18 +646,35 @@ theorem cap622_part5_sr_reg_and_nsc2_15day_bounds
   · exact decide_eq_false (by omega)
 
 /--
-  4. Cap. 622 ss. 218/261 Form NSC17 filing precedes or matches earliest Gazette/newspaper/creditor notice.
+  4. Cap. 622 ss. 218/261 end-to-end Form NSC17 filing check on `evalPart5`:
+  For capital reductions and buy-backs out of capital, delivering Form NSC17 after the earliest
+  Gazette/newspaper/creditor notice forces `nsc17FilingOk = some false` and `allGatesPassed = false`,
+  while filing in `[solvencyStatementDate, earliestNoticeDate]` yields `nsc17FilingOk = some true`.
 -/
 theorem cap622_part5_nsc17_before_notice
-    (solvDay nsc17Day earliestNoticeDay : Nat) :
-    (decide (solvDay ≤ nsc17Day ∧ nsc17Day ≤ earliestNoticeDay) = true ↔
-      solvDay ≤ nsc17Day ∧ nsc17Day ≤ earliestNoticeDay) ∧
-    (earliestNoticeDay < nsc17Day →
-      decide (solvDay ≤ nsc17Day ∧ nsc17Day ≤ earliestNoticeDay) = false) := by
+    (inp : Part5Input)
+    (f n : YMD)
+    (hNonFA : inp.txType = .capitalReduction ∨ inp.txType = .buybackOutOfCapital)
+    (hFile : inp.nsc17FilingDate? = some f)
+    (hNotice : inp.earliestNoticeDate? = some n) :
+    (toDayNum n < toDayNum f →
+      (evalPart5 inp).nsc17FilingOk = some false ∧ (evalPart5 inp).allGatesPassed = false) ∧
+    (toDayNum inp.solvencyStatementDate ≤ toDayNum f ∧ toDayNum f ≤ toDayNum n →
+      (evalPart5 inp).nsc17FilingOk = some true) := by
   constructor
-  · exact decide_eq_true_iff
-  · intro hLt
-    exact decide_eq_false (by omega)
+  · intro hLate
+    have hOptFalse : ∀ (a c : Option Bool), optAllTrue [a, some false, c] = false := by
+      intro a c
+      cases a <;> simp [optAllTrue]
+    rcases hNonFA with hTx | hTx <;>
+    · unfold evalPart5
+      have hFalse : decide (toDayNum inp.solvencyStatementDate ≤ toDayNum f ∧ toDayNum f ≤ toDayNum n) = false :=
+        decide_eq_false (by omega)
+      simp [hTx, hFile, hNotice, hFalse, hOptFalse]
+  · intro hOk
+    rcases hNonFA with hTx | hTx <;>
+    · unfold evalPart5
+      simp [hTx, hFile, hNotice, hOk]
 
 /--
   5. Cap. 622 s. 283 aggregate 5% shareholders'-funds safe harbour:
@@ -687,41 +716,71 @@ theorem cap622_nsc17_all_directors_vs_s283_favour
   simp
 
 /--
-  7. Cap. 622 ss. 285-286 ordinary-resolution 28-day waiting period and dual 5% minority court standing:
-  Day 27 strictly fails, day 28 passes (within 12m validity), and minority standing triggers iff
-  `>= 5%` of total voting rights OR `>= 5%` of total members.
+  7. Cap. 622 ss. 285-286 ordinary-resolution 28-day waiting period and `s. 286(1)` minority standing:
+  Day 27 strictly fails, day 28 passes whenever `solvDay ≤ resDay` and `resDay + 28 ≤ expiryDay`,
+  and `s. 286(1)` triggers on `>= 5%` voting rights (companies limited by shares) or `>= 5%` total
+  members (other companies).
 -/
 theorem cap622_s285_28day_minority_gate
-    (solvDay resDay expiryDay _compDay totalVotes dissVotes totalMembers dissMembers : Nat) :
+    (solvDay resDay expiryDay totalVotes dissVotes totalMembers dissMembers : Nat) :
     (faS285WindowStatus solvDay resDay expiryDay (resDay + 27)).2 = false ∧
-    (s286MinorityStanding totalVotes dissVotes totalMembers dissMembers = true ↔
-      (0 < totalVotes ∧ 20 * dissVotes ≥ totalVotes) ∨
-        (0 < totalMembers ∧ 20 * dissMembers ≥ totalMembers)) := by
-  constructor
+    (solvDay ≤ resDay ∧ resDay + 28 ≤ expiryDay →
+      faS285WindowStatus solvDay resDay expiryDay (resDay + 28) = ("ok", true)) ∧
+    (s286MinorityStanding true totalVotes dissVotes totalMembers dissMembers = true ↔
+      0 < totalVotes ∧ 20 * dissVotes ≥ totalVotes) ∧
+    (s286MinorityStanding false totalVotes dissVotes totalMembers dissMembers = true ↔
+      0 < totalMembers ∧ 20 * dissMembers ≥ totalMembers) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
   · unfold faS285WindowStatus s285WaitingMinDays
-    by_cases h1 : resDay + 27 < solvDay
-    · simp [h1]
-    · by_cases h2 : resDay + 27 < resDay
-      · omega
-      · rw [ite_eq_right (by simp [h1]), ite_eq_right (by simp [h2]), ite_eq_left (by simp; omega)]
-  · unfold s286MinorityStanding s286VoteDenom s286MemberDenom
-    simp [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+    by_cases h0 : resDay < solvDay
+    · simp [h0]
+    · by_cases h1 : resDay + 27 < solvDay
+      · simp [h0, h1]
+      · by_cases h2 : resDay + 27 < resDay
+        · omega
+        · rw [ite_eq_right (by simp [h0]), ite_eq_right (by simp [h1]),
+              ite_eq_right (by simp [h2]), ite_eq_left (by simp; omega)]
+  · intro hBounds
+    unfold faS285WindowStatus s285WaitingMinDays
+    rw [ite_eq_right (by simp; omega), ite_eq_right (by simp; omega),
+        ite_eq_right (by simp), ite_eq_right (by simp; omega),
+        ite_eq_right (by simp; omega)]
+  · unfold s286MinorityStanding s286VoteDenom
+    simp [Bool.and_eq_true, decide_eq_true_eq]
+  · unfold s286MinorityStanding s286MemberDenom
+    simp [Bool.and_eq_true, decide_eq_true_eq]
 
 /--
-  8. Cap. 622 ss. 283-285 12-month financial assistance solvency validity bound (clamped calendar year).
+  8. Cap. 622 ss. 283-285 12-month financial assistance solvency validity bound (clamped calendar year):
+  `addCalendarMonthsClamped d 12` advances the year by exactly 1 while preserving month and clamping
+  day (e.g., 29 Feb -> 28 Feb), and completing any FA track on `expiryDay + 1` fails both
+  `solvencyWithin12m` and `allGatesPassed` on `evalPart5`.
 -/
 theorem cap622_fa_12month_solvency_validity
-    (solvDate assistDate : YMD) :
-    let solvDay := toDayNum solvDate
-    let expiryDay := toDayNum (addCalendarMonthsClamped solvDate faSolvencyValidityMonths)
-    let assistDay := toDayNum assistDate
-    (decide (solvDay ≤ assistDay ∧ assistDay ≤ expiryDay) = true ↔
-      solvDay ≤ assistDay ∧ assistDay ≤ expiryDay) ∧
-    decide (solvDay ≤ expiryDay + 1 ∧ expiryDay + 1 ≤ expiryDay) = false := by
-  dsimp
-  constructor
-  · exact decide_eq_true_iff
-  · exact decide_eq_false (by omega)
+    (inp : Part5Input)
+    (hMonth : 1 ≤ inp.solvencyStatementDate.month ∧ inp.solvencyStatementDate.month ≤ 12)
+    (hFA : inp.txType = .faS283 ∨ inp.txType = .faS284 ∨ inp.txType = .faS285)
+    (hPast : toDayNum inp.completionDate =
+      toDayNum (addCalendarMonthsClamped inp.solvencyStatementDate faSolvencyValidityMonths) + 1) :
+    (addCalendarMonthsClamped inp.solvencyStatementDate faSolvencyValidityMonths).year =
+      inp.solvencyStatementDate.year + 1 ∧
+    (evalPart5 inp).solvencyWithin12m = some false ∧
+    (evalPart5 inp).allGatesPassed = false := by
+  have hFalse :
+      decide (toDayNum inp.solvencyStatementDate ≤ toDayNum inp.completionDate ∧
+        toDayNum inp.completionDate ≤
+          toDayNum (addCalendarMonthsClamped inp.solvencyStatementDate faSolvencyValidityMonths)) = false :=
+    decide_eq_false (by omega)
+  refine ⟨?_, ?_, ?_⟩
+  · unfold addCalendarMonthsClamped faSolvencyValidityMonths
+    dsimp only
+    omega
+  · rcases hFA with hTx | hTx | hTx <;>
+    · unfold evalPart5
+      simp [hTx, hPast]
+  · rcases hFA with hTx | hTx | hTx <;>
+    · unfold evalPart5
+      simp [hTx, hFalse]
 
 /--
   9. Cap. 622 s. 283(4) 15-day member notice, s. 286(5) 7-day Form NSC9, and s. 289 15-day court order bounds.
@@ -841,8 +900,8 @@ private def runPart5Cli (args : List String) : IO UInt32 := do
   match args with
   | [txStr, solvStr, totDirStr, sigDirStr, favDirStr, cfStr, boardStr, resStr,
      srRegStr, noticeStr, nsc17Str, compStr, objStr, orderStr, delStr, nsc2Str,
-     fundsStr, newAsstStr, priorAsstStr, memNoticeStr, unanStr, totVStr, dissVStr,
-     totMStr, dissMStr, srvStr, nsc9Str, ordFileStr] =>
+     fundsStr, newAsstStr, priorAsstStr, memNoticeStr, unanStr, limSharesStr,
+     totVStr, dissVStr, totMStr, dissMStr, srvStr, nsc9Str, ordFileStr] =>
     let res : Except String String := do
       let tx ← match parseTxType txStr with
         | some t => .ok t
@@ -875,6 +934,7 @@ private def runPart5Cli (args : List String) : IO UInt32 := do
         .error "amount cents out of range"
       let memNoticeDt ← parseIsoOpt "member_notice_date" memNoticeStr
       let unan ← parseBoolCli "unanimous_written_approval" unanStr
+      let limShares ← parseBoolCli "limited_by_shares" limSharesStr
       let totV ← parseNatCli "total_voting_rights" totVStr
       let dissV ← parseNatCli "dissenting_voting_rights" dissVStr
       let totM ← parseNatCli "total_members" totMStr
@@ -886,6 +946,8 @@ private def runPart5Cli (args : List String) : IO UInt32 := do
       let srvDt ← parseIsoOpt "court_application_served_date" srvStr
       let nsc9Dt ← parseIsoOpt "nsc9_filing_date" nsc9Str
       let ordFileDt ← parseIsoOpt "court_order_filing_date" ordFileStr
+      if tx.isFA && boardDt.isNone then
+        .error "board_resolution_date is required for financial assistance tracks"
       if (!tx.isFA || tx == .faS284 || tx == .faS285) && resDt.isNone then
         .error "resolution_date is required for this transaction_type"
       let inp : Part5Input := {
@@ -910,6 +972,7 @@ private def runPart5Cli (args : List String) : IO UInt32 := do
         priorUnrepaidS283Cents := priorAsst
         memberNoticeDate? := memNoticeDt
         unanimousWrittenApproval := unan
+        limitedByShares := limShares
         totalVotingRights := totV
         dissentingVotingRights := dissV
         totalMembers := totM
@@ -927,7 +990,7 @@ private def runPart5Cli (args : List String) : IO UInt32 := do
       IO.println (jObj [("ok", jBool false), ("error", jStr err)])
       return 1
   | _ =>
-    IO.eprintln "Usage: hk-rules cap622-part5-share-capital <28 positional args>"
+    IO.eprintln "Usage: hk-rules cap622-part5-share-capital <29 positional args>"
     return 1
 
 /-- Drop-in CLI command table auto-registered by `HKRulesRegistry`. -/
