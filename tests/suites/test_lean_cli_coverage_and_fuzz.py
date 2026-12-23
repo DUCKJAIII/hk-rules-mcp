@@ -92,7 +92,7 @@ def test_no_lean_cli_returns_ok_with_json_ok_false() -> None:
     bad: list[str] = []
     for path in targets:
         text = lean_audit.strip_comments_preserve_strings(path.read_text(encoding="utf-8"))
-        if re.search(r"\.ok\s*\([^)]*stampPre2025Refusal\b", text):
+        if re.search(r"\.ok\s*\([^)]*stampPre2025Refusal(?:Msg)?\b", text):
             bad.append(str(path.relative_to(REPO_ROOT)))
         for m in re.finditer(r'\.ok\s*\(\s*jObj\s*\[[^\]]*"ok",\s*jBool\s+false', text):
             line_no = text.count("\n", 0, m.start()) + 1
@@ -287,11 +287,15 @@ def test_adversarial_max_int_bound_1e15_and_1e16_parity(lean_bin: Path) -> None:
         assert py["duty_cents"] == json.loads(ln_p.stdout)["duty_cents"], kind
 
     py_tax = execute_tool("hk_tax_eval", {"tax_type": "profits_corp", "gross_or_profits_cents": b15, "two_tier_elected": True, "year_of_assessment": "2026/27"})
-    ln_tax = json.loads(_run_raw(lean_bin, ["tax", "profits", str(b15), "0", "0", "0", "1", "2026/27"]).stdout)
+    ln_tax_p = _run_raw(lean_bin, ["tax", "profits", str(b15), "0", "0", "0", "1", "2026/27"])
+    assert ln_tax_p.returncode == 0, ln_tax_p.stdout
+    ln_tax = json.loads(ln_tax_p.stdout)
     assert py_tax["tax_payable_cents"] == ln_tax["tax_payable_cents"]
 
     py_mpf = execute_tool("hk_mpf_eval", {"monthly_relevant_income_cents": b15, "contribution_period_start_date": "2026-03-01"})
-    ln_mpf = json.loads(_run_raw(lean_bin, ["mpf", str(b15), "2026-03-01", "none"]).stdout)
+    ln_mpf_p = _run_raw(lean_bin, ["mpf", str(b15), "2026-03-01", "none"])
+    assert ln_mpf_p.returncode == 0, ln_mpf_p.stdout
+    ln_mpf = json.loads(ln_mpf_p.stdout)
     assert py_mpf["total_mandatory_contribution_cents"] == ln_mpf["total_mandatory_contribution_cents"] == 300_000
 
     py_amlo = execute_tool(
