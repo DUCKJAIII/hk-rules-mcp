@@ -1,0 +1,9 @@
+{
+  "file": "facts/cap622_part5_share_capital.json",
+  "upstream_url": "https://www.cr.gov.hk/en/faq/companies-ordinance/transaction-share-capital.htm",
+  "authority_class": "hksar_statute",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2026-12-23",
+  "sha256": "0de535d31b0892f3babcc9b444eae3061627858bc349463daba0d70380100eb0",
+  "bytes": 1946
+}
