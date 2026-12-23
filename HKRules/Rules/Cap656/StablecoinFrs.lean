@@ -6,9 +6,9 @@
   - Commencement (2025-08-01) and s. 5 extraterritorial HKD-referenced FRS licensing trigger
   - Schedule 2 s. 4 minimum paid-up share capital (HK$25,000,000 for non-banks; Cap. 155 AI exempt)
   - Schedule 2 s. 5 100% segregated liquid reserve backing inclusive of frozen/blacklisted tokens
-  - Schedule 2 s. 6 T+1 par redemption and 0 bps zero-interest ban
+  - Schedule 2 s. 6 par redemption (T+1 per HKMA Guideline) and Schedule 2 s. 15 0 bps zero-interest ban
   - s. 9 and L.N. 126 of 2025 retail vs Cap. 571/571D Professional Investor offering gates
-  - ss. 8-11 criminal penalty ceilings (summary, indictment, and s. 10 unauthorized advertising)
+  - ss. 8-10 criminal penalty ceilings (summary, indictment, and s. 10 unauthorized advertising)
 
   Every exported theorem is stated about `evalStablecoinFrs`, the function the
   `hk-rules cap656-stablecoin-frs` CLI calls.
@@ -30,7 +30,7 @@ def commencementDate : YMD := { year := 2025, month := 8, day := 1 }
 /-- Schedule 2 s. 4 non-AI minimum paid-up share capital: HK$25,000,000 in cents. -/
 def minPaidUpCapitalNonAiCents : Nat := 2500000000
 
-/-- Schedule 2 s. 6 maximum standard redemption timeline in business days (T+1). -/
+/-- Schedule 2 s. 6 maximum standard redemption timeline in business days (T+1 per HKMA Guideline). -/
 def maxRedemptionBusinessDays : Nat := 1
 
 /-- ss. 8-9 summary conviction ceilings in integer HK cents and months. -/
@@ -320,7 +320,7 @@ theorem cap656_reserve_includes_frozen_tokens
     have hNotAll : ¬(inp.circulatingActiveParCents + inp.frozenParCents ≤ inp.reserveMarketValueCents) := by omega
     simp [decide_eq_true hPos, decide_eq_true hAct, decide_eq_false hNotAll]
 
-/-- Schedule 2 s. 6 zero-interest invariant: `holderYieldBps = 0` is necessary for licensee compliance. -/
+/-- Schedule 2 s. 15 zero-interest invariant: `holderYieldBps = 0` is necessary for licensee compliance. -/
 theorem cap656_zero_interest_invariant
     (inp : StablecoinFrsInput) (r : StablecoinFrsResult) (h : evalStablecoinFrs inp = .ok r) :
     (r.zeroInterestCompliant = true ↔ inp.holderYieldBps = 0) ∧
@@ -329,7 +329,7 @@ theorem cap656_zero_interest_invariant
   unfold StablecoinFrsInput.receipt
   simp [Bool.and_eq_true, decide_eq_true_eq]
 
-/-- Schedule 2 s. 6 redemption gate: par redemption within T+1 business day (unless MA-approved)
+/-- Schedule 2 s. 6 redemption gate: par redemption within T+1 business day (per HKMA Guideline, unless MA-approved)
     is necessary for licensee compliance. -/
 theorem cap656_redemption_par_and_t1_gate
     (inp : StablecoinFrsInput) (r : StablecoinFrsResult) (h : evalStablecoinFrs inp = .ok r) :
@@ -369,7 +369,7 @@ theorem cap656_retail_offer_requires_hkma_license
       cases hEx : inp.isMaExempt <;>
       simp
 
-/-- ss. 8-11 criminal penalty ceilings match statutory amounts and continuing-offence daily rates. -/
+/-- ss. 8-10 criminal penalty ceilings match statutory amounts and continuing-offence daily rates. -/
 theorem cap656_penalty_ceilings_exact
     (inp : StablecoinFrsInput) (r : StablecoinFrsResult) (h : evalStablecoinFrs inp = .ok r) :
     (r.principalOffenceExposed = true →

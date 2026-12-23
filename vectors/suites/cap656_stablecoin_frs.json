@@ -186,7 +186,7 @@
     {
       "id": "cap656_synth_06_yield_bearing_and_t2_redemption_fail",
       "source_type": "clean_room_synthetic",
-      "summary": "HKMA-licensed issuer paying 100 bps interest and settling at T+2 without MA approval fails both Sch. 2 s. 6 zero-interest and T+1 redemption invariants.",
+      "summary": "HKMA-licensed issuer paying 100 bps interest and settling at T+2 without MA approval fails both Sch. 2 s. 15 zero-interest and Sch. 2 s. 6 / HKMA Guideline T+1 redemption invariants.",
       "tool": "hk_stablecoin_frs_eval",
       "input": {
         "assessment_date": "2026-06-01",

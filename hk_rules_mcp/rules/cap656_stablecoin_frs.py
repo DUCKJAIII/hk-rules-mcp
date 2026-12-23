@@ -166,9 +166,9 @@ TOOLS: list[dict[str, Any]] = [
             "Evaluates Hong Kong Stablecoins Ordinance (Cap. 656, effective 2025-08-01; L.N. 126 of 2025) "
             "fiat-referenced stablecoin (FRS) gates in exact integer cents: s. 5 extraterritorial HKD trigger, "
             "Sch. 2 s. 4 HK$25M non-bank paid-up share capital floor (Cap. 155 AI exemption), Sch. 2 s. 5 100% "
-            "segregated liquid reserve backing inclusive of frozen/blacklisted tokens, Sch. 2 s. 6 T+1 par "
-            "redemption and 0 bps zero-interest ban, s. 9 retail vs Cap. 571/571D Professional Investor offering "
-            "gates, and ss. 8-11 criminal penalty ceilings."
+            "segregated liquid reserve backing inclusive of frozen/blacklisted tokens, Sch. 2 s. 6 par "
+            "redemption (T+1 per HKMA Guideline) and Sch. 2 s. 15 0 bps zero-interest ban, s. 9 retail vs "
+            "Cap. 571/571D Professional Investor offering gates, and ss. 8-10 criminal penalty ceilings."
         ),
         "inputSchema": {
             "type": "object",
