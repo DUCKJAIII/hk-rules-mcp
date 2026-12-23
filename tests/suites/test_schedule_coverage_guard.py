@@ -29,8 +29,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 FACTS_DIR = REPO_ROOT / "facts"
 
 # Every dated fact file, the date its pinned figures are known to cover, and why the coverage ends there.
-# Fact files without `covered_until` are structural (no review calendar), keyed by an enumerated year of
-# assessment that the tools already restrict, or (public holidays) guarded by `coverage_years`.
+# Fact files without `covered_until` are structural (no review calendar or verification horizon), keyed by an
+# enumerated year of assessment that the tools already restrict, or (public holidays) guarded by `coverage_years`.
 EXPECTED_COVERAGE: dict[str, tuple[str, str]] = {
     "cap112_rd_patent_box.json": ("2027-03-31", "annual_review"),
     "cap310_br.json": ("2027-03-31", "finite_published_table"),
@@ -754,3 +754,35 @@ def test_cap57_leave_coverage_guard_uses_later_of_commencement_and_confinement_d
         assert res["schedule_coverage_warning"].startswith(
             f"{max(commencement_date, confinement_or_birth_date)} is after 2027-03-31"
         )
+
+
+def test_cap57_sickness_coverage_guard_ignores_unused_confinement_date() -> None:
+    covered = execute_tool(
+        "hk_sickness_parental_leave_eval",
+        {
+            "leave_type": "sickness",
+            "is_pregnancy_related_sickness": True,
+            "leave_commencement_date": "2026-08-15",
+            "confinement_or_birth_date": "2027-04-15",
+            "total_wages_12m_cents": 36_500_000,
+            "leave_days_requested": 1,
+        },
+    )
+    assert covered["schedule_coverage_complete"] is True
+    assert covered["schedule_covered_until"] == "2027-03-31"
+    assert "schedule_coverage_warning" not in covered
+    assert covered["verification_tier"] != TIER1
+
+    past_horizon = execute_tool(
+        "hk_sickness_parental_leave_eval",
+        {
+            "leave_type": "sickness",
+            "leave_commencement_date": "2027-04-01",
+            "total_wages_12m_cents": 36_500_000,
+            "leave_days_requested": 4,
+        },
+    )
+    assert past_horizon["schedule_coverage_complete"] is False
+    assert past_horizon["schedule_covered_until"] == "2027-03-31"
+    assert past_horizon["verification_tier"] == TIER1
+    assert past_horizon["schedule_coverage_warning"].startswith("2027-04-01 is after 2027-03-31")
