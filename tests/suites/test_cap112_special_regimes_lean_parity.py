@@ -188,3 +188,71 @@ def test_fuzz_differential_lean_parity(lean_bin: Path) -> None:
         assert rc == 0, (case, lean)
         py_cmp = {k: v for k, v in py.items() if k not in PYTHON_ONLY_KEYS}
         assert lean == py_cmp, case
+
+
+def test_blind_review_regressions_lean_parity(lean_bin: Path) -> None:
+    cases = [
+        # 1. Ship lessor non-operating leases do not claim s.14RA capex deduction
+        {
+            "regime": "ship_lessor",
+            "year_of_assessment_start": 2025,
+            "hk_fte_count": 2,
+            "hk_opex_cents": 780_000_000,
+            "lease_type": "funding_lease",
+            "acquisition_cost_cents": 1_000_000_000,
+        },
+        {
+            "regime": "ship_lessor",
+            "year_of_assessment_start": 2025,
+            "hk_fte_count": 2,
+            "hk_opex_cents": 780_000_000,
+            "lease_type": "wet_lease",
+            "acquisition_cost_cents": 1_000_000_000,
+        },
+        {
+            "regime": "aircraft_lessor",
+            "year_of_assessment_start": 2024,
+            "hk_fte_count": 1,
+            "hk_opex_cents": 200_000_000,
+            "lease_type": "funding_lease",
+            "acquisition_cost_cents": 600_000_000,
+        },
+        # 2. Pre-YA 2023/24 aircraft operating lease with default False flags
+        {
+            "regime": "aircraft_lessor",
+            "year_of_assessment_start": 2022,
+            "qualifying_profits_cents": 1_000_000_000,
+            "lease_type": "operating_lease",
+        },
+        # 3. 0% ship lessor interest gate (BO true vs conduit false, unpaid 0% tax)
+        {
+            "regime": "ship_lessor",
+            "year_of_assessment_start": 2025,
+            "qualifying_profits_cents": 500_000_000,
+            "hk_fte_count": 2,
+            "hk_opex_cents": 780_000_000,
+            "associated_interest_paid_cents": 100_000_000,
+            "lender_is_non_hk_associate": True,
+            "lender_overseas_tax_rate_bps": 0,
+            "lender_tax_actually_paid": False,
+            "lender_is_beneficial_owner": True,
+        },
+        {
+            "regime": "ship_lessor",
+            "year_of_assessment_start": 2025,
+            "qualifying_profits_cents": 500_000_000,
+            "hk_fte_count": 2,
+            "hk_opex_cents": 780_000_000,
+            "associated_interest_paid_cents": 100_000_000,
+            "lender_is_non_hk_associate": True,
+            "lender_overseas_tax_rate_bps": 0,
+            "lender_tax_actually_paid": False,
+            "lender_is_beneficial_owner": False,
+        },
+    ]
+    for case in cases:
+        py = execute_tool(TOOL, case)
+        rc, lean = _run_lean(lean_bin, case)
+        assert rc == 0, (case, lean)
+        py_cmp = {k: v for k, v in py.items() if k not in PYTHON_ONLY_KEYS}
+        assert lean == py_cmp, case

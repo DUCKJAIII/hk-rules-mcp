@@ -253,7 +253,7 @@ def evalInterestGate
     (0, "disallowed_conduit_not_beneficial_owner")
   else if overseasRateBps < refRateBps then
     (0, "disallowed_below_reference_tax_rate")
-  else if !taxActuallyPaid then
+  else if refRateBps > 0 && !taxActuallyPaid then
     if deferredByLoss then (0, "deferred_lender_loss")
     else (0, "disallowed_tax_not_paid")
   else
@@ -293,19 +293,24 @@ def evalSpecialRegime (inp : SpecialRegimeInput) : SpecialRegimeResult :=
   let elig20 :=
     match inp.regime with
     | .aircraftLessor =>
-      eligible && (inp.leaseType == .operatingLease) && inp.acquiredBeforeYa2023_24 &&
-      inp.usedBeforeYa2023_24 && (!inp.connectedForeignAllowance) && (!inp.electedActualBasis)
+      -- Pre-YA 2023/24 operating leases qualify automatically under the 2017 regime;
+      -- YA 2023/24+ grandfathering requires both acquisition and use before YA 2023/24.
+      eligible && (inp.leaseType == .operatingLease) &&
+      (decide (inp.yearStart < aircraft2024ReformYear) || (inp.acquiredBeforeYa2023_24 && inp.usedBeforeYa2023_24)) &&
+      (!inp.connectedForeignAllowance) && (!inp.electedActualBasis)
     | .shipLessor =>
       eligible && (inp.leaseType == .operatingLease) && decide (inp.yearStart < ship2026ReformYear)
     | _ => false
   let capexDed :=
     match inp.regime with
     | .aircraftLessor =>
-      if eligible && inp.yearStart >= aircraft2024ReformYear && !elig20 then
+      -- Funding leases are taxed on net finance charges/actual basis, not upfront cost deduction.
+      if eligible && inp.yearStart >= aircraft2024ReformYear && inp.leaseType != .fundingLease && !elig20 then
         inp.acquisitionCostCents - inp.notionalAllowanceCents
       else 0
     | .shipLessor =>
-      if eligible && inp.yearStart >= ship2026ReformYear then
+      -- s.14RA replaces the s.14R(2) 20% operating-lease tax base strictly for operating leases.
+      if eligible && inp.yearStart >= ship2026ReformYear && inp.leaseType == .operatingLease then
         reducingBalanceWdvTail inp.acquisitionCostCents inp.priorS14r2Years
       else 0
     | _ => 0
@@ -385,18 +390,20 @@ theorem cap112_concession_le_standard_corp
     · omega
     · split <;> omega
 
-/-- Pre-YA 2023/24 aircraft 20% deemed tax base requires operating lease, pre-2023/24 acquisition and use,
-    no unclawedback foreign capital allowance, and no election for actual basis. -/
+/-- Pre-YA 2023/24 aircraft 20% deemed tax base applies to pre-2023/24 operating leases
+    (and from YA 2023/24 onward only when acquired and used before YA 2023/24),
+    with no unclawedback foreign capital allowance and no election for actual basis. -/
 theorem cap112_aircraft_20pct_base_gate (inp : SpecialRegimeInput)
     (hReg : inp.regime = .aircraftLessor)
     (hElig : (evalSpecialRegime inp).eligibleFor20PctTaxBase = true) :
     inp.leaseType = .operatingLease ∧
-    inp.acquiredBeforeYa2023_24 = true ∧
-    inp.usedBeforeYa2023_24 = true ∧
+    (inp.yearStart < aircraft2024ReformYear ∨
+      (inp.acquiredBeforeYa2023_24 = true ∧ inp.usedBeforeYa2023_24 = true)) ∧
     inp.connectedForeignAllowance = false ∧
     inp.electedActualBasis = false := by
-  simp only [evalSpecialRegime, hReg, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at hElig
-  exact ⟨hElig.1.1.1.1.2, hElig.1.1.1.2, hElig.1.1.2, hElig.1.2, hElig.2⟩
+  simp only [evalSpecialRegime, hReg, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq,
+    Bool.not_eq_true', decide_eq_true_eq] at hElig
+  exact ⟨hElig.1.1.1.2, hElig.1.1.2, hElig.1.2, hElig.2⟩
 
 /-- Economic substance checks are monotone in both FTE headcount and HK OPEX cents. -/
 theorem cap112_substance_gate_monotone
@@ -431,12 +438,12 @@ theorem cap112_ship_s14rh_clawback_bounded
     exact Nat.min_le_right _ _
 
 /-- A positive interest deduction paid to a non-HK associate requires beneficial ownership,
-    overseas tax rate >= borrower's HK reference rate, and tax actually paid. -/
+    overseas tax rate >= borrower's HK reference rate, and (when reference rate > 0) tax actually paid. -/
 theorem cap112_interest_gate_requires_bo_and_stt
     (interestPaid overseasRateBps refRateBps : Nat)
     (taxActuallyPaid isBo deferredByLoss : Bool)
     (hPos : (evalInterestGate interestPaid true overseasRateBps refRateBps taxActuallyPaid isBo deferredByLoss).1 > 0) :
-    isBo = true ∧ refRateBps ≤ overseasRateBps ∧ taxActuallyPaid = true := by
+    isBo = true ∧ refRateBps ≤ overseasRateBps ∧ (refRateBps > 0 → taxActuallyPaid = true) := by
   unfold evalInterestGate at hPos
   by_cases hZero : interestPaid = 0
   · simp [hZero] at hPos
@@ -448,9 +455,14 @@ theorem cap112_interest_gate_requires_bo_and_stt
       by_cases hLt : overseasRateBps < refRateBps
       · simp [hLt] at hPos
       · simp only [hLt, ↓reduceIte] at hPos
+        refine ⟨rfl, by omega, ?_⟩
+        intro hRefPos
         cases taxActuallyPaid
-        · cases deferredByLoss <;> simp at hPos
-        · exact ⟨rfl, by omega, rfl⟩
+        · have hCond : (decide (refRateBps > 0) && true) = true := by
+            simp [hRefPos]
+          simp only [hRefPos, decide_true, Bool.not_false, Bool.and_self, ↓reduceIte] at hPos
+          cases deferredByLoss <;> simp at hPos
+        · rfl
 
 /-- Ship leasing manager routing: 0% for associated, 8.25% for non-associated (HK$1M OPEX floor),
     and 15% annual election from YA 2025/26 (halved HK$500k OPEX floor). -/
@@ -483,8 +495,9 @@ theorem cap112_effective_tax_le_baseline (inp : SpecialRegimeInput) :
             (decide (inp.hkFteCount ≥ (substanceReq .aircraftLessor inp.yearStart inp.elect15PctRate).minFte) &&
               decide (inp.hkOpexCents ≥ (substanceReq .aircraftLessor inp.yearStart inp.elect15PctRate).minOpexCents)) &&
             (if inp.yearStart < aircraft2024ReformYear then inp.leaseType == .operatingLease else true) &&
-            true) && (inp.leaseType == .operatingLease) && inp.acquiredBeforeYa2023_24 &&
-            inp.usedBeforeYa2023_24 && (!inp.connectedForeignAllowance) && (!inp.electedActualBasis)) = true
+            true) && (inp.leaseType == .operatingLease) &&
+            (decide (inp.yearStart < aircraft2024ReformYear) || (inp.acquiredBeforeYa2023_24 && inp.usedBeforeYa2023_24)) &&
+            (!inp.connectedForeignAllowance) && (!inp.electedActualBasis)) = true
       · simp only [hE20, ↓reduceIte, Bool.not_true, Bool.and_false, Bool.false_eq_true,
           Nat.zero_add]
         exact h20 _

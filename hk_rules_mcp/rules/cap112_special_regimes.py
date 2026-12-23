@@ -494,11 +494,17 @@ def eval_corporate_concession(arguments: dict[str, Any]) -> dict[str, Any]:
 
     # 20% deemed net-lease tax base gate
     if regime == "aircraft_lessor":
+        # Pre-YA 2023/24 operating leases qualify automatically under the 2017 regime;
+        # from YA 2023/24 onward, grandfathering requires both acquisition and qualifying
+        # leasing use before YA 2023/24 (IRD Aircraft Leasing FAQ Q1-Q4).
+        pre_reform_or_grandfathered = (
+            ya_start < air_facts["amendment_2024_from_yoa_start"]
+            or (acquired_before_ya_2023_24 and used_in_qualifying_before_ya_2023_24)
+        )
         eligible_for_20pct_tax_base = (
             concession_eligible
             and lease_type == "operating_lease"
-            and acquired_before_ya_2023_24
-            and used_in_qualifying_before_ya_2023_24
+            and pre_reform_or_grandfathered
             and (not connected_person_unclawedback_foreign_allowance)
             and (not elected_actual_basis)
         )
@@ -511,10 +517,24 @@ def eval_corporate_concession(arguments: dict[str, Any]) -> dict[str, Any]:
     else:
         eligible_for_20pct_tax_base = False
 
-    # Capex deduction (aircraft 2024 reform & ship s.14RA 2026 reform)
-    if regime == "aircraft_lessor" and concession_eligible and ya_start >= air_facts["amendment_2024_from_yoa_start"] and not eligible_for_20pct_tax_base:
+    # Capex deduction (aircraft 2024 reform & ship s.14RA 2026 reform).
+    # Funding leases are taxed on net finance charges/actual basis rather than upfront
+    # asset acquisition-cost deductions (ship s.14RA replaces the s.14R(2) 20% operating-lease base;
+    # aircraft funding leases are excluded from upfront aircraft acquisition-cost deduction).
+    if (
+        regime == "aircraft_lessor"
+        and concession_eligible
+        and ya_start >= air_facts["amendment_2024_from_yoa_start"]
+        and lease_type != "funding_lease"
+        and not eligible_for_20pct_tax_base
+    ):
         capex_deduction_cents = max(0, acquisition_cost_cents - notional_allowance_cents)
-    elif regime == "ship_lessor" and concession_eligible and ya_start >= ship_facts["amendment_2026_from_yoa_start"]:
+    elif (
+        regime == "ship_lessor"
+        and concession_eligible
+        and ya_start >= ship_facts["amendment_2026_from_yoa_start"]
+        and lease_type == "operating_lease"
+    ):
         capex_deduction_cents = _reducing_balance_wdv(
             acquisition_cost_cents, prior_s14r2_years, int(ship_facts["notional_annual_allowance_pct"])
         )
@@ -552,7 +572,7 @@ def eval_corporate_concession(arguments: dict[str, Any]) -> dict[str, Any]:
     elif lender_overseas_tax_rate_bps < interest_reference_rate_bps:
         deductible_interest_cents = 0
         interest_deduction_status = "disallowed_below_reference_tax_rate"
-    elif not lender_tax_actually_paid:
+    elif interest_reference_rate_bps > 0 and not lender_tax_actually_paid:
         deductible_interest_cents = 0
         if lender_deferred_by_loss:
             interest_deduction_status = "deferred_lender_loss"

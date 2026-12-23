@@ -263,6 +263,135 @@ def test_ship_leasing_clawback_cap_and_manager_routing() -> None:
     assert pre2025_e15["substance_met"] is False
 
 
+def test_blind_review_regressions_lease_capex_pre2023_and_zero_ref_interest() -> None:
+    # 1. Ship lessor s.14RA acquisition-cost deduction applies strictly to operating_lease
+    for lease_type, expect_ded in (
+        ("operating_lease", 1_000_000_000),
+        ("wet_lease", 0),
+        ("funding_lease", 0),
+    ):
+        ship = execute_tool(
+            TOOL,
+            {
+                "regime": "ship_lessor",
+                "year_of_assessment_start": 2025,
+                "hk_fte_count": 2,
+                "hk_opex_cents": 780_000_000,
+                "lease_type": lease_type,
+                "acquisition_cost_cents": 1_000_000_000,
+            },
+        )
+        assert ship["capex_deduction_cents"] == expect_ded, lease_type
+
+    # Aircraft funding_lease does not claim upfront aircraft acquisition-cost deduction
+    air_funding = execute_tool(
+        TOOL,
+        {
+            "regime": "aircraft_lessor",
+            "year_of_assessment_start": 2024,
+            "hk_fte_count": 1,
+            "hk_opex_cents": 200_000_000,
+            "lease_type": "funding_lease",
+            "acquisition_cost_cents": 600_000_000,
+        },
+    )
+    assert air_funding["capex_deduction_cents"] == 0
+    air_wet = execute_tool(
+        TOOL,
+        {
+            "regime": "aircraft_lessor",
+            "year_of_assessment_start": 2024,
+            "hk_fte_count": 1,
+            "hk_opex_cents": 200_000_000,
+            "lease_type": "wet_lease",
+            "acquisition_cost_cents": 600_000_000,
+        },
+    )
+    assert air_wet["capex_deduction_cents"] == 600_000_000
+
+    # 2. Pre-YA 2023/24 aircraft operating lease gets 20% deemed tax base even with default False flags
+    air_2022 = execute_tool(
+        TOOL,
+        {
+            "regime": "aircraft_lessor",
+            "year_of_assessment_start": 2022,
+            "qualifying_profits_cents": 1_000_000_000,
+            "lease_type": "operating_lease",
+        },
+    )
+    assert air_2022["concession_eligible"] is True
+    assert air_2022["eligible_for_20pct_tax_base"] is True
+    assert air_2022["assessable_profits_cents"] == 200_000_000
+    assert air_2022["effective_rate_bps_on_base"] == 165
+    assert air_2022["effective_tax_cents"] == 16_500_000
+
+    # Still blocked when elected_actual_basis or connected_person_unclawedback_foreign_allowance is True
+    air_2022_blocked = execute_tool(
+        TOOL,
+        {
+            "regime": "aircraft_lessor",
+            "year_of_assessment_start": 2022,
+            "qualifying_profits_cents": 1_000_000_000,
+            "lease_type": "operating_lease",
+            "connected_person_unclawedback_foreign_allowance": True,
+        },
+    )
+    assert air_2022_blocked["eligible_for_20pct_tax_base"] is False
+
+    # YA 2023/24+ still requires explicit acquired & used pre-2023/24 flags
+    air_2023_default = execute_tool(
+        TOOL,
+        {
+            "regime": "aircraft_lessor",
+            "year_of_assessment_start": 2023,
+            "qualifying_profits_cents": 1_000_000_000,
+            "hk_fte_count": 1,
+            "hk_opex_cents": 200_000_000,
+            "lease_type": "operating_lease",
+        },
+    )
+    assert air_2023_default["eligible_for_20pct_tax_base"] is False
+
+    # 3. 0% ship lessor skips lender_tax_actually_paid when interest_reference_rate_bps == 0,
+    #    while still enforcing lender_is_beneficial_owner.
+    ship_zero_int = execute_tool(
+        TOOL,
+        {
+            "regime": "ship_lessor",
+            "year_of_assessment_start": 2025,
+            "qualifying_profits_cents": 500_000_000,
+            "hk_fte_count": 2,
+            "hk_opex_cents": 780_000_000,
+            "associated_interest_paid_cents": 100_000_000,
+            "lender_is_non_hk_associate": True,
+            "lender_overseas_tax_rate_bps": 0,
+            "lender_tax_actually_paid": False,
+            "lender_is_beneficial_owner": True,
+        },
+    )
+    assert ship_zero_int["interest_reference_rate_bps"] == 0
+    assert ship_zero_int["interest_deduction_status"] == "allowed"
+    assert ship_zero_int["deductible_interest_cents"] == 100_000_000
+
+    ship_zero_conduit = execute_tool(
+        TOOL,
+        {
+            "regime": "ship_lessor",
+            "year_of_assessment_start": 2025,
+            "qualifying_profits_cents": 500_000_000,
+            "hk_fte_count": 2,
+            "hk_opex_cents": 780_000_000,
+            "associated_interest_paid_cents": 100_000_000,
+            "lender_is_non_hk_associate": True,
+            "lender_overseas_tax_rate_bps": 0,
+            "lender_tax_actually_paid": False,
+            "lender_is_beneficial_owner": False,
+        },
+    )
+    assert ship_zero_conduit["interest_deduction_status"] == "disallowed_conduit_not_beneficial_owner"
+    assert ship_zero_conduit["deductible_interest_cents"] == 0
+
+
 @pytest.mark.parametrize(
     "bad_payload",
     [
