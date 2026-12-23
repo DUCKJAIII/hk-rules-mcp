@@ -57,6 +57,21 @@ _THEOREM_RE = re.compile(r"^\s*(?:@\[[^\]]*\]\s*)?(private\s+|protected\s+)?theo
 _CLI_COMMANDS_DEF_RE = re.compile(r"^\s*(?:@\[[^\]]*\]\s*)?(private\s+|protected\s+)?def\s+cliCommands\b", re.M)
 
 
+def _lean_char_literal_width(text: str, i: int) -> int:
+    """Return length of a Lean char literal starting at `i`, or 0 if not a char literal."""
+    n = len(text)
+    if i >= n or text[i] != "'":
+        return 0
+    # Ignore trailing primes on identifiers such as `f' 'x'`.
+    if i > 0 and (text[i - 1].isalnum() or text[i - 1] in ("_", "'")):
+        return 0
+    if i + 2 < n and text[i + 1] not in ("\\", "'", "\n") and text[i + 2] == "'":
+        return 3
+    if i + 3 < n and text[i + 1] == "\\" and text[i + 2] != "\n" and text[i + 3] == "'":
+        return 4
+    return 0
+
+
 def _strip_comments_impl(text: str, strip_strings: bool) -> str:
     """Blank out Lean comments (`--`, nested `/- -/`) and optionally string/char literals."""
     out: list[str] = []
@@ -111,12 +126,9 @@ def _strip_comments_impl(text: str, strip_strings: bool) -> str:
                 if i < n:
                     out.append(text[i])
                     i += 1
-        elif strip_strings and ch == "'" and i + 2 < n and (
-            text[i + 2] == "'" or (text[i + 1] == "\\" and i + 3 < n and text[i + 3] == "'")
-        ):
-            width = 3 if text[i + 2] == "'" else 4
-            out.append(" " * width)
-            i += width
+        elif (char_w := _lean_char_literal_width(text, i)) > 0:
+            out.append(" " * char_w if strip_strings else text[i : i + char_w])
+            i += char_w
         else:
             out.append(ch)
             i += 1
@@ -402,53 +414,118 @@ def check_kind_fragments(
     return problems
 
 
-def _extract_command_names_from_def(code_no_comments: str, def_name: str) -> list[str]:
-    """Extract top-level command string keys from `def <def_name> : ... := [ ("cmd", ...), ... ]`."""
-    m = re.search(rf"^\s*(?:@\[[^\]]*\]\s*)?(?:private\s+|protected\s+)?def\s+{re.escape(def_name)}\b", code_no_comments, re.M)
+_DECL_START_RE = re.compile(
+    r"^(?:def|private|protected|noncomputable|partial|unsafe|theorem|lemma|abbrev|"
+    r"structure|inductive|class|instance|namespace|section|end|open|variable|universe|"
+    r"axiom|opaque|example|mutual|attribute|deriving|export|set_option|macro|syntax|elab)\b"
+    r"|^(?:#|@\[)"
+)
+
+
+def _find_decl_body_end(code_no_comments: str, start_after_header: int, def_indent: int) -> int:
+    """Return index of the next declaration/block starter at indent <= `def_indent`."""
+    pos = code_no_comments.find("\n", start_after_header)
+    if pos < 0:
+        return len(code_no_comments)
+    pos += 1
+    n = len(code_no_comments)
+    while pos < n:
+        nl = code_no_comments.find("\n", pos)
+        line_end = n if nl < 0 else nl
+        line = code_no_comments[pos:line_end]
+        stripped = line.lstrip(" ")
+        if stripped and (len(line) - len(stripped)) <= def_indent and _DECL_START_RE.match(stripped):
+            return pos
+        if nl < 0:
+            break
+        pos = nl + 1
+    return n
+
+
+def _extract_command_names_from_def(
+    code_no_comments: str,
+    def_name: str,
+    *,
+    allow_private: bool = False,
+) -> list[str]:
+    """Extract top-level literal command keys from `def <def_name> : ... := [ ("cmd", ...), ... ]` (with `++`).
+
+    Returns `[]` (failing closed) when the declaration body is missing, empty, or contains non-literal
+    list segments or tuple keys that cannot be statically audited.
+    """
+    vis = r"(?:private\s+|protected\s+)?" if allow_private else r"(?:protected\s+)?"
+    m = re.search(rf"^\s*(?:@\[[^\]]*\]\s*)?{vis}def\s+{re.escape(def_name)}\b", code_no_comments, re.M)
     if not m:
         return []
-    eq_idx = code_no_comments.find(":=", m.end())
+    line_start = code_no_comments.rfind("\n", 0, m.start()) + 1
+    def_line = code_no_comments[line_start : m.end()]
+    def_indent = len(def_line) - len(def_line.lstrip(" "))
+    body_end = _find_decl_body_end(code_no_comments, m.end(), def_indent)
+    eq_idx = code_no_comments.find(":=", m.end(), body_end)
     if eq_idx < 0:
         return []
-    bracket_idx = code_no_comments.find("[", eq_idx + 2)
-    if bracket_idx < 0:
-        return []
-    i, n = bracket_idx + 1, len(code_no_comments)
-    sq_depth, paren_depth = 1, 0
+
+    body = code_no_comments[eq_idx + 2 : body_end]
+    pos, n = 0, len(body)
     names: list[str] = []
-    while i < n and sq_depth > 0:
-        ch = code_no_comments[i]
-        if ch == '"':
-            i += 1
-            while i < n and code_no_comments[i] != '"':
-                if code_no_comments[i] == "\\" and i + 1 < n:
-                    i += 2
-                    continue
+    while True:
+        while pos < n and body[pos].isspace():
+            pos += 1
+        if pos >= n or body[pos] != "[":
+            return []
+        i = pos + 1
+        sq_depth, paren_depth = 1, 0
+        while i < n and sq_depth > 0:
+            ch = body[i]
+            if ch == '"':
                 i += 1
-            i += 1
-            continue
-        if ch == "[":
-            sq_depth += 1
-            i += 1
-            continue
-        if ch == "]":
-            sq_depth -= 1
-            i += 1
-            continue
-        if ch == "(":
-            if sq_depth == 1 and paren_depth == 0:
-                m_cmd = re.match(r'\s*"([^"]+)"\s*,', code_no_comments[i + 1 :])
-                if m_cmd:
+                while i < n and body[i] != '"':
+                    if body[i] == "\\" and i + 1 < n:
+                        i += 2
+                        continue
+                    i += 1
+                i += 1
+                continue
+            char_w = _lean_char_literal_width(body, i)
+            if char_w > 0:
+                i += char_w
+                continue
+            if ch == "[":
+                sq_depth += 1
+                i += 1
+                continue
+            if ch == "]":
+                sq_depth -= 1
+                i += 1
+                continue
+            if ch == "(":
+                if sq_depth == 1 and paren_depth == 0:
+                    m_cmd = re.match(r'\s*"([^"]+)"\s*,', body[i + 1 :])
+                    if not m_cmd:
+                        return []
                     names.append(m_cmd.group(1))
-            paren_depth += 1
+                paren_depth += 1
+                i += 1
+                continue
+            if ch == ")":
+                if paren_depth > 0:
+                    paren_depth -= 1
+                i += 1
+                continue
+            if sq_depth == 1 and paren_depth == 0 and not ch.isspace() and ch != ",":
+                return []
             i += 1
+        if sq_depth != 0:
+            return []
+        pos = i
+        while pos < n and body[pos].isspace():
+            pos += 1
+        if pos == n:
+            break
+        if body[pos : pos + 2] == "++":
+            pos += 2
             continue
-        if ch == ")":
-            if paren_depth > 0:
-                paren_depth -= 1
-            i += 1
-            continue
-        i += 1
+        return []
     return names
 
 
@@ -524,7 +601,11 @@ def extract_core_commands(main_path: Path = MAIN_PATH) -> list[str]:
     if not main_path.is_file():
         return []
     raw = main_path.read_text(encoding="utf-8")
-    return _extract_command_names_from_def(strip_comments_preserve_strings(raw), "coreCommands")
+    return _extract_command_names_from_def(
+        strip_comments_preserve_strings(raw),
+        "coreCommands",
+        allow_private=True,
+    )
 
 
 def render_checks_lean(
@@ -561,6 +642,26 @@ def render_registry_lean(
 ) -> str:
     """Render `.lake/build/gen/HKRulesRegistry.lean` aggregating all plugin `cliCommands`."""
     plugins = discover_cli_plugins(paths, root)
+    cmd_owners: dict[str, str] = {}
+    main_path = root / "HKRules" / "Main.lean"
+    if main_path.is_file():
+        core_cmds = extract_core_commands(main_path)
+        if not core_cmds:
+            raise ValueError("coreCommands in HKRules/Main.lean yielded no statically extractable commands")
+        for cmd in core_cmds:
+            if cmd in cmd_owners:
+                raise ValueError(f"Duplicate CLI command `{cmd}` in {cmd_owners[cmd]} and coreCommands")
+            cmd_owners[cmd] = "coreCommands"
+    for mod, sym, cmds in plugins:
+        if not cmds:
+            raise ValueError(
+                f"CLI plugin `{sym}` ({mod}) yielded no statically extractable commands "
+                '(use literal `[("cmd", handler), ...]` entries joined with `++`)'
+            )
+        for cmd in cmds:
+            if cmd in cmd_owners:
+                raise ValueError(f"Duplicate CLI command `{cmd}` in {cmd_owners[cmd]} and {sym} ({mod})")
+            cmd_owners[cmd] = f"{sym} ({mod})"
     lines = ["-- Generated by scripts/lean_audit.py --emit-registry. Do not commit."]
     for mod, _sym, _cmds in plugins:
         lines.append(f"import {mod}")
@@ -589,6 +690,9 @@ def _referenced_theorems(root: Path = REPO_ROOT) -> set[str]:
     main_path = root / "HKRules" / "Main.lean"
     if main_path.is_file():
         targets.append(main_path)
+    rules_lean_dir = root / "HKRules" / "Rules"
+    if rules_lean_dir.is_dir():
+        targets.extend(sorted(rules_lean_dir.rglob("*.lean")))
     engine_path = root / "server" / "engine.py"
     if engine_path.is_file():
         targets.append(engine_path)
@@ -597,7 +701,10 @@ def _referenced_theorems(root: Path = REPO_ROOT) -> set[str]:
         targets.extend(sorted(rules_py_dir.glob("*.py")))
     refs: set[str] = set()
     for path in targets:
-        refs.update(re.findall(r'"(HKRules\.[A-Za-z0-9_.]+)"', path.read_text(encoding="utf-8")))
+        text = path.read_text(encoding="utf-8")
+        if path.suffix == ".lean":
+            text = strip_comments_preserve_strings(text)
+        refs.update(re.findall(r'"(HKRules\.[A-Za-z0-9_.]+)"', text))
     return refs
 
 
@@ -613,12 +720,22 @@ def check_checks_coverage(root: Path = REPO_ROOT) -> list[str]:
 
     cmd_owners: dict[str, str] = {}
     main_path = root / "HKRules" / "Main.lean"
-    for cmd in extract_core_commands(main_path):
-        if cmd in cmd_owners:
-            problems.append(f"duplicate CLI command `{cmd}` in {cmd_owners[cmd]} and coreCommands")
-        else:
-            cmd_owners[cmd] = "coreCommands"
+    if main_path.is_file():
+        core_cmds = extract_core_commands(main_path)
+        if not core_cmds:
+            problems.append("coreCommands in HKRules/Main.lean yielded no statically extractable commands")
+        for cmd in core_cmds:
+            if cmd in cmd_owners:
+                problems.append(f"duplicate CLI command `{cmd}` in {cmd_owners[cmd]} and coreCommands")
+            else:
+                cmd_owners[cmd] = "coreCommands"
     for mod, sym, cmds in discover_cli_plugins(root=root):
+        if not cmds:
+            problems.append(
+                f"CLI plugin `{sym}` ({mod}) yielded no statically extractable commands "
+                '(use literal `[("cmd", handler), ...]` entries joined with `++`)'
+            )
+            continue
         for cmd in cmds:
             if cmd in cmd_owners:
                 problems.append(f"duplicate CLI command `{cmd}` in {cmd_owners[cmd]} and {sym} ({mod})")
