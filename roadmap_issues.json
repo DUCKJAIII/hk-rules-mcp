@@ -111,7 +111,8 @@
       "issue": 96
     },
     "cap57_eoy_deductions_wages": {
-      "issue": 171
+      "issue": 171,
+      "lean_issue": 171
     },
     "cap57_leave_smw": {
       "lean_issue": 87
