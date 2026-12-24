@@ -255,20 +255,23 @@ def evalLoanCore (inp : LoanInput) : LoanResult :=
   let dsrActive := decide (dsrPhase1Cutoff.toKey ≤ inp.agreementDate.toKey)
   let newMonthly := newMonthlyRepayment inp.instalmentUnit inp.intervalCompletePeriod inp.instalmentAmountCents inp.intervalValue
   let totalMonthly := inp.existingMonthlyUnsecuredRepaymentCents + newMonthly
+  let dsrCapFromActive := dsrCapActive inp.agreementDate exempt inp.isUnsecuredPersonalLoan inp.borrowerMonthlyIncomeCents
   let (dsrCap?, dsrMax?, dsrBps?, dsrExc, dsrStatus) :=
     if exempt then
-      (none, none, none, false, "exempt_authorized_institution")
+      (dsrCapFromActive, none, none, false, "exempt_authorized_institution")
     else if !dsrActive then
-      (none, none, none, false, "before_2026_08_01_effective_date")
+      (dsrCapFromActive, none, none, false, "before_2026_08_01_effective_date")
     else if !inp.isUnsecuredPersonalLoan then
-      (none, none, none, false, "not_unsecured_personal_loan")
+      (dsrCapFromActive, none, none, false, "not_unsecured_personal_loan")
     else
       match inp.borrowerMonthlyIncomeCents with
       | none =>
-        (none, none, none, false, "income_not_provided")
+        (dsrCapFromActive, none, none, false, "income_not_provided")
       | some inc =>
-        if inc ≤ dsrTier1MaxIncomeCents then
-          let cap := dsrTier1CapBps
+        match dsrCapForIncome inc with
+        | none =>
+          (none, none, none, false, "above_low_income_threshold")
+        | some cap =>
           let maxRep := (inc * cap) / 10000
           if inc == 0 then
             if totalMonthly == 0 then
@@ -279,14 +282,6 @@ def evalLoanCore (inp : LoanInput) : LoanResult :=
             let bps := roundHalfUpBps totalMonthly inc
             let exc := decide (totalMonthly * 10000 > cap * inc)
             (some cap, some maxRep, some bps, exc, if exc then "exceeds_cap" else "compliant")
-        else if inc ≤ dsrTier2MaxIncomeCents then
-          let cap := dsrTier2CapBps
-          let maxRep := (inc * cap) / 10000
-          let bps := roundHalfUpBps totalMonthly inc
-          let exc := decide (totalMonthly * 10000 > cap * inc)
-          (some cap, some maxRep, some bps, exc, if exc then "exceeds_cap" else "compliant")
-        else
-          (none, none, none, false, "above_low_income_threshold")
   let dsrOk := dsrStatus != "exceeds_cap" && dsrStatus != "income_not_provided"
   let overall := exempt || (!excS24 && s18Ok && s22Ok && s29Ok && dsrOk)
   {
@@ -640,11 +635,21 @@ theorem dsr_exceeded_iff_over_max_repayment (total inc capBps : Nat) :
   · intro h
     omega
 
-/-- `rateStatus` accurately reflects the exemption, s. 24 criminal, and s. 25 extortionate flags. -/
+/-- `rateStatus` partitions outcomes exhaustively across exempt, s. 24 criminal, s. 25 extortionate, and compliant loans. -/
 theorem eval_rate_status_matches_flags (inp : LoanInput) :
     let r := evalLoanCore inp
-    r.rateStatus = computeRateStatus r.isAuthorizedInstitutionOrExempt r.exceedsS24CriminalCap r.exceedsS25ExtortionateThreshold := by
-  rfl
+    (r.rateStatus = "exempt_authorized_institution" ↔ r.isAuthorizedInstitutionOrExempt = true) ∧
+    (r.rateStatus = "illegal_criminal_rate" ↔ r.isAuthorizedInstitutionOrExempt = false ∧ r.exceedsS24CriminalCap = true) ∧
+    (r.rateStatus = "presumed_extortionate" ↔ r.isAuthorizedInstitutionOrExempt = false ∧ r.exceedsS24CriminalCap = false ∧ r.exceedsS25ExtortionateThreshold = true) ∧
+    (r.rateStatus = "within_statutory_cap" ↔ r.isAuthorizedInstitutionOrExempt = false ∧ r.exceedsS24CriminalCap = false ∧ r.exceedsS25ExtortionateThreshold = false) := by
+  have hpart : ∀ (ex e24 e25 : Bool),
+      (computeRateStatus ex (!ex && e24) (!ex && e25) = "exempt_authorized_institution" ↔ ex = true) ∧
+      (computeRateStatus ex (!ex && e24) (!ex && e25) = "illegal_criminal_rate" ↔ ex = false ∧ (!ex && e24) = true) ∧
+      (computeRateStatus ex (!ex && e24) (!ex && e25) = "presumed_extortionate" ↔ ex = false ∧ (!ex && e24) = false ∧ (!ex && e25) = true) ∧
+      (computeRateStatus ex (!ex && e24) (!ex && e25) = "within_statutory_cap" ↔ ex = false ∧ (!ex && e24) = false ∧ (!ex && e25) = false) := by
+    intro ex e24 e25
+    cases ex <;> cases e24 <;> cases e25 <;> simp [computeRateStatus]
+  exact hpart _ _ _
 
 /-- Kernel-checked Companies Registry "Mr. A" example: HK$100,000 x 48 months @ HK$2,393.40 = 729 bps. -/
 theorem mr_a_cr_example_729_bps :

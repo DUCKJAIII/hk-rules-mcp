@@ -165,26 +165,50 @@ def test_randomized_differential_parity(lean_bin: Path) -> None:
 
 
 def test_invalid_cli_input_refusal_parity(lean_bin: Path) -> None:
-    invalid_arg_lists = [
+    invalid_cases: list[tuple[list[str], dict[str, Any] | None]] = [
         # Pre-commencement date
-        ["1980-12-11", "100000", "0", "120000", "1", "month", "1", "12", "-", "0", "1", "0", "0", "0", "0", "1", "-", "0"],
+        (
+            ["1980-12-11", "100000", "0", "120000", "1", "month", "1", "12", "-", "0", "1", "0", "0", "0", "0", "1", "-", "0"],
+            {"agreement_date": "1980-12-11", "amount_borrowed_cents": 100_000, "amount_deducted_cents": 0, "instalment_amount_cents": 120_000, "instalment_count": 1, "interval_periods": 12},
+        ),
         # Deducted >= borrowed
-        ["2025-01-01", "100000", "100000", "120000", "1", "month", "1", "12", "-", "0", "1", "0", "0", "0", "0", "1", "-", "0"],
+        (
+            ["2025-01-01", "100000", "100000", "120000", "1", "month", "1", "12", "-", "0", "1", "0", "0", "0", "0", "1", "-", "0"],
+            {"agreement_date": "2025-01-01", "amount_borrowed_cents": 100_000, "amount_deducted_cents": 100_000, "instalment_amount_cents": 120_000, "instalment_count": 1, "interval_periods": 12},
+        ),
         # Total payable < net principal
-        ["2025-01-01", "100000", "0", "50000", "1", "month", "1", "12", "-", "0", "1", "0", "0", "0", "0", "1", "-", "0"],
+        (
+            ["2025-01-01", "100000", "0", "50000", "1", "month", "1", "12", "-", "0", "1", "0", "0", "0", "0", "1", "-", "0"],
+            {"agreement_date": "2025-01-01", "amount_borrowed_cents": 100_000, "amount_deducted_cents": 0, "instalment_amount_cents": 50_000, "instalment_count": 1, "interval_periods": 12},
+        ),
         # Complete period with interval_days supplied
-        ["2025-01-01", "100000", "0", "120000", "1", "month", "1", "12", "30", "0", "1", "0", "0", "0", "0", "1", "-", "0"],
+        (
+            ["2025-01-01", "100000", "0", "120000", "1", "month", "1", "12", "30", "0", "1", "0", "0", "0", "0", "1", "-", "0"],
+            {"agreement_date": "2025-01-01", "amount_borrowed_cents": 100_000, "amount_deducted_cents": 0, "instalment_amount_cents": 120_000, "instalment_count": 1, "interval_complete_period": True, "interval_periods": 12, "interval_days": 30},
+        ),
         # Incomplete period with interval_periods supplied
-        ["2025-01-01", "100000", "0", "120000", "1", "month", "0", "1", "30", "0", "1", "0", "0", "0", "0", "1", "-", "0"],
+        (
+            ["2025-01-01", "100000", "0", "120000", "1", "month", "0", "1", "30", "0", "1", "0", "0", "0", "0", "1", "-", "0"],
+            {"agreement_date": "2025-01-01", "amount_borrowed_cents": 100_000, "amount_deducted_cents": 0, "instalment_amount_cents": 120_000, "instalment_count": 1, "interval_complete_period": False, "interval_periods": 1, "interval_days": 30},
+        ),
         # Out-of-range instalment_count
-        ["2025-01-01", "100000", "0", "120000", "601", "month", "1", "1", "-", "0", "1", "0", "0", "0", "0", "1", "-", "0"],
+        (
+            ["2025-01-01", "100000", "0", "120000", "601", "month", "1", "1", "-", "0", "1", "0", "0", "0", "0", "1", "-", "0"],
+            {"agreement_date": "2025-01-01", "amount_borrowed_cents": 100_000, "amount_deducted_cents": 0, "instalment_amount_cents": 120_000, "instalment_count": 601, "interval_periods": 1},
+        ),
         # Invalid unit
-        ["2025-01-01", "100000", "0", "120000", "1", "quarter", "1", "1", "-", "0", "1", "0", "0", "0", "0", "1", "-", "0"],
-        # Wrong arity
-        ["2025-01-01", "100000"],
+        (
+            ["2025-01-01", "100000", "0", "120000", "1", "quarter", "1", "1", "-", "0", "1", "0", "0", "0", "0", "1", "-", "0"],
+            {"agreement_date": "2025-01-01", "amount_borrowed_cents": 100_000, "amount_deducted_cents": 0, "instalment_amount_cents": 120_000, "instalment_count": 1, "instalment_unit": "quarter", "interval_periods": 1},
+        ),
+        # Wrong arity (CLI-only)
+        (["2025-01-01", "100000"], None),
     ]
-    for args in invalid_arg_lists:
+    for args, py_case in invalid_cases:
         proc = subprocess.run([str(lean_bin), "cap163-money-lenders", *args], capture_output=True, text=True, check=False)
         assert proc.returncode == 1, f"Expected exit 1 for {args}, got {proc.returncode}: {proc.stdout}"
         payload = json.loads(proc.stdout)
         assert payload["ok"] is False
+        if py_case is not None:
+            with pytest.raises(ValueError):
+                execute_tool(TOOL, py_case)
