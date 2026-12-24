@@ -128,7 +128,7 @@ theorem nearestCent_monotone {a b : Nat} (d : Nat) (h : a ≤ b) :
 
 theorem nearestCent_within_half (n d : Nat) (hd : 0 < d) :
     2 * d * nearestCent n d ≤ 2 * n + d ∧
-      2 * n < 2 * d * nearestCent n d + d + 2 * d := by
+      2 * n < 2 * d * nearestCent n d + d := by
   unfold nearestCent
   have hne : (d == 0) = false := by
     cases d with
