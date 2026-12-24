@@ -4,7 +4,7 @@
 
 [Live Web Calculator (繁中 / EN)](https://duckjaiii.github.io/hk-rules-mcp/) · [llms.txt](https://duckjaiii.github.io/hk-rules-mcp/llms.txt) · [Benchmarks](https://github.com/DUCKJAIII/hk-rules-mcp/blob/main/benchmarks/README.md) · [Agent Skill (SKILL.md)](https://github.com/DUCKJAIII/hk-rules-mcp/blob/main/SKILL.md) · [Contributing](https://github.com/DUCKJAIII/hk-rules-mcp/blob/main/CONTRIBUTING.md)
 
-General-purpose LLMs frequently miscalculate Hong Kong statutory rules — quoting superseded tax brackets, missing marginal-relief notches, or treating a non-holiday Saturday as an extended filing deadline. `hk-rules-mcp` equips Claude, Cursor, Codex, and Gemini with **73 deterministic calculators and verification tools** backed by official `.gov.hk` schedules (including 51 gazetted `2025–2027` public holidays) and Lean 4 mathematical proofs.
+General-purpose LLMs frequently miscalculate Hong Kong statutory rules — quoting superseded tax brackets, missing marginal-relief notches, or treating a non-holiday Saturday as an extended filing deadline. `hk-rules-mcp` equips Claude, Cursor, Codex, and Gemini with **74 deterministic calculators and verification tools** backed by official `.gov.hk` schedules (including 51 gazetted `2025–2027` public holidays) and Lean 4 mathematical proofs.
 
 ## Quick Install
 
@@ -36,7 +36,7 @@ Connect in seconds via **Claude Desktop**, **Claude Code**, **Cursor**, **Codex*
 }
 ```
 
-- **Full tool list vs. compact router**: `?profile=compact` (`--profile compact`) exposes 4 low-token routing and verification tools (`manifest`, `evaluate`, `compare`, `audit_draft`) that dispatch all 69 rule calculators and index tools on demand. Remove `?profile=compact` / `"--profile", "compact"` to expose all **73 tools** directly, or filter by domain pack via `?packs=statutes,funds,securities,accounting`.
+- **Full tool list vs. compact router**: `?profile=compact` (`--profile compact`) exposes 4 low-token routing and verification tools (`manifest`, `evaluate`, `compare`, `audit_draft`) that dispatch all 70 rule calculators and index tools on demand. Remove `?profile=compact` / `"--profile", "compact"` to expose all **74 tools** directly, or filter by domain pack via `?packs=statutes,funds,securities,accounting`.
 - **Portable skill & local CLI**: Drop [SKILL.md](https://github.com/DUCKJAIII/hk-rules-mcp/blob/main/SKILL.md) into your coding agent's skill folder for automatic integer-cent grounding, or install from source (`pip install -e .`) and run `hk-rules-mcp` (`stdio`) or `hk-rules-mcp --http` (REST + Streamable HTTP).
 
 ## What You Can Ask Your AI
