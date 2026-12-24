@@ -118,6 +118,19 @@ EXPECTED_4_WAVE7_PYTHON_ISSUES: dict[str, int] = {
     "cap652_cispo_payment_security": 205,
 }
 
+EXPECTED_10_WAVE8_PYTHON_ISSUES: dict[str, int] = {
+    "cap112_fsie_participation": 275,
+    "cap112_provisional_surcharge": 276,
+    "cap348_cap140_hat_apdt": 277,
+    "cap57_notice_layoff_gates": 278,
+    "cap622_redomiciliation_dereg": 279,
+    "cap347_cap336_limitation_forum": 280,
+    "cap621_first_hand_sales": 281,
+    "cap128_land_registration": 282,
+    "hkex_listing_eligibility_18c": 283,
+    "cap584_svf_licensing_float": 284,
+}
+
 
 def _extract_card_by_title(index_html: str, title_en: str) -> str:
     escaped_title = html.escape(title_en)
@@ -129,7 +142,14 @@ def _extract_card_by_title(index_html: str, title_en: str) -> str:
 
 def _build_full_current_and_wave3_roadmap(base_roadmap: dict[str, Any]) -> dict[str, Any]:
     wave_rm = copy.deepcopy(base_roadmap)
-    wave4_ids = set(EXPECTED_6_WAVE4_PYTHON_ISSUES) | set(EXPECTED_8_WAVE5_PYTHON_ISSUES) | set(EXPECTED_12_WAVE6_PYTHON_ISSUES) | set(EXPECTED_4_WAVE7_PYTHON_ISSUES) | {"cap117_stock_lease"}
+    wave4_ids = (
+        set(EXPECTED_6_WAVE4_PYTHON_ISSUES)
+        | set(EXPECTED_8_WAVE5_PYTHON_ISSUES)
+        | set(EXPECTED_12_WAVE6_PYTHON_ISSUES)
+        | set(EXPECTED_4_WAVE7_PYTHON_ISSUES)
+        | set(EXPECTED_10_WAVE8_PYTHON_ISSUES)
+        | {"cap117_stock_lease"}
+    )
     wave_rm["modules"] = [m for m in wave_rm["modules"] if m["id"] not in wave4_ids]
     if not any(p["id"] == "agent_economics" for p in wave_rm["pillars"]):
         wave_rm["pillars"].append(
@@ -263,6 +283,7 @@ def test_committed_roadmap_issues_overlay_maps_all_31_live_open_issues() -> None
         **EXPECTED_8_WAVE5_PYTHON_ISSUES,
         **EXPECTED_12_WAVE6_PYTHON_ISSUES,
         **EXPECTED_4_WAVE7_PYTHON_ISSUES,
+        **EXPECTED_10_WAVE8_PYTHON_ISSUES,
     }
     _validate_overlay_schema_and_baselines(
         overlay_doc,
