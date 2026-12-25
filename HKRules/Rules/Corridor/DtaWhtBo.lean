@@ -759,7 +759,7 @@ theorem hk_fsie_dividend_switchover_low_headline
   unfold evalHkInbound
   simp [hfsie, hrem, hmne, hsub, heq, hmo, hlow]
 
-/-- Under HK FSIE for general IP royalties received by an MNE, marketing/trademark IP gets zero nexus exemption so the full gross payment is taxable. -/
+/-- Under HK FSIE for general IP royalties received by an MNE, when `grossCents > 0`, marketing/trademark IP gets zero nexus exemption so the full gross payment is taxable. -/
 theorem hk_fsie_marketing_ip_no_nexus_exemption
     (payDate : YMD) (grossCents effSourceWhtCents sourceHeadlineBps : Nat)
     (subjectToTax comprehensiveDta : Bool) (cfg : RouteConfig)

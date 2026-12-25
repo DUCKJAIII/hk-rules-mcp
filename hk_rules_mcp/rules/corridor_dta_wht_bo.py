@@ -642,7 +642,9 @@ def handle_hk_corridor_dta_wht_eval(arguments: dict[str, Any]) -> dict[str, Any]
             hk_domestic_tier3_receipt = hk_sub
 
     assert hk_domestic_tier3_receipt is not None
-    per_jurisdiction["HK_DOMESTIC_PROFITS_TAX"] = hk_domestic_tier3_receipt
+    from hk_rules_mcp.mcp_server import _annotate_lean_theorem_kinds
+
+    per_jurisdiction["HK_DOMESTIC_PROFITS_TAX"] = _annotate_lean_theorem_kinds(hk_domestic_tier3_receipt)
 
     min_total_tax = min(per_jurisdiction[r]["total_corridor_tax_leakage_cents"] for r in target_recipients)
     max_total_tax = max(per_jurisdiction[r]["total_corridor_tax_leakage_cents"] for r in target_recipients)
