@@ -40,7 +40,6 @@ PYTHON_ONLY_KEYS = {
     "result_note",
     "verification_scope_note",
     "holiday_coverage_complete",
-    "holiday_coverage_warning",
     "holiday_coverage_years",
     "stale_weight_warning",
 }
@@ -262,18 +261,41 @@ def test_driving_points_cliffs_and_random_parity(lean_bin: Path) -> None:
             ],
             "previously_disqualified_under_cap375": True,
         },
+        {
+            "mode": "driving_points",
+            "offences": [
+                {"date": "2026-01-10", "points": 3, "act": 1},
+                {"date": "2026-01-10", "points": 5, "act": 1},
+                {"date": "2026-02-10", "points": 3, "act": 2},
+                {"date": "2026-02-10", "points": 10, "act": 2},
+                {"date": "2026-03-10", "points": 3, "act": 3},
+            ],
+            "previously_disqualified_under_cap375": False,
+        },
     ]
     rng = random.Random(293)
     for _ in range(40):
         start = date(2020, 1, 1) + timedelta(days=rng.randint(0, 1800))
-        rows = [
-            {
-                "date": (start + timedelta(days=rng.choice((0, 100, 729, 730, 731, rng.randint(0, 1200))))).isoformat(),
-                "points": rng.choice((3, 5, 10)),
-                **({"court_ordered_course": True} if rng.random() < 0.25 else {}),
-            }
-            for _ in range(rng.randint(1, 6))
-        ]
+        rows: list[dict[str, Any]] = []
+        act_meta: dict[int, tuple[str, bool]] = {}
+        for _ in range(rng.randint(1, 6)):
+            use_act = rng.random() < 0.45
+            if use_act:
+                act = rng.randint(1, 3)
+                if act not in act_meta:
+                    act_day = (start + timedelta(days=rng.choice((0, 100, 729, 730, 731, rng.randint(0, 1200))))).isoformat()
+                    act_meta[act] = (act_day, rng.random() < 0.25)
+                day_iso, ordered = act_meta[act]
+                row: dict[str, Any] = {"date": day_iso, "points": rng.choice((3, 5, 10)), "act": act}
+                if ordered:
+                    row["court_ordered_course"] = True
+            else:
+                row = {
+                    "date": (start + timedelta(days=rng.choice((0, 100, 729, 730, 731, rng.randint(0, 1200))))).isoformat(),
+                    "points": rng.choice((3, 5, 10)),
+                    **({"court_ordered_course": True} if rng.random() < 0.25 else {}),
+                }
+            rows.append(row)
         case: dict[str, Any] = {
             "mode": "driving_points",
             "offences": rows,
@@ -397,6 +419,48 @@ def test_negative_invalid_cli_inputs_rejected(lean_bin: Path) -> None:
         ),
         (
             {
+                "mode": "driving_points",
+                "offences": [{"date": "2026-01-10", "points": 5}] * 101,
+                "previously_disqualified_under_cap375": False,
+            },
+            [CLI_CMD, "driving_points", ";".join(["2026-01-10,5,-,0"] * 101), "0", "-", "-"],
+        ),
+        (
+            {
+                "mode": "driving_points",
+                "offences": [{"date": "2026-01-10", "points": 5, "act": 0}],
+                "previously_disqualified_under_cap375": False,
+            },
+            [CLI_CMD, "driving_points", "2026-01-10,5,0,0", "0", "-", "-"],
+        ),
+        (
+            {
+                "mode": "driving_points",
+                "offences": [{"date": "2026-01-10", "points": 5, "act": 101}],
+                "previously_disqualified_under_cap375": False,
+            },
+            [CLI_CMD, "driving_points", "2026-01-10,5,101,0", "0", "-", "-"],
+        ),
+        (
+            {
+                "mode": "driving_points",
+                "offences": [{"date": "2026-01-10", "points": 5}],
+                "previously_disqualified_under_cap375": False,
+                "course_completed_on": "2018-05-31",
+            },
+            [CLI_CMD, "driving_points", "2026-01-10,5,-,0", "0", "-", "2018-05-31"],
+        ),
+        (
+            {
+                "mode": "driving_points",
+                "offences": [{"date": "2026-01-10", "points": 5}],
+                "previously_disqualified_under_cap375": False,
+                "course_completed_on": "2026-02-30",
+            },
+            [CLI_CMD, "driving_points", "2026-01-10,5,-,0", "0", "-", "2026-02-30"],
+        ),
+        (
+            {
                 "mode": "probationary_licence",
                 "minor_convictions": 101,
                 "serious_convictions": 0,
@@ -419,7 +483,8 @@ def test_negative_invalid_cli_inputs_rejected(lean_bin: Path) -> None:
         with pytest.raises(ValueError):
             execute_tool(TOOL, payload)
         proc = _run_lean(lean_bin, cli_args)
-        assert proc.returncode != 0, f"Lean CLI unexpectedly accepted invalid args {cli_args}: {proc.stdout}"
+        assert proc.returncode == 1, f"Lean CLI unexpectedly accepted invalid args {cli_args}: {proc.stdout}"
+        assert json.loads(proc.stdout)["ok"] is False, f"Expected ok=false JSON for {cli_args}: {proc.stdout}"
     # Also verify raw CLI malformed integers/flags are rejected
     for bad_cli in (
         [CLI_CMD, "probationary_licence", "-1", "0", "0", "0", "0", "-"],
@@ -428,4 +493,5 @@ def test_negative_invalid_cli_inputs_rejected(lean_bin: Path) -> None:
         [CLI_CMD, "unknown_mode"],
     ):
         proc = _run_lean(lean_bin, bad_cli)
-        assert proc.returncode != 0, f"Lean CLI unexpectedly accepted {bad_cli}: {proc.stdout}"
+        assert proc.returncode == 1, f"Lean CLI unexpectedly accepted {bad_cli}: {proc.stdout}"
+        assert json.loads(proc.stdout)["ok"] is False, f"Expected ok=false JSON for {bad_cli}: {proc.stdout}"
