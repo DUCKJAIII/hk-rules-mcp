@@ -15,6 +15,7 @@ from hk_rules_mcp.rules import (
 
 PACK = "securities"
 FACT_FILE = "facts/cap584_svf_licensing_float.json"
+GUIDELINE_FACT_FILE = "facts/hkma_svf_aml_guideline.json"
 RULE_ID = "hkma.cap584.svf_licensing_float"
 VERIFICATION_TIER = "tier2_boundary_swept"
 STATUTORY_CUTOFFS: dict[str, str] = {
@@ -29,10 +30,18 @@ SVF_TYPES: tuple[str, ...] = (
 MAX_AMOUNT_CENTS = 10**15
 MIN_YEAR = 1900
 MAX_YEAR = 2100
+BPS_DENOMINATOR = 10_000
 
 STATUTORY_BASIS = (
-    "Cap. 584 ss. 2A, 8B, Sch. 3, Sch. 8 (distinct from Cap. 656 stablecoin FRS rules); "
-    "HKMA SVF AML/CFT Guideline"
+    "Cap. 584 ss. 2A(4)-(5), 8B, Sch. 3, Sch. 8 ss. 4-5 (aggregate float <= HK$1M across issuer's "
+    "limited-group/premises facilities; distinct from Cap. 656 stablecoin FRS rules); "
+    "HKMA SVF AML/CFT Guideline (non-statutory; licensed/non-exempt SVFs only)"
+)
+
+CDD_SCOPE_NOTE = (
+    "HKMA SVF AML/CFT Guideline CDD exemption caps apply only to licensed/non-exempt SVFs "
+    "for domestic goods/services with no P2P transfer, cash withdrawal, virtual-asset transfer, "
+    "or unidentifiable cross-border funding."
 )
 
 _PROPERTIES: dict[str, Any] = {
@@ -44,31 +53,31 @@ _PROPERTIES: dict[str, Any] = {
     "is_single_purpose": {
         "type": "boolean",
         "default": False,
-        "description": "True if the facility is a single-purpose SVF excluded from Cap. 584 multi-purpose licensing.",
+        "description": "True if the facility is a single-purpose SVF excluded from Cap. 584 under s. 2A(4)-(5) (no float cap; HKMA SVF CDD guideline not applicable).",
     },
     "is_limited_network": {
         "type": "boolean",
         "default": False,
-        "description": "True if the facility qualifies for the limited-network / specified goods-or-services exemption.",
+        "description": "True if the facility qualifies as a limited-network / limited-group-of-providers SVF under Cap. 584 Sch. 8 s. 4 (still subject to aggregate float <= HK$1,000,000 across the issuer's facilities).",
     },
     "is_sch8_limited_float_eligible": {
         "type": "boolean",
         "default": False,
-        "description": "True if the facility meets the qualifying limited-pool/premise scope for Schedule 8 limited-float exemption (total float <= HK$1,000,000).",
+        "description": "True if the facility meets the qualifying certain-premises / limited-pool scope under Cap. 584 Sch. 8 s. 5 (subject to aggregate float <= HK$1,000,000 across the issuer's facilities).",
     },
     "total_float_cents": {
         "type": "integer",
         "minimum": 0,
         "maximum": MAX_AMOUNT_CENTS,
         "default": 0,
-        "description": "Total stored value float in integer HK cents (1 HKD = 100).",
+        "description": "Aggregate stored value float in integer HK cents (1 HKD = 100), including across multiple Sch. 8 ss. 4-5 facilities issued by the same issuer.",
     },
     "safeguarded_float_cents": {
         "type": "integer",
         "minimum": 0,
         "maximum": MAX_AMOUNT_CENTS,
         "default": 0,
-        "description": "Total safeguarded float held in compliant arrangements in integer HK cents (must be >= total_float_cents when licensed).",
+        "description": "Total safeguarded float held in compliant arrangements in integer HK cents (must meet 100% safeguarding ratio when licensed).",
     },
     "paid_up_capital_cents": {
         "type": "integer",
@@ -81,7 +90,12 @@ _PROPERTIES: dict[str, Any] = {
         "type": "string",
         "enum": list(SVF_TYPES),
         "default": "reloadable_device",
-        "description": "SVF product category for HKMA AML/CFT Guideline CDD exemption caps: reloadable_device, reloadable_network, or non_reloadable_multi_tx.",
+        "description": (
+            "SVF product category for non-statutory HKMA AML/CFT Guideline CDD exemption caps "
+            "(reloadable_device, reloadable_network, or non_reloadable_multi_tx). "
+            "Assumes domestic-only goods/services and no P2P transfer, cash withdrawal, virtual-asset transfer, "
+            "or unidentifiable cross-border funding; evaluated only for licensed/non-exempt SVFs."
+        ),
     },
     "max_stored_value_cents": {
         "type": "integer",
@@ -113,10 +127,12 @@ TOOLS: list[dict[str, Any]] = [
         "name": "hk_cap584_svf_eval",
         "description": (
             "Evaluates Hong Kong Cap. 584 Stored Value Facility (SVF) licensing (eff. 2016-11-13; distinct from "
-            "Cap. 656 stablecoin FRS rules) and HKMA SVF AML/CFT Guideline CDD exemption caps in exact integer HK cents: "
-            "single-purpose, limited-network, and Schedule 8 limited-float (<= HK$1,000,000) exemptions; "
+            "Cap. 656 stablecoin FRS rules) and non-statutory HKMA SVF AML/CFT Guideline CDD exemption caps in exact integer HK cents: "
+            "s. 2A(4)-(5) single-purpose exclusion; Sch. 8 ss. 4-5 limited-network and certain-premises exemptions "
+            "(both capped at <= HK$1,000,000 aggregate float across the issuer's facilities); "
             "Schedule 3 HK$25,000,000 minimum paid-up share capital and 100% float safeguarding shortfall; "
-            "and HK$3,000 / HK$8,000 / HK$25,000 CDD exemption thresholds."
+            "and HK$3,000 / HK$8,000 / HK$25,000 CDD exemption thresholds for licensed/non-exempt domestic-only SVFs "
+            "(no P2P, cash withdrawal, virtual-asset transfer, or unidentifiable cross-border funding)."
         ),
         "inputSchema": {
             "type": "object",
@@ -158,14 +174,17 @@ def handle_hk_cap584_svf_eval(arguments: dict[str, Any]) -> dict[str, Any]:
     single_tx_purchase_cents = req_int(arguments, "single_tx_purchase_cents", default=0, min_val=0, max_val=MAX_AMOUNT_CENTS)
 
     facts = load_fact_json(FACT_FILE)
+    guideline_facts = load_fact_json(GUIDELINE_FACT_FILE)
     effective_date: str = facts["effective_date"]
     sch8_max_cents: int = facts["sch8_limited_float_max_cents"]
     sch3_min_capital_cents: int = facts["sch3_min_paid_up_capital_cents"]
-    caps: dict[str, int | None] = facts["cdd_exemption_caps"][svf_type]
+    safeguarding_ratio_bps: int = facts["float_safeguarding_ratio_bps"]
+    caps: dict[str, int | None] = guideline_facts["cdd_exemption_caps"][svf_type]
 
     stored_cap_cents = caps["max_stored_value_cents"]
     annual_cap_cents = caps["annual_tx_cap_cents"]
     single_tx_cap_cents = caps["single_tx_purchase_cap_cents"]
+    provenance = [fact_pin_for(FACT_FILE), fact_pin_for(GUIDELINE_FACT_FILE)]
 
     in_force = assessment_date >= effective_date
 
@@ -183,30 +202,39 @@ def handle_hk_cap584_svf_eval(arguments: dict[str, Any]) -> dict[str, Any]:
             "is_exempt": True,
             "exemption_reason": "pre_commencement",
             "exemption_reasons": ["pre_commencement"],
+            "limited_network_exempt": False,
             "sch8_limited_float_exempt": False,
             "sch8_limited_float_max_cents": sch8_max_cents,
             "license_required": False,
             "capital_floor_cents": 0,
             "capital_compliant": True,
             "capital_shortfall_cents": 0,
+            "float_safeguarding_ratio_bps": 0,
+            "required_safeguarded_cents": 0,
             "float_safeguarding_compliant": True,
             "float_safeguarding_shortfall_cents": 0,
+            "cdd_applicable": False,
             "cdd_stored_value_cap_cents": stored_cap_cents,
             "cdd_annual_tx_cap_cents": annual_cap_cents,
             "cdd_single_tx_purchase_cap_cents": single_tx_cap_cents,
             "cdd_exemption_eligible": None,
             "cdd_required": False,
             "cdd_trigger_reasons": [],
+            "cdd_scope_note": CDD_SCOPE_NOTE,
             "overall_compliant": True,
             "lean_theorems": [],
-            "fact_provenance": [fact_pin_for(FACT_FILE)],
+            "fact_provenance": provenance,
         }
 
-    sch8_limited_float_exempt = is_sch8_eligible and (total_float_cents <= sch8_max_cents)
+    # Cap. 584 Sch. 8 ss. 4-5 cap aggregate float at <= HK$1,000,000 across the issuer's facilities.
+    within_sch8_float_cap = total_float_cents <= sch8_max_cents
+    limited_network_exempt = is_limited_network and within_sch8_float_cap
+    sch8_limited_float_exempt = is_sch8_eligible and within_sch8_float_cap
+
     exemption_reasons: list[str] = []
     if is_single_purpose:
         exemption_reasons.append("single_purpose")
-    if is_limited_network:
+    if limited_network_exempt:
         exemption_reasons.append("limited_network")
     if sch8_limited_float_exempt:
         exemption_reasons.append("sch8_limited_float")
@@ -219,27 +247,35 @@ def handle_hk_cap584_svf_eval(arguments: dict[str, Any]) -> dict[str, Any]:
         capital_floor_cents = sch3_min_capital_cents
         capital_compliant = paid_up_capital_cents >= sch3_min_capital_cents
         capital_shortfall_cents = 0 if capital_compliant else (sch3_min_capital_cents - paid_up_capital_cents)
-        float_safeguarding_compliant = safeguarded_float_cents >= total_float_cents
+        required_safeguarded_cents = (total_float_cents * safeguarding_ratio_bps) // BPS_DENOMINATOR
+        float_safeguarding_compliant = safeguarded_float_cents >= required_safeguarded_cents
         float_safeguarding_shortfall_cents = (
-            0 if float_safeguarding_compliant else (total_float_cents - safeguarded_float_cents)
+            0 if float_safeguarding_compliant else (required_safeguarded_cents - safeguarded_float_cents)
         )
+        applied_safeguarding_ratio_bps = safeguarding_ratio_bps
+        cdd_applicable = True
+        cdd_trigger_reasons: list[str] = []
+        if stored_cap_cents is not None and max_stored_value_cents > stored_cap_cents:
+            cdd_trigger_reasons.append("stored_value_exceeds_cap")
+        if annual_cap_cents is not None and annual_tx_cents > annual_cap_cents:
+            cdd_trigger_reasons.append("annual_tx_exceeds_cap")
+        if single_tx_cap_cents is not None and single_tx_purchase_cents > single_tx_cap_cents:
+            cdd_trigger_reasons.append("single_tx_purchase_exceeds_cap")
+        cdd_exemption_eligible: bool | None = len(cdd_trigger_reasons) == 0
+        cdd_required = not cdd_exemption_eligible
     else:
+        # Excluded (s. 2A(4)-(5)) and exempt (Sch. 8 ss. 4-5) facilities are outside SVF licensing and HKMA SVF CDD guideline.
         capital_floor_cents = 0
         capital_compliant = True
         capital_shortfall_cents = 0
+        required_safeguarded_cents = 0
         float_safeguarding_compliant = True
         float_safeguarding_shortfall_cents = 0
-
-    cdd_trigger_reasons: list[str] = []
-    if stored_cap_cents is not None and max_stored_value_cents > stored_cap_cents:
-        cdd_trigger_reasons.append("stored_value_exceeds_cap")
-    if annual_cap_cents is not None and annual_tx_cents > annual_cap_cents:
-        cdd_trigger_reasons.append("annual_tx_exceeds_cap")
-    if single_tx_cap_cents is not None and single_tx_purchase_cents > single_tx_cap_cents:
-        cdd_trigger_reasons.append("single_tx_purchase_exceeds_cap")
-
-    cdd_exemption_eligible = len(cdd_trigger_reasons) == 0
-    cdd_required = not cdd_exemption_eligible
+        applied_safeguarding_ratio_bps = 0
+        cdd_applicable = False
+        cdd_trigger_reasons = []
+        cdd_exemption_eligible = None
+        cdd_required = False
 
     overall_compliant = is_exempt or (capital_compliant and float_safeguarding_compliant)
 
@@ -256,23 +292,28 @@ def handle_hk_cap584_svf_eval(arguments: dict[str, Any]) -> dict[str, Any]:
         "is_exempt": is_exempt,
         "exemption_reason": exemption_reason,
         "exemption_reasons": exemption_reasons,
+        "limited_network_exempt": limited_network_exempt,
         "sch8_limited_float_exempt": sch8_limited_float_exempt,
         "sch8_limited_float_max_cents": sch8_max_cents,
         "license_required": license_required,
         "capital_floor_cents": capital_floor_cents,
         "capital_compliant": capital_compliant,
         "capital_shortfall_cents": capital_shortfall_cents,
+        "float_safeguarding_ratio_bps": applied_safeguarding_ratio_bps,
+        "required_safeguarded_cents": required_safeguarded_cents,
         "float_safeguarding_compliant": float_safeguarding_compliant,
         "float_safeguarding_shortfall_cents": float_safeguarding_shortfall_cents,
+        "cdd_applicable": cdd_applicable,
         "cdd_stored_value_cap_cents": stored_cap_cents,
         "cdd_annual_tx_cap_cents": annual_cap_cents,
         "cdd_single_tx_purchase_cap_cents": single_tx_cap_cents,
         "cdd_exemption_eligible": cdd_exemption_eligible,
         "cdd_required": cdd_required,
         "cdd_trigger_reasons": cdd_trigger_reasons,
+        "cdd_scope_note": CDD_SCOPE_NOTE,
         "overall_compliant": overall_compliant,
         "lean_theorems": [],
-        "fact_provenance": [fact_pin_for(FACT_FILE)],
+        "fact_provenance": provenance,
     }
 
 
