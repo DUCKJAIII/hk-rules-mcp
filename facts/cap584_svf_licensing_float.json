@@ -1,0 +1,36 @@
+{
+  "dataset_id": "hksar-cap584-svf-licensing-float",
+  "ordinance": "Payment Systems and Stored Value Facilities Ordinance (Cap. 584) & HKMA SVF AML/CFT Guideline",
+  "source_provider": "Department of Justice (Hong Kong e-Legislation)",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap584",
+  "retrieved_date": "2026-12-25",
+  "effective_date": "2016-11-13",
+  "sch8_limited_float_max_cents": 100000000,
+  "sch3_min_paid_up_capital_cents": 2500000000,
+  "float_safeguarding_ratio_bps": 10000,
+  "cdd_exemption_caps": {
+    "reloadable_device": {
+      "max_stored_value_cents": 300000,
+      "annual_tx_cap_cents": null,
+      "single_tx_purchase_cap_cents": null
+    },
+    "reloadable_network": {
+      "max_stored_value_cents": 300000,
+      "annual_tx_cap_cents": 2500000,
+      "single_tx_purchase_cap_cents": null
+    },
+    "non_reloadable_multi_tx": {
+      "max_stored_value_cents": 800000,
+      "annual_tx_cap_cents": null,
+      "single_tx_purchase_cap_cents": 2500000
+    }
+  },
+  "references": [
+    "Cap. 584 s. 2A (single-purpose SVF scope exclusion)",
+    "Cap. 584 s. 8B (SVF licensing requirement eff. 2016-11-13)",
+    "Cap. 584 Sch. 3 (HK$25M min paid-up share capital; 100% float safeguarding)",
+    "Cap. 584 Sch. 8 (limited-network & <=HK$1M limited-float exemptions)",
+    "HKMA SVF AML/CFT Guideline (HK$3k/HK$8k/HK$25k CDD exemption caps)",
+    "Distinct from Cap. 656 Stablecoins Ordinance (FRS issuer rules)"
+  ]
+}
