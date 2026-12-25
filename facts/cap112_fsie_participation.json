@@ -6,7 +6,7 @@
     "https://www.ird.gov.hk/eng/tax/bus_fsie.htm"
   ],
   "references": [
-    "Cap. 112 Part 2A Div. 3A ss. 15H-15T and Sch. 17FC",
+    "Cap. 112 Part 4 Div. 3A ss. 15H-15T and Sch. 17FC",
     "Inland Revenue (Amendment) (Taxation on Specified Foreign-sourced Income) Ordinance 2022 (eff. 2023-01-01)",
     "Inland Revenue (Amendment) (Taxation on Foreign-sourced Disposal Gains) Ordinance 2023 (eff. 2024-01-01)"
   ],
@@ -29,6 +29,7 @@
       "dividend",
       "ip_income",
       "equity_disposal_gain",
+      "ip_disposal_gain",
       "non_ip_disposal_gain"
     ]
   },
@@ -39,6 +40,10 @@
     ]
   },
   "ip_nexus": {
+    "eligible_income_classes": [
+      "ip_income",
+      "ip_disposal_gain"
+    ],
     "qualifying_ip_asset_types": [
       "patent",
       "copyrighted_software",
@@ -59,14 +64,10 @@
   "intra_group_transfer_relief": {
     "eligible_income_classes": [
       "equity_disposal_gain",
+      "ip_disposal_gain",
       "non_ip_disposal_gain"
     ],
     "min_association_bps": 7500,
     "min_post_transfer_holding_months": 24
-  },
-  "profits_tax_reference": {
-    "standard_corporate_rate_bps": 1650,
-    "two_tier_first_band_rate_bps": 825,
-    "two_tier_first_band_cap_cents": 200000000
   }
 }

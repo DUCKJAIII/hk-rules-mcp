@@ -60,7 +60,7 @@
         "regime_applied": "cap112_fsie_2023_regime",
         "in_fsie_scope": false,
         "fsie_exempt": true,
-        "exemption_basis": "pre_2024_non_ip_disposal_gain_excluded",
+        "exemption_basis": "pre_2024_non_equity_disposal_gain_excluded",
         "taxable_cents": 0,
         "net_hk_tax_payable_cents": 0
       }
@@ -69,9 +69,10 @@
       "id": "cap112_fsie_v04_non_ip_disposal_gain_2024_taxable",
       "source_type": "clean_room_synthetic",
       "tool": "hk_cap112_fsie_eval",
-      "description": "Non-IP property disposal gain received on 2024-01-01 without substance is taxable at 16.5%.",
+      "description": "Non-IP property disposal gain accrued and received on 2024-01-01 without substance is taxable at 16.5%.",
       "input": {
         "receipt_date": "2024-01-01",
+        "disposal_date": "2024-01-01",
         "income_type": "non_ip_disposal_gain",
         "gross_income_cents": 200000000,
         "is_mne_entity": true,
@@ -115,7 +116,7 @@
       "id": "cap112_fsie_v06_participation_exemption_exact_thresholds",
       "source_type": "clean_room_synthetic",
       "tool": "hk_cap112_fsie_eval",
-      "description": "Foreign dividend at exact 5% / 12m / 15% subject-to-tax thresholds qualifies for participation exemption.",
+      "description": "Foreign dividend at exact 5% / 12m / 15% subject-to-tax thresholds qualifies for s. 15M participation exemption.",
       "input": {
         "receipt_date": "2024-08-01",
         "income_type": "dividend",
@@ -131,7 +132,7 @@
       "expect": {
         "in_fsie_scope": true,
         "fsie_exempt": true,
-        "exemption_basis": "fsie_s15n_participation_exemption",
+        "exemption_basis": "fsie_s15m_participation_exemption",
         "taxable_cents": 0,
         "net_hk_tax_payable_cents": 0
       }
@@ -140,7 +141,7 @@
       "id": "cap112_fsie_v07_participation_low_headline_rate_switchover_ftc",
       "source_type": "clean_room_synthetic",
       "tool": "hk_cap112_fsie_eval",
-      "description": "Foreign dividend with 14.99% headline rate fails s. 15O switch-over and receives FTC credit.",
+      "description": "Foreign dividend with 14.99% headline rate fails s. 15N switch-over and receives FTC credit.",
       "input": {
         "receipt_date": "2024-08-01",
         "income_type": "dividend",
@@ -154,7 +155,7 @@
       "expect": {
         "in_fsie_scope": true,
         "fsie_exempt": false,
-        "exemption_basis": "fsie_s15o_low_headline_rate_switchover",
+        "exemption_basis": "fsie_s15n_low_headline_rate_switchover",
         "taxable_cents": 100000000,
         "hk_gross_profits_tax_cents": 16500000,
         "ftc_credited_cents": 10000000,
@@ -230,6 +231,56 @@
         "exempt_cents": 500000000,
         "taxable_cents": 0,
         "net_hk_tax_payable_cents": 0
+      }
+    },
+    {
+      "id": "cap112_fsie_v11_dual_date_transitional_exclusion",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap112_fsie_eval",
+      "description": "Non-IP disposal gain disposed on 2023-12-31 and received on 2024-01-01 is excluded by transitional rule.",
+      "input": {
+        "disposal_date": "2023-12-31",
+        "receipt_date": "2024-01-01",
+        "income_type": "non_ip_disposal_gain",
+        "gross_income_cents": 200000000,
+        "is_mne_entity": true,
+        "received_in_hk": true
+      },
+      "expect": {
+        "regime_applied": "cap112_fsie_2023_regime",
+        "effective_date_applied": "2023-12-31",
+        "in_fsie_scope": false,
+        "fsie_exempt": true,
+        "exemption_basis": "pre_2024_disposal_gain_excluded_by_transitional_rule",
+        "taxable_cents": 0,
+        "net_hk_tax_payable_cents": 0
+      }
+    },
+    {
+      "id": "cap112_fsie_v12_ip_disposal_gain_partial_nexus_prorata_ftc",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap112_fsie_eval",
+      "description": "Qualifying patent IP disposal gain with 65% nexus ratio applies pro-rata FTC on taxable 35% portion.",
+      "input": {
+        "disposal_date": "2024-06-01",
+        "receipt_date": "2024-07-01",
+        "income_type": "ip_disposal_gain",
+        "gross_income_cents": 100000000,
+        "ip_asset_type": "patent",
+        "nexus_qualifying_expenditure_cents": 50000,
+        "nexus_non_qualifying_expenditure_cents": 50000,
+        "foreign_tax_paid_cents": 10000000
+      },
+      "expect": {
+        "in_fsie_scope": true,
+        "fsie_exempt": false,
+        "exemption_basis": "fsie_s15l_ip_nexus_partial_exemption",
+        "exempt_cents": 65000000,
+        "taxable_cents": 35000000,
+        "hk_gross_profits_tax_cents": 5775000,
+        "ftc_eligible_cents": 3500000,
+        "ftc_credited_cents": 3500000,
+        "net_hk_tax_payable_cents": 2275000
       }
     }
   ]

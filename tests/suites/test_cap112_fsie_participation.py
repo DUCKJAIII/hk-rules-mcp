@@ -1,4 +1,4 @@
-"""Tests for Cap. 112 ss. 15H-15T FSIE Regime & Participation Exemption plugin (hk_cap112_fsie_eval)."""
+"""Tests for Cap. 112 Part 4 Div. 3A ss. 15H-15T FSIE Regime & Participation Exemption plugin (hk_cap112_fsie_eval)."""
 
 from __future__ import annotations
 
@@ -35,16 +35,21 @@ def test_pin_and_worked_vectors() -> None:
     assert pin["content_kind"] == "clean_room_parameters"
     assert pin["upstream_url"] == "https://www.elegislation.gov.hk/hk/cap112"
 
+    fact_doc = json.loads(raw.decode("utf-8"))
+    assert "profits_tax_reference" not in fact_doc
+    assert "Part 4 Div. 3A" in fact_doc["references"][0]
+
     vectors = json.loads((ROOT / "vectors" / "suites" / FACT_NAME).read_text(encoding="utf-8"))["vectors"]
-    assert len(vectors) >= 5
+    assert len(vectors) >= 12
     for vec in vectors:
         assert vec["source_type"] == "clean_room_synthetic"
+        assert vec["tool"] == TOOL
         res = _eval(vec["input"])
         for k, expected in vec["expect"].items():
             assert res[k] == expected, f"{vec['id']}: {k} expected {expected!r}, got {res[k]!r}"
 
 
-def test_effective_date_cutoff_sweeps_2023_and_2024() -> None:
+def test_effective_date_cutoff_sweeps_2023_and_2024_and_dual_transitional() -> None:
     # 2023-01-01 initial FSIE commencement cutoff
     pre23 = _eval({"receipt_date": "2022-12-31", "income_type": "interest", "gross_income_cents": 100_000})
     on23 = _eval({"receipt_date": "2023-01-01", "income_type": "interest", "gross_income_cents": 100_000})
@@ -56,18 +61,53 @@ def test_effective_date_cutoff_sweeps_2023_and_2024() -> None:
     assert after23["regime_applied"] == "cap112_fsie_2023_regime"
     assert after23["in_fsie_scope"] is True and after23["fsie_exempt"] is False
 
-    # 2024-01-01 expansion cutoff for non-IP disposal gains (equity disposal gain already covered in 2023)
-    eq_2023 = _eval({"receipt_date": "2023-12-31", "income_type": "equity_disposal_gain", "gross_income_cents": 100_000})
+    # Dual accrued-and-received transitional rule on 2023-01-01 for equity_disposal_gain
+    eq_split_23 = _eval({
+        "disposal_date": "2022-12-31",
+        "receipt_date": "2023-01-01",
+        "income_type": "equity_disposal_gain",
+        "gross_income_cents": 100_000,
+    })
+    assert eq_split_23["regime_applied"] == "cap112_pre_2023_territorial"
+    assert eq_split_23["in_fsie_scope"] is False and eq_split_23["fsie_exempt"] is True
+
+    eq_2023 = _eval({
+        "disposal_date": "2023-01-01",
+        "receipt_date": "2023-12-31",
+        "income_type": "equity_disposal_gain",
+        "gross_income_cents": 100_000,
+    })
     assert eq_2023["in_fsie_scope"] is True and eq_2023["fsie_exempt"] is False
 
-    non_ip_pre = _eval({"receipt_date": "2023-12-31", "income_type": "non_ip_disposal_gain", "gross_income_cents": 100_000})
-    non_ip_on = _eval({"receipt_date": "2024-01-01", "income_type": "non_ip_disposal_gain", "gross_income_cents": 100_000})
-    non_ip_post = _eval({"receipt_date": "2024-01-02", "income_type": "non_ip_disposal_gain", "gross_income_cents": 100_000})
-    assert non_ip_pre["in_fsie_scope"] is False and non_ip_pre["fsie_exempt"] is True
-    assert non_ip_on["regime_applied"] == "cap112_fsie_2024_expanded_regime"
-    assert non_ip_on["in_fsie_scope"] is True and non_ip_on["fsie_exempt"] is False
-    assert "2024-01-01" in non_ip_on["stale_weight_warning"]
-    assert non_ip_post["in_fsie_scope"] is True and non_ip_post["fsie_exempt"] is False
+    # Dual accrued-and-received transitional rule on 2024-01-01 for IP and non-IP disposal gains
+    for inc in ("non_ip_disposal_gain", "ip_disposal_gain"):
+        pre = _eval({"receipt_date": "2023-12-31", "income_type": inc, "gross_income_cents": 100_000})
+        split = _eval({
+            "disposal_date": "2023-12-31",
+            "receipt_date": "2024-01-01",
+            "income_type": inc,
+            "gross_income_cents": 100_000,
+        })
+        on24 = _eval({
+            "disposal_date": "2024-01-01",
+            "receipt_date": "2024-01-01",
+            "income_type": inc,
+            "gross_income_cents": 100_000,
+        })
+        post24 = _eval({
+            "disposal_date": "2024-01-01",
+            "receipt_date": "2024-01-02",
+            "income_type": inc,
+            "gross_income_cents": 100_000,
+        })
+        assert pre["in_fsie_scope"] is False and pre["fsie_exempt"] is True
+        assert split["regime_applied"] == "cap112_fsie_2023_regime"
+        assert split["in_fsie_scope"] is False and split["fsie_exempt"] is True
+        assert split["exemption_basis"] == "pre_2024_disposal_gain_excluded_by_transitional_rule"
+        assert on24["regime_applied"] == "cap112_fsie_2024_expanded_regime"
+        assert on24["in_fsie_scope"] is True and on24["fsie_exempt"] is False
+        assert "Part 4 Div. 3A" in on24["stale_weight_warning"]
+        assert post24["in_fsie_scope"] is True and post24["fsie_exempt"] is False
 
 
 def test_mne_and_receipt_scope_gates() -> None:
@@ -100,8 +140,21 @@ def test_economic_substance_pure_vs_non_pure() -> None:
         })
         assert fail["fsie_exempt"] is False
 
+    # Pure equity-holding flag on non-equity class evaluates meets_full_economic_substance honestly
     for inc in ("interest", "non_ip_disposal_gain"):
-        denied = _eval({
+        reduced_only = _eval({
+            "receipt_date": "2025-02-01",
+            "income_type": inc,
+            "gross_income_cents": 1_000_000,
+            "is_pure_equity_holding_entity": True,
+            "meets_reduced_economic_substance": True,
+            "meets_full_economic_substance": False,
+        })
+        assert reduced_only["fsie_exempt"] is False
+        assert reduced_only["economic_substance_test"] == "full_required_for_non_equity_class"
+        assert reduced_only["economic_substance_satisfied"] is False
+
+        full_met = _eval({
             "receipt_date": "2025-02-01",
             "income_type": inc,
             "gross_income_cents": 1_000_000,
@@ -109,8 +162,10 @@ def test_economic_substance_pure_vs_non_pure() -> None:
             "meets_reduced_economic_substance": True,
             "meets_full_economic_substance": True,
         })
-        assert denied["fsie_exempt"] is False
-        assert denied["economic_substance_test"] == "full_required_for_non_equity_class"
+        assert full_met["fsie_exempt"] is True
+        assert full_met["economic_substance_test"] == "full_required_for_non_equity_class"
+        assert full_met["economic_substance_satisfied"] is True
+        assert full_met["exemption_basis"] == "fsie_s15k_full_economic_substance"
 
         non_pure_ok = _eval({
             "receipt_date": "2025-02-01",
@@ -122,15 +177,16 @@ def test_economic_substance_pure_vs_non_pure() -> None:
         assert non_pure_ok["fsie_exempt"] is True
         assert non_pure_ok["exemption_basis"] == "fsie_s15k_full_economic_substance"
 
-    # Economic substance never exempts IP income
-    ip_sub = _eval({
-        "receipt_date": "2025-02-01",
-        "income_type": "ip_income",
-        "gross_income_cents": 1_000_000,
-        "meets_full_economic_substance": True,
-        "ip_asset_type": "patent",
-    })
-    assert ip_sub["fsie_exempt"] is False and ip_sub["exemption_basis"] == "fsie_ip_nexus_zero_expenditure"
+    # Economic substance never exempts IP income or IP disposal gains
+    for inc in ("ip_income", "ip_disposal_gain"):
+        ip_sub = _eval({
+            "receipt_date": "2025-02-01",
+            "income_type": inc,
+            "gross_income_cents": 1_000_000,
+            "meets_full_economic_substance": True,
+            "ip_asset_type": "patent",
+        })
+        assert ip_sub["fsie_exempt"] is False and ip_sub["exemption_basis"] == "fsie_ip_nexus_zero_expenditure"
 
 
 def test_participation_exemption_boundary_sweeps() -> None:
@@ -162,17 +218,19 @@ def test_participation_exemption_boundary_sweeps() -> None:
         r = _eval({**base, "foreign_headline_cit_bps": rate})
         assert r["fsie_exempt"] is expected, rate
         if not expected:
-            assert r["exemption_basis"] == "fsie_s15o_low_headline_rate_switchover"
+            assert r["exemption_basis"] == "fsie_s15n_low_headline_rate_switchover"
+            assert r["statutory_basis"] == "Cap. 112 ss. 15M-15N"
 
-    # Subject-to-tax, HK resident/PE, anti-abuse, hybrid mismatch switches
-    assert _eval({**base, "subject_to_tax": False})["exemption_basis"] == "fsie_s15o_subject_to_tax_failed"
+    # Subject-to-tax, HK resident/PE, anti-abuse, hybrid mismatch switches (s. 15N)
+    assert _eval({**base, "subject_to_tax": False})["exemption_basis"] == "fsie_s15n_subject_to_tax_failed"
     assert _eval({**base, "is_hk_resident_or_hk_pe": False})["exemption_basis"] == "fsie_taxable_not_hk_resident_or_pe"
-    assert _eval({**base, "passes_anti_abuse_main_purpose": False})["exemption_basis"] == "fsie_s15o_anti_abuse_main_purpose_failed"
-    assert _eval({**base, "has_hybrid_dividend_deduction": True})["exemption_basis"] == "fsie_s15o_hybrid_mismatch_failed"
+    assert _eval({**base, "passes_anti_abuse_main_purpose": False})["exemption_basis"] == "fsie_s15n_anti_abuse_main_purpose_failed"
+    assert _eval({**base, "has_hybrid_dividend_deduction": True})["exemption_basis"] == "fsie_s15n_hybrid_mismatch_failed"
 
-    # Equity disposal gain eligible; hybrid dividend switch does not affect disposal gain
+    # Equity disposal gain eligible under s. 15M; hybrid dividend switch does not affect disposal gain
     eq_gain = _eval({**base, "income_type": "equity_disposal_gain", "has_hybrid_dividend_deduction": True})
     assert eq_gain["fsie_exempt"] is True
+    assert eq_gain["exemption_basis"] == "fsie_s15m_participation_exemption"
 
     # Interest & non-IP disposal gain NOT eligible for participation exemption
     for inc in ("interest", "non_ip_disposal_gain"):
@@ -180,7 +238,7 @@ def test_participation_exemption_boundary_sweeps() -> None:
         assert r["fsie_exempt"] is False and r["participation_detail"] is None
 
 
-def test_ip_nexus_uplift_cliff_and_monotonicity() -> None:
+def test_ip_nexus_uplift_cliff_monotonicity_and_prorata_ftc() -> None:
     base = {
         "receipt_date": "2025-04-01",
         "income_type": "ip_income",
@@ -203,6 +261,21 @@ def test_ip_nexus_uplift_cliff_and_monotonicity() -> None:
         assert r["taxable_cents"] <= prev_taxable
         prev_taxable = r["taxable_cents"]
 
+    # Pro-rata FTC on partial IP nexus receipt (EE=500, NE=500 -> 65% exempt, 35% taxable)
+    partial_ftc = _eval({
+        **base,
+        "income_type": "ip_disposal_gain",
+        "nexus_qualifying_expenditure_cents": 500,
+        "nexus_non_qualifying_expenditure_cents": 500,
+        "foreign_tax_paid_cents": 10_000_000,
+    })
+    assert partial_ftc["exempt_cents"] == 65_000_000
+    assert partial_ftc["taxable_cents"] == 35_000_000
+    assert partial_ftc["hk_gross_profits_tax_cents"] == 5_775_000
+    assert partial_ftc["ftc_eligible_cents"] == 3_500_000
+    assert partial_ftc["ftc_credited_cents"] == 3_500_000
+    assert partial_ftc["net_hk_tax_payable_cents"] == 2_275_000
+
     # Qualifying asset types vs marketing/trademark exclusion
     for q_asset in ("patent", "copyrighted_software", "plant_variety_right"):
         r = _eval({**base, "ip_asset_type": q_asset, "nexus_qualifying_expenditure_cents": 1000})
@@ -214,7 +287,7 @@ def test_ip_nexus_uplift_cliff_and_monotonicity() -> None:
     assert flagged["fsie_exempt"] is False and flagged["exempt_cents"] == 0
 
 
-def test_intra_group_transfer_relief_cliffs_and_clawback() -> None:
+def test_intra_group_transfer_relief_cliffs_and_s15ob_clawback() -> None:
     base = {
         "receipt_date": "2025-05-01",
         "income_type": "non_ip_disposal_gain",
@@ -230,12 +303,35 @@ def test_intra_group_transfer_relief_cliffs_and_clawback() -> None:
     assert _eval({**base, "transfer_association_bps": 7500})["intra_group_relief_applied"] is True
     assert _eval({**base, "transfer_association_bps": 7501})["intra_group_relief_applied"] is True
 
-    # 24-month holding / clawback cliff: 23 / 24 / 25
+    # s. 15OB 24-month holding / clawback cliff: 23 / 24 / 25
     cb23 = _eval({**base, "post_transfer_holding_months": 23})
     assert cb23["intra_group_relief_applied"] is False
     assert cb23["intra_group_relief_clawed_back"] is True
-    assert cb23["exemption_basis"] == "fsie_s15oa_intra_group_relief_clawback"
+    assert cb23["exemption_basis"] == "fsie_s15ob_intra_group_relief_clawback"
+    assert cb23["statutory_basis"] == "Cap. 112 s. 15OB (24-month clawback)"
     assert cb23["taxable_cents"] == 200_000_000
+
+    # Clawback MUST NOT short-circuit Exception 1 (economic substance)
+    cb23_with_sub = _eval({**base, "post_transfer_holding_months": 23, "meets_full_economic_substance": True})
+    assert cb23_with_sub["intra_group_relief_clawed_back"] is True
+    assert cb23_with_sub["fsie_exempt"] is True
+    assert cb23_with_sub["exemption_basis"] == "fsie_s15k_full_economic_substance"
+
+    # ip_disposal_gain eligible under s. 15OA, and clawback MUST NOT short-circuit Exception 2 (IP nexus)
+    ip_ig_ok = _eval({**base, "income_type": "ip_disposal_gain"})
+    assert ip_ig_ok["intra_group_relief_applied"] is True and ip_ig_ok["fsie_exempt"] is True
+    ip_cb_nexus = _eval({
+        **base,
+        "income_type": "ip_disposal_gain",
+        "post_transfer_holding_months": 23,
+        "ip_asset_type": "patent",
+        "nexus_qualifying_expenditure_cents": 500,
+        "nexus_non_qualifying_expenditure_cents": 500,
+    })
+    assert ip_cb_nexus["intra_group_relief_clawed_back"] is True
+    assert ip_cb_nexus["exempt_cents"] == 130_000_000
+    assert ip_cb_nexus["taxable_cents"] == 70_000_000
+    assert ip_cb_nexus["exemption_basis"] == "fsie_s15l_ip_nexus_partial_exemption"
 
     for m in (24, 25):
         ok = _eval({**base, "post_transfer_holding_months": m})
@@ -246,7 +342,7 @@ def test_intra_group_transfer_relief_cliffs_and_clawback() -> None:
     assert pre24["intra_group_relief_applied"] is False and pre24["taxable_cents"] == 200_000_000
 
 
-def test_two_tier_and_ftc_cap() -> None:
+def test_two_tier_ftc_cap_and_zero_income_ftc() -> None:
     # First HK$2M at 8.25% = HK$165,000 (16,500,000 cents)
     r = _eval({
         "receipt_date": "2025-06-01",
@@ -258,6 +354,18 @@ def test_two_tier_and_ftc_cap() -> None:
     assert r["hk_gross_profits_tax_cents"] == 16_500_000
     assert r["ftc_credited_cents"] == 16_500_000
     assert r["net_hk_tax_payable_cents"] == 0
+
+    # Zero-income FTC must yield 0 credit without dividing by zero
+    zero = _eval({
+        "receipt_date": "2025-06-01",
+        "income_type": "interest",
+        "gross_income_cents": 0,
+        "foreign_tax_paid_cents": 500_000,
+    })
+    assert zero["hk_gross_profits_tax_cents"] == 0
+    assert zero["ftc_eligible_cents"] == 0
+    assert zero["ftc_credited_cents"] == 0
+    assert zero["net_hk_tax_payable_cents"] == 0
 
 
 def test_http_422_bad_inputs() -> None:
@@ -277,6 +385,8 @@ def test_http_422_bad_inputs() -> None:
                 {"receipt_date": "2024-01-01", "income_type": "dividend", "gross_income_cents": 100, "is_mne_entity": "yes"},
                 {"receipt_date": "2024-01-01", "income_type": "dividend", "gross_income_cents": 100, "unexpected_key": 1},
                 {"receipt_date": "2024-01-01", "income_type": "dividend", "gross_income_cents": 100, "subject_to_tax": None},
+                # Fail-closed: is_intra_group_transfer=True without post_transfer_holding_months
+                {"receipt_date": "2024-06-01", "income_type": "non_ip_disposal_gain", "gross_income_cents": 100, "is_intra_group_transfer": True, "transfer_association_bps": 7500},
             ):
                 resp = client.post(f"/v1/eval/{TOOL}", json=bad)
                 assert resp.status_code == 422, f"Expected 422 for {bad!r}, got {resp.status_code}"

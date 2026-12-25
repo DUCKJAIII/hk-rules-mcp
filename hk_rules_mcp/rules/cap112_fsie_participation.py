@@ -1,4 +1,8 @@
-"""Cap. 112 ss. 15H-15T FSIE Regime (2024 Expanded Disposal Gains) & Participation Exemption (?packs=statutes)."""
+"""Cap. 112 Part 4 Div. 3A ss. 15H-15T FSIE Regime & Participation Exemption (?packs=statutes).
+
+Delegates HK profits tax calculation on the chargeable portion to `engine.eval_tax("profits", ...)`,
+which defaults to 2026/27 (zero one-off reduction).
+"""
 
 from __future__ import annotations
 
@@ -30,6 +34,7 @@ INCOME_TYPES: tuple[str, ...] = (
     "dividend",
     "ip_income",
     "equity_disposal_gain",
+    "ip_disposal_gain",
     "non_ip_disposal_gain",
 )
 IP_ASSET_TYPES: tuple[str, ...] = (
@@ -78,12 +83,13 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": TOOL_NAME,
         "description": (
-            "Evaluates Hong Kong Cap. 112 ss. 15H-15T Foreign-sourced Income Exemption (FSIE) regime in exact integer "
-            "HK cents/bps/months: MNE entity scope, pre/post-2024-01-01 expansion to non-IP disposal gains, pure "
-            "equity-holding vs non-pure economic substance (s. 15K), OECD IP nexus fraction with 30% uplift capped at "
-            "100% and marketing/trademark IP exclusion (s. 15L / Sch. 17FC), intra-group transfer relief with 75% "
-            "association and 24-month clawback (s. 15OA), participation exemption (5% equity / 12m / 15% headline-rate "
-            "subject-to-tax / anti-abuse switches, ss. 15M-15O), and Cap. 112 profits tax with FTC cap."
+            "Evaluates Hong Kong Cap. 112 Part 4 Div. 3A ss. 15H-15T Foreign-sourced Income Exemption (FSIE) regime "
+            "in exact integer HK cents/bps/months: MNE entity scope, dual accrued-and-received pre/post-2024-01-01 "
+            "expansion to IP and non-IP disposal gains, pure equity-holding vs non-pure economic substance (s. 15K), "
+            "OECD IP nexus fraction with 30% uplift capped at 100% and marketing/trademark IP exclusion (s. 15L / "
+            "Sch. 17FC), intra-group transfer relief (s. 15OA) with 75% association and 24-month clawback (s. 15OB), "
+            "participation exemption (s. 15M: 5% equity / 12m) with s. 15N subject-to-tax/15%/anti-abuse/anti-hybrid "
+            "switches, and Cap. 112 profits tax (2026/27 baseline, zero one-off reduction) with FTC cap."
         ),
         "inputSchema": {
             "type": "object",
@@ -92,12 +98,16 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "string",
                     "description": (
                         "YYYY-MM-DD date specified foreign-sourced income is received in HK "
-                        "(routes pre-2023 territorial, 2023 FSIE, and post-2024-01-01 expanded FSIE regimes)."
+                        "(used with optional disposal_date for dual accrued-and-received transitional routing)."
                     ),
                 },
                 "disposal_date": {
                     "type": "string",
-                    "description": "Optional YYYY-MM-DD disposal date (must be <= receipt_date; routing uses receipt_date).",
+                    "description": (
+                        "Optional YYYY-MM-DD accrual/disposal date (must be <= receipt_date). "
+                        "Under IRD transitional rules, a disposal gain enters the 2023/2024 FSIE regime only when "
+                        "both disposal_date and receipt_date meet the commencement cutoff."
+                    ),
                 },
                 "income_type": {
                     "type": "string",
@@ -128,12 +138,15 @@ TOOLS: list[dict[str, Any]] = [
                 "is_pure_equity_holding_entity": {
                     "type": "boolean",
                     "default": False,
-                    "description": "True if entity is a pure equity-holding entity eligible for reduced substance (dividends/equity gains only).",
+                    "description": (
+                        "True if entity is a pure equity-holding entity eligible for reduced substance "
+                        "(dividends and equity disposal gains only; non-equity classes require full substance)."
+                    ),
                 },
                 "meets_full_economic_substance": {
                     "type": "boolean",
                     "default": False,
-                    "description": "True if non-pure entity meets full HK economic substance (qualified employees & opex).",
+                    "description": "True if entity meets full HK economic substance (qualified employees & opex).",
                 },
                 "meets_reduced_economic_substance": {
                     "type": "boolean",
@@ -145,36 +158,36 @@ TOOLS: list[dict[str, Any]] = [
                     "minimum": 0,
                     "maximum": 10000,
                     "default": 0,
-                    "description": "Equity interest held in investee in basis points (500 = 5% cliff).",
+                    "description": "Equity interest held in investee in basis points (500 = 5% cliff, s. 15M).",
                 },
                 "holding_months_prior": {
                     "type": "integer",
                     "minimum": 0,
                     "maximum": MAX_MONTHS_BOUND,
                     "default": 0,
-                    "description": "Continuous holding period in months immediately prior to accrual/receipt (12m cliff).",
+                    "description": "Continuous holding period in months immediately prior to accrual/receipt (12m cliff, s. 15M).",
                 },
                 "foreign_headline_cit_bps": {
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 10000,
                     "default": 0,
-                    "description": "Foreign headline corporate tax rate in basis points (1500 = 15% cliff).",
+                    "description": "Foreign headline corporate tax rate in basis points (1500 = 15% cliff, s. 15N).",
                 },
                 "subject_to_tax": {
                     "type": "boolean",
                     "default": False,
-                    "description": "True if foreign income or underlying profits are subject to tax outside HK (s. 15O).",
+                    "description": "True if foreign income or underlying profits are subject to tax outside HK (s. 15N).",
                 },
                 "passes_anti_abuse_main_purpose": {
                     "type": "boolean",
                     "default": True,
-                    "description": "True if arrangement passes s. 15O main purpose anti-abuse test.",
+                    "description": "True if arrangement passes s. 15N main purpose anti-abuse test.",
                 },
                 "has_hybrid_dividend_deduction": {
                     "type": "boolean",
                     "default": False,
-                    "description": "True if dividend payment is deductible for foreign payer tax (s. 15O anti-hybrid switch).",
+                    "description": "True if dividend payment is deductible for foreign payer tax (s. 15N anti-hybrid switch).",
                 },
                 "ip_asset_type": {
                     "type": "string",
@@ -211,19 +224,21 @@ TOOLS: list[dict[str, Any]] = [
                     "minimum": 0,
                     "maximum": 10000,
                     "default": 0,
-                    "description": "Association percentage between transferor and transferee in bps (7500 = 75% cliff).",
+                    "description": "Association percentage between transferor and transferee in bps (7500 = 75% cliff, s. 15OA).",
                 },
                 "both_entities_chargeable_to_hk_tax": {
                     "type": "boolean",
                     "default": True,
-                    "description": "True if both transferor and transferee remain chargeable to HK profits tax.",
+                    "description": "True if both transferor and transferee remain chargeable to HK profits tax (s. 15OA).",
                 },
                 "post_transfer_holding_months": {
                     "type": "integer",
                     "minimum": 0,
                     "maximum": MAX_MONTHS_BOUND,
-                    "default": 24,
-                    "description": "Post-transfer association/chargeability holding period in months (24m clawback cliff).",
+                    "description": (
+                        "Post-transfer association/chargeability holding period in months (24m clawback cliff, s. 15OB). "
+                        "Required when is_intra_group_transfer is true."
+                    ),
                 },
                 "foreign_tax_paid_cents": {
                     "type": "integer",
@@ -345,13 +360,13 @@ def _evaluate_participation(
     elif not equity_ok or not holding_ok:
         failure_basis = "fsie_taxable_participation_threshold_failed"
     elif not headline_ok:
-        failure_basis = "fsie_s15o_low_headline_rate_switchover"
+        failure_basis = "fsie_s15n_low_headline_rate_switchover"
     elif not subject_to_tax:
-        failure_basis = "fsie_s15o_subject_to_tax_failed"
+        failure_basis = "fsie_s15n_subject_to_tax_failed"
     elif not passes_main_purpose:
-        failure_basis = "fsie_s15o_anti_abuse_main_purpose_failed"
+        failure_basis = "fsie_s15n_anti_abuse_main_purpose_failed"
     elif not hybrid_ok:
-        failure_basis = "fsie_s15o_hybrid_mismatch_failed"
+        failure_basis = "fsie_s15n_hybrid_mismatch_failed"
 
     return {
         "class_eligible": class_eligible,
@@ -389,6 +404,10 @@ def handle_hk_cap112_fsie_eval(arguments: dict[str, Any]) -> dict[str, Any]:
         if disposal_dt > receipt_dt:
             raise ValueError("disposal_date cannot be after receipt_date.")
 
+    # IRD dual accrued-and-received transitional rule: when disposal_date is supplied,
+    # both disposal_date and receipt_date must be >= the regime cutoff.
+    effective_date_iso = disposal_iso if disposal_iso is not None else receipt_iso
+
     income_type = req_enum(arguments, "income_type", INCOME_TYPES)
     gross_cents = req_int(arguments, "gross_income_cents", min_val=0, max_val=MAX_CENTS_BOUND)
 
@@ -415,7 +434,13 @@ def handle_hk_cap112_fsie_eval(arguments: dict[str, Any]) -> dict[str, Any]:
     is_intra_group_transfer = req_bool(arguments, "is_intra_group_transfer", default=False)
     transfer_association_bps = req_int(arguments, "transfer_association_bps", default=0, min_val=0, max_val=10_000)
     both_hk_taxable = req_bool(arguments, "both_entities_chargeable_to_hk_tax", default=True)
-    post_transfer_months = req_int(arguments, "post_transfer_holding_months", default=24, min_val=0, max_val=MAX_MONTHS_BOUND)
+    if is_intra_group_transfer and "post_transfer_holding_months" not in arguments:
+        raise ValueError("post_transfer_holding_months is required when is_intra_group_transfer is true.")
+    post_transfer_months = (
+        req_int(arguments, "post_transfer_holding_months", min_val=0, max_val=MAX_MONTHS_BOUND)
+        if "post_transfer_holding_months" in arguments
+        else 0
+    )
 
     foreign_tax_paid_cents = req_int(arguments, "foreign_tax_paid_cents", default=0, min_val=0, max_val=MAX_CENTS_BOUND)
     two_tier_elected = req_bool(arguments, "two_tier_elected", default=False)
@@ -432,17 +457,19 @@ def handle_hk_cap112_fsie_eval(arguments: dict[str, Any]) -> dict[str, Any]:
     ig_min_months = int(ig_cfg["min_post_transfer_holding_months"])
 
     pure_reduced_classes = tuple(params["economic_substance"]["pure_equity_holding_reduced_classes"])
+    ip_nexus_classes = tuple(params["ip_nexus"]["eligible_income_classes"])
+    expanded_2024_classes = ("ip_disposal_gain", "non_ip_disposal_gain")
 
-    if receipt_iso < fsie_2023_date:
+    if effective_date_iso < fsie_2023_date:
         regime_applied = "cap112_pre_2023_territorial"
-    elif receipt_iso < fsie_2024_date:
+    elif effective_date_iso < fsie_2024_date:
         regime_applied = "cap112_fsie_2023_regime"
     else:
         regime_applied = "cap112_fsie_2024_expanded_regime"
 
     in_fsie_scope = False
     exemption_basis = ""
-    statutory_basis = "Cap. 112 s. 15H"
+    statutory_basis = "Cap. 112 Part 4 Div. 3A s. 15H"
     exempt_cents = gross_cents
     taxable_cents = 0
     economic_substance_test = "not_applicable"
@@ -454,31 +481,35 @@ def handle_hk_cap112_fsie_eval(arguments: dict[str, Any]) -> dict[str, Any]:
     participation_detail: dict[str, Any] | None = None
     stale_weight_warning: str | None = None
 
-    # 1. Effective-date routing & MNE / receipt scope gates
-    if receipt_iso < fsie_2023_date:
+    # 1. Dual accrued-and-received effective-date routing & MNE / receipt scope gates
+    if effective_date_iso < fsie_2023_date:
         exemption_basis = "pre_2023_territorial_offshore"
         statutory_basis = "Cap. 112 s. 14 (pre-2023 territorial baseline)"
-    elif receipt_iso < fsie_2024_date and income_type == "non_ip_disposal_gain":
-        exemption_basis = "pre_2024_non_ip_disposal_gain_excluded"
-        statutory_basis = "Cap. 112 s. 15H (2023 FSIE excludes non-equity disposal gains)"
+    elif effective_date_iso < fsie_2024_date and income_type in expanded_2024_classes:
+        exemption_basis = (
+            "pre_2024_disposal_gain_excluded_by_transitional_rule"
+            if disposal_iso is not None and receipt_iso >= fsie_2024_date
+            else "pre_2024_non_equity_disposal_gain_excluded"
+        )
+        statutory_basis = "Cap. 112 Part 4 Div. 3A s. 15H (2023 FSIE excludes non-equity disposal gains)"
     elif not is_mne_entity:
         exemption_basis = "non_mne_excluded_from_fsie"
-        statutory_basis = "Cap. 112 s. 15H (standalone non-MNE excluded)"
+        statutory_basis = "Cap. 112 Part 4 Div. 3A s. 15H (standalone non-MNE excluded)"
     elif not received_in_hk:
         exemption_basis = "not_received_in_hk"
-        statutory_basis = "Cap. 112 s. 15H(5) / s. 15I"
+        statutory_basis = "Cap. 112 Part 4 Div. 3A s. 15H(5) / s. 15I"
     else:
         in_fsie_scope = True
-        if receipt_iso >= fsie_2024_date and income_type == "non_ip_disposal_gain":
+        if effective_date_iso >= fsie_2024_date and income_type in expanded_2024_classes:
             stale_weight_warning = (
-                "From 2024-01-01, Cap. 112 FSIE covers foreign-sourced non-IP disposal gains "
-                "received in HK by MNE entities unless an exception or intra-group relief applies."
+                "From 2024-01-01, Cap. 112 Part 4 Div. 3A FSIE covers foreign-sourced IP and non-IP disposal gains "
+                "accrued and received in HK by MNE entities unless an exception or intra-group relief applies."
             )
 
-        # 2. Intra-group transfer relief (s. 15OA, effective 2024-01-01)
+        # 2. Intra-group transfer relief (Exception 4, s. 15OA; clawback s. 15OB, effective 2024-01-01)
         if (
             is_intra_group_transfer
-            and receipt_iso >= ig_relief_date
+            and effective_date_iso >= ig_relief_date
             and income_type in ig_eligible_classes
         ):
             intra_group_eligible_initial = (
@@ -492,14 +523,11 @@ def handle_hk_cap112_fsie_eval(arguments: dict[str, Any]) -> dict[str, Any]:
                     exemption_basis = "fsie_s15oa_intra_group_transfer_relief"
                     statutory_basis = "Cap. 112 s. 15OA"
                 else:
+                    # Under s. 15OB, relief ceases; still evaluate Exceptions 1-3 below before deeming taxable.
                     intra_group_relief_clawed_back = True
-                    exempt_cents = 0
-                    taxable_cents = gross_cents
-                    exemption_basis = "fsie_s15oa_intra_group_relief_clawback"
-                    statutory_basis = "Cap. 112 s. 15OA(3) (24-month clawback)"
 
-        # 3. IP Income -> OECD Nexus Exception (s. 15L / Sch. 17FC)
-        if not intra_group_relief_applied and not intra_group_relief_clawed_back and income_type == "ip_income":
+        # 3. IP Income / IP Disposal Gain -> OECD Nexus Exception (Exception 2, s. 15L / Sch. 17FC)
+        if not intra_group_relief_applied and income_type in ip_nexus_classes:
             nexus_detail = _eval_nexus(
                 gross_cents=gross_cents,
                 ip_asset_type=ip_asset_type,
@@ -522,16 +550,19 @@ def handle_hk_cap112_fsie_eval(arguments: dict[str, Any]) -> dict[str, Any]:
             else:
                 exemption_basis = "fsie_s15l_ip_nexus_partial_exemption"
                 statutory_basis = "Cap. 112 s. 15L / Sch. 17FC"
+            if intra_group_relief_clawed_back and exempt_cents == 0 and taxable_cents > 0:
+                exemption_basis = "fsie_s15ob_intra_group_relief_clawback"
+                statutory_basis = "Cap. 112 s. 15OB (24-month clawback)"
 
-        # 4. Non-IP Income -> Economic Substance (s. 15K) then Participation Exemption (ss. 15M-15O)
-        elif not intra_group_relief_applied and not intra_group_relief_clawed_back:
+        # 4. Non-IP Income -> Economic Substance (Exception 1, s. 15K) then Participation Exemption (Exception 3, ss. 15M-15O)
+        elif not intra_group_relief_applied:
             if is_pure_equity_holding:
                 if income_type in pure_reduced_classes:
                     economic_substance_test = "reduced_pure_equity_holding"
                     economic_substance_satisfied = meets_reduced_substance
                 else:
                     economic_substance_test = "full_required_for_non_equity_class"
-                    economic_substance_satisfied = False
+                    economic_substance_satisfied = meets_full_substance
             else:
                 economic_substance_test = "full_non_pure_entity"
                 economic_substance_satisfied = meets_full_substance
@@ -541,7 +572,7 @@ def handle_hk_cap112_fsie_eval(arguments: dict[str, Any]) -> dict[str, Any]:
                 taxable_cents = 0
                 exemption_basis = (
                     "fsie_s15k_reduced_economic_substance"
-                    if is_pure_equity_holding
+                    if is_pure_equity_holding and income_type in pure_reduced_classes
                     else "fsie_s15k_full_economic_substance"
                 )
                 statutory_basis = "Cap. 112 s. 15K"
@@ -561,20 +592,32 @@ def handle_hk_cap112_fsie_eval(arguments: dict[str, Any]) -> dict[str, Any]:
                     if participation_detail["qualified"]:
                         exempt_cents = gross_cents
                         taxable_cents = 0
-                        exemption_basis = "fsie_s15n_participation_exemption"
+                        exemption_basis = "fsie_s15m_participation_exemption"
                         statutory_basis = "Cap. 112 ss. 15M-15O"
                     else:
                         exempt_cents = 0
                         taxable_cents = gross_cents
-                        exemption_basis = str(participation_detail["failure_basis"])
-                        statutory_basis = "Cap. 112 ss. 15M-15O"
+                        exemption_basis = (
+                            "fsie_s15ob_intra_group_relief_clawback"
+                            if intra_group_relief_clawed_back
+                            else str(participation_detail["failure_basis"])
+                        )
+                        statutory_basis = (
+                            "Cap. 112 s. 15OB (24-month clawback)"
+                            if intra_group_relief_clawed_back
+                            else "Cap. 112 ss. 15M-15N"
+                        )
                 else:
                     exempt_cents = 0
                     taxable_cents = gross_cents
-                    exemption_basis = "fsie_taxable_no_exception_met"
-                    statutory_basis = "Cap. 112 s. 15I / s. 15K"
+                    if intra_group_relief_clawed_back:
+                        exemption_basis = "fsie_s15ob_intra_group_relief_clawback"
+                        statutory_basis = "Cap. 112 s. 15OB (24-month clawback)"
+                    else:
+                        exemption_basis = "fsie_taxable_no_exception_met"
+                        statutory_basis = "Cap. 112 Part 4 Div. 3A s. 15I / s. 15K"
 
-    # 5. Compute HK profits tax and FTC cap via Tier 3 engine
+    # 5. Compute HK profits tax and FTC cap via Tier 3 engine (defaults to 2026/27, zero one-off reduction)
     hk_engine_receipt = engine.eval_tax("profits", taxable_cents, two_tier=two_tier_elected)
     hk_gross_tax_cents = int(hk_engine_receipt["tax_payable_cents"]) if taxable_cents > 0 else 0
     if taxable_cents > 0 and gross_cents > 0:
@@ -593,6 +636,7 @@ def handle_hk_cap112_fsie_eval(arguments: dict[str, Any]) -> dict[str, Any]:
         "verification_tier": VERIFICATION_TIER,
         "receipt_date": receipt_iso,
         "disposal_date": disposal_iso,
+        "effective_date_applied": effective_date_iso,
         "income_type": income_type,
         "gross_income_cents": gross_cents,
         "is_mne_entity": is_mne_entity,
