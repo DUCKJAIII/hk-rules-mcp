@@ -1,0 +1,9 @@
+{
+  "file": "facts/hkex_listing_eligibility_18c.json",
+  "upstream_url": "https://en-rules.hkex.com.hk/",
+  "authority_class": "hk_regulator_nonstatutory",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2026-12-25",
+  "sha256": "c23b949f048574f9574faf7e4c29ffeaf7e0adb449ccf9a57a9d0005e78b9d5d",
+  "bytes": 2212
+}
