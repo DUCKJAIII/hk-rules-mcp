@@ -488,7 +488,7 @@ def evalCorridor (inp : CorridorInput) : CorridorResult :=
   Theorem 1 (Commencement straddle across HK, SG, UK and IE):
   For an MNE group meeting the EUR 750M 2-of-4 revenue gate:
   - before `2023-12-31`, no jurisdiction is in QDMTT or UTPR scope;
-  - on `[2023-12-31, 2024-12-31]`, only UK and IE are in QDMTT scope (HK and SG remain pre-commencement);
+  - on `[2023-12-31, 2025-01-01)`, only UK and IE are in QDMTT scope (HK and SG remain pre-commencement);
   - from `2025-01-01` onwards, all four jurisdictions (`HK`, `SG`, `UK`, `IE`) are in QDMTT scope;
   - UTPR is active in `UK` and `IE` (and never `SG`) iff the fiscal year starts on or after `2024-12-31`.
 -/
@@ -599,8 +599,8 @@ theorem corridor_eur750m_2_of_4_revenue_gate (inp : CorridorInput)
 /--
   Theorem 4 (Transitional CbCR Simplified ETR ladder 2023-2026):
   Thresholds are `1500` bps (2023, 2024), `1600` bps (2025), `1700` bps (2026), and `none`
-  outside `2023..2026`. For positive PBT, meeting 17% implies meeting 16% which implies
-  meeting 15%; `[15%, 16%)` passes 2024 but fails 2025; `[16%, 17%)` passes 2025 but fails 2026.
+  outside `2023..2026`. For positive PBT, `[15%, 16%)` passes 2024 but fails 2025, and
+  `[16%, 17%)` passes 2025 but fails 2026.
 -/
 theorem corridor_cbcr_simplified_etr_ladder_2023_to_2026 (pbt tax : Nat) (hPbtPos : pbt > 0) :
     corridorCbcrEtrThresholdBps 2023 = some 1500 ∧

@@ -386,3 +386,21 @@ def test_negative_parity_strict_cli_and_python_validation() -> None:
         bad[cbcr_flag_idx] = "true"
         _assert_lean_rejected(bad)
         assert bad[leg_offset] == "1000000000"
+
+    # 2023-12-31 / 2024-01-01 commencement split for missing CbCR fields:
+    # UK/IE commenced 2023-12-31 (reject missing), HK/SG pre-commencement until 2025-01-01 (accept)
+    for fy_split in ("2023-12-31", "2024-01-01"):
+        split_base = _payload_to_cli(_base_payload(fiscal_year_start_date=fy_split))
+        for cbcr_flag_idx in (12, 21):  # HK, SG
+            ok_args = list(split_base)
+            ok_args[cbcr_flag_idx] = "true"
+            assert invoke_lean(ok_args)["ok"] is True
+        for cbcr_flag_idx in (30, 39):  # UK, IE
+            bad_args = list(split_base)
+            bad_args[cbcr_flag_idx] = "true"
+            _assert_lean_rejected(bad_args)
+    pre_2023 = _payload_to_cli(_base_payload(fiscal_year_start_date="2023-12-30"))
+    for cbcr_flag_idx in (12, 21, 30, 39):
+        ok_args = list(pre_2023)
+        ok_args[cbcr_flag_idx] = "true"
+        assert invoke_lean(ok_args)["ok"] is True
