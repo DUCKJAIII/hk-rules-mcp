@@ -30,7 +30,7 @@ PYTHON_ONLY_KEYS = {
     "lean_theorem_kinds",
     "holiday_coverage_years",
     "holiday_coverage_complete",
-    "holiday_coverage_warning",
+    "stale_weight_warning",
     "time_note",
     "severe_weather_note",
     "breach_note",
@@ -285,6 +285,12 @@ def test_direct_marketing_and_exemptions_parity(lean_bin: Path) -> None:
             "severe_weather_dates": ["2026-06-20"],
         },
         {
+            "mode": "direct_marketing", "activity": "own_use", "informed": True, "consent": "oral",
+            "within_consent": True, "told_of_right_to_stop": True, "stop_request": "none",
+            "consent_date": "2026-06-05", "confirmation_sent_date": "2026-06-20", "use_date": "2026-06-20",
+            "severe_weather_dates": [],
+        },
+        {
             "mode": "direct_marketing", "activity": "provide_to_others", "for_gain": False, "informed": False,
             "consent": "written", "within_consent": True, "stop_request": "data_subject",
         },
@@ -354,42 +360,138 @@ def test_notice_boundaries_parity(lean_bin: Path) -> None:
         "mode": "notice", "notice_kind": "enforcement_notice", "served_date": "2026-12-11",
         "urgent": False, "appeal_date": "2026-12-28",
     })
-
-
-def test_holiday_coverage_step_down_honesty() -> None:
-    res = execute_tool(TOOL, {"mode": "access_request", "received_date": "2027-11-22"})
-    assert res["holiday_coverage_complete"] is False
-    assert res["verification_tier"] == "tier1_official_vectors"
-    assert res["lean_theorems"] == []
+    # Severe weather extensions and explicit empty list ("empty" on CLI).
+    for weather, appeal in (
+        (["2026-06-15"], "2026-06-16"),
+        (["2026-06-15", "2026-06-16"], "2026-06-17"),
+        ([], "2026-06-15"),
+    ):
+        _assert_parity(lean_bin, {
+            "mode": "notice", "notice_kind": "cessation_notice", "served_date": "2026-06-01",
+            "appeal_date": appeal, "severe_weather_dates": weather,
+        })
+        _assert_parity(lean_bin, {
+            "mode": "notice", "notice_kind": "enforcement_notice", "served_date": "2026-06-01",
+            "urgent": False, "appeal_date": appeal, "severe_weather_dates": weather,
+        })
 
 
 @pytest.mark.parametrize(
-    "cli_args",
+    "payload",
     [
-        ["cap486-pdpo", "bad_mode"],
-        ["cap486-pdpo", "access_request", "2021-10-07", "-", "-", "-", "-", "-"],
-        ["cap486-pdpo", "access_request", "2026-06-01", "complied", "-", "-", "-", "-"],
-        ["cap486-pdpo", "access_request", "2026-06-01", "refused", "2026-06-10", "-", "-", "-"],
-        ["cap486-pdpo", "access_request", "2026-06-01", "complied", "2026-05-31", "-", "-", "-"],
-        ["cap486-pdpo", "access_request", " 2026-06-01", "-", "-", "-", "-", "-"],
-        ["cap486-pdpo", "access_request", "2026-06-01", "-", "-", "-", ",".join(["2026-06-20"] * 31), "-"],
-        ["cap486-pdpo", "access_fee", "access_copy", "100", "-", "-"],
-        ["cap486-pdpo", "access_fee", "correction_request", "100", "0", "-"],
-        ["cap486-pdpo", "access_fee", "further_copy", "100", "100", "50"],
-        ["cap486-pdpo", "access_fee", "access_copy", "100000000001", "0", "-"],
-        ["cap486-pdpo", "direct_marketing", "own_use", "1", "-", "1", "written", "1", "-", "-", "-", "1", "none", "-", "-"],
-        ["cap486-pdpo", "direct_marketing", "provide_to_others", "1", "social_or_health_services", "-", "-", "-", "-", "-", "-", "-", "none", "-", "-"],
-        ["cap486-pdpo", "direct_marketing", "provide_to_others", "0", "-", "1", "written", "1", "-", "-", "-", "-", "supplier", "-", "-"],
-        ["cap486-pdpo", "doxxing", "2021-10-07", "0", "intent", "0", "-"],
-        ["cap486-pdpo", "doxxing", "2026-03-01", "0", "bad_mind", "0", "-"],
-        ["cap486-pdpo", "notice", "cessation_notice", "2026-06-01", "0", "-", "-", "-", "-"],
-        ["cap486-pdpo", "notice", "enforcement_notice", "2026-06-01", "-", "-", "-", "-", "-"],
-        ["cap486-pdpo", "notice", "cessation_notice", "2026-06-01", "-", "2026-05-31", "-", "-", "-"],
-        ["cap486-pdpo", "notice", "cessation_notice", "2026-06-01", "-", "-", "36501", "-", "-"],
+        {"mode": "access_request", "received_date": "2027-11-22"},
+        {"mode": "access_request", "received_date": "2024-11-21"},
+        {"mode": "notice", "notice_kind": "cessation_notice", "served_date": "2028-01-03"},
+        {"mode": "notice", "notice_kind": "enforcement_notice", "served_date": "2024-06-01", "urgent": False},
+        {
+            "mode": "direct_marketing", "activity": "own_use", "informed": True, "consent": "oral",
+            "within_consent": True, "told_of_right_to_stop": True, "stop_request": "none",
+            "consent_date": "2024-06-05", "confirmation_sent_date": "2024-06-19", "use_date": "2024-06-19",
+        },
+        {
+            "mode": "direct_marketing", "activity": "own_use", "informed": True, "consent": "oral",
+            "within_consent": True, "told_of_right_to_stop": True, "stop_request": "none",
+            "consent_date": "2028-06-05", "confirmation_sent_date": "2028-06-19", "use_date": "2028-06-19",
+        },
     ],
 )
-def test_invalid_cli_inputs_rejected(lean_bin: Path, cli_args: list[str]) -> None:
+def test_holiday_coverage_step_down_honesty(payload: dict[str, Any]) -> None:
+    res = execute_tool(TOOL, payload)
+    assert res["holiday_coverage_complete"] is False
+    assert res["verification_tier"] == "tier1_official_vectors"
+    assert res["lean_theorems"] == []
+    assert not res.get("lean_theorem_kinds")
+    assert "stale_weight_warning" in res
+
+
+@pytest.mark.parametrize(
+    ("cli_args", "py_payload"),
+    [
+        (["cap486-pdpo", "bad_mode"], None),
+        (["cap486-pdpo", "access_request", "2021-10-07", "-", "-", "-", "-", "-"],
+         {"mode": "access_request", "received_date": "2021-10-07"}),
+        (["cap486-pdpo", "access_request", "2100-01-01", "-", "-", "-", "-", "-"],
+         {"mode": "access_request", "received_date": "2100-01-01"}),
+        (["cap486-pdpo", "access_request", "2026-6-1", "-", "-", "-", "-", "-"],
+         {"mode": "access_request", "received_date": "2026-6-1"}),
+        (["cap486-pdpo", "access_request", "2026-02-30", "-", "-", "-", "-", "-"],
+         {"mode": "access_request", "received_date": "2026-02-30"}),
+        (["cap486-pdpo", "access_request", "2026-06-01", "complied", "-", "-", "-", "-"],
+         {"mode": "access_request", "received_date": "2026-06-01", "response": "complied"}),
+        (["cap486-pdpo", "access_request", "2026-06-01", "refused", "2026-06-10", "-", "-", "-"],
+         {"mode": "access_request", "received_date": "2026-06-01", "response": "refused", "response_date": "2026-06-10"}),
+        (["cap486-pdpo", "access_request", "2026-06-01", "complied", "2026-06-10", "exemption", "-", "-"],
+         {"mode": "access_request", "received_date": "2026-06-01", "response": "complied",
+          "response_date": "2026-06-10", "refusal_ground": "exemption"}),
+        (["cap486-pdpo", "access_request", "2026-06-01", "complied", "2026-05-31", "-", "-", "-"],
+         {"mode": "access_request", "received_date": "2026-06-01", "response": "complied", "response_date": "2026-05-31"}),
+        (["cap486-pdpo", "access_request", " 2026-06-01", "-", "-", "-", "-", "-"],
+         {"mode": "access_request", "received_date": " 2026-06-01"}),
+        (["cap486-pdpo", "access_request", "2026-06-01", "-", "-", "-", ",".join(["2026-06-20"] * 31), "-"],
+         {"mode": "access_request", "received_date": "2026-06-01", "severe_weather_dates": ["2026-06-20"] * 31}),
+        (["cap486-pdpo", "access_fee", "access_copy", "100", "-", "-"],
+         {"mode": "access_fee", "fee_for": "access_copy", "fee_cents": 100}),
+        (["cap486-pdpo", "access_fee", "correction_request", "100", "0", "-"],
+         {"mode": "access_fee", "fee_for": "correction_request", "fee_cents": 100, "cost_cents": 0}),
+        (["cap486-pdpo", "access_fee", "further_copy", "100", "100", "50"],
+         {"mode": "access_fee", "fee_for": "further_copy", "fee_cents": 100, "cost_cents": 100,
+          "lowest_fee_in_other_form_cents": 50}),
+        (["cap486-pdpo", "access_fee", "access_copy", "-1", "0", "-"],
+         {"mode": "access_fee", "fee_for": "access_copy", "fee_cents": -1, "cost_cents": 0}),
+        (["cap486-pdpo", "access_fee", "access_copy", "abc", "0", "-"],
+         {"mode": "access_fee", "fee_for": "access_copy", "fee_cents": "abc", "cost_cents": 0}),
+        (["cap486-pdpo", "access_fee", "access_copy", "100000000001", "0", "-"],
+         {"mode": "access_fee", "fee_for": "access_copy", "fee_cents": 100000000001, "cost_cents": 0}),
+        (["cap486-pdpo", "direct_marketing", "own_use", "1", "-", "1", "written", "1", "-", "-", "-", "1", "none", "-", "-"],
+         {"mode": "direct_marketing", "activity": "own_use", "for_gain": True, "informed": True, "consent": "written",
+          "within_consent": True, "told_of_right_to_stop": True, "stop_request": "none"}),
+        (["cap486-pdpo", "direct_marketing", "provide_to_others", "1", "social_or_health_services", "-", "-", "-", "-", "-", "-", "-", "none", "-", "-"],
+         {"mode": "direct_marketing", "activity": "provide_to_others", "for_gain": True,
+          "exemption": "social_or_health_services", "stop_request": "none"}),
+        (["cap486-pdpo", "direct_marketing", "provide_to_others", "0", "-", "1", "written", "1", "-", "-", "-", "-", "supplier", "-", "-"],
+         {"mode": "direct_marketing", "activity": "provide_to_others", "for_gain": False, "informed": True,
+          "consent": "written", "within_consent": True, "stop_request": "supplier"}),
+        (["cap486-pdpo", "direct_marketing", "own_use", "-", "-", "1", "oral", "1", "-", "-", "2026-06-20", "1", "none", "-", "-"],
+         {"mode": "direct_marketing", "activity": "own_use", "informed": True, "consent": "oral",
+          "within_consent": True, "use_date": "2026-06-20", "told_of_right_to_stop": True, "stop_request": "none"}),
+        (["cap486-pdpo", "direct_marketing", "own_use", "-", "-", "1", "oral", "1", "2026-06-05", "-", "-", "1", "none", "-", "-"],
+         {"mode": "direct_marketing", "activity": "own_use", "informed": True, "consent": "oral",
+          "within_consent": True, "consent_date": "2026-06-05", "told_of_right_to_stop": True, "stop_request": "none"}),
+        (["cap486-pdpo", "direct_marketing", "own_use", "-", "-", "1", "oral", "1", "2026-06-05", "2026-06-05", "2026-06-04", "1", "none", "-", "-"],
+         {"mode": "direct_marketing", "activity": "own_use", "informed": True, "consent": "oral",
+          "within_consent": True, "consent_date": "2026-06-05", "confirmation_sent_date": "2026-06-05",
+          "use_date": "2026-06-04", "told_of_right_to_stop": True, "stop_request": "none"}),
+        (["cap486-pdpo", "direct_marketing", "own_use", "-", "-", "1", "oral", "1", "2026-06-05", "2026-06-04", "2026-06-05", "1", "none", "-", "-"],
+         {"mode": "direct_marketing", "activity": "own_use", "informed": True, "consent": "oral",
+          "within_consent": True, "consent_date": "2026-06-05", "confirmation_sent_date": "2026-06-04",
+          "use_date": "2026-06-05", "told_of_right_to_stop": True, "stop_request": "none"}),
+        (["cap486-pdpo", "direct_marketing", "own_use", "-", "-", "1", "written", "1", "-", "-", "-", "1", "none", "empty", "-"],
+         {"mode": "direct_marketing", "activity": "own_use", "informed": True, "consent": "written",
+          "within_consent": True, "told_of_right_to_stop": True, "stop_request": "none", "severe_weather_dates": []}),
+        (["cap486-pdpo", "doxxing", "2021-10-07", "0", "intent", "0", "-"],
+         {"mode": "doxxing", "disclosure_date": "2021-10-07", "relevant_consent": False,
+          "state_of_mind": "intent", "harm_caused": False}),
+        (["cap486-pdpo", "doxxing", "2026-03-01", "0", "bad_mind", "0", "-"],
+         {"mode": "doxxing", "disclosure_date": "2026-03-01", "relevant_consent": False,
+          "state_of_mind": "bad_mind", "harm_caused": False}),
+        (["cap486-pdpo", "notice", "cessation_notice", "2026-06-01", "0", "-", "-", "-", "-"],
+         {"mode": "notice", "notice_kind": "cessation_notice", "served_date": "2026-06-01", "urgent": False}),
+        (["cap486-pdpo", "notice", "enforcement_notice", "2026-06-01", "-", "-", "-", "-", "-"],
+         {"mode": "notice", "notice_kind": "enforcement_notice", "served_date": "2026-06-01"}),
+        (["cap486-pdpo", "notice", "cessation_notice", "2026-06-01", "-", "2026-05-31", "-", "-", "-"],
+         {"mode": "notice", "notice_kind": "cessation_notice", "served_date": "2026-06-01", "appeal_date": "2026-05-31"}),
+        (["cap486-pdpo", "notice", "cessation_notice", "2026-06-01", "-", "-", "36501", "-", "-"],
+         {"mode": "notice", "notice_kind": "cessation_notice", "served_date": "2026-06-01", "offence_days": 36501}),
+        (["cap486-pdpo", "notice", "cessation_notice", "2026-06-01", "-", "-", "-", ",".join(["2026-06-15"] * 31), "-"],
+         {"mode": "notice", "notice_kind": "cessation_notice", "served_date": "2026-06-01",
+          "severe_weather_dates": ["2026-06-15"] * 31}),
+    ],
+)
+def test_invalid_cli_inputs_rejected(lean_bin: Path, cli_args: list[str], py_payload: dict[str, Any] | None) -> None:
     proc = subprocess.run([str(lean_bin), *cli_args], capture_output=True, text=True, check=False)
-    assert proc.returncode != 0
+    assert proc.returncode == 1
     err_doc = json.loads(proc.stdout)
     assert err_doc["ok"] is False
+    if py_payload is not None:
+        with pytest.raises(ValueError):
+            execute_tool(TOOL, py_payload)
