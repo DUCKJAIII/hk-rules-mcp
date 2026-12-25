@@ -309,7 +309,7 @@ def OrderKind.toSlug : OrderKind → String
   | .arrears => "arrears"
 
 def parseOrderKind (s : String) : Option OrderKind :=
-  match s.trimAscii.toString with
+  match s with
   | "interest" => some .interest
   | "surcharge" => some .surcharge
   | "costs" => some .costs
@@ -1277,7 +1277,7 @@ def DeadlineEvent.toSlug : DeadlineEvent → String
   | .payerEntitledToNewIncome => "payer_entitled_to_new_income"
 
 def parseDeadlineEvent (s : String) : Option DeadlineEvent :=
-  match s.trimAscii.toString with
+  match s with
   | "verification_order_made" => some .verificationOrderMade
   | "verification_order_but_not_income_source" => some .verificationOrderButNotIncomeSource
   | "attachment_order_received_but_not_income_source" => some .attachmentOrderReceivedButNotIncomeSource
@@ -1433,15 +1433,14 @@ theorem child_order_grounds_monotone (bd od : YMD) (e1 e2 s1 s2 : Bool)
 /-! ## Strict CLI Parsing & JSON Serialization -/
 
 private def parseNatStrict (label s : String) (hi : Nat) : Except String Nat :=
-  let t := s.trimAscii.toString
-  match String.toNat? t with
+  match String.toNat? s with
   | some n =>
     if n ≤ hi then .ok n
     else .error s!"{label} must be <= {hi}."
   | none => .error s!"Invalid non-negative integer for {label}: {s}"
 
 private def parseFlagStrict (label s : String) : Except String Bool :=
-  match s.trimAscii.toString with
+  match s with
   | "1" | "true" => .ok true
   | "0" | "false" => .ok false
   | _ => .error s!"Invalid boolean for {label}: {s}"
@@ -1449,14 +1448,15 @@ private def parseFlagStrict (label s : String) : Except String Bool :=
 private def parseIsoStrict (label s : String) : Except String YMD :=
   match parseISO s with
   | some d =>
-    if d.toKey ≤ lastAllowedDate.toKey then .ok d
+    if d.toISO != s then
+      .error s!"Invalid canonical YYYY-MM-DD date for {label}: {s}"
+    else if d.toKey ≤ lastAllowedDate.toKey then .ok d
     else .error s!"{label} must be no later than 2099-12-31."
   | none => .error s!"Invalid YYYY-MM-DD date for {label}: {s}"
 
 private def parseInstalments (s : String) (endDate : YMD) : Except String (List InstalmentInput) := do
-  let t := s.trimAscii.toString
-  if t == "-" then return []
-  let parts := t.splitOn ","
+  if s == "-" then return []
+  let parts := s.splitOn ","
   if parts.length > maxRows then .error s!"instalments must have at most {maxRows} rows."
   let mut out : List InstalmentInput := []
   for row in parts do
@@ -1470,9 +1470,8 @@ private def parseInstalments (s : String) (endDate : YMD) : Except String (List 
   return out
 
 private def parsePayments (s : String) (endDate : YMD) : Except String (List PaymentInput) := do
-  let t := s.trimAscii.toString
-  if t == "-" then return []
-  let parts := t.splitOn ","
+  if s == "-" then return []
+  let parts := s.splitOn ","
   if parts.length > maxRows then .error s!"payments must have at most {maxRows} rows."
   let mut out : List PaymentInput := []
   for row in parts do
@@ -1486,9 +1485,8 @@ private def parsePayments (s : String) (endDate : YMD) : Except String (List Pay
   return out
 
 private def parseOrders (s : String) (endDate : YMD) : Except String (List CourtOrderInput) := do
-  let t := s.trimAscii.toString
-  if t == "-" then return []
-  let parts := t.splitOn ","
+  if s == "-" then return []
+  let parts := s.splitOn ","
   if parts.length > maxRows then .error s!"court_orders must have at most {maxRows} rows."
   let mut out : List CourtOrderInput := []
   for row in parts do
@@ -1532,13 +1530,13 @@ private def evalArrearsCli (args : List String) : Except String String := do
     let orders ← parseOrders ordStr endDate
     if instalments.isEmpty && orders.isEmpty then
       .error "Supply instalments. They can be empty only if court_orders covers everything that is owed."
-    let begun ← if begunStr.trimAscii.toString == "-" then .ok endDate else parseIsoStrict "proceedings_begun_date" begunStr
+    let begun ← if begunStr == "-" then .ok endDate else parseIsoStrict "proceedings_begun_date" begunStr
     if begun.toKey > endDate.toKey then
       .error "proceedings_begun_date is after calculation_date."
-    let courtRate? ← if rateStr.trimAscii.toString == "-" then .ok none else do
+    let courtRate? ← if rateStr == "-" then .ok none else do
       let cr ← parseNatStrict "court_rate_per_million" rateStr maxRatePerMillion
       .ok (some cr)
-    let leaveFrom? ← if leaveStr.trimAscii.toString == "-" then .ok none else do
+    let leaveFrom? ← if leaveStr == "-" then .ok none else do
       let lf ← parseIsoStrict "leave_from_date" leaveStr
       .ok (some lf)
     let rates := match courtRate? with
@@ -1608,19 +1606,18 @@ private def evalAttachmentCli (args : List String) : Except String String := do
   match args with
   | [servedStr, startStr, attachedStr, incomeStr, isWagesStr, s32Str, chargeStr] =>
     let served ← parseIsoStrict "order_served_date" servedStr
-    let start? ← if startStr.trimAscii.toString == "-" then .ok none else do
+    let start? ← if startStr == "-" then .ok none else do
       let sd ← parseIsoStrict "order_start_date" startStr
       .ok (some sd)
     let attached ← parseNatStrict "attached_amount_cents" attachedStr maxCents
     let income ← parseNatStrict "income_cents" incomeStr maxCents
     let isWages ← parseFlagStrict "income_is_wages" isWagesStr
-    let s32Trim := s32Str.trimAscii.toString
-    if isWages != (s32Trim != "-") then
+    if isWages != (s32Str != "-") then
       .error "Supply section_32_deductions_cents exactly if the income is wages."
-    let others ← if s32Trim == "-" then .ok 0 else parseNatStrict "section_32_deductions_cents" s32Trim maxCents
+    let others ← if s32Str == "-" then .ok 0 else parseNatStrict "section_32_deductions_cents" s32Str maxCents
     if others > income then
       .error "section_32_deductions_cents cannot exceed the wages."
-    let charge ← if chargeStr.trimAscii.toString == "-" then .ok 0 else parseNatStrict "administrative_charge_cents" chargeStr maxAdminChargeCents
+    let charge ← if chargeStr == "-" then .ok 0 else parseNatStrict "administrative_charge_cents" chargeStr maxAdminChargeCents
     let r := evalAttachmentCore {
       orderServedDate := served
       orderStartDate? := start?

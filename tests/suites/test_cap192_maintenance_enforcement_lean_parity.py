@@ -349,10 +349,22 @@ def test_boundary_cliffs_parity(lean_bin: Path) -> None:
         if case["mode"] == "arrears" and case["calculation_date"] == "2027-04-01":
             assert res["verification_tier"] == "tier3_lean4_proved"
             assert res["lean_theorems"] == list(ARREARS_LEAN_THEOREMS)
+        if case["mode"] == "arrears" and case.get("leave_from_date") == "2026-04-06":
+            assert res["verification_tier"] == "tier1_official_vectors"
+            assert res["lean_theorems"] == []
+            assert "verification_scope_note" in res
+        if (
+            case["mode"] == "arrears"
+            and case["payments"] == [{"paid_date": "2026-04-11", "amount_cents": 80_000}]
+        ):
+            assert res["verification_tier"] == "tier1_official_vectors"
+            assert res["lean_theorems"] == []
+            assert "verification_scope_note" in res
 
 
 def test_randomized_differential_parity(lean_bin: Path) -> None:
     rng = random.Random(291)
+    leave_tested = 0
     for _ in range(30):
         start = dt.date(2005, 1, 1) + dt.timedelta(days=rng.randrange(7_600))
         end = max(start + dt.timedelta(days=rng.randrange(1, 900)), dt.date(2005, 5, 1))
@@ -392,25 +404,56 @@ def test_randomized_differential_parity(lean_bin: Path) -> None:
             arr_case["proceedings_begun_date"] = (
                 start + dt.timedelta(days=rng.randrange(span + 1))
             ).isoformat()
-        _assert_parity(lean_bin, arr_case)
+        res = _assert_parity(lean_bin, arr_case)
+        if res["leave"] == "needed":
+            leave_case = {
+                **arr_case,
+                "leave_from_date": (
+                    start + dt.timedelta(days=rng.randrange(span + 1))
+                ).isoformat(),
+            }
+            _assert_parity(lean_bin, leave_case)
+            leave_tested += 1
+    assert leave_tested > 0
 
     for _ in range(15):
         is_wages = rng.choice([True, False])
         income = rng.randint(0, 5_000_000)
+        served = dt.date(2020, 1, 1) + dt.timedelta(days=rng.randrange(3000))
         att_case: dict[str, Any] = {
             "mode": "attachment",
-            "order_served_date": (dt.date(2020, 1, 1) + dt.timedelta(days=rng.randrange(3000))).isoformat(),
+            "order_served_date": served.isoformat(),
             "attached_amount_cents": rng.randint(0, 5_000_000),
             "income_cents": income,
             "income_is_wages": is_wages,
         }
+        if rng.choice([True, False]):
+            att_case["order_start_date"] = (served + dt.timedelta(days=rng.randint(0, 45))).isoformat()
         if is_wages:
             att_case["section_32_deductions_cents"] = rng.randint(0, income)
         if rng.choice([True, False]):
             att_case["administrative_charge_cents"] = rng.randint(0, 50_000)
         _assert_parity(lean_bin, att_case)
 
-        bd = dt.date(rng.randint(1995, 2020), rng.randint(1, 12), rng.randint(1, 28))
+        ev_date = dt.date(2020, 1, 1) + dt.timedelta(days=rng.randrange(3000))
+        _assert_parity(
+            lean_bin,
+            {
+                "mode": "deadline",
+                "event": rng.choice(list(DEADLINES)),
+                "event_date": ev_date.isoformat(),
+            },
+        )
+
+        # Include month-end days 29..31 and Feb 29 leap years explicitly.
+        if rng.choice([True, False]):
+            leap_year = rng.choice([2000, 2004, 2008, 2012, 2016, 2020])
+            bd = dt.date(leap_year, 2, 29)
+        else:
+            yr = rng.randint(1995, 2020)
+            mo = rng.choice([1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+            max_day = 30 if mo in (4, 6, 9, 11) else 31
+            bd = dt.date(yr, mo, rng.randint(29, max_day))
         od = bd + dt.timedelta(days=rng.randint(0, 10_000))
         _assert_parity(
             lean_bin,
@@ -444,8 +487,20 @@ def test_randomized_differential_parity(lean_bin: Path) -> None:
             {"mode": "arrears", "calculation_date": "2026-04-11", "instalments": [{"due_date": "2026-04-12", "amount_cents": 100}], "payments": []},
         ),
         (
+            ["cap192-maintenance", "arrears", "2026-04-11", "2026-04-01:100", "2026-04-12:10", "-", "-", "-", "-"],
+            {"mode": "arrears", "calculation_date": "2026-04-11", "instalments": [{"due_date": "2026-04-01", "amount_cents": 100}], "payments": [{"paid_date": "2026-04-12", "amount_cents": 10}]},
+        ),
+        (
+            ["cap192-maintenance", "arrears", "2026-04-11", "2026-04-01:100", "-", "costs:2026-04-12:10", "-", "-", "-"],
+            {"mode": "arrears", "calculation_date": "2026-04-11", "instalments": [{"due_date": "2026-04-01", "amount_cents": 100}], "payments": [], "court_orders": [{"kind": "costs", "payable_date": "2026-04-12", "amount_cents": 10}]},
+        ),
+        (
             ["cap192-maintenance", "arrears", "2026-04-11", "2026-04-01:100", "-", "-", "-", "2026-04-12", "-"],
             {"mode": "arrears", "calculation_date": "2026-04-11", "instalments": [{"due_date": "2026-04-01", "amount_cents": 100}], "payments": [], "proceedings_begun_date": "2026-04-12"},
+        ),
+        (
+            ["cap192-maintenance", "arrears", "2026-04-11", "2024-04-01:100", "-", "-", "-", "-", "2026-04-12"],
+            {"mode": "arrears", "calculation_date": "2026-04-11", "instalments": [{"due_date": "2024-04-01", "amount_cents": 100}], "payments": [], "leave_from_date": "2026-04-12"},
         ),
         (
             ["cap192-maintenance", "arrears", "2026-04-11", "2026-04-01:100", "-", "-", "-", "-", "2026-04-05"],
@@ -456,12 +511,56 @@ def test_randomized_differential_parity(lean_bin: Path) -> None:
             {"mode": "arrears", "calculation_date": "2026-04-11", "instalments": [{"due_date": "2026-04-01", "amount_cents": 100}], "payments": [], "court_rate_per_million": 1_000_001},
         ),
         (
+            ["cap192-maintenance", "arrears", "2026-04-11", "2026-04-01:10000000000001", "-", "-", "-", "-", "-"],
+            {"mode": "arrears", "calculation_date": "2026-04-11", "instalments": [{"due_date": "2026-04-01", "amount_cents": 10**13 + 1}], "payments": []},
+        ),
+        (
+            ["cap192-maintenance", "arrears", "2026-04-11", ",".join(["2026-04-01:1"] * 401), "-", "-", "-", "-", "-"],
+            {"mode": "arrears", "calculation_date": "2026-04-11", "instalments": [{"due_date": "2026-04-01", "amount_cents": 1}] * 401, "payments": []},
+        ),
+        (
             ["cap192-maintenance", "arrears", "2100-01-01", "2026-04-01:100", "-", "-", "-", "-", "-"],
             {"mode": "arrears", "calculation_date": "2100-01-01", "instalments": [{"due_date": "2026-04-01", "amount_cents": 100}], "payments": []},
         ),
         (
+            ["cap192-maintenance", "arrears", "2026-02-30", "2026-04-01:100", "-", "-", "-", "-", "-"],
+            {"mode": "arrears", "calculation_date": "2026-02-30", "instalments": [{"due_date": "2026-04-01", "amount_cents": 100}], "payments": []},
+        ),
+        (
+            ["cap192-maintenance", "arrears", " 2026-04-11", "2026-04-01:100", "-", "-", "-", "-", "-"],
+            {"mode": "arrears", "calculation_date": " 2026-04-11", "instalments": [{"due_date": "2026-04-01", "amount_cents": 100}], "payments": []},
+        ),
+        (
+            ["cap192-maintenance", "arrears", "2026-04-11 ", "2026-04-01:100", "-", "-", "-", "-", "-"],
+            {"mode": "arrears", "calculation_date": "2026-04-11 ", "instalments": [{"due_date": "2026-04-01", "amount_cents": 100}], "payments": []},
+        ),
+        (
+            ["cap192-maintenance", "arrears", "2026-04-11", "2026-04-01: 100", "-", "-", "-", "-", "-"],
+            {"mode": "arrears", "calculation_date": "2026-04-11", "instalments": [{"due_date": "2026-04-01", "amount_cents": " 100"}], "payments": []},
+        ),
+        (
+            ["cap192-maintenance", "arrears", "2026-04-11", "2026-04-01:100", "-", " costs:2026-04-01:10", "-", "-", "-"],
+            {"mode": "arrears", "calculation_date": "2026-04-11", "instalments": [{"due_date": "2026-04-01", "amount_cents": 100}], "payments": [], "court_orders": [{"kind": " costs", "payable_date": "2026-04-01", "amount_cents": 10}]},
+        ),
+        (
             ["cap192-maintenance", "arrears", "2026-04-11", "2026-04-01:100", "-", "fine:2026-04-01:10", "-", "-", "-"],
             {"mode": "arrears", "calculation_date": "2026-04-11", "instalments": [{"due_date": "2026-04-01", "amount_cents": 100}], "payments": [], "court_orders": [{"kind": "fine", "payable_date": "2026-04-01", "amount_cents": 10}]},
+        ),
+        (
+            ["cap192-maintenance", "arrears", "2026-04-11", "2026-04-01:-1", "-", "-", "-", "-", "-"],
+            {"mode": "arrears", "calculation_date": "2026-04-11", "instalments": [{"due_date": "2026-04-01", "amount_cents": -1}], "payments": []},
+        ),
+        (
+            ["cap192-maintenance", "arrears", "2026-04-11", "2026-04-01:1.5", "-", "-", "-", "-", "-"],
+            {"mode": "arrears", "calculation_date": "2026-04-11", "instalments": [{"due_date": "2026-04-01", "amount_cents": "1.5"}], "payments": []},
+        ),
+        (
+            ["cap192-maintenance", "arrears", "2026-04-11", "2026-04-01:100", "-", "-", " -", "-", "-"],
+            {"mode": "arrears", "calculation_date": "2026-04-11", "instalments": [{"due_date": "2026-04-01", "amount_cents": 100}], "payments": [], "court_rate_per_million": " -"},
+        ),
+        (
+            ["cap192-maintenance", "arrears", "2026-04-11"],
+            {"mode": "arrears", "calculation_date": "2026-04-11"},
         ),
         (
             ["cap192-maintenance", "attachment", "2026-06-01", "-", "100", "100", "1", "-", "-"],
@@ -480,12 +579,44 @@ def test_randomized_differential_parity(lean_bin: Path) -> None:
             {"mode": "attachment", "order_served_date": "2026-06-01", "attached_amount_cents": 100, "income_cents": 100, "income_is_wages": False, "administrative_charge_cents": 50_001},
         ),
         (
+            ["cap192-maintenance", "attachment", "2026-06-01", "-", "100", "100", " 1", "0", "-"],
+            {"mode": "attachment", "order_served_date": "2026-06-01", "attached_amount_cents": 100, "income_cents": 100, "income_is_wages": " 1", "section_32_deductions_cents": 0},
+        ),
+        (
+            ["cap192-maintenance", "attachment", "2026-06-01", "-", "100", "100", "yes", "-", "-"],
+            {"mode": "attachment", "order_served_date": "2026-06-01", "attached_amount_cents": 100, "income_cents": 100, "income_is_wages": "yes"},
+        ),
+        (
+            ["cap192-maintenance", "attachment", "2026-06-01", " -", "100", "100", "0", "-", "-"],
+            {"mode": "attachment", "order_served_date": "2026-06-01", "order_start_date": " -", "attached_amount_cents": 100, "income_cents": 100, "income_is_wages": False},
+        ),
+        (
+            ["cap192-maintenance", "attachment", "2026-06-01", "-", "100", "100", "0"],
+            {"mode": "attachment", "order_served_date": "2026-06-01", "attached_amount_cents": 100, "income_cents": 100},
+        ),
+        (
             ["cap192-maintenance", "deadline", "unknown_event", "2026-06-01"],
             {"mode": "deadline", "event": "unknown_event", "event_date": "2026-06-01"},
         ),
         (
+            ["cap192-maintenance", "deadline", " verification_order_made", "2026-06-01"],
+            {"mode": "deadline", "event": " verification_order_made", "event_date": "2026-06-01"},
+        ),
+        (
+            ["cap192-maintenance", "deadline", "verification_order_made", "2026-06-01 "],
+            {"mode": "deadline", "event": "verification_order_made", "event_date": "2026-06-01 "},
+        ),
+        (
             ["cap192-maintenance", "child_order", "2026-06-15", "2026-06-14", "0", "0"],
             {"mode": "child_order", "birth_date": "2026-06-15", "order_date": "2026-06-14", "education_or_training": False, "special_circumstances": False},
+        ),
+        (
+            ["cap192-maintenance", "child_order", "2008-06-15", "2026-06-14", "2", "0"],
+            {"mode": "child_order", "birth_date": "2008-06-15", "order_date": "2026-06-14", "education_or_training": 2, "special_circumstances": False},
+        ),
+        (
+            ["cap192-maintenance", "child_order", "2008-06-15", "2026-06-14"],
+            {"mode": "child_order", "birth_date": "2008-06-15", "order_date": "2026-06-14"},
         ),
     ],
 )

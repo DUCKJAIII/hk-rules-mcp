@@ -54,6 +54,8 @@ def run(base: dict, tier: str = TIER3, **changes) -> dict:
     case = {**base, **changes}
     r = execute_tool(TOOL, case)
     assert r["verification_tier"] == tier, (case, r)
+    if tier == TIER1:
+        assert r["lean_theorems"] == [], (case, r)
     if case["mode"] == "arrears":
         assert r["total_owed_cents"] == sum(r[k] for k in (
             "maintenance_unpaid_cents", "interest_unpaid_cents", "surcharge_unpaid_cents", "costs_unpaid_cents",
