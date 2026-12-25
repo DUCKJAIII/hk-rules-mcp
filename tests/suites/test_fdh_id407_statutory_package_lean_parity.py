@@ -520,9 +520,265 @@ def test_invalid_inputs_rejected_by_both_python_and_lean(lean_bin: Path) -> None
             },
             ["fdh-id407", "agency_fee", "-1", "0"],
         ),
+        (
+            {
+                "mode": "agency_fee",
+                "first_month_wages_cents": 522_000,
+                "charged_to_helper_cents": 10**9 + 1,
+            },
+            ["fdh-id407", "agency_fee", "522000", str(10**9 + 1)],
+        ),
+        # Whitespace-padded and malformed dates (required and optional)
+        (
+            {
+                "mode": "contract_check",
+                "signed_date": " 2026-10-03",
+                "contract_wages_cents": 522_000,
+                "food_provided": True,
+                "lives_in_free_of_charge": True,
+            },
+            ["fdh-id407", "contract_check", " 2026-10-03", "522000", "1", "-", "1", "-"],
+        ),
+        (
+            {
+                "mode": "contract_check",
+                "signed_date": "2026-6-01",
+                "contract_wages_cents": 522_000,
+                "food_provided": True,
+                "lives_in_free_of_charge": True,
+            },
+            ["fdh-id407", "contract_check", "2026-6-01", "522000", "1", "-", "1", "-"],
+        ),
+        (
+            {
+                "mode": "contract_check",
+                "signed_date": "2026-02-30",
+                "contract_wages_cents": 522_000,
+                "food_provided": True,
+                "lives_in_free_of_charge": True,
+            },
+            ["fdh-id407", "contract_check", "2026-02-30", "522000", "1", "-", "1", "-"],
+        ),
+        (
+            {
+                "mode": "contract_check",
+                "signed_date": "2026-10-03",
+                "contract_wages_cents": 522_000,
+                "food_provided": True,
+                "lives_in_free_of_charge": True,
+                "immigration_received_date": " 2026-10-03",
+            },
+            ["fdh-id407", "contract_check", "2026-10-03", "522000", "1", "-", "1", " 2026-10-03"],
+        ),
+        (
+            {
+                "mode": "contract_check",
+                "signed_date": "2026-10-03",
+                "contract_wages_cents": 522_000,
+                "food_provided": True,
+                "lives_in_free_of_charge": True,
+                "immigration_received_date": "2026-6-01",
+            },
+            ["fdh-id407", "contract_check", "2026-10-03", "522000", "1", "-", "1", "2026-6-01"],
+        ),
+        (
+            {
+                "mode": "contract_check",
+                "signed_date": "2026-10-03",
+                "contract_wages_cents": 522_000,
+                "food_provided": True,
+                "lives_in_free_of_charge": True,
+                "immigration_received_date": "none",
+            },
+            ["fdh-id407", "contract_check", "2026-10-03", "522000", "1", "-", "1", "none"],
+        ),
+        (
+            {
+                "mode": "contract_check",
+                "signed_date": "2026-10-03",
+                "contract_wages_cents": 522_000,
+                "food_provided": False,
+                "food_allowance_cents": 10**9 + 1,
+                "lives_in_free_of_charge": True,
+            },
+            ["fdh-id407", "contract_check", "2026-10-03", "522000", "0", str(10**9 + 1), "1", "-"],
+        ),
+        (
+            {
+                "mode": "contract_check",
+                "signed_date": "2026-10-03",
+                "contract_wages_cents": 522_000,
+                "food_provided": True,
+                "food_allowance_cents": "none",
+                "lives_in_free_of_charge": True,
+            },
+            ["fdh-id407", "contract_check", "2026-10-03", "522000", "1", "none", "1", "-"],
+        ),
+        # Whitespace-padded enums, ints, bools, and "none" sentinel
+        (
+            {
+                "mode": "contract_check",
+                "signed_date": "2026-10-03",
+                "contract_wages_cents": " 522000 ",
+                "food_provided": True,
+                "lives_in_free_of_charge": True,
+            },
+            ["fdh-id407", "contract_check", "2026-10-03", " 522000 ", "1", "-", "1", "-"],
+        ),
+        (
+            {
+                "mode": "contract_check",
+                "signed_date": "2026-10-03",
+                "contract_wages_cents": 522_000,
+                "food_provided": " 1 ",
+                "lives_in_free_of_charge": True,
+            },
+            ["fdh-id407", "contract_check", "2026-10-03", "522000", " 1 ", "-", "1", "-"],
+        ),
+        (
+            {
+                "mode": "end_of_contract",
+                "reason": " ended_by_employer ",
+                "redundancy": False,
+                "employed_since": "2025-06-01",
+                "last_day": "2026-06-30",
+                "last_month_wages_cents": 522_000,
+                "travel_days": 1,
+            },
+            ["fdh-id407", "end_of_contract", " ended_by_employer ", "0", "-", "2025-06-01", "2026-06-30", "522000", "-", "-", "1"],
+        ),
+        (
+            {
+                "mode": "end_of_contract",
+                "reason": "ended_by_employer",
+                "redundancy": "none",
+                "employed_since": "2025-06-01",
+                "last_day": "2026-06-30",
+                "last_month_wages_cents": 522_000,
+                "travel_days": 1,
+            },
+            ["fdh-id407", "end_of_contract", "ended_by_employer", "none", "-", "2025-06-01", "2026-06-30", "522000", "-", "-", "1"],
+        ),
+        (
+            {
+                "mode": "end_of_contract",
+                "reason": "ended_by_employer",
+                "redundancy": False,
+                "employed_since": "2025-06-01",
+                "last_day": "2026-06-30",
+                "last_month_wages_cents": 522_000,
+                "average_monthly_wages_cents": 10**9 + 1,
+                "travel_days": 1,
+            },
+            ["fdh-id407", "end_of_contract", "ended_by_employer", "0", "-", "2025-06-01", "2026-06-30", "522000", str(10**9 + 1), "-", "1"],
+        ),
+        # notice_given_date malformed, padded, and outside [employed_since, last_day]
+        (
+            {
+                "mode": "end_of_contract",
+                "reason": "ended_by_employer",
+                "redundancy": False,
+                "employed_since": "2025-06-01",
+                "last_day": "2026-06-30",
+                "last_month_wages_cents": 522_000,
+                "notice_given_date": " 2026-06-01",
+                "travel_days": 1,
+            },
+            ["fdh-id407", "end_of_contract", "ended_by_employer", "0", "-", "2025-06-01", "2026-06-30", "522000", "-", " 2026-06-01", "1"],
+        ),
+        (
+            {
+                "mode": "end_of_contract",
+                "reason": "ended_by_employer",
+                "redundancy": False,
+                "employed_since": "2025-06-01",
+                "last_day": "2026-06-30",
+                "last_month_wages_cents": 522_000,
+                "notice_given_date": "2026-02-30",
+                "travel_days": 1,
+            },
+            ["fdh-id407", "end_of_contract", "ended_by_employer", "0", "-", "2025-06-01", "2026-06-30", "522000", "-", "2026-02-30", "1"],
+        ),
+        (
+            {
+                "mode": "end_of_contract",
+                "reason": "ended_by_employer",
+                "redundancy": False,
+                "employed_since": "2025-06-01",
+                "last_day": "2026-06-30",
+                "last_month_wages_cents": 522_000,
+                "notice_given_date": "2025-05-31",
+                "travel_days": 1,
+            },
+            ["fdh-id407", "end_of_contract", "ended_by_employer", "0", "-", "2025-06-01", "2026-06-30", "522000", "-", "2025-05-31", "1"],
+        ),
+        (
+            {
+                "mode": "end_of_contract",
+                "reason": "ended_by_employer",
+                "redundancy": False,
+                "employed_since": "2025-06-01",
+                "last_day": "2026-06-30",
+                "last_month_wages_cents": 522_000,
+                "notice_given_date": "2026-07-01",
+                "travel_days": 1,
+            },
+            ["fdh-id407", "end_of_contract", "ended_by_employer", "0", "-", "2025-06-01", "2026-06-30", "522000", "-", "2026-07-01", "1"],
+        ),
+        # Unexpected redundancy / aged_65_or_certified_unfit flags
+        (
+            {
+                "mode": "end_of_contract",
+                "reason": "ended_by_helper",
+                "redundancy": False,
+                "employed_since": "2025-06-01",
+                "last_day": "2026-06-30",
+                "last_month_wages_cents": 522_000,
+                "travel_days": 1,
+            },
+            ["fdh-id407", "end_of_contract", "ended_by_helper", "0", "-", "2025-06-01", "2026-06-30", "522000", "-", "-", "1"],
+        ),
+        (
+            {
+                "mode": "end_of_contract",
+                "reason": "ended_by_employer",
+                "redundancy": False,
+                "aged_65_or_certified_unfit": False,
+                "employed_since": "2025-06-01",
+                "last_day": "2026-06-30",
+                "last_month_wages_cents": 522_000,
+                "travel_days": 1,
+            },
+            ["fdh-id407", "end_of_contract", "ended_by_employer", "0", "0", "2025-06-01", "2026-06-30", "522000", "-", "-", "1"],
+        ),
+        (
+            {
+                "mode": "end_of_contract",
+                "reason": "ended_by_employer",
+                "redundancy": False,
+                "employed_since": " 2025-06-01",
+                "last_day": "2026-06-30",
+                "last_month_wages_cents": 522_000,
+                "travel_days": 1,
+            },
+            ["fdh-id407", "end_of_contract", "ended_by_employer", "0", "-", " 2025-06-01", "2026-06-30", "522000", "-", "-", "1"],
+        ),
+        (
+            {
+                "mode": "end_of_contract",
+                "reason": "ended_by_employer",
+                "redundancy": False,
+                "employed_since": "2025-06-01",
+                "last_day": "2026-02-30",
+                "last_month_wages_cents": 522_000,
+                "travel_days": 1,
+            },
+            ["fdh-id407", "end_of_contract", "ended_by_employer", "0", "-", "2025-06-01", "2026-02-30", "522000", "-", "-", "1"],
+        ),
     ]
     for payload, cli_args in invalid_cases:
         with pytest.raises(ValueError):
             execute_tool(TOOL, payload)
         proc = _run_lean(lean_bin, cli_args)
-        assert proc.returncode != 0, f"Lean CLI unexpectedly accepted {cli_args}: {proc.stdout}"
+        assert proc.returncode == 1, f"Lean CLI unexpectedly accepted {cli_args}: rc={proc.returncode} {proc.stdout}"
+        assert json.loads(proc.stdout)["ok"] is False, f"Lean CLI error JSON missing ok=false for {cli_args}: {proc.stdout}"

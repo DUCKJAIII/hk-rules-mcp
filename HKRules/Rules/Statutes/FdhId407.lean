@@ -267,7 +267,7 @@ def EndReason.toSlug : EndReason → String
   | .helperDied => "helper_died"
 
 def parseEndReason (s : String) : Option EndReason :=
-  match s.trimAscii.toString with
+  match s with
   | "expired_not_renewed" => some .expiredNotRenewed
   | "renewal_offer_unreasonably_refused" => some .renewalOfferUnreasonablyRefused
   | "ended_by_employer" => some .endedByEmployer
@@ -387,14 +387,14 @@ structure EndOfContractResult where
   helperMayStayUntil : Option YMD
   deriving Repr, DecidableEq
 
-private def cap57PairFor (svc : Nat × Nat × Nat) (redundancy : Bool) (wages : Cents) :
+private def cap57PairFor (since lastDay : YMD) (redundancy : Bool) (wages : Cents) :
     Cap57PaymentKind × Cents :=
-  let (serviceYears, serviceDays, serviceDenom) := svc
+  let serviceYears := (splitServiceYearsDays since (addDays lastDay 1)).1
   let reqYears := if redundancy then 2 else 5
   if serviceYears ≥ reqYears then
     let kind := if redundancy then Cap57PaymentKind.severancePayment
                 else Cap57PaymentKind.longServicePayment
-    (kind, min (trancheSpLspCents wages serviceYears serviceDays serviceDenom) spLspMaxTotalCents)
+    (kind, fdhCap57AmountCents wages since lastDay)
   else
     (Cap57PaymentKind.none, 0)
 
@@ -415,7 +415,7 @@ def evalEndOfContractCore (inp : EndOfContractInput) : EndOfContractResult :=
   let ownRight := (inp.reason.paymentClass == PaymentClass.ownRight) || inp.aged65OrCertifiedUnfit
   let (payment, amount) :=
     if inp.reason.paymentClass != PaymentClass.none || ownRight then
-      cap57PairFor (splitServiceYearsDays inp.employedSince (addDays inp.lastDay 1)) inp.redundancy inp.lastMonthWagesCents
+      cap57PairFor inp.employedSince inp.lastDay inp.redundancy inp.lastMonthWagesCents
     else
       (Cap57PaymentKind.none, 0)
   let died := inp.reason == EndReason.helperDied
@@ -728,14 +728,13 @@ theorem fdh_pay_in_lieu_bounds_and_served
       rw [hA1, hA2]
       exact Nat.lt_of_le_of_lt (Nat.add_le_add_right hMul2 days) (by omega)
 
-private theorem cap57PairFor_bounds (svc : Nat × Nat × Nat) (redundancy : Bool) (wages : Cents) :
-    (cap57PairFor svc redundancy wages).2 ≤ spLspMaxTotalCents ∧
-      ((cap57PairFor svc redundancy wages).1 = Cap57PaymentKind.none →
-        (cap57PairFor svc redundancy wages).2 = 0) := by
-  rcases svc with ⟨sy, sd, sden⟩
-  unfold cap57PairFor
+private theorem cap57PairFor_bounds (since lastDay : YMD) (redundancy : Bool) (wages : Cents) :
+    (cap57PairFor since lastDay redundancy wages).2 ≤ spLspMaxTotalCents ∧
+      ((cap57PairFor since lastDay redundancy wages).1 = Cap57PaymentKind.none →
+        (cap57PairFor since lastDay redundancy wages).2 = 0) := by
+  unfold cap57PairFor fdhCap57AmountCents
   dsimp only
-  by_cases hYrs : sy ≥ (if redundancy then 2 else 5)
+  by_cases hYrs : (splitServiceYearsDays since (addDays lastDay 1)).1 ≥ (if redundancy then 2 else 5)
   · rw [ite_eq_left hYrs]
     refine ⟨Nat.min_le_right _ _, ?_⟩
     intro hNone
@@ -755,8 +754,7 @@ theorem fdh_cap57_payment_zero_offset_and_390k_cap (inp : EndOfContractInput) :
   by_cases hQual : (inp.reason.paymentClass != PaymentClass.none ||
       ((inp.reason.paymentClass == PaymentClass.ownRight) || inp.aged65OrCertifiedUnfit)) = true
   · rw [ite_eq_left hQual]
-    have hb := cap57PairFor_bounds (splitServiceYearsDays inp.employedSince (addDays inp.lastDay 1))
-      inp.redundancy inp.lastMonthWagesCents
+    have hb := cap57PairFor_bounds inp.employedSince inp.lastDay inp.redundancy inp.lastMonthWagesCents
     exact ⟨rfl, hb.1, hb.2⟩
   · rw [ite_eq_right hQual]
     exact ⟨rfl, Nat.zero_le _, fun _ => rfl⟩
@@ -851,30 +849,31 @@ theorem fdh_agency_commission_monotone_in_wages (w₁ w₂ charged : Cents) (h :
 /-! ## Strict Input Parsers & CLI Surface -/
 
 private def parseBoolStrict (field s : String) : Except String Bool :=
-  match s.trimAscii.toString with
+  match s with
   | "1" | "true" => .ok true
   | "0" | "false" => .ok false
   | _ => .error s!"Invalid boolean for {field}: {s}"
 
 private def parseNatBounded (field s : String) (lo hi : Nat) : Except String Nat :=
-  match s.trimAscii.toString.toNat? with
-  | some n =>
-    if n ≥ lo && n ≤ hi then .ok n
-    else .error s!"{field} out of range [{lo}, {hi}]: {n}"
-  | none => .error s!"Invalid integer for {field}: {s}"
+  if s.isEmpty || !s.all Char.isDigit then
+    .error s!"Invalid integer for {field}: {s}"
+  else
+    match s.toNat? with
+    | some n =>
+      if n ≥ lo && n ≤ hi then .ok n
+      else .error s!"{field} out of range [{lo}, {hi}]: {n}"
+    | none => .error s!"Invalid integer for {field}: {s}"
 
 private def parseOptNatBounded (field s : String) (lo hi : Nat) : Except String (Option Nat) :=
-  let t := s.trimAscii.toString
-  if t == "-" || t == "none" then .ok none
+  if s == "-" then .ok none
   else do
-    let n ← parseNatBounded field t lo hi
+    let n ← parseNatBounded field s lo hi
     .ok (some n)
 
 private def parseOptBoolStrict (field s : String) : Except String (Option Bool) :=
-  let t := s.trimAscii.toString
-  if t == "-" || t == "none" then .ok none
+  if s == "-" then .ok none
   else do
-    let b ← parseBoolStrict field t
+    let b ← parseBoolStrict field s
     .ok (some b)
 
 private def parseDateBounded (field s : String) (loKey hiKey : Nat) : Except String YMD :=
@@ -887,10 +886,9 @@ private def parseDateBounded (field s : String) (loKey hiKey : Nat) : Except Str
     else .ok d
 
 private def parseOptDateBounded (field s : String) (loKey hiKey : Nat) : Except String (Option YMD) :=
-  let t := s.trimAscii.toString
-  if t == "-" || t == "none" then .ok none
+  if s == "-" then .ok none
   else do
-    let d ← parseDateBounded field t loKey hiKey
+    let d ← parseDateBounded field s loKey hiKey
     .ok (some d)
 
 private def jOptStr : Option String → String

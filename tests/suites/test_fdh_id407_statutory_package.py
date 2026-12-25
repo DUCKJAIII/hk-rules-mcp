@@ -42,6 +42,10 @@ def run(base: dict, tier: str = TIER3, drop: str = "", **changes) -> dict:
     r = execute_tool(TOOL, case)
     assert r["verification_tier"] == tier and ("verification_scope_note" in r) is (
         tier == TIER1 and r.get("schedule_coverage_complete", True)), (case, r)
+    if tier == TIER3:
+        assert r["lean_theorems"], (case, r)
+    elif tier == TIER1:
+        assert r["lean_theorems"] == [], (case, r)
     return r
 
 
