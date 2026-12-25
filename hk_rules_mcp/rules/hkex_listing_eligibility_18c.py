@@ -39,12 +39,22 @@ STATUTORY_CUTOFFS: dict[str, str] = {
     "hkex_ch18c_temp_modification_2024": "2024-09-01",
 }
 
+_CH18C_REQUIRED_RD_KEYS = (
+    "rd_year1_cents",
+    "opex_year1_cents",
+    "rd_year2_cents",
+    "opex_year2_cents",
+    "rd_year3_cents",
+    "opex_year3_cents",
+)
+
 _ALLOWED_KEYS = frozenset(
     {
         "route",
         "application_date",
         "market_cap_cents",
         "recent_year_revenue_cents",
+        "prior_year_revenue_cents",
         "recent_year_profit_cents",
         "prior_2y_aggregate_profit_cents",
         "aggregate_operating_cash_flow_cents",
@@ -52,6 +62,8 @@ _ALLOWED_KEYS = frozenset(
         "opex_year1_cents",
         "rd_year2_cents",
         "opex_year2_cents",
+        "rd_year3_cents",
+        "opex_year3_cents",
     }
 )
 
@@ -62,8 +74,9 @@ TOOLS: list[dict[str, Any]] = [
             "Evaluates clean-room HKEX numerical listing eligibility gates using exact integer HKD cents "
             "and cross-multiplied basis-point ratios (0 floats): Main Board LR 8.05 (profit test routed at "
             "2022-01-01 between HK$50M and HK$80M, market cap/revenue/cash flow, HK$4B market cap/revenue), "
-            "GEM LR 11.12A (cash flow and 2024-01-01 R&D alternative route), and Chapter 18C Specialist "
-            "Technology (routed at 2023-03-31 and 2024-09-01 temporary HK$4B/HK$8B modification through 2027-08-31)."
+            "GEM LR 11.12A (cash flow and 2024-01-01 R&D alternative route with HK$100M 2y revenue + YoY growth), "
+            "and Chapter 18C Specialist Technology (routed at 2023-03-31 and 2024-09-01 temporary HK$4B/HK$8B "
+            "modification through 2027-08-31, with 3-year R&D ratio tests: >=2 of 3 years AND 3y aggregate)."
         ),
         "inputSchema": {
             "type": "object",
@@ -93,6 +106,13 @@ TOOLS: list[dict[str, Any]] = [
                     "default": 0,
                     "description": "Most recent audited financial year revenue in integer HKD cents.",
                 },
+                "prior_year_revenue_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": MAX_AMOUNT_CENTS,
+                    "default": 0,
+                    "description": "Immediately preceding financial year revenue in integer HKD cents (used by gem_rd).",
+                },
                 "recent_year_profit_cents": {
                     "type": "integer",
                     "minimum": -MAX_SIGNED_CENTS,
@@ -119,28 +139,42 @@ TOOLS: list[dict[str, Any]] = [
                     "minimum": 0,
                     "maximum": MAX_AMOUNT_CENTS,
                     "default": 0,
-                    "description": "R&D expenditure in the most recent financial year in integer HKD cents.",
+                    "description": "R&D expenditure in the most recent financial year (Y-1) in integer HKD cents.",
                 },
                 "opex_year1_cents": {
                     "type": "integer",
                     "minimum": 0,
                     "maximum": MAX_AMOUNT_CENTS,
                     "default": 0,
-                    "description": "Total operating expenditure in the most recent financial year in integer HKD cents.",
+                    "description": "Total operating expenditure in the most recent financial year (Y-1) in integer HKD cents.",
                 },
                 "rd_year2_cents": {
                     "type": "integer",
                     "minimum": 0,
                     "maximum": MAX_AMOUNT_CENTS,
                     "default": 0,
-                    "description": "R&D expenditure in the prior financial year in integer HKD cents (used by gem_rd).",
+                    "description": "R&D expenditure in the second most recent financial year (Y-2) in integer HKD cents.",
                 },
                 "opex_year2_cents": {
                     "type": "integer",
                     "minimum": 0,
                     "maximum": MAX_AMOUNT_CENTS,
                     "default": 0,
-                    "description": "Total operating expenditure in the prior financial year in integer HKD cents (used by gem_rd).",
+                    "description": "Total operating expenditure in the second most recent financial year (Y-2) in integer HKD cents.",
+                },
+                "rd_year3_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": MAX_AMOUNT_CENTS,
+                    "default": 0,
+                    "description": "R&D expenditure in the third most recent financial year (Y-3) in integer HKD cents (required for active Ch. 18C).",
+                },
+                "opex_year3_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": MAX_AMOUNT_CENTS,
+                    "default": 0,
+                    "description": "Total operating expenditure in the third most recent financial year (Y-3) in integer HKD cents (required for active Ch. 18C).",
                 },
             },
             "required": [
@@ -190,6 +224,7 @@ def handle_hk_hkex_listing_eligibility_eval(arguments: dict[str, Any]) -> dict[s
 
     market_cap = req_int(arguments, "market_cap_cents", min_val=0, max_val=MAX_AMOUNT_CENTS)
     revenue = req_int(arguments, "recent_year_revenue_cents", default=0, min_val=0, max_val=MAX_AMOUNT_CENTS)
+    prior_rev = req_int(arguments, "prior_year_revenue_cents", default=0, min_val=0, max_val=MAX_AMOUNT_CENTS)
     recent_profit = req_int(
         arguments, "recent_year_profit_cents", default=0, min_val=-MAX_SIGNED_CENTS, max_val=MAX_SIGNED_CENTS
     )
@@ -211,18 +246,24 @@ def handle_hk_hkex_listing_eligibility_eval(arguments: dict[str, Any]) -> dict[s
     opex_y1 = req_int(arguments, "opex_year1_cents", default=0, min_val=0, max_val=MAX_AMOUNT_CENTS)
     rd_y2 = req_int(arguments, "rd_year2_cents", default=0, min_val=0, max_val=MAX_AMOUNT_CENTS)
     opex_y2 = req_int(arguments, "opex_year2_cents", default=0, min_val=0, max_val=MAX_AMOUNT_CENTS)
+    rd_y3 = req_int(arguments, "rd_year3_cents", default=0, min_val=0, max_val=MAX_AMOUNT_CENTS)
+    opex_y3 = req_int(arguments, "opex_year3_cents", default=0, min_val=0, max_val=MAX_AMOUNT_CENTS)
 
     if rd_y1 > opex_y1:
         raise ValueError("rd_year1_cents cannot exceed opex_year1_cents.")
     if rd_y2 > opex_y2:
         raise ValueError("rd_year2_cents cannot exceed opex_year2_cents.")
+    if rd_y3 > opex_y3:
+        raise ValueError("rd_year3_cents cannot exceed opex_year3_cents.")
 
     warnings: list[str] = []
     checks: dict[str, bool] = {}
     thresholds: dict[str, int] = {}
     metrics: dict[str, int | None] = {}
+    rd_yearly_gate: dict[str, Any] | None = None
     route_available = True
-    is_ch18c = route in ("ch18c_commercial", "ch18c_pre_commercial")
+    route_mismatch = False
+    apply_coverage_guard = False
 
     if route == "mb_profit":
         mb_cutoff = str(cutoffs["mb_profit_test_80m_effective_date"])
@@ -311,7 +352,7 @@ def handle_hk_hkex_listing_eligibility_eval(arguments: dict[str, Any]) -> dict[s
 
     elif route == "gem_rd":
         gem_rd_cutoff = str(cutoffs["gem_rd_route_effective_date"])
-        rule_ref = "HKEX GEM LR 11.12A"
+        rule_ref = "HKEX GEM LR 11.12A(4)"
         if app_date < gem_rd_cutoff:
             regime = "gem_rd_unavailable_pre_2024"
             route_available = False
@@ -322,22 +363,29 @@ def handle_hk_hkex_listing_eligibility_eval(arguments: dict[str, Any]) -> dict[s
         else:
             regime = "gem_rd_2024"
             t = gem_cfg["rd_route_from_2024_01_01"]
+            min_agg_rev = int(t["min_2y_aggregate_revenue_cents"])
             min_agg_rd = int(t["min_2y_aggregate_rd_cents"])
             min_ratio_bps = int(t["min_rd_ratio_bps_each_year"])
             min_mc = int(t["min_market_cap_cents"])
+            agg_2y_rev = revenue + prior_rev
             agg_2y_rd = rd_y1 + rd_y2
             checks = {
+                "meets_aggregate_2y_revenue": agg_2y_rev >= min_agg_rev,
+                "meets_yoy_revenue_growth": revenue > prior_rev,
                 "meets_aggregate_2y_rd": agg_2y_rd >= min_agg_rd,
                 "meets_rd_ratio_year1": _meets_ratio_bps(rd_y1, opex_y1, min_ratio_bps),
                 "meets_rd_ratio_year2": _meets_ratio_bps(rd_y2, opex_y2, min_ratio_bps),
                 "meets_market_cap": market_cap >= min_mc,
             }
             thresholds = {
+                "min_2y_aggregate_revenue_cents": min_agg_rev,
                 "min_2y_aggregate_rd_cents": min_agg_rd,
                 "min_rd_ratio_bps_each_year": min_ratio_bps,
                 "min_market_cap_cents": min_mc,
             }
             metrics = {
+                "aggregate_2y_revenue_cents": agg_2y_rev,
+                "prior_year_revenue_cents": prior_rev,
                 "aggregate_2y_rd_cents": agg_2y_rd,
                 "rd_ratio_year1_bps_floor": _ratio_bps_floor(rd_y1, opex_y1),
                 "rd_ratio_year2_bps_floor": _ratio_bps_floor(rd_y2, opex_y2),
@@ -356,6 +404,12 @@ def handle_hk_hkex_listing_eligibility_eval(arguments: dict[str, Any]) -> dict[s
                 f"Chapter 18C took effect on {c18_start} and is unavailable on {app_date}."
             )
         else:
+            missing_rd = [k for k in _CH18C_REQUIRED_RD_KEYS if k not in arguments]
+            if missing_rd:
+                raise ValueError(
+                    f"Active Chapter 18C evaluation requires all 3 financial years of R&D and opex inputs; missing: {', '.join(missing_rd)}."
+                )
+            apply_coverage_guard = True
             if app_date < c18_mod:
                 regime = "ch18c_2023_original"
                 mc_cfg = c18_cfg["pre_2024_09_01"]
@@ -363,44 +417,85 @@ def handle_hk_hkex_listing_eligibility_eval(arguments: dict[str, Any]) -> dict[s
                 regime = "ch18c_2024_temp_modification"
                 mc_cfg = c18_cfg["from_2024_09_01_temp_mod"]
 
+            min_years_req = int(c18_cfg["rd_ratio_min_years_met_out_of_3"])
+
             if route == "ch18c_commercial":
                 min_mc = int(mc_cfg["commercial_min_market_cap_cents"])
                 min_rev = int(c18_cfg["commercial_min_recent_year_revenue_cents"])
                 min_ratio_bps = int(c18_cfg["commercial_min_rd_ratio_bps"])
+            else:
+                min_mc = int(mc_cfg["pre_commercial_min_market_cap_cents"])
+                comm_cap = int(c18_cfg["pre_commercial_max_recent_year_revenue_exclusive_cents"])
+                rev_cutoff = int(c18_cfg["pre_commercial_high_revenue_cutoff_cents"])
+                min_rev = 0
+                if revenue >= comm_cap:
+                    route_mismatch = True
+                    warnings.append(
+                        f"Recent-year revenue meets or exceeds HK$250M ({comm_cap} cents): applicant qualifies as a "
+                        "Ch. 18C Commercial Company ('ch18c_commercial'), not Pre-Commercial."
+                    )
+                if revenue >= rev_cutoff:
+                    min_ratio_bps = int(c18_cfg["pre_commercial_rd_ratio_bps_high_revenue"])
+                else:
+                    min_ratio_bps = int(c18_cfg["pre_commercial_rd_ratio_bps_low_revenue"])
+
+            y1_ok = _meets_ratio_bps(rd_y1, opex_y1, min_ratio_bps)
+            y2_ok = _meets_ratio_bps(rd_y2, opex_y2, min_ratio_bps)
+            y3_ok = _meets_ratio_bps(rd_y3, opex_y3, min_ratio_bps)
+            years_met = int(y1_ok) + int(y2_ok) + int(y3_ok)
+            agg_3y_rd = rd_y1 + rd_y2 + rd_y3
+            agg_3y_opex = opex_y1 + opex_y2 + opex_y3
+            meets_2_of_3 = years_met >= min_years_req
+            meets_agg_3y = _meets_ratio_bps(agg_3y_rd, agg_3y_opex, min_ratio_bps)
+
+            rd_yearly_gate = {
+                "year1_met": y1_ok,
+                "year2_met": y2_ok,
+                "year3_met": y3_ok,
+                "years_met": years_met,
+                "min_years_required": min_years_req,
+                "aggregate_3y_met": meets_agg_3y,
+            }
+            metrics = {
+                "aggregate_3y_rd_cents": agg_3y_rd,
+                "aggregate_3y_opex_cents": agg_3y_opex,
+                "rd_ratio_year1_bps_floor": _ratio_bps_floor(rd_y1, opex_y1),
+                "rd_ratio_year2_bps_floor": _ratio_bps_floor(rd_y2, opex_y2),
+                "rd_ratio_year3_bps_floor": _ratio_bps_floor(rd_y3, opex_y3),
+                "rd_ratio_3y_aggregate_bps_floor": _ratio_bps_floor(agg_3y_rd, agg_3y_opex),
+                "rd_ratio_years_met": years_met,
+            }
+
+            if route == "ch18c_commercial":
                 checks = {
                     "meets_market_cap": market_cap >= min_mc,
                     "meets_revenue": revenue >= min_rev,
-                    "meets_rd_ratio_year1": _meets_ratio_bps(rd_y1, opex_y1, min_ratio_bps),
+                    "meets_rd_ratio_min_2_of_3_years": meets_2_of_3,
+                    "meets_rd_ratio_3y_aggregate": meets_agg_3y,
                 }
                 thresholds = {
                     "min_market_cap_cents": min_mc,
                     "min_recent_year_revenue_cents": min_rev,
                     "required_rd_ratio_bps": min_ratio_bps,
+                    "min_rd_years_met_out_of_3": min_years_req,
                 }
-                metrics = {
-                    "rd_ratio_year1_bps_floor": _ratio_bps_floor(rd_y1, opex_y1),
-                }
-                eligible = all(checks.values())
             else:
-                min_mc = int(mc_cfg["pre_commercial_min_market_cap_cents"])
+                comm_cap = int(c18_cfg["pre_commercial_max_recent_year_revenue_exclusive_cents"])
                 rev_cutoff = int(c18_cfg["pre_commercial_high_revenue_cutoff_cents"])
-                if revenue >= rev_cutoff:
-                    min_ratio_bps = int(c18_cfg["pre_commercial_rd_ratio_bps_high_revenue"])
-                else:
-                    min_ratio_bps = int(c18_cfg["pre_commercial_rd_ratio_bps_low_revenue"])
                 checks = {
                     "meets_market_cap": market_cap >= min_mc,
-                    "meets_rd_ratio_year1": _meets_ratio_bps(rd_y1, opex_y1, min_ratio_bps),
+                    "below_commercial_revenue_cap": not route_mismatch,
+                    "meets_rd_ratio_min_2_of_3_years": meets_2_of_3,
+                    "meets_rd_ratio_3y_aggregate": meets_agg_3y,
                 }
                 thresholds = {
                     "min_market_cap_cents": min_mc,
+                    "commercial_revenue_cutoff_cents": comm_cap,
                     "high_revenue_tier_cutoff_cents": rev_cutoff,
                     "required_rd_ratio_bps": min_ratio_bps,
+                    "min_rd_years_met_out_of_3": min_years_req,
                 }
-                metrics = {
-                    "rd_ratio_year1_bps_floor": _ratio_bps_floor(rd_y1, opex_y1),
-                }
-                eligible = all(checks.values())
+            eligible = all(checks.values())
 
     res: dict[str, Any] = {
         "ok": True,
@@ -419,9 +514,13 @@ def handle_hk_hkex_listing_eligibility_eval(arguments: dict[str, Any]) -> dict[s
         "metrics": metrics,
         "fact_provenance": [fact_pin_for(FACT_FILE)],
     }
+    if route_mismatch:
+        res["route_mismatch"] = True
+    if rd_yearly_gate is not None:
+        res["rd_yearly_gate"] = rd_yearly_gate
     if warnings:
         res["stale_weight_warning"] = " | ".join(warnings)
-    if is_ch18c:
+    if apply_coverage_guard:
         return apply_schedule_coverage_guard(
             res,
             fact_file=FACT_FILE,

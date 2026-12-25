@@ -1,6 +1,7 @@
 {
   "module": "hkex_listing_eligibility_18c",
   "rule_ref": "HKEX MB LR 8.05, Ch. 18C; GEM LR 11.12A",
+  "retrieved_date": "2026-12-25",
   "coverage_kind": "finite_published_table",
   "covered_until": "2027-08-31",
   "bps_scale": 10000,
@@ -40,6 +41,8 @@
       "min_market_cap_cents": 15000000000
     },
     "rd_route_from_2024_01_01": {
+      "min_2y_aggregate_revenue_cents": 10000000000,
+      "require_yoy_revenue_growth": true,
       "min_2y_aggregate_rd_cents": 3000000000,
       "min_rd_ratio_bps_each_year": 1500,
       "min_market_cap_cents": 25000000000
@@ -56,8 +59,11 @@
     },
     "commercial_min_recent_year_revenue_cents": 25000000000,
     "commercial_min_rd_ratio_bps": 1500,
+    "pre_commercial_max_recent_year_revenue_exclusive_cents": 25000000000,
     "pre_commercial_high_revenue_cutoff_cents": 15000000000,
     "pre_commercial_rd_ratio_bps_high_revenue": 3000,
-    "pre_commercial_rd_ratio_bps_low_revenue": 5000
+    "pre_commercial_rd_ratio_bps_low_revenue": 5000,
+    "rd_ratio_window_years": 3,
+    "rd_ratio_min_years_met_out_of_3": 2
   }
 }

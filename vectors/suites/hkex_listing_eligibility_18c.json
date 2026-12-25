@@ -117,12 +117,14 @@
     {
       "id": "hkex_18c_synth_07_gem_rd_2024_eligible",
       "source_type": "clean_room_synthetic",
-      "summary": "GEM LR 11.12A R&D route effective 2024-01-01 meeting HK$30M 2y R&D, exact 15% ratio in both years, and HK$250M market cap.",
+      "summary": "GEM LR 11.12A(4) R&D route effective 2024-01-01 meeting HK$100M 2y revenue with YoY growth, HK$30M 2y R&D, exact 15% ratio in both years, and HK$250M market cap.",
       "tool": "hk_hkex_listing_eligibility_eval",
       "input": {
         "route": "gem_rd",
         "application_date": "2024-01-01",
         "market_cap_cents": 25000000000,
+        "recent_year_revenue_cents": 5000000001,
+        "prior_year_revenue_cents": 5000000000,
         "rd_year1_cents": 1500000000,
         "opex_year1_cents": 10000000000,
         "rd_year2_cents": 1500000000,
@@ -137,6 +139,52 @@
       }
     },
     {
+      "id": "hkex_18c_synth_07b_gem_rd_fails_revenue_sum",
+      "source_type": "clean_room_synthetic",
+      "summary": "GEM LR 11.12A(4) rejects applicant with YoY growth whose 2y aggregate revenue is HK$99,999,999.99 (1 cent below HK$100M).",
+      "tool": "hk_hkex_listing_eligibility_eval",
+      "input": {
+        "route": "gem_rd",
+        "application_date": "2024-06-01",
+        "market_cap_cents": 25000000000,
+        "recent_year_revenue_cents": 5000000000,
+        "prior_year_revenue_cents": 4999999999,
+        "rd_year1_cents": 1500000000,
+        "opex_year1_cents": 10000000000,
+        "rd_year2_cents": 1500000000,
+        "opex_year2_cents": 10000000000
+      },
+      "expect": {
+        "ok": true,
+        "regime": "gem_rd_2024",
+        "route_available": true,
+        "eligible": false
+      }
+    },
+    {
+      "id": "hkex_18c_synth_07c_gem_rd_fails_flat_revenue",
+      "source_type": "clean_room_synthetic",
+      "summary": "GEM LR 11.12A(4) rejects applicant with HK$100M 2y revenue but zero YoY revenue growth.",
+      "tool": "hk_hkex_listing_eligibility_eval",
+      "input": {
+        "route": "gem_rd",
+        "application_date": "2024-06-01",
+        "market_cap_cents": 25000000000,
+        "recent_year_revenue_cents": 5000000000,
+        "prior_year_revenue_cents": 5000000000,
+        "rd_year1_cents": 1500000000,
+        "opex_year1_cents": 10000000000,
+        "rd_year2_cents": 1500000000,
+        "opex_year2_cents": 10000000000
+      },
+      "expect": {
+        "ok": true,
+        "regime": "gem_rd_2024",
+        "route_available": true,
+        "eligible": false
+      }
+    },
+    {
       "id": "hkex_18c_synth_08_ch18c_commercial_pre_2024_mod",
       "source_type": "clean_room_synthetic",
       "summary": "Ch. 18C commercial issuer on 2024-08-31 requires HK$6B market cap; HK$4B is ineligible under pre-modification rule.",
@@ -147,7 +195,11 @@
         "market_cap_cents": 400000000000,
         "recent_year_revenue_cents": 25000000000,
         "rd_year1_cents": 1500000000,
-        "opex_year1_cents": 10000000000
+        "opex_year1_cents": 10000000000,
+        "rd_year2_cents": 1500000000,
+        "opex_year2_cents": 10000000000,
+        "rd_year3_cents": 1500000000,
+        "opex_year3_cents": 10000000000
       },
       "expect": {
         "ok": true,
@@ -160,17 +212,21 @@
       }
     },
     {
-      "id": "hkex_18c_synth_09_ch18c_commercial_2024_mod_eligible",
+      "id": "hkex_18c_synth_09_ch18c_commercial_2024_mod_2of3_eligible",
       "source_type": "clean_room_synthetic",
-      "summary": "Ch. 18C commercial issuer on 2024-09-01 qualifies at lowered HK$4B market cap, HK$250M revenue, and exact 15% R&D ratio.",
+      "summary": "Ch. 18C commercial issuer on 2024-09-01 qualifies at lowered HK$4B MC, HK$250M revenue, 2 of 3 years >=15% R&D, and 3y aggregate >=15%.",
       "tool": "hk_hkex_listing_eligibility_eval",
       "input": {
         "route": "ch18c_commercial",
         "application_date": "2024-09-01",
         "market_cap_cents": 400000000000,
         "recent_year_revenue_cents": 25000000000,
-        "rd_year1_cents": 1500000000,
-        "opex_year1_cents": 10000000000
+        "rd_year1_cents": 1600000000,
+        "opex_year1_cents": 10000000000,
+        "rd_year2_cents": 1500000000,
+        "opex_year2_cents": 10000000000,
+        "rd_year3_cents": 1400000000,
+        "opex_year3_cents": 10000000000
       },
       "expect": {
         "ok": true,
@@ -183,9 +239,59 @@
       }
     },
     {
+      "id": "hkex_18c_synth_09b_ch18c_commercial_fails_1of3_years",
+      "source_type": "clean_room_synthetic",
+      "summary": "Ch. 18C commercial issuer meeting 3y aggregate R&D ratio fails when only 1 of 3 financial years meets 15%.",
+      "tool": "hk_hkex_listing_eligibility_eval",
+      "input": {
+        "route": "ch18c_commercial",
+        "application_date": "2025-05-01",
+        "market_cap_cents": 400000000000,
+        "recent_year_revenue_cents": 25000000000,
+        "rd_year1_cents": 3000000000,
+        "opex_year1_cents": 10000000000,
+        "rd_year2_cents": 1400000000,
+        "opex_year2_cents": 10000000000,
+        "rd_year3_cents": 1400000000,
+        "opex_year3_cents": 10000000000
+      },
+      "expect": {
+        "ok": true,
+        "regime": "ch18c_2024_temp_modification",
+        "route_available": true,
+        "eligible": false,
+        "schedule_coverage_complete": true
+      }
+    },
+    {
+      "id": "hkex_18c_synth_09c_ch18c_commercial_fails_3y_aggregate",
+      "source_type": "clean_room_synthetic",
+      "summary": "Ch. 18C commercial issuer meeting 2 of 3 years at 15% fails when 3y aggregate R&D ratio falls below 15%.",
+      "tool": "hk_hkex_listing_eligibility_eval",
+      "input": {
+        "route": "ch18c_commercial",
+        "application_date": "2025-05-01",
+        "market_cap_cents": 400000000000,
+        "recent_year_revenue_cents": 25000000000,
+        "rd_year1_cents": 1500000000,
+        "opex_year1_cents": 10000000000,
+        "rd_year2_cents": 1500000000,
+        "opex_year2_cents": 10000000000,
+        "rd_year3_cents": 1499999999,
+        "opex_year3_cents": 10000000000
+      },
+      "expect": {
+        "ok": true,
+        "regime": "ch18c_2024_temp_modification",
+        "route_available": true,
+        "eligible": false,
+        "schedule_coverage_complete": true
+      }
+    },
+    {
       "id": "hkex_18c_synth_10_ch18c_pre_commercial_high_rev_eligible",
       "source_type": "clean_room_synthetic",
-      "summary": "Ch. 18C pre-commercial issuer on 2027-08-31 qualifies at HK$8B market cap, HK$150M revenue, and 30% R&D ratio.",
+      "summary": "Ch. 18C pre-commercial issuer on 2027-08-31 qualifies at HK$8B MC, HK$150M revenue, and 30% 3y R&D ratio.",
       "tool": "hk_hkex_listing_eligibility_eval",
       "input": {
         "route": "ch18c_pre_commercial",
@@ -193,7 +299,11 @@
         "market_cap_cents": 800000000000,
         "recent_year_revenue_cents": 15000000000,
         "rd_year1_cents": 3000000000,
-        "opex_year1_cents": 10000000000
+        "opex_year1_cents": 10000000000,
+        "rd_year2_cents": 3000000000,
+        "opex_year2_cents": 10000000000,
+        "rd_year3_cents": 3000000000,
+        "opex_year3_cents": 10000000000
       },
       "expect": {
         "ok": true,
@@ -208,7 +318,7 @@
     {
       "id": "hkex_18c_synth_11_ch18c_pre_commercial_low_rev_50pct_eligible",
       "source_type": "clean_room_synthetic",
-      "summary": "Ch. 18C pre-commercial issuer below HK$150M revenue requires 50% R&D ratio and HK$8B market cap under 2024 modification.",
+      "summary": "Ch. 18C pre-commercial issuer below HK$150M revenue requires 50% 3y R&D ratio and HK$8B market cap under 2024 modification.",
       "tool": "hk_hkex_listing_eligibility_eval",
       "input": {
         "route": "ch18c_pre_commercial",
@@ -216,7 +326,11 @@
         "market_cap_cents": 800000000000,
         "recent_year_revenue_cents": 14999999999,
         "rd_year1_cents": 5000000000,
-        "opex_year1_cents": 10000000000
+        "opex_year1_cents": 10000000000,
+        "rd_year2_cents": 5000000000,
+        "opex_year2_cents": 10000000000,
+        "rd_year3_cents": 5000000000,
+        "opex_year3_cents": 10000000000
       },
       "expect": {
         "ok": true,
@@ -224,6 +338,32 @@
         "regime": "ch18c_2024_temp_modification",
         "route_available": true,
         "eligible": true,
+        "schedule_coverage_complete": true
+      }
+    },
+    {
+      "id": "hkex_18c_synth_11b_ch18c_pre_commercial_route_mismatch_250m",
+      "source_type": "clean_room_synthetic",
+      "summary": "Ch. 18C pre-commercial route flags route_mismatch and eligible=false when recent-year revenue >= HK$250M (Commercial Company).",
+      "tool": "hk_hkex_listing_eligibility_eval",
+      "input": {
+        "route": "ch18c_pre_commercial",
+        "application_date": "2025-10-15",
+        "market_cap_cents": 800000000000,
+        "recent_year_revenue_cents": 25000000000,
+        "rd_year1_cents": 3000000000,
+        "opex_year1_cents": 10000000000,
+        "rd_year2_cents": 3000000000,
+        "opex_year2_cents": 10000000000,
+        "rd_year3_cents": 3000000000,
+        "opex_year3_cents": 10000000000
+      },
+      "expect": {
+        "ok": true,
+        "regime": "ch18c_2024_temp_modification",
+        "route_available": true,
+        "route_mismatch": true,
+        "eligible": false,
         "schedule_coverage_complete": true
       }
     },
@@ -238,7 +378,11 @@
         "market_cap_cents": 400000000000,
         "recent_year_revenue_cents": 25000000000,
         "rd_year1_cents": 1500000000,
-        "opex_year1_cents": 10000000000
+        "opex_year1_cents": 10000000000,
+        "rd_year2_cents": 1500000000,
+        "opex_year2_cents": 10000000000,
+        "rd_year3_cents": 1500000000,
+        "opex_year3_cents": 10000000000
       },
       "expect": {
         "ok": true,
