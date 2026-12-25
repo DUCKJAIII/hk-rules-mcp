@@ -18,7 +18,7 @@ from hk_rules_mcp.rules.cap237_240_375_traffic_penalties import TOOLS
 ROOT = Path(__file__).resolve().parents[2]
 TOOL = "hk_traffic_penalty_eval"
 NAME = "cap237_240_375_traffic_penalties.json"
-TIER1, TIER2 = "tier1_official_vectors", "tier2_boundary_swept"
+TIER1, TIER2 = "tier1_official_vectors", "tier3_lean4_proved"
 TICKET = dict(mode="fixed_penalty", contravention_date="2026-03-02", item="14")
 PARKED = dict(mode="fixed_penalty", contravention_date="2026-03-02", item="parking")
 POINTS = dict(mode="driving_points", offences=[dict(date="2026-01-10", points=5)], previously_disqualified_under_cap375=False)
@@ -97,7 +97,7 @@ def test_parking() -> None:
                 "costs_compulsory": False, "costs_min_cents": 8_000, "costs_max_cents": 150_000}
     # Holidays before 2025 are not pinned, so the last day to pay is less certain.
     r = execute_tool(TOOL, {**PARKED, "contravention_date": "2020-05-04"})
-    assert r["verification_tier"] == TIER1 and r["holiday_coverage_complete"] is False
+    assert r["verification_tier"] == TIER1 and r["holiday_coverage_complete"] is False and "lean_theorems" not in r
 
 
 @pytest.mark.parametrize(("over", "item"), [
@@ -129,7 +129,7 @@ def test_last_day_to_pay() -> None:
     refuse(PARKED, "does not apply to parking", notice_date="2026-03-03")
     refuse(TICKET, "needs notice_date", severe_weather_dates=[])
     r = execute_tool(TOOL, {**TICKET, "contravention_date": "2027-12-20", "notice_date": "2027-12-20"})
-    assert r["verification_tier"] == TIER1 and r["last_day_to_pay"] == "2028-01-10"
+    assert r["verification_tier"] == TIER1 and r["last_day_to_pay"] == "2028-01-10" and "lean_theorems" not in r
 
 
 # --- Points ----------------------------------------------------------------------------------------
