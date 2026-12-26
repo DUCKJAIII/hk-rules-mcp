@@ -234,6 +234,22 @@ def test_hktr_fee_monotonicity_and_exemptions() -> None:
             },
             ("day is out of range", "range 1.."),
         ),
+        # Rewrite bypass blocked: governing_date < report_date
+        (
+            {
+                "mode": "reporting_deadline",
+                "governing_date": "2025-09-28",
+                "event_type": "new_transaction",
+                "event_date": "2025-09-26",
+                "report_date": "2025-09-30",
+                "business_days_elapsed": 2,
+                "has_uti": False,
+                "has_upi": False,
+                "has_cde": False,
+                "is_iso20022_xml": False,
+            },
+            ("governing_date must be on or after report_date",),
+        ),
         # Rewrite bypass blocked: governing_date < event_date
         (
             {
@@ -385,7 +401,43 @@ def test_hktr_fee_monotonicity_and_exemptions() -> None:
                 "exemption_notice_filed": True,
                 "clearing_business_days_elapsed": 0,
             },
-            ("clearing_exemption other than 'none'",),
+            ("exempt_affiliate_r8",),
+        ),
+        # exemption_notice_filed=True when clearing_exemption='designated_jurisdiction_r9'
+        (
+            {
+                "mode": "clearing_obligation",
+                "governing_date": "2026-06-01",
+                "calc_period_window": "march_may",
+                "calc_period_year": 2026,
+                "calc_period_avg_position_usd_cents": 0,
+                "clearing_already_triggered": False,
+                "consecutive_months_below_exit_threshold": 0,
+                "position_stayed_below_exit_since_period": False,
+                "exit_notice_submitted": False,
+                "clearing_exemption": "designated_jurisdiction_r9",
+                "exemption_notice_filed": True,
+                "clearing_business_days_elapsed": 0,
+            },
+            ("exempt_affiliate_r8",),
+        ),
+        # governing_date < calc_period_start_date rejected
+        (
+            {
+                "mode": "clearing_obligation",
+                "governing_date": "2026-02-28",
+                "calc_period_window": "march_may",
+                "calc_period_year": 2026,
+                "calc_period_avg_position_usd_cents": 0,
+                "clearing_already_triggered": False,
+                "consecutive_months_below_exit_threshold": 0,
+                "position_stayed_below_exit_since_period": False,
+                "exit_notice_submitted": False,
+                "clearing_exemption": "none",
+                "exemption_notice_filed": False,
+                "clearing_business_days_elapsed": 0,
+            },
+            ("governing_date must be on or after calc_period_start_date",),
         ),
         # Float rejected on integer field
         (

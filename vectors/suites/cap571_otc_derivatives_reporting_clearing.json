@@ -115,7 +115,7 @@
       "description": "Cap. 571AL rewrite cutoff (2025-09-29): T+2 with full UTI/UPI/CDE/ISO 20022 XML passes.",
       "input": {
         "mode": "reporting_deadline",
-        "governing_date": "2025-09-29",
+        "governing_date": "2025-10-01",
         "event_type": "subsequent_event",
         "event_date": "2025-09-29",
         "report_date": "2025-10-01",
@@ -144,7 +144,7 @@
       "description": "Cap. 571AL rewrite: T+3 late submission missing UTI fails both deadline and rewrite checks.",
       "input": {
         "mode": "reporting_deadline",
-        "governing_date": "2025-09-29",
+        "governing_date": "2025-10-02",
         "event_type": "valuation",
         "event_date": "2025-09-29",
         "report_date": "2025-10-02",

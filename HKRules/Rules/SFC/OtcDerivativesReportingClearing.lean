@@ -931,6 +931,7 @@ def runOtcCli (args : List String) : IO UInt32 := do
           let edNum := toDayNum ed
           let rdNum := toDayNum rd
           if rdNum < edNum then .error "report_date must be on or after event_date"
+          if govDt.toKey < rd.toKey then .error "governing_date must be on or after report_date"
           let maxWd := countWeekdaysAfter edNum rdNum
           if repBd > maxWd then .error s!"business_days_elapsed ({repBd}) cannot exceed weekdays elapsed ({maxWd})"
           match matDt? with
@@ -959,10 +960,12 @@ def runOtcCli (args : List String) : IO UInt32 := do
         let (cpStart, _, _) := schedule2Dates cpWin cpYear
         if cpStart.toKey < cap571AnFirstCalcStart.toKey then
           .error "First Cap. 571AN Schedule 2 calculation period started 2016-09-01"
+        if govDt.toKey < cpStart.toKey then
+          .error "governing_date must be on or after calc_period_start_date"
         if !alreadyTrig && (monthsBelow > 0 || stayed || exitSub) then
           .error "Exit fields require clearing_already_triggered=true"
-        if ex == .none && exNot then
-          .error "exemption_notice_filed=true requires a clearing_exemption other than 'none'"
+        if ex != .exemptAffiliateR8 && exNot then
+          .error "exemption_notice_filed=true is only valid for clearing_exemption='exempt_affiliate_r8'"
         match matDt? with
         | some md => if md.toKey < cpStart.toKey then .error "maturity_or_termination_date must be on or after calc_period_start_date"
         | Option.none => pure ()

@@ -169,9 +169,10 @@ TOOLS: list[dict[str, Any]] = [
                 "governing_date": {
                     "type": "string",
                     "description": (
-                        "Canonical ISO YYYY-MM-DD governing date (1900..2100). Must be >= event_date in "
-                        "reporting_deadline and >= starting_date in reporting_exemption; anchors end month "
-                        "of billing period in hktr_reporting_fee."
+                        "Canonical ISO YYYY-MM-DD governing date (1900..2100). Must be >= report_date in "
+                        "reporting_deadline, >= starting_date in reporting_exemption, and >= "
+                        "calc_period_start_date in clearing_obligation; anchors end month of billing period "
+                        "in hktr_reporting_fee."
                     ),
                 },
                 "product_class": {
@@ -300,7 +301,7 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "exemption_notice_filed": {
                     "type": "boolean",
-                    "description": "clearing_obligation: True if exempt-affiliate notice was filed with HKMA/SFC (required for Rule 8; rejected when clearing_exemption='none').",
+                    "description": "clearing_obligation: True if exempt-affiliate notice was filed with HKMA/SFC (only valid for clearing_exemption='exempt_affiliate_r8').",
                 },
                 "clearing_business_days_elapsed": {
                     "type": "integer",
@@ -596,6 +597,8 @@ def eval_cap571_otc_derivatives(arguments: dict[str, Any]) -> dict[str, Any]:
             raise ValueError("governing_date must be on or after event_date")
         if report_dt < event_dt:
             raise ValueError("report_date must be on or after event_date")
+        if gov_dt < report_dt:
+            raise ValueError("governing_date must be on or after report_date")
         bd_elapsed = req_int(arguments, "business_days_elapsed", min_val=0, max_val=MAX_DAYS)
         max_weekdays = _count_weekdays_after(event_dt, report_dt)
         if bd_elapsed > max_weekdays:
@@ -662,6 +665,8 @@ def eval_cap571_otc_derivatives(arguments: dict[str, Any]) -> dict[str, Any]:
                 f"First Cap. 571AN Schedule 2 calculation period started {an_first_start.isoformat()}; "
                 f"got {cp_start.isoformat()}"
             )
+        if gov_dt < cp_start:
+            raise ValueError("governing_date must be on or after calc_period_start_date")
 
         avg_pos = req_int(
             arguments,
@@ -683,8 +688,8 @@ def eval_cap571_otc_derivatives(arguments: dict[str, Any]) -> dict[str, Any]:
 
         exemption = req_enum(arguments, "clearing_exemption", CLEARING_EXEMPTIONS)
         ex_notice_filed = _req_bool_strict(arguments, "exemption_notice_filed")
-        if exemption == "none" and ex_notice_filed:
-            raise ValueError("exemption_notice_filed=true requires a clearing_exemption other than 'none'")
+        if exemption != "exempt_affiliate_r8" and ex_notice_filed:
+            raise ValueError("exemption_notice_filed=true is only valid for clearing_exemption='exempt_affiliate_r8'")
 
         clr_bd = req_int(arguments, "clearing_business_days_elapsed", min_val=0, max_val=MAX_DAYS)
         mat_dt = _opt_iso_strict(arguments, "maturity_or_termination_date")
