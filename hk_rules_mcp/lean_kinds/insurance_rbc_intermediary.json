@@ -1,0 +1,11 @@
+{
+  "HKRules.Rules.Insurance.RbcIntermediary.cap41_capital_and_cpd_monotonic": "general_property",
+  "HKRules.Rules.Insurance.RbcIntermediary.cap41_gl24_cpd_and_elearning_cap": "general_property",
+  "HKRules.Rules.Insurance.RbcIntermediary.cap41_intermediary_licence_and_renewal_gate": "general_property",
+  "HKRules.Rules.Insurance.RbcIntermediary.cap41_paid_up_capital_floors": "general_property",
+  "HKRules.Rules.Insurance.RbcIntermediary.cap41_rbc_commencement_routing": "general_property",
+  "HKRules.Rules.Insurance.RbcIntermediary.cap41_s80_s81_penalty_ceiling_exact": "general_property",
+  "HKRules.Rules.Insurance.RbcIntermediary.cap41r_mca_is_ceil_half_pca": "general_property",
+  "HKRules.Rules.Insurance.RbcIntermediary.cap41r_pca_implies_mca_and_intervention_levels": "general_property",
+  "HKRules.Rules.Insurance.RbcIntermediary.cap41r_tier2_capital_cap": "general_property"
+}
