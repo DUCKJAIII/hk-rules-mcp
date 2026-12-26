@@ -511,13 +511,18 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
         )
 
     exemption_held_void = exemption_outcome in VOID_OUTCOMES
-    exemption_effective = not exemption_held_void
-    capped_liability_cents = (
-        min(claim_amount_cents, proposed_liability_cap_cents)
-        if exemption_effective
-        else claim_amount_cents
-    )
-    disallowed_exclusion_cents = claim_amount_cents - capped_liability_cents
+    no_sogo_term = exemption_outcome == "no_sogo_implied_term"
+    exemption_effective = (not exemption_held_void) and (not no_sogo_term)
+    if no_sogo_term:
+        capped_liability_cents = 0
+        effective_exclusion_cents = 0
+    else:
+        capped_liability_cents = (
+            min(claim_amount_cents, proposed_liability_cap_cents)
+            if exemption_effective
+            else claim_amount_cents
+        )
+        effective_exclusion_cents = claim_amount_cents - capped_liability_cents
 
     s37_lapse_of_time_met = (
         is_goods_supply_contract
@@ -530,7 +535,7 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
         and (buyer_intimated_acceptance or buyer_inconsistent_act or s37_lapse_of_time_met)
     )
     totally_excluded_by_effective_term = (
-        sogo_implied_term_applies and exemption_effective and (capped_liability_cents == 0)
+        sogo_implied_term_applies and exemption_effective and (proposed_liability_cap_cents == 0)
     )
     buyer_may_reject_goods = (
         sogo_implied_term_applies
@@ -571,7 +576,7 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
         "claim_amount_cents": claim_amount_cents,
         "proposed_liability_cap_cents": proposed_liability_cap_cents,
         "capped_liability_cents": capped_liability_cents,
-        "disallowed_exclusion_cents": disallowed_exclusion_cents,
+        "effective_exclusion_cents": effective_exclusion_cents,
         "sogo_implied_term_applies": sogo_implied_term_applies,
         "s37_lapse_of_time_met": s37_lapse_of_time_met,
         "s37_deemed_accepted": s37_deemed_accepted,

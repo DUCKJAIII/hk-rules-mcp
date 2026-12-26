@@ -276,6 +276,9 @@ def test_cap26_no_sogo_implied_term_coherent_receipts() -> None:
     assert r_non_goods["sogo_implied_term_applies"] is False
     assert r_non_goods["exemption_outcome"] == "no_sogo_implied_term"
     assert r_non_goods["exemption_held_void"] is False
+    assert r_non_goods["exemption_effective"] is False
+    assert r_non_goods["capped_liability_cents"] == 0
+    assert r_non_goods["effective_exclusion_cents"] == 0
     assert r_non_goods["controlling_section"] == "Not Cap. 26 sale of goods"
 
     r_proviso = execute_tool(
@@ -289,6 +292,9 @@ def test_cap26_no_sogo_implied_term_coherent_receipts() -> None:
     assert r_proviso["sogo_implied_term_applies"] is False
     assert r_proviso["exemption_outcome"] == "no_sogo_implied_term"
     assert r_proviso["exemption_held_void"] is False
+    assert r_proviso["exemption_effective"] is False
+    assert r_proviso["capped_liability_cents"] == 0
+    assert r_proviso["effective_exclusion_cents"] == 0
     assert r_proviso["controlling_section"] == "Cap. 26 s. 16(2) proviso"
 
     r_non_biz = execute_tool(
@@ -437,8 +443,26 @@ def test_cap71_review_v2_edges_and_zero_inspection_window() -> None:
     )
     assert r_part_cap["exemption_effective"] is True
     assert r_part_cap["capped_liability_cents"] == 5_000_000
+    assert r_part_cap["effective_exclusion_cents"] == 10_000_000
     assert r_part_cap["buyer_may_reject_goods"] is True
     assert r_part_cap["remedy_mode"] == "reject_with_capped_damages"
+
+    # Defect A guard: claim_amount_cents=0 with non-zero proposed cap is NOT a total exclusion.
+    r_zero_claim_nonzero_cap = execute_tool(
+        TOOL,
+        _base(
+            liability_category="sogo_s15_description",
+            party_role="b2b_non_consumer",
+            reasonableness_test_satisfied=True,
+            claim_amount_cents=0,
+            proposed_liability_cap_cents=5_000_000,
+        ),
+    )
+    assert r_zero_claim_nonzero_cap["exemption_effective"] is True
+    assert r_zero_claim_nonzero_cap["capped_liability_cents"] == 0
+    assert r_zero_claim_nonzero_cap["effective_exclusion_cents"] == 0
+    assert r_zero_claim_nonzero_cap["buyer_may_reject_goods"] is True
+    assert r_zero_claim_nonzero_cap["remedy_mode"] == "reject_with_capped_damages"
 
     # 8. s. 17(2) anti-evasion does not trigger on non-contractual notices.
     r_evasion_notice = execute_tool(
@@ -470,7 +494,7 @@ def test_cap71_claim_cap_boundary_and_monotonicity() -> None:
                 proposed_liability_cap_cents=cap,
             ),
         )
-        assert r["capped_liability_cents"] + r["disallowed_exclusion_cents"] == claim
+        assert r["capped_liability_cents"] + r["effective_exclusion_cents"] == claim
         assert r["capped_liability_cents"] == min(claim, cap)
         assert r["capped_liability_cents"] >= prev_capped
         prev_capped = r["capped_liability_cents"]

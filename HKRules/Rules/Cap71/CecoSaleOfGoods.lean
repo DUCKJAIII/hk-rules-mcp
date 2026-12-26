@@ -160,7 +160,7 @@ structure CecoResult where
   claimAmountCents : Nat
   proposedLiabilityCapCents : Nat
   cappedLiabilityCents : Nat
-  disallowedExclusionCents : Nat
+  effectiveExclusionCents : Nat
   sogoImpliedTermApplies : Bool
   s37LapseOfTimeMet : Bool
   s37DeemedAccepted : Bool
@@ -332,9 +332,14 @@ def computeCecoResult (inp : CecoInput) : CecoResult :=
   let sec := dec.2.1
   let reqReas := dec.2.2
   let heldVoid := isVoidOutcome outcome
-  let effective := !heldVoid
-  let cappedLiability := effectiveCapped effective inp.claimAmountCents inp.proposedLiabilityCapCents
-  let disallowed := inp.claimAmountCents - cappedLiability
+  let noSogoTerm := outcome == "no_sogo_implied_term"
+  let effective := !heldVoid && !noSogoTerm
+  let cappedLiability :=
+    if noSogoTerm then 0
+    else effectiveCapped effective inp.claimAmountCents inp.proposedLiabilityCapCents
+  let effectiveExclusion :=
+    if noSogoTerm then 0
+    else inp.claimAmountCents - cappedLiability
   let sogoApplies := sogoImpliedTermAppliesOf inp
   let lapseMet :=
     inp.isGoodsSupplyContract &&
@@ -344,7 +349,7 @@ def computeCecoResult (inp : CecoInput) : CecoResult :=
     inp.isGoodsSupplyContract &&
     inp.hadReasonableOpportunityToExamine &&
     (inp.buyerIntimatedAcceptance || inp.buyerInconsistentAct || lapseMet)
-  let totallyExcluded := sogoApplies && effective && (cappedLiability == 0)
+  let totallyExcluded := sogoApplies && effective && (inp.proposedLiabilityCapCents == 0)
   let mayReject := sogoApplies && !totallyExcluded && !deemedAccepted
   let remedy :=
     if !sogoApplies then "not_sogo_goods_term"
@@ -374,7 +379,7 @@ def computeCecoResult (inp : CecoInput) : CecoResult :=
     claimAmountCents := inp.claimAmountCents
     proposedLiabilityCapCents := inp.proposedLiabilityCapCents
     cappedLiabilityCents := cappedLiability
-    disallowedExclusionCents := disallowed
+    effectiveExclusionCents := effectiveExclusion
     sogoImpliedTermApplies := sogoApplies
     s37LapseOfTimeMet := lapseMet
     s37DeemedAccepted := deemedAccepted
@@ -567,7 +572,7 @@ theorem cap71_schedule1_scope_excludes_ss7_8_9_only (inp : CecoInput) :
   · rintro ⟨hSch, hRole⟩
     simp [computeCecoResult, sch1AppliesOf, hSch, hRole]
 
-/-- Theorem 8: When Cap. 71 applies to a `sogo_*` category with no implied term (e.g. non-goods or s. 16(2) proviso), the receipt coherently reports `no_sogo_implied_term` and `exemptionHeldVoid = false`. -/
+/-- Theorem 8: When Cap. 71 applies to a `sogo_*` category with no implied term (e.g. non-goods or s. 16(2) proviso), the receipt coherently reports `no_sogo_implied_term`, `exemptionHeldVoid = false`, `exemptionEffective = false`, and zero liability/exclusion amounts. -/
 theorem cap26_no_sogo_implied_term_coherent
     (inp : CecoInput)
     (hForce : cap71InForceOf inp = true)
@@ -579,12 +584,15 @@ theorem cap26_no_sogo_implied_term_coherent
     (hNoTerm : sogoImpliedTermAppliesOf inp = false) :
     (computeCecoResult inp).exemptionOutcome = "no_sogo_implied_term" ∧
     (computeCecoResult inp).exemptionHeldVoid = false ∧
+    (computeCecoResult inp).exemptionEffective = false ∧
+    (computeCecoResult inp).cappedLiabilityCents = 0 ∧
+    (computeCecoResult inp).effectiveExclusionCents = 0 ∧
     (computeCecoResult inp).buyerMayRejectGoods = false ∧
     (computeCecoResult inp).remedyMode = "not_sogo_goods_term" := by
   simp [computeCecoResult, decideExemptionOf, hForce, hNotS17, hNotS17_2, hNotSch1, hNotS16,
         routeControlledClause, hCat, hNoTerm, isVoidOutcome]
 
-/-- Theorem 9: Under Cap. 26 s. 37(2), no deemed acceptance occurs on non-goods contracts or without a reasonable opportunity to examine; an effective total exclusion (capped liability = 0) blocks rejection coherently; otherwise active unaccepted goods terms allow rejection. -/
+/-- Theorem 9: Under Cap. 26 s. 37(2), no deemed acceptance occurs on non-goods contracts or without a reasonable opportunity to examine; an effective total exclusion (proposed cap = 0) blocks rejection coherently; otherwise active unaccepted goods terms allow rejection. -/
 theorem cap26_s37_examination_gate_and_rejection (inp : CecoInput) :
     (inp.isGoodsSupplyContract = false →
       (computeCecoResult inp).s37DeemedAccepted = false ∧
@@ -594,7 +602,7 @@ theorem cap26_s37_examination_gate_and_rejection (inp : CecoInput) :
       (computeCecoResult inp).s37LapseOfTimeMet = false) ∧
     (((computeCecoResult inp).sogoImpliedTermApplies = true ∧
       (computeCecoResult inp).exemptionEffective = true ∧
-      (computeCecoResult inp).cappedLiabilityCents = 0) →
+      inp.proposedLiabilityCapCents = 0) →
       (computeCecoResult inp).buyerMayRejectGoods = false ∧
       (computeCecoResult inp).remedyMode = "excluded_by_effective_term") ∧
     (((computeCecoResult inp).sogoImpliedTermApplies = true ∧
@@ -608,25 +616,37 @@ theorem cap26_s37_examination_gate_and_rejection (inp : CecoInput) :
   · intro h
     simp [computeCecoResult, h]
   · rintro ⟨hSogo, hEff, hCap0⟩
-    unfold computeCecoResult at hSogo hEff hCap0 ⊢
-    dsimp only at hSogo hEff hCap0 ⊢
-    rw [hEff] at hCap0
+    unfold computeCecoResult at hSogo hEff ⊢
+    dsimp only at hSogo hEff ⊢
     simp [hSogo, hEff, hCap0]
   · rintro ⟨hSogo, hNotEff, hAcc⟩
     unfold computeCecoResult at hSogo hNotEff hAcc ⊢
     dsimp only at hSogo hNotEff hAcc ⊢
     simp [hSogo, hNotEff, hAcc]
 
-/-- Theorem 10: Exact integer-cent liability conservation and bounds across all inputs. -/
+/-- Theorem 10: Exact integer-cent liability conservation and bounds across all inputs (`no_sogo_implied_term` yields zero capped liability and zero effective exclusion). -/
 theorem cap71_liability_conservation_and_bounds (inp : CecoInput) :
     let r := computeCecoResult inp
-    r.cappedLiabilityCents + r.disallowedExclusionCents = inp.claimAmountCents ∧
-    r.cappedLiabilityCents ≤ inp.claimAmountCents ∧
-    (r.exemptionHeldVoid = true →
-      r.cappedLiabilityCents = inp.claimAmountCents ∧ r.disallowedExclusionCents = 0) := by
+    (r.exemptionOutcome = "no_sogo_implied_term" →
+      r.exemptionEffective = false ∧
+      r.cappedLiabilityCents = 0 ∧
+      r.effectiveExclusionCents = 0) ∧
+    (r.exemptionOutcome ≠ "no_sogo_implied_term" →
+      r.cappedLiabilityCents + r.effectiveExclusionCents = inp.claimAmountCents ∧
+      r.cappedLiabilityCents ≤ inp.claimAmountCents ∧
+      (r.exemptionHeldVoid = true →
+        r.cappedLiabilityCents = inp.claimAmountCents ∧ r.effectiveExclusionCents = 0)) := by
   dsimp only
   simp only [computeCecoResult, effectiveCapped]
-  cases isVoidOutcome (decideExemptionOf inp).1 <;> simp <;> omega
+  cases hNo : ((decideExemptionOf inp).1 == "no_sogo_implied_term")
+  · have hNe : (decideExemptionOf inp).1 ≠ "no_sogo_implied_term" := by
+      intro heq; simp [heq] at hNo
+    simp only [hNe, not_false_eq_true, Bool.false_eq_true, ↓reduceIte,
+               Bool.not_false, Bool.and_true, false_implies, true_and]
+    cases isVoidOutcome (decideExemptionOf inp).1 <;> simp <;> omega
+  · have hEq : (decideExemptionOf inp).1 = "no_sogo_implied_term" := by
+      simpa using hNo
+    simp [hEq]
 
 /-- Theorem 11: Increasing `claimAmountCents` never decreases `cappedLiabilityCents`. -/
 theorem cap71_claim_amount_monotonic (inp : CecoInput) (c1 c2 : Nat) (hLe : c1 ≤ c2) :
@@ -636,7 +656,9 @@ theorem cap71_claim_amount_monotonic (inp : CecoInput) (c1 c2 : Nat) (hLe : c1 �
               decideExemptionOf { inp with claimAmountCents := c2 } := by
     rfl
   simp only [computeCecoResult, effectiveCapped, hDec]
-  cases isVoidOutcome (decideExemptionOf { inp with claimAmountCents := c2 }).1 <;> simp <;> omega
+  cases ((decideExemptionOf { inp with claimAmountCents := c2 }).1 == "no_sogo_implied_term") <;>
+    cases isVoidOutcome (decideExemptionOf { inp with claimAmountCents := c2 }).1 <;>
+    simp <;> omega
 
 /-! ## CLI Interface & Auto-Registration -/
 
@@ -772,7 +794,7 @@ def evalCecoCli (args : List String) : Except String String := do
       ("claim_amount_cents", jNat r.claimAmountCents),
       ("proposed_liability_cap_cents", jNat r.proposedLiabilityCapCents),
       ("capped_liability_cents", jNat r.cappedLiabilityCents),
-      ("disallowed_exclusion_cents", jNat r.disallowedExclusionCents),
+      ("effective_exclusion_cents", jNat r.effectiveExclusionCents),
       ("sogo_implied_term_applies", jBool r.sogoImpliedTermApplies),
       ("s37_lapse_of_time_met", jBool r.s37LapseOfTimeMet),
       ("s37_deemed_accepted", jBool r.s37DeemedAccepted),

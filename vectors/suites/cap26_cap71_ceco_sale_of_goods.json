@@ -18,7 +18,7 @@
         "exemption_held_void": false,
         "exemption_effective": true,
         "capped_liability_cents": 10000000,
-        "disallowed_exclusion_cents": 40000000,
+        "effective_exclusion_cents": 40000000,
         "controlling_section": "Cap. 26 s. 57 / common law"
       }
     },
@@ -43,7 +43,7 @@
         "exemption_effective": false,
         "reasonableness_required": false,
         "capped_liability_cents": 50000000,
-        "disallowed_exclusion_cents": 0,
+        "effective_exclusion_cents": 0,
         "controlling_section": "Cap. 71 s. 7(1)"
       }
     },
@@ -69,7 +69,7 @@
         "exemption_outcome": "void_absolute",
         "exemption_held_void": true,
         "capped_liability_cents": 120000000,
-        "disallowed_exclusion_cents": 0
+        "effective_exclusion_cents": 0
       }
     },
     {
@@ -90,7 +90,7 @@
         "exemption_outcome": "enforceable_reasonable",
         "exemption_effective": true,
         "capped_liability_cents": 10000000,
-        "disallowed_exclusion_cents": 15000000,
+        "effective_exclusion_cents": 15000000,
         "sch2_factors_met_count": 4,
         "controlling_section": "Cap. 71 s. 7(2)"
       }
@@ -112,7 +112,7 @@
         "exemption_outcome": "void_unreasonable",
         "exemption_held_void": true,
         "capped_liability_cents": 25000000,
-        "disallowed_exclusion_cents": 0
+        "effective_exclusion_cents": 0
       }
     },
     {
@@ -154,7 +154,7 @@
         "exemption_outcome": "enforceable_not_controlled",
         "exemption_effective": true,
         "capped_liability_cents": 2000000,
-        "disallowed_exclusion_cents": 6000000
+        "effective_exclusion_cents": 6000000
       }
     },
     {
@@ -249,14 +249,14 @@
       "expect": {
         "exemption_outcome": "no_sogo_implied_term",
         "exemption_held_void": false,
-        "exemption_effective": true,
+        "exemption_effective": false,
         "reasonableness_required": false,
         "controlling_section": "Cap. 26 s. 16(2) proviso",
         "sogo_implied_term_applies": false,
         "buyer_may_reject_goods": false,
         "remedy_mode": "not_sogo_goods_term",
-        "capped_liability_cents": 5000000,
-        "disallowed_exclusion_cents": 15000000
+        "capped_liability_cents": 0,
+        "effective_exclusion_cents": 0
       }
     },
     {
@@ -316,7 +316,7 @@
         "exemption_outcome": "exempt_international_supply",
         "controlling_section": "Cap. 71 s. 16",
         "capped_liability_cents": 20000000,
-        "disallowed_exclusion_cents": 80000000
+        "effective_exclusion_cents": 80000000
       }
     },
     {
@@ -418,14 +418,14 @@
         "sogo_implied_term_applies": false,
         "exemption_outcome": "no_sogo_implied_term",
         "exemption_held_void": false,
-        "exemption_effective": true,
+        "exemption_effective": false,
         "controlling_section": "Not Cap. 26 sale of goods",
         "s37_lapse_of_time_met": false,
         "s37_deemed_accepted": false,
         "buyer_may_reject_goods": false,
         "remedy_mode": "not_sogo_goods_term",
-        "capped_liability_cents": 2000000,
-        "disallowed_exclusion_cents": 8000000
+        "capped_liability_cents": 0,
+        "effective_exclusion_cents": 0
       }
     },
     {
@@ -472,7 +472,7 @@
         "exemption_held_void": false,
         "controlling_section": "Cap. 71 s. 17(2)",
         "capped_liability_cents": 5000000,
-        "disallowed_exclusion_cents": 25000000
+        "effective_exclusion_cents": 25000000
       }
     },
     {
