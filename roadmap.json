@@ -2781,6 +2781,33 @@
       "trap_en": "LLMs retain the retired 100% cold-storage insurance proposal instead of the final 50% cold + 100% hot compensation rule, miss the 2024-05-31 end of the transitional window, or drop the 2 independent index providers requirement for retail tokens.",
       "trap_zh": "大模型常誤用已撤回的 100% 冷儲存保險方案而非最終 50% 冷加 100% 熱補償規定、忽略過渡期已於 2024-05-31 結束，或遺漏零售代幣須獲最少兩個獨立指數供應商納入之要求。",
       "source_hint": "https://www.sfc.hk/en/Rules-and-standards/Virtual-assets"
+    },
+    {
+      "id": "hkex_equity_mandates_treasury_2024",
+      "pillar": "securities",
+      "cap": "MB LR 10.06, 10.07 & 13.36",
+      "effective": "2024-06-11",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "mcp_tool": "hk_hkex_equity_mandates_eval",
+      "candidate_slugs": [
+        "hk_treasury_shares_eval",
+        "hk_ipo_lockup_eval"
+      ],
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "title_en": "HKEX MB LR 10.06/10.07/13.36 Equity Mandates, 2024 Treasury Shares & IPO Lock-Up",
+      "title_zh": "港交所主板上市規則 10.06/10.07/13.36 購回與發行授權、2024 庫存股份及 IPO 禁售期",
+      "summary_en": "Evaluates HKEX MB LR 10.06, 10.07 and 13.36 with 2024-06-11 treasury shares routing: pre-reform mandatory cancellation vs. post-reform treasury-share option, 10% buy-back and 20% general issue/resale mandates (ex-treasury base), strict <105% 5-day avg repurchase price cap (10.06(2)(a)), strict <20% placing/resale discount cap vs. higher benchmark price (13.36(5)/(5A)), 30-day post-repurchase and post-resale moratoriums (10.06(3)), and controlling shareholder IPO lock-up (10.07: 6m full ban + 6m >=30% control retention).",
+      "summary_zh": "評估港交所主板上市規則 10.06、10.07 及 13.36 暨 2024-06-11 庫存股份機制：新制前後強制註銷與庫存股份選項、10% 購回授權及 20% 一般發行／轉售授權（剔除庫存股份基準）、嚴格低於 5 日均價 105% 購回價上限（10.06(2)(a)）、嚴格少於基準價 20% 配售／轉售折讓上限（13.36(5)/(5A)）、購回後及轉售後 30 日暫止期（10.06(3)），以及控股股東 IPO 禁售期（10.07：首 6 個月全面禁止出售、次 6 個月須維持 >=30% 控制權）。",
+      "trap_en": "LLMs treat 105% repurchase price or 20% placing discount as inclusive limits (both are strict inequalities), forget to exclude treasury shares from the 10%/20% mandate base, miss the post-2024-06-11 30-day post-resale moratorium under LR 10.06(3)(b), or allow partial disposal in the first 6 months of an MB LR 10.07 lock-up.",
+      "trap_zh": "大模型常將 105% 購回價上限或 20% 配售折讓上限誤作包含邊界（兩者均為嚴格不等式）、忘記剔除庫存股份計算 10%/20% 授權基準、遺漏 2024-06-11 後第 10.06(3)(b) 條轉售後 30 日暫止期，或誤許控股股東於第 10.07 條首 6 個月內部分出售股份。",
+      "source_hint": "https://en-rules.hkex.com.hk/rulebook/listing-rules-0"
     }
   ]
 }
