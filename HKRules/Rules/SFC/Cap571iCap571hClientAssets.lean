@@ -34,6 +34,7 @@ def cap571iLegacyPreSfoGraceBd : Nat := 4
 def cap571iNonClientRemovalBd : Nat := 1
 def cap571iNoticeBd : Nat := 1
 def cap571hNoticeBd : Nat := 1
+def cap571hS5PromptnessReviewAdvisoryBd : Nat := 1
 def cap571hS8aCureDeadlineBd : Nat := 1
 def cap571hTransitionalCapPct : Nat := 180
 def cap571hPermanentCapPct : Nat := 140
@@ -171,7 +172,7 @@ def evalCap571iClientMoney (evType : MoneyEventType) (bdElapsed : Nat)
     match evType with
     | .receiptSegregation =>
       let dl := if due2bd then cap571iSettlementMarginExemptionBd else cap571iSegregationDeadlineBd
-      let ok := due2bd || decide (bdElapsed ≤ cap571iSegregationDeadlineBd)
+      let ok := decide (bdElapsed ≤ dl)
       let ds := if ok then [] else ["cap571i_s4_segregation_deadline_exceeded"]
       let nbd := if ok then 0 else cap571iNoticeBd
       let sr := if due2bd then "Cap. 571I s. 4(3)(a)(ii)" else "Cap. 571I s. 4(4)"
@@ -205,7 +206,7 @@ structure SafeCustodyResult where
 
 def evalCap571hSafeCustody (deposited : Bool) (bdElapsed : Nat)
     (intentToDefraud : Bool) : SafeCustodyResult :=
-  let promptReview := deposited && decide (cap571hNoticeBd < bdElapsed)
+  let promptReview := deposited && decide (cap571hS5PromptnessReviewAdvisoryBd < bdElapsed)
   let ds := if deposited then [] else ["cap571h_s5_not_deposited_in_safe_custody"]
   let nbd := if deposited then 0 else cap571hNoticeBd
   { deposited := deposited
@@ -317,10 +318,10 @@ theorem cap571i_segregation_deadline_exact_1bd_unless_2bd_exempt
     (bdElapsed : Nat) (due2bd intentToDefraud : Bool) :
     let r := evalCap571iClientMoney .receiptSegregation bdElapsed due2bd intentToDefraud
     r.deadlineBd = (if due2bd then 2 else 1) ∧
-    r.allGatesPassed = (due2bd || decide (bdElapsed ≤ 1)) := by
-  cases due2bd <;> simp [evalCap571iClientMoney, cap571iSegregationDeadlineBd,
-    cap571iSettlementMarginExemptionBd]
-  rfl
+    r.allGatesPassed = decide (bdElapsed ≤ if due2bd then 2 else 1) := by
+  cases due2bd <;>
+    simp [evalCap571iClientMoney, cap571iSegregationDeadlineBd,
+      cap571iSettlementMarginExemptionBd]
 
 theorem cap571i_non_client_and_notice_deadline_exact_1bd
     (bdElapsed : Nat) (intentToDefraud : Bool) :
@@ -339,9 +340,15 @@ theorem standing_authority_12m_cap_non_pi_only
     (regime : AuthorityRegime) (startDate expiryDate : YMD)
     (isRenewal : Bool) (rem confirm : Nat) (obj fraud : Bool) :
     (evalStandingAuthority regime true startDate expiryDate isRenewal rem obj confirm fraud).exceeds12MonthCap = false ∧
+    (evalStandingAuthority regime true startDate expiryDate isRenewal rem obj confirm fraud).maxMonthsCapApplicable = false ∧
     (evalStandingAuthority regime true startDate expiryDate isRenewal rem obj confirm fraud).maxMonthsCap = 0 ∧
+    (evalStandingAuthority regime false startDate expiryDate isRenewal rem obj confirm fraud).maxMonthsCapApplicable = true ∧
     (evalStandingAuthority regime false startDate expiryDate isRenewal rem obj confirm fraud).maxMonthsCap = 12 := by
   simp [evalStandingAuthority, standingAuthorityMaxMonthsNonPi]
+
+theorem calendar_days_between_self (d : YMD) :
+    calendarDaysBetween d d = 0 := by
+  simp [calendarDaysBetween]
 
 theorem standing_authority_deemed_renewal_gates
     (regime : AuthorityRegime) (isPi : Bool) (startDate expiryDate : YMD)
@@ -361,14 +368,20 @@ theorem repledging_cap_effective_date_routing
     (d : YMD) (licensedPre : Bool) :
     (d.toKey < cap571hS8aCommencement.toKey → (repledgingCapPct d licensedPre).2.1 = false) ∧
     (cap571hS8aCommencement.toKey ≤ d.toKey → d.toKey < cap571hS8aPermanent140Date.toKey →
-      licensedPre = true → (repledgingCapPct d licensedPre).2.2 = 180) ∧
-    (cap571hS8aPermanent140Date.toKey ≤ d.toKey → (repledgingCapPct d licensedPre).2.2 = 140) := by
-  refine ⟨?_, ?_, ?_⟩
+      licensedPre = true → (repledgingCapPct d licensedPre).2.1 = true ∧ (repledgingCapPct d licensedPre).2.2 = 180) ∧
+    (cap571hS8aCommencement.toKey ≤ d.toKey → d.toKey < cap571hS8aPermanent140Date.toKey →
+      licensedPre = false → (repledgingCapPct d licensedPre).2.1 = true ∧ (repledgingCapPct d licensedPre).2.2 = 140) ∧
+    (cap571hS8aPermanent140Date.toKey ≤ d.toKey →
+      (repledgingCapPct d licensedPre).2.1 = true ∧ (repledgingCapPct d licensedPre).2.2 = 140) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
   · intro h
     simp [repledgingCapPct, h]
   · intro h1 h2 hpre
     have hnot : ¬ (d.toKey < cap571hS8aCommencement.toKey) := Nat.not_lt.mpr h1
     simp [repledgingCapPct, hnot, h2, hpre, cap571hTransitionalCapPct]
+  · intro h1 h2 hpre
+    have hnot : ¬ (d.toKey < cap571hS8aCommencement.toKey) := Nat.not_lt.mpr h1
+    simp [repledgingCapPct, hnot, h2, hpre, cap571hPermanentCapPct]
   · intro h
     have h1 : cap571hS8aCommencement.toKey ≤ cap571hS8aPermanent140Date.toKey := by decide
     have hnot1 : ¬ (d.toKey < cap571hS8aCommencement.toKey) := Nat.not_lt.mpr (Nat.le_trans h1 h)
@@ -417,8 +430,10 @@ theorem all_gates_passed_iff_empty_deficiencies
       (evalRepledgingLimit d licensedPre repledged loans cureBd fraud).deficiencies = []) := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · cases evType <;> by_cases h1 : due2bd = true <;> by_cases h2 : bdElapsed ≤ 1 <;>
-      simp [evalCap571iClientMoney, cap571iSegregationDeadlineBd, cap571iNonClientRemovalBd,
-        cap571iNoticeBd, h1, h2]
+      by_cases h3 : bdElapsed ≤ 2 <;>
+      simp [evalCap571iClientMoney, cap571iSegregationDeadlineBd,
+        cap571iSettlementMarginExemptionBd, cap571iNonClientRemovalBd,
+        cap571iNoticeBd, h1, h2, h3]
   · cases deposited <;> simp [evalCap571hSafeCustody]
   · simp [evalStandingAuthority, List.isEmpty_iff]
   · simp only [evalRepledgingLimit]
@@ -493,6 +508,8 @@ def runClientAssetsCli (args : List String) : IO UInt32 := do
       if decide (actDate.toKey < evDate.toKey) then
         .error "action_date before event_date"
       let bd ← parseNatStrict "business_days_elapsed" bdStr
+      if decide (calendarDaysBetween evDate actDate < bd) then
+        .error "business_days_elapsed cannot exceed calendar days elapsed between event_date and action_date"
       let due2 ← match ev with
         | .receiptSegregation => parseBoolStrict "settlement_or_margin_due_within_2bd" due2Str
         | _ => if due2Str == "-" then .ok false else .error "unexpected settlement_or_margin_due_within_2bd"
@@ -518,6 +535,8 @@ def runClientAssetsCli (args : List String) : IO UInt32 := do
         .error "action_date before event_date"
       let dep ← parseBoolStrict "deposited_in_safe_custody" depStr
       let bd ← parseNatStrict "business_days_elapsed" bdStr
+      if decide (calendarDaysBetween evDate actDate < bd) then
+        .error "business_days_elapsed cannot exceed calendar days elapsed between event_date and action_date"
       let fraud ← parseBoolStrict "intent_to_defraud" fraudStr
       let r := evalCap571hSafeCustody dep bd fraud
       .ok (jObj ([
@@ -558,15 +577,25 @@ def runClientAssetsCli (args : List String) : IO UInt32 := do
           .error "unexpected renewal field when is_deemed_renewal=false"
       let fraud ← parseBoolStrict "intent_to_defraud" fraudStr
       let r := evalStandingAuthority reg isPi sd ed isRen rem obj conf fraud
+      let optNatJson (b : Bool) (n : Nat) : String := if b then jNat n else "null"
+      let optBoolJson (b v : Bool) : String := if b then jBool v else "null"
       .ok (jObj ([
         ("ok", jBool true),
         ("rule_id", jStr clientAssetsRuleId),
         ("evaluation_mode", jStr "standing_authority"),
+        ("authority_regime", jStr regStr),
         ("section_ref", jStr r.sectionRef),
+        ("is_professional_investor", jBool isPi),
         ("duration_calendar_days", jNat r.durationCalendarDays),
         ("max_months_cap_applicable", jBool r.maxMonthsCapApplicable),
         ("max_months_cap", jNat r.maxMonthsCap),
         ("exceeds_12_month_cap", jBool r.exceeds12MonthCap),
+        ("is_deemed_renewal", jBool isRen),
+        ("reminder_notice_days_before_expiry", optNatJson isRen rem),
+        ("required_reminder_days", jNat standingAuthorityReminderDays),
+        ("client_objected_before_expiry", optBoolJson isRen obj),
+        ("confirmation_sent_days_after_expiry", optNatJson isRen conf),
+        ("max_confirmation_days", jNat standingAuthorityConfirmDays),
         ("all_gates_passed", jBool r.allGatesPassed),
         ("deficiencies", jArr (r.deficiencies.map jStr))
       ] ++ penaltyFields r.penalty))

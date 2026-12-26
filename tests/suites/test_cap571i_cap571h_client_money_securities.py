@@ -67,6 +67,27 @@ def test_cap571i_segregation_and_notice_boundary_sweeps() -> None:
         assert r["all_gates_passed"] is ok
         assert (r["penalty_indictable_fine_hkd"] == 0) is ok
 
+    # s.4(3)(a)(ii) 2-BD exemption: 2 passes, 3 fails
+    for bd, ok in ((2, True), (3, False)):
+        r = execute_tool(
+            TOOL_NAME,
+            {
+                "evaluation_mode": "cap571i_client_money",
+                "money_event_type": "receipt_segregation",
+                "event_date": "2026-06-01",
+                "action_date": "2026-06-05",
+                "business_days_elapsed": bd,
+                "settlement_or_margin_due_within_2bd": True,
+                "intent_to_defraud": False,
+            },
+        )
+        assert r["section_ref"] == "Cap. 571I s. 4(3)(a)(ii)"
+        assert r["deadline_business_days"] == 2
+        assert r["segregation_exempt"] is True
+        assert r["all_gates_passed"] is ok
+        assert r["legacy_pre_sfo_grace_business_days"] == 4
+        assert (r["penalty_indictable_fine_hkd"] == 0) is ok
+
     # s.10 non-client money removal: 0 / 1 / 2
     for bd, ok in ((0, True), (1, True), (2, False)):
         r = execute_tool(
@@ -81,6 +102,7 @@ def test_cap571i_segregation_and_notice_boundary_sweeps() -> None:
             },
         )
         assert r["all_gates_passed"] is ok
+        assert "legacy_pre_sfo_grace_business_days" not in r
         assert r["penalty_indictable_fine_hkd"] == (0 if ok else 10000)
 
     # s.11 SFC notice: 0 / 1 / 2 (with fraud -> Level 6)
@@ -97,6 +119,7 @@ def test_cap571i_segregation_and_notice_boundary_sweeps() -> None:
             },
         )
         assert r["all_gates_passed"] is ok
+        assert "legacy_pre_sfo_grace_business_days" not in r
         assert r["penalty_indictable_fine_hkd"] == (0 if ok else 100000)
 
 
@@ -185,6 +208,29 @@ def test_cap571h_safe_custody_and_standing_authority_sweeps() -> None:
             },
         )
         assert r["all_gates_passed"] is ok
+
+    # PI standing authority exempt from 12m cap, but deemed renewal still enforces 14d/7d gates
+    r_pi_ren = execute_tool(
+        TOOL_NAME,
+        {
+            "evaluation_mode": "standing_authority",
+            "authority_regime": "cap571i_client_money",
+            "is_professional_investor": True,
+            "authority_start_date": "2026-01-01",
+            "authority_expiry_date": "2028-01-01",
+            "is_deemed_renewal": True,
+            "reminder_notice_days_before_expiry": 13,
+            "client_objected_before_expiry": False,
+            "confirmation_sent_days_after_expiry": 8,
+            "intent_to_defraud": False,
+        },
+    )
+    assert r_pi_ren["exceeds_12_month_cap"] is False
+    assert r_pi_ren["all_gates_passed"] is False
+    assert r_pi_ren["deficiencies"] == [
+        "standing_authority_reminder_less_than_14_days",
+        "standing_authority_confirmation_exceeds_7_days",
+    ]
 
 
 def test_cap571h_repledging_boundary_and_cutoff_sweeps() -> None:
@@ -426,10 +472,137 @@ def test_cap571i_cap571h_http_422_validation() -> None:
                 },
                 "must be an integer",
             ),
+            # Invalid calendar date (2026-02-29)
+            (
+                {
+                    "evaluation_mode": "cap571h_safe_custody",
+                    "event_date": "2026-02-29",
+                    "action_date": "2026-03-01",
+                    "deposited_in_safe_custody": True,
+                    "business_days_elapsed": 1,
+                    "intent_to_defraud": False,
+                },
+                ("day is out of range", "range 1.."),
+            ),
+            # Bool passed as integer
+            (
+                {
+                    "evaluation_mode": "cap571h_safe_custody",
+                    "event_date": "2026-06-01",
+                    "action_date": "2026-06-02",
+                    "deposited_in_safe_custody": True,
+                    "business_days_elapsed": True,
+                    "intent_to_defraud": False,
+                },
+                "must be an integer",
+            ),
+            # String passed as boolean
+            (
+                {
+                    "evaluation_mode": "cap571h_safe_custody",
+                    "event_date": "2026-06-01",
+                    "action_date": "2026-06-02",
+                    "deposited_in_safe_custody": "true",
+                    "business_days_elapsed": 1,
+                    "intent_to_defraud": False,
+                },
+                "must be a boolean",
+            ),
+            # Negative integer
+            (
+                {
+                    "evaluation_mode": "cap571h_repledging_limit",
+                    "assessment_date": "2026-06-01",
+                    "intermediary_licensed_before_2006_10_01": False,
+                    "aggregate_repledged_value_cents": -1,
+                    "aggregate_margin_loans_cents": 1000,
+                    "cure_business_days_elapsed": 0,
+                    "intent_to_defraud": False,
+                },
+                "out of range",
+            ),
+            # Missing intent_to_defraud
+            (
+                {
+                    "evaluation_mode": "cap571h_safe_custody",
+                    "event_date": "2026-06-01",
+                    "action_date": "2026-06-02",
+                    "deposited_in_safe_custody": True,
+                    "business_days_elapsed": 1,
+                },
+                "intent_to_defraud",
+            ),
+            # Pre-commencement date on cap571h_safe_custody
+            (
+                {
+                    "evaluation_mode": "cap571h_safe_custody",
+                    "event_date": "2003-03-31",
+                    "action_date": "2003-04-01",
+                    "deposited_in_safe_custody": True,
+                    "business_days_elapsed": 1,
+                    "intent_to_defraud": False,
+                },
+                "commencement",
+            ),
+            # Pre-commencement date on cap571h_repledging_limit
+            (
+                {
+                    "evaluation_mode": "cap571h_repledging_limit",
+                    "assessment_date": "2003-03-31",
+                    "intermediary_licensed_before_2006_10_01": True,
+                    "aggregate_repledged_value_cents": 0,
+                    "aggregate_margin_loans_cents": 0,
+                    "cure_business_days_elapsed": 0,
+                    "intent_to_defraud": False,
+                },
+                "commencement",
+            ),
+            # Pre-commencement date on standing_authority
+            (
+                {
+                    "evaluation_mode": "standing_authority",
+                    "authority_regime": "cap571i_client_money",
+                    "is_professional_investor": False,
+                    "authority_start_date": "2003-03-31",
+                    "authority_expiry_date": "2004-03-31",
+                    "is_deemed_renewal": False,
+                    "intent_to_defraud": False,
+                },
+                "2003-04-01",
+            ),
+            # business_days_elapsed > calendar days (cap571i_client_money)
+            (
+                {
+                    "evaluation_mode": "cap571i_client_money",
+                    "money_event_type": "receipt_segregation",
+                    "event_date": "2026-06-01",
+                    "action_date": "2026-06-02",
+                    "business_days_elapsed": 2,
+                    "settlement_or_margin_due_within_2bd": False,
+                    "intent_to_defraud": False,
+                },
+                "cannot exceed calendar days",
+            ),
+            # business_days_elapsed > calendar days (cap571h_safe_custody)
+            (
+                {
+                    "evaluation_mode": "cap571h_safe_custody",
+                    "event_date": "2026-06-01",
+                    "action_date": "2026-06-02",
+                    "deposited_in_safe_custody": True,
+                    "business_days_elapsed": 3,
+                    "intent_to_defraud": False,
+                },
+                "cannot exceed calendar days",
+            ),
         ]
         for payload, expected_substr in bad_cases:
             resp = client.post(f"/v1/eval/{TOOL_NAME}", json=payload)
             assert resp.status_code == 422, f"{payload} -> {resp.status_code} {resp.text}"
-            assert expected_substr in resp.json()["detail"], f"{expected_substr!r} not in {resp.json()['detail']!r}"
+            detail = resp.json()["detail"]
+            if isinstance(expected_substr, tuple):
+                assert any(s in detail for s in expected_substr), f"{expected_substr!r} not in {detail!r}"
+            else:
+                assert expected_substr in detail, f"{expected_substr!r} not in {detail!r}"
     finally:
         RATE_LIMITER.configure(limit_rpm=None)

@@ -125,6 +125,7 @@ LEAN_THEOREMS = [
     "HKRules.Rules.SFC.Cap571iCap571hClientAssets.cap571i_non_client_and_notice_deadline_exact_1bd",
     "HKRules.Rules.SFC.Cap571iCap571hClientAssets.cap571h_safe_custody_deposit_required",
     "HKRules.Rules.SFC.Cap571iCap571hClientAssets.standing_authority_12m_cap_non_pi_only",
+    "HKRules.Rules.SFC.Cap571iCap571hClientAssets.calendar_days_between_self",
     "HKRules.Rules.SFC.Cap571iCap571hClientAssets.standing_authority_deemed_renewal_gates",
     "HKRules.Rules.SFC.Cap571iCap571hClientAssets.repledging_cap_effective_date_routing",
     "HKRules.Rules.SFC.Cap571iCap571hClientAssets.repledging_excess_zero_when_within_cap",
@@ -173,7 +174,8 @@ TOOLS: list[dict[str, Any]] = [
                 "business_days_elapsed": {
                     "type": "integer",
                     "minimum": 0,
-                    "description": "Integer business days elapsed between event_date and action_date.",
+                    "maximum": 36600,
+                    "description": "Integer business days elapsed between event_date and action_date (must be <= calendar days elapsed).",
                 },
                 "settlement_or_margin_due_within_2bd": {
                     "type": "boolean",
@@ -207,6 +209,7 @@ TOOLS: list[dict[str, Any]] = [
                 "reminder_notice_days_before_expiry": {
                     "type": "integer",
                     "minimum": 0,
+                    "maximum": 36600,
                     "description": "Required only when is_deemed_renewal=True (must be >= 14 days).",
                 },
                 "client_objected_before_expiry": {
@@ -216,6 +219,7 @@ TOOLS: list[dict[str, Any]] = [
                 "confirmation_sent_days_after_expiry": {
                     "type": "integer",
                     "minimum": 0,
+                    "maximum": 36600,
                     "description": "Required only when is_deemed_renewal=True (must be <= 7 days).",
                 },
                 "assessment_date": {
@@ -229,16 +233,19 @@ TOOLS: list[dict[str, Any]] = [
                 "aggregate_repledged_value_cents": {
                     "type": "integer",
                     "minimum": 0,
+                    "maximum": 1000000000000000,
                     "description": "Aggregate market value of repledged margin collateral in HK cents (integer only).",
                 },
                 "aggregate_margin_loans_cents": {
                     "type": "integer",
                     "minimum": 0,
+                    "maximum": 1000000000000000,
                     "description": "Aggregate margin loan balance in HK cents (integer only).",
                 },
                 "cure_business_days_elapsed": {
                     "type": "integer",
                     "minimum": 0,
+                    "maximum": 36600,
                     "description": "Business days elapsed while repledged collateral remains above cap (s.8A(3) allows <= 1 BD).",
                 },
                 "intent_to_defraud": {
@@ -382,7 +389,12 @@ def handle_cap571i_cap571h_client_assets_eval(arguments: dict[str, Any]) -> dict
             )
         if action_date < event_date:
             raise ValueError("action_date must be on or after event_date.")
-        bd_elapsed = req_int(arguments, "business_days_elapsed", min_val=0)
+        bd_elapsed = req_int(arguments, "business_days_elapsed", min_val=0, max_val=36600)
+        cal_days = _calendar_days_between(event_date, action_date)
+        if bd_elapsed > cal_days:
+            raise ValueError(
+                "business_days_elapsed cannot exceed calendar days elapsed between event_date and action_date."
+            )
 
         seg_exempt = False
         if event_type == "receipt_segregation":
@@ -393,7 +405,7 @@ def handle_cap571i_cap571h_client_assets_eval(arguments: dict[str, Any]) -> dict
                 if due_2bd
                 else facts["cap571i_segregation_deadline_bd"]
             )
-            compliant = seg_exempt or (bd_elapsed <= facts["cap571i_segregation_deadline_bd"])
+            compliant = bd_elapsed <= deadline_bd
             if not compliant:
                 deficiencies.append("cap571i_s4_segregation_deadline_exceeded")
             core_breach = True
@@ -442,7 +454,6 @@ def handle_cap571i_cap571h_client_assets_eval(arguments: dict[str, Any]) -> dict
                 "business_days_elapsed": bd_elapsed,
                 "deadline_business_days": deadline_bd,
                 "segregation_exempt": seg_exempt,
-                "legacy_pre_sfo_grace_business_days": facts["cap571i_legacy_pre_sfo_grace_bd"],
                 "sfc_notice_deadline_business_days": sfc_notice_bd,
                 "intent_to_defraud": intent_to_defraud,
                 "all_gates_passed": len(deficiencies) == 0,
@@ -451,6 +462,8 @@ def handle_cap571i_cap571h_client_assets_eval(arguments: dict[str, Any]) -> dict
                 **pen,
             }
         )
+        if event_type == "receipt_segregation":
+            res["legacy_pre_sfo_grace_business_days"] = facts["cap571i_legacy_pre_sfo_grace_bd"]
         return res
 
     if mode == "cap571h_safe_custody":
@@ -463,10 +476,15 @@ def handle_cap571i_cap571h_client_assets_eval(arguments: dict[str, Any]) -> dict
         if action_date < event_date:
             raise ValueError("action_date must be on or after event_date.")
         deposited = _req_bool_strict(arguments, "deposited_in_safe_custody")
-        bd_elapsed = req_int(arguments, "business_days_elapsed", min_val=0)
+        bd_elapsed = req_int(arguments, "business_days_elapsed", min_val=0, max_val=36600)
+        cal_days = _calendar_days_between(event_date, action_date)
+        if bd_elapsed > cal_days:
+            raise ValueError(
+                "business_days_elapsed cannot exceed calendar days elapsed between event_date and action_date."
+            )
 
         compliant = deposited
-        promptness_review = deposited and (bd_elapsed > facts["cap571h_non_compliance_notice_bd"])
+        promptness_review = deposited and (bd_elapsed > facts["cap571h_s5_promptness_review_advisory_bd"])
         if not deposited:
             deficiencies.append("cap571h_s5_not_deposited_in_safe_custody")
         sfc_notice_bd = 0 if compliant else facts["cap571h_non_compliance_notice_bd"]
@@ -515,9 +533,9 @@ def handle_cap571i_cap571h_client_assets_eval(arguments: dict[str, Any]) -> dict
             "confirmation_sent_days_after_expiry",
         )
         if is_renewal:
-            reminder_days = req_int(arguments, "reminder_notice_days_before_expiry", min_val=0)
+            reminder_days = req_int(arguments, "reminder_notice_days_before_expiry", min_val=0, max_val=36600)
             client_objected = _req_bool_strict(arguments, "client_objected_before_expiry")
-            confirmation_days = req_int(arguments, "confirmation_sent_days_after_expiry", min_val=0)
+            confirmation_days = req_int(arguments, "confirmation_sent_days_after_expiry", min_val=0, max_val=36600)
         else:
             bad = [k for k in renewal_keys if k in arguments]
             if bad:
@@ -577,6 +595,7 @@ def handle_cap571i_cap571h_client_assets_eval(arguments: dict[str, Any]) -> dict
                 "intent_to_defraud": intent_to_defraud,
                 "all_gates_passed": compliant,
                 "deficiencies": deficiencies,
+                "statutory_note": facts["standing_authority_note"],
                 **pen,
             }
         )
@@ -589,9 +608,9 @@ def handle_cap571i_cap571h_client_assets_eval(arguments: dict[str, Any]) -> dict
             f"assessment_date must be on or after Cap. 571H commencement ({facts['cap571h_commencement_date']})."
         )
     licensed_pre = _req_bool_strict(arguments, "intermediary_licensed_before_2006_10_01")
-    repledged_cents = req_int(arguments, "aggregate_repledged_value_cents", min_val=0)
-    margin_loans_cents = req_int(arguments, "aggregate_margin_loans_cents", min_val=0)
-    cure_bd = req_int(arguments, "cure_business_days_elapsed", min_val=0)
+    repledged_cents = req_int(arguments, "aggregate_repledged_value_cents", min_val=0, max_val=1000000000000000)
+    margin_loans_cents = req_int(arguments, "aggregate_margin_loans_cents", min_val=0, max_val=1000000000000000)
+    cure_bd = req_int(arguments, "cure_business_days_elapsed", min_val=0, max_val=36600)
 
     if assessment_date < s8a_comm:
         regime_name = "pre_section_8a_no_statutory_cap"

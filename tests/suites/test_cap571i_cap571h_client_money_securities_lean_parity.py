@@ -41,10 +41,18 @@ MODE_KEYS: dict[str, tuple[str, ...]] = {
         "sfc_notice_deadline_business_days",
     ),
     "standing_authority": (
+        "authority_regime",
+        "is_professional_investor",
         "duration_calendar_days",
         "max_months_cap_applicable",
         "max_months_cap",
         "exceeds_12_month_cap",
+        "is_deemed_renewal",
+        "reminder_notice_days_before_expiry",
+        "required_reminder_days",
+        "client_objected_before_expiry",
+        "confirmation_sent_days_after_expiry",
+        "max_confirmation_days",
     ),
     "cap571h_repledging_limit": (
         "repledging_regime",
@@ -153,12 +161,123 @@ def test_cap571i_cap571h_lean_vector_parity() -> None:
             capture_output=True,
             text=True,
             check=False,
+            timeout=10,
         )
         assert proc.returncode == 0, f"{vec['id']}: rc={proc.returncode} out={proc.stdout!r} err={proc.stderr!r}"
         lean_res = json.loads(proc.stdout)
         mode = str(inp["evaluation_mode"])
         for key in (*SHARED_KEYS, *MODE_KEYS[mode]):
             assert lean_res[key] == py_res[key], f"{vec['id']}: {key} lean={lean_res[key]!r} != py={py_res[key]!r}"
+
+
+def test_cap571i_cap571h_lean_boundary_cliff_parity() -> None:
+    lean_bin = _lean_bin_or_skip()
+    cases: list[dict[str, object]] = [
+        # due_2bd=True at bd=2 (pass) vs bd=3 (fail)
+        {
+            "evaluation_mode": "cap571i_client_money",
+            "money_event_type": "receipt_segregation",
+            "event_date": "2026-06-01",
+            "action_date": "2026-06-04",
+            "business_days_elapsed": 2,
+            "settlement_or_margin_due_within_2bd": True,
+            "intent_to_defraud": False,
+        },
+        {
+            "evaluation_mode": "cap571i_client_money",
+            "money_event_type": "receipt_segregation",
+            "event_date": "2026-06-01",
+            "action_date": "2026-06-04",
+            "business_days_elapsed": 3,
+            "settlement_or_margin_due_within_2bd": True,
+            "intent_to_defraud": False,
+        },
+        # 2006-10-01 licensed_pre=False -> 140%
+        {
+            "evaluation_mode": "cap571h_repledging_limit",
+            "assessment_date": "2006-10-01",
+            "intermediary_licensed_before_2006_10_01": False,
+            "aggregate_repledged_value_cents": 14000001,
+            "aggregate_margin_loans_cents": 10000000,
+            "cure_business_days_elapsed": 1,
+            "intent_to_defraud": False,
+        },
+        # 140% - 1 / exact / + 1 cent
+        {
+            "evaluation_mode": "cap571h_repledging_limit",
+            "assessment_date": "2026-06-01",
+            "intermediary_licensed_before_2006_10_01": False,
+            "aggregate_repledged_value_cents": 13999999,
+            "aggregate_margin_loans_cents": 10000000,
+            "cure_business_days_elapsed": 0,
+            "intent_to_defraud": False,
+        },
+        {
+            "evaluation_mode": "cap571h_repledging_limit",
+            "assessment_date": "2026-06-01",
+            "intermediary_licensed_before_2006_10_01": False,
+            "aggregate_repledged_value_cents": 14000000,
+            "aggregate_margin_loans_cents": 10000000,
+            "cure_business_days_elapsed": 0,
+            "intent_to_defraud": False,
+        },
+        # 180% - 1 / + 1 cent
+        {
+            "evaluation_mode": "cap571h_repledging_limit",
+            "assessment_date": "2007-09-30",
+            "intermediary_licensed_before_2006_10_01": True,
+            "aggregate_repledged_value_cents": 17999999,
+            "aggregate_margin_loans_cents": 10000000,
+            "cure_business_days_elapsed": 0,
+            "intent_to_defraud": False,
+        },
+        {
+            "evaluation_mode": "cap571h_repledging_limit",
+            "assessment_date": "2007-09-30",
+            "intermediary_licensed_before_2006_10_01": True,
+            "aggregate_repledged_value_cents": 18000001,
+            "aggregate_margin_loans_cents": 10000000,
+            "cure_business_days_elapsed": 1,
+            "intent_to_defraud": False,
+        },
+        # Zero margin loan with positive repledged collateral (uncured + fraud)
+        {
+            "evaluation_mode": "cap571h_repledging_limit",
+            "assessment_date": "2026-06-01",
+            "intermediary_licensed_before_2006_10_01": False,
+            "aggregate_repledged_value_cents": 500,
+            "aggregate_margin_loans_cents": 0,
+            "cure_business_days_elapsed": 2,
+            "intent_to_defraud": True,
+        },
+        # PI deemed renewal still enforces 14d/7d gates
+        {
+            "evaluation_mode": "standing_authority",
+            "authority_regime": "cap571i_client_money",
+            "is_professional_investor": True,
+            "authority_start_date": "2026-01-01",
+            "authority_expiry_date": "2028-01-01",
+            "is_deemed_renewal": True,
+            "reminder_notice_days_before_expiry": 13,
+            "client_objected_before_expiry": False,
+            "confirmation_sent_days_after_expiry": 8,
+            "intent_to_defraud": False,
+        },
+    ]
+    for idx, inp in enumerate(cases):
+        py_res = execute_tool(TOOL_NAME, inp)
+        proc = subprocess.run(
+            [str(lean_bin), *_to_cli_args(inp)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+        assert proc.returncode == 0, f"case {idx}: rc={proc.returncode} out={proc.stdout!r} err={proc.stderr!r}"
+        lean_res = json.loads(proc.stdout)
+        mode = str(inp["evaluation_mode"])
+        for key in (*SHARED_KEYS, *MODE_KEYS[mode]):
+            assert lean_res[key] == py_res[key], f"case {idx}: {key} lean={lean_res[key]!r} != py={py_res[key]!r}"
 
 
 def test_cap571i_cap571h_lean_strict_cli_rejects_bad_inputs() -> None:
@@ -220,9 +339,30 @@ def test_cap571i_cap571h_lean_strict_cli_rejects_bad_inputs() -> None:
             "0",
             "false",
         ],
+        # business_days_elapsed > calendar days (cap571i_client_money)
+        [
+            "cap571i-cap571h",
+            "cap571i_client_money",
+            "receipt_segregation",
+            "2026-06-01",
+            "2026-06-02",
+            "2",
+            "false",
+            "false",
+        ],
+        # business_days_elapsed > calendar days (cap571h_safe_custody)
+        [
+            "cap571i-cap571h",
+            "cap571h_safe_custody",
+            "2026-06-01",
+            "2026-06-02",
+            "true",
+            "2",
+            "false",
+        ],
     ]
     for args in bad_args:
-        proc = subprocess.run([str(lean_bin), *args], capture_output=True, text=True, check=False)
+        proc = subprocess.run([str(lean_bin), *args], capture_output=True, text=True, check=False, timeout=10)
         assert proc.returncode != 0, f"Expected failure for {args}, got {proc.stdout!r}"
         payload = json.loads(proc.stdout)
         assert payload["ok"] is False
