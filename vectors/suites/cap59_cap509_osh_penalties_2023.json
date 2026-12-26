@@ -3,13 +3,14 @@
     {
       "id": "cap59_osh_synth_01_post2023_employer_gd_indictment",
       "source_type": "clean_room_synthetic",
-      "summary": "A 2023-04-28 Cap. 59 employer general duty offence prosecuted on indictment carries HK$10M fine, 24m imprisonment, mandatory turnover consideration, and no summary time bar.",
+      "summary": "A 2023-04-28 non-wilful Cap. 59 s. 6A(3) employer general duty offence prosecuted on indictment carries HK$10M fine only (0m imprisonment), mandatory turnover consideration, and no summary time bar.",
       "tool": "hk_cap59_osh_penalties_eval",
       "input": {
         "ordinance": "cap59_fiuo",
         "offence_category": "employer_general_duty",
         "offence_date": "2023-04-28",
         "prosecution_mode": "indictment",
+        "wilful_or_reckless": false,
         "prosecution_commenced_date": "2026-06-01"
       },
       "expect": {
@@ -19,7 +20,7 @@
         "indictment_available": true,
         "indictment_downgraded": false,
         "max_fine_cents": 1000000000,
-        "max_imprisonment_months": 24,
+        "max_imprisonment_months": 0,
         "turnover_consideration_required": true,
         "summary_limitation_months": 9,
         "summary_prosecution_deadline": "2024-01-28",
@@ -125,7 +126,7 @@
     {
       "id": "cap59_osh_synth_06_employee_gd_pre_vs_post_2023",
       "source_type": "clean_room_synthetic",
-      "summary": "A pre-2023 Cap. 59 employee general duty breach is summary only with HK$50k max fine.",
+      "summary": "A pre-2023 non-wilful Cap. 59 s. 6B(2) employee general duty breach is summary only with Level 4 HK$25k max fine.",
       "tool": "hk_cap59_osh_penalties_eval",
       "input": {
         "ordinance": "cap59_fiuo",
@@ -140,7 +141,7 @@
         "indictment_available": false,
         "indictment_downgraded": true,
         "effective_mode": "summary",
-        "max_fine_cents": 5000000,
+        "max_fine_cents": 2500000,
         "max_imprisonment_months": 0,
         "verification_tier": "tier3_lean4_proved"
       }
@@ -318,6 +319,50 @@
         "cap282_days_remaining": 0,
         "cap282_days_overdue": 0,
         "cap282_max_fine_cents": 5000000,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap59_osh_synth_15_post2023_employer_gd_indictment_wilful",
+      "source_type": "clean_room_synthetic",
+      "summary": "A post-2023-04-28 wilful Cap. 509 s. 6(4) employer general duty offence prosecuted on indictment carries HK$10M fine, 24m imprisonment, and mandatory turnover consideration.",
+      "tool": "hk_cap59_osh_penalties_eval",
+      "input": {
+        "ordinance": "cap509_osho",
+        "offence_category": "employer_general_duty",
+        "offence_date": "2024-06-15",
+        "prosecution_mode": "indictment",
+        "wilful_or_reckless": true
+      },
+      "expect": {
+        "regime_applied": "post_2023_overhaul_regime",
+        "statutory_citation": "Cap. 509 s. 6(3)-(4)",
+        "effective_mode": "indictment",
+        "max_fine_cents": 1000000000,
+        "max_imprisonment_months": 24,
+        "turnover_consideration_required": true,
+        "summary_time_bar_applies": false,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap59_osh_synth_16_pre2023_cap59_employee_gd_wilful",
+      "source_type": "clean_room_synthetic",
+      "summary": "A pre-2023 wilful Cap. 59 s. 6B(3) employee general duty breach carried Level 5 HK$50k fine and 6m imprisonment.",
+      "tool": "hk_cap59_osh_penalties_eval",
+      "input": {
+        "ordinance": "cap59_fiuo",
+        "offence_category": "employee_general_duty",
+        "offence_date": "2022-12-01",
+        "prosecution_mode": "summary",
+        "wilful_or_reckless": true
+      },
+      "expect": {
+        "regime_applied": "pre_2023_legacy_regime",
+        "statutory_citation": "Cap. 59 s. 6B(2)-(3)",
+        "effective_mode": "summary",
+        "max_fine_cents": 5000000,
+        "max_imprisonment_months": 6,
         "verification_tier": "tier3_lean4_proved"
       }
     }

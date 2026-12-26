@@ -42,7 +42,7 @@ CAP59_OSH_LEAN_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap59.OshPenalties2023.osh_summary_limitation_months_by_regime",
     "HKRules.Rules.Cap59.OshPenalties2023.osh_pre2023_indictment_unavailable_and_downgraded",
     "HKRules.Rules.Cap59.OshPenalties2023.osh_indictment_effective_iff_post2023_employer_gd",
-    "HKRules.Rules.Cap59.OshPenalties2023.osh_post2023_employer_gd_indictment_10m_24m_turnover",
+    "HKRules.Rules.Cap59.OshPenalties2023.osh_post2023_employer_gd_indictment_10m_turnover_wilful_24m",
     "HKRules.Rules.Cap59.OshPenalties2023.osh_post2023_employer_gd_summary_3m",
     "HKRules.Rules.Cap59.OshPenalties2023.osh_pre2023_employer_gd_cap59_vs_cap509_distinction",
     "HKRules.Rules.Cap59.OshPenalties2023.osh_employee_gd_summary_only_and_fine_jump",
@@ -75,9 +75,10 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Hong Kong Cap. 59 FIUO & Cap. 509 OSH 2023 Penalty Overhaul evaluator (Ord. No. 5 of 2023, "
             "effective 2023-04-28, no retrospective effect). Computes pre- vs post-2023-04-28 maximum fines "
-            "(integer HK cents) and imprisonment months for employer general duty (HK$10M/24m indictable with "
-            "mandatory turnover consideration vs HK$3M summary; pre-2023 HK$500k Cap. 59 / HK$200k Cap. 509), "
-            "employee general duty (HK$150k vs HK$50k), improvement notices (HK$400k vs HK$200k, 12m), and "
+            "(integer HK cents) and imprisonment months for employer general duty (HK$10M indictable with "
+            "0m non-wilful / 24m wilful and mandatory turnover consideration vs HK$3M summary; pre-2023 "
+            "HK$500k Cap. 59 / HK$200k Cap. 509), employee general duty (HK$150k vs pre-2023 HK$25k non-wilful "
+            "/ HK$50k wilful Cap. 59, HK$50k Cap. 509), improvement notices (HK$400k vs HK$200k, 12m), and "
             "suspension notices (HK$1M + HK$100k/day vs HK$500k + HK$50k/day, 12m); evaluates the 9-month "
             "summary prosecution limitation bar (vs 6 months pre-2023); and checks Cap. 282 s. 15 accident "
             "reporting deadlines (7d fatal / 14d non-fatal, Form 2 vs Form 2B, Level 5 HK$50k penalty)."
@@ -242,7 +243,11 @@ def handle_hk_cap59_osh_penalties_eval(arguments: dict[str, Any]) -> dict[str, A
     if offence_category == "employer_general_duty":
         if effective_mode == "indictment":
             max_fine_cents = int(row["indictment_max_fine_cents"])
-            max_imprisonment_months = int(row["indictment_imprisonment_months"])
+            max_imprisonment_months = (
+                int(row["indictment_wilful_imprisonment_months"])
+                if wilful_or_reckless
+                else int(row["indictment_non_wilful_imprisonment_months"])
+            )
             turnover_required = bool(row["indictment_turnover_consideration_required"])
         else:
             if is_post_2023:
@@ -257,7 +262,16 @@ def handle_hk_cap59_osh_penalties_eval(arguments: dict[str, Any]) -> dict[str, A
                 else int(row["summary_non_wilful_imprisonment_months"])
             )
     elif offence_category == "employee_general_duty":
-        max_fine_cents = int(row["summary_max_fine_cents"])
+        if is_post_2023:
+            max_fine_cents = int(row["summary_max_fine_cents"])
+        elif ordinance == "cap59_fiuo":
+            max_fine_cents = (
+                int(row["cap59_fiuo_wilful_summary_max_fine_cents"])
+                if wilful_or_reckless
+                else int(row["cap59_fiuo_non_wilful_summary_max_fine_cents"])
+            )
+        else:
+            max_fine_cents = int(row["cap509_osho_summary_max_fine_cents"])
         max_imprisonment_months = (
             int(row["summary_wilful_imprisonment_months"])
             if wilful_or_reckless
@@ -345,6 +359,11 @@ def handle_hk_cap59_osh_penalties_eval(arguments: dict[str, Any]) -> dict[str, A
             "On conviction on indictment, the court must order disclosure of and consider the convicted "
             "entity's Hong Kong business turnover and financial information when assessing the fine "
             "(Cap. 59 ss. 20-21; equivalent Cap. 509 turnover provision)."
+        )
+    if ordinance == "cap59_fiuo" and offence_category in ("improvement_notice", "suspension_notice"):
+        notes.append(
+            "Cap. 509 ss. 9-10 improvement and suspension notices apply to industrial undertakings "
+            "regulated under Cap. 59 as well as Cap. 509 workplaces."
         )
     if offence_category == "suspension_notice" and continuing_breach_days > 0:
         notes.append(
