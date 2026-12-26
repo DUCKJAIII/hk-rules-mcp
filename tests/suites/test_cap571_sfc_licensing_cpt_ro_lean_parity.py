@@ -54,6 +54,7 @@ def _b(v: bool) -> str:
 
 
 def _payload_to_cli_args(payload: dict[str, Any]) -> list[str]:
+    grp = payload.get("cpt_competence_group_count")
     return [
         "cap571-licensing-cpt-ro",
         payload["evaluation_date"],
@@ -69,6 +70,7 @@ def _payload_to_cli_args(payload: dict[str, Any]) -> list[str]:
         str(payload.get("proposed_penalty_cents", 0)),
         payload.get("individual_role", "none"),
         str(payload.get("licensed_ra_count", 1)),
+        "-" if grp is None else str(grp),
         _b(bool(payload.get("is_new_joiner", False))),
         str(payload.get("cpt_total_hours_tenths", 0)),
         str(payload.get("cpt_directly_relevant_hours_tenths", 0)),
@@ -90,7 +92,7 @@ def _run_lean(lean_bin: Path, payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def test_theorem_kinds_all_general_property() -> None:
-    assert len(CAP571_LICENSING_LEAN_THEOREMS) == 18
+    assert len(CAP571_LICENSING_LEAN_THEOREMS) == 19
     for thm in CAP571_LICENSING_LEAN_THEOREMS:
         assert LEAN_THEOREM_KINDS.get(thm) == GENERAL_PROPERTY, f"Theorem {thm} not general_property"
 
@@ -106,10 +108,12 @@ def test_vectors_match_lean_exactly(lean_bin: Path) -> None:
 
 def test_differential_sweeps_match_lean(lean_bin: Path) -> None:
     cases: list[dict[str, Any]] = [
-        {"evaluation_date": "2003-03-31", "regulated_activity_type": 1, "entity_type": "licensed_corporation"},
+        {"evaluation_date": "2003-03-31", "regulated_activity_type": 1, "entity_type": "licensed_corporation", "proposed_penalty_cents": 2_000_000_000},
         {"evaluation_date": "2003-04-01", "regulated_activity_type": 9, "entity_type": "licensed_corporation", "ro_count": 2, "executive_director_ro_count": 1, "hk_resident_ro_count": 1},
         {"evaluation_date": "2011-06-01", "regulated_activity_type": 10, "entity_type": "registered_institution", "has_sfc_licence_or_registration": False},
         {"evaluation_date": "2021-12-31", "regulated_activity_type": 1, "entity_type": "licensed_corporation", "ro_count": 2, "executive_director_ro_count": 1, "hk_resident_ro_count": 1, "individual_role": "responsible_officer", "licensed_ra_count": 3, "cpt_total_hours_tenths": 150},
+        {"evaluation_date": "2021-12-31", "regulated_activity_type": 1, "entity_type": "licensed_corporation", "ro_count": 2, "executive_director_ro_count": 1, "hk_resident_ro_count": 1, "individual_role": "licensed_representative", "licensed_ra_count": 2, "cpt_competence_group_count": 1, "cpt_total_hours_tenths": 50},
+        {"evaluation_date": "2021-12-31", "regulated_activity_type": 7, "entity_type": "licensed_corporation", "ro_count": 2, "executive_director_ro_count": 1, "hk_resident_ro_count": 1, "individual_role": "licensed_representative", "cpt_total_hours_tenths": 0},
         {"evaluation_date": "2022-01-01", "regulated_activity_type": 1, "entity_type": "licensed_corporation", "ro_count": 2, "executive_director_ro_count": 1, "hk_resident_ro_count": 1, "individual_role": "responsible_officer", "is_new_joiner": True, "cpt_total_hours_tenths": 120, "cpt_directly_relevant_hours_tenths": 50, "cpt_ethics_hours_tenths": 20, "cpt_regulatory_compliance_hours_tenths": 20},
         {"evaluation_date": "2024-10-02", "regulated_activity_type": 13, "entity_type": "licensed_corporation", "ro_count": 2, "executive_director_ro_count": 1, "hk_resident_ro_count": 1, "profit_gained_or_loss_avoided_cents": 333_333_334, "proposed_penalty_cents": 1_000_000_003},
         {"evaluation_date": "2026-06-01", "regulated_activity_type": 2, "entity_type": "licensed_corporation", "has_sfc_licence_or_registration": False, "active_marketing_from_outside_hk": True, "ro_count": 1, "executive_director_ro_count": 0, "unapproved_executive_director_count": 1, "hk_resident_ro_count": 0, "individual_role": "licensed_representative", "is_new_joiner": True, "cpt_total_hours_tenths": 80, "cpt_directly_relevant_hours_tenths": 40, "cpt_ethics_hours_tenths": 10, "cpt_regulatory_compliance_hours_tenths": 10},
@@ -124,14 +128,15 @@ def test_differential_sweeps_match_lean(lean_bin: Path) -> None:
 @pytest.mark.parametrize(
     "bad_args",
     [
-        [" 2026-06-01", "1", "licensed_corporation", "true", "false", "2", "1", "0", "1", "0", "0", "none", "1", "false", "0", "0", "0", "0"],
-        ["2026-06-01 ", "1", "licensed_corporation", "true", "false", "2", "1", "0", "1", "0", "0", "none", "1", "false", "0", "0", "0", "0"],
-        ["2026-06-01\u00a0", "1", "licensed_corporation", "true", "false", "2", "1", "0", "1", "0", "0", "none", "1", "false", "0", "0", "0", "0"],
-        ["2026-02-30", "1", "licensed_corporation", "true", "false", "2", "1", "0", "1", "0", "0", "none", "1", "false", "0", "0", "0", "0"],
-        ["2026-06-01", "01", "licensed_corporation", "true", "false", "2", "1", "0", "1", "0", "0", "none", "1", "false", "0", "0", "0", "0"],
-        ["2026-06-01", "1", "licensed_corporation", "true", "false", "00", "0", "0", "0", "0", "0", "none", "1", "false", "0", "0", "0", "0"],
-        ["2026-06-01", "1", "licensed_corporation", "true", "false", "02", "1", "0", "1", "0", "0", "none", "1", "false", "0", "0", "0", "0"],
-        ["2026-06-01", "1", "licensed_corporation", "true", "false", "1", "2", "0", "1", "0", "0", "none", "1", "false", "0", "0", "0", "0"],
+        [" 2026-06-01", "1", "licensed_corporation", "true", "false", "2", "1", "0", "1", "0", "0", "none", "1", "-", "false", "0", "0", "0", "0"],
+        ["2026-06-01 ", "1", "licensed_corporation", "true", "false", "2", "1", "0", "1", "0", "0", "none", "1", "-", "false", "0", "0", "0", "0"],
+        ["2026-06-01\u00a0", "1", "licensed_corporation", "true", "false", "2", "1", "0", "1", "0", "0", "none", "1", "-", "false", "0", "0", "0", "0"],
+        ["2026-02-30", "1", "licensed_corporation", "true", "false", "2", "1", "0", "1", "0", "0", "none", "1", "-", "false", "0", "0", "0", "0"],
+        ["2026-06-01", "01", "licensed_corporation", "true", "false", "2", "1", "0", "1", "0", "0", "none", "1", "-", "false", "0", "0", "0", "0"],
+        ["2026-06-01", "1", "licensed_corporation", "true", "false", "00", "0", "0", "0", "0", "0", "none", "1", "-", "false", "0", "0", "0", "0"],
+        ["2026-06-01", "1", "licensed_corporation", "true", "false", "02", "1", "0", "1", "0", "0", "none", "1", "-", "false", "0", "0", "0", "0"],
+        ["2026-06-01", "1", "licensed_corporation", "true", "false", "2", "1", "0", "1", "0", "0", "none", "1", "01", "false", "0", "0", "0", "0"],
+        ["2026-06-01", "1", "licensed_corporation", "true", "false", "1", "2", "0", "1", "0", "0", "none", "1", "-", "false", "0", "0", "0", "0"],
     ],
 )
 def test_lean_cli_rejects_whitespace_and_leading_zeros(lean_bin: Path, bad_args: list[str]) -> None:

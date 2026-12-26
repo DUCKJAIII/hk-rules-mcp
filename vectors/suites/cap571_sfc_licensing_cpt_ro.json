@@ -273,9 +273,9 @@
       }
     },
     {
-      "id": "cap571_lic_synth_12_cpt_pre_2022_per_ra",
+      "id": "cap571_lic_synth_12_cpt_pre_2022_competence_group_pooled",
       "source_type": "clean_room_synthetic",
-      "summary": "On 2021-12-31 (pre-2022 CPT regime), an LR licensed for 3 RAs requires 15.0 CPT hours (5h x 3 RAs).",
+      "summary": "On 2021-12-31 (pre-2022 CPT regime), an LR holding RA 1 and RA 4 in 1 shared competence group requires 5.0 CPT hours, not 10.0 hours.",
       "tool": "hk_cap571_licensing_cpt_ro_eval",
       "input": {
         "evaluation_date": "2021-12-31",
@@ -286,19 +286,20 @@
         "executive_director_ro_count": 1,
         "hk_resident_ro_count": 1,
         "individual_role": "licensed_representative",
-        "licensed_ra_count": 3,
-        "cpt_total_hours_tenths": 140
+        "licensed_ra_count": 2,
+        "cpt_competence_group_count": 1,
+        "cpt_total_hours_tenths": 50
       },
       "expect": {
-        "cpt_regime": "pre_2022_per_ra",
-        "cpt_required_total_tenths": 150,
+        "cpt_regime": "pre_2022_per_competence_group",
+        "cpt_effective_competence_groups": 1,
+        "cpt_group_count_inferred": false,
+        "cpt_required_total_tenths": 50,
         "cpt_required_ethics_or_compliance_tenths": 0,
-        "cpt_total_shortfall_tenths": 10,
-        "cpt_compliant": false,
-        "overall_compliant": false,
-        "non_compliance_reasons": [
-          "cpt_total_hours_shortfall"
-        ]
+        "cpt_total_shortfall_tenths": 0,
+        "cpt_compliant": true,
+        "overall_compliant": true,
+        "verification_tier": "tier3_lean4_proved"
       }
     },
     {
@@ -414,6 +415,82 @@
         "non_compliance_reasons": [
           "sfc_policy_missing_hk_resident_ro"
         ]
+      }
+    },
+    {
+      "id": "cap571_lic_synth_17_cpt_pre_2022_type7_excluded",
+      "source_type": "clean_room_synthetic",
+      "summary": "On 2021-12-31, Type 7 automated trading services is excluded from the pre-2022 5h/competence-group CPT minimum.",
+      "tool": "hk_cap571_licensing_cpt_ro_eval",
+      "input": {
+        "evaluation_date": "2021-12-31",
+        "regulated_activity_type": 7,
+        "entity_type": "licensed_corporation",
+        "has_sfc_licence_or_registration": true,
+        "ro_count": 2,
+        "executive_director_ro_count": 1,
+        "hk_resident_ro_count": 1,
+        "individual_role": "licensed_representative",
+        "licensed_ra_count": 1,
+        "cpt_total_hours_tenths": 0
+      },
+      "expect": {
+        "cpt_regime": "pre_2022_type7_excluded",
+        "cpt_effective_competence_groups": 0,
+        "cpt_group_count_inferred": false,
+        "cpt_required_total_tenths": 0,
+        "cpt_compliant": true,
+        "overall_compliant": true,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap571_lic_synth_18_cpt_pre_2022_inferred_tier1_stepdown",
+      "source_type": "clean_room_synthetic",
+      "summary": "On 2021-12-31, omitting cpt_competence_group_count with licensed_ra_count=3 infers 3 groups and steps down to tier1_official_vectors with a warning.",
+      "tool": "hk_cap571_licensing_cpt_ro_eval",
+      "input": {
+        "evaluation_date": "2021-12-31",
+        "regulated_activity_type": 1,
+        "entity_type": "licensed_corporation",
+        "has_sfc_licence_or_registration": true,
+        "ro_count": 2,
+        "executive_director_ro_count": 1,
+        "hk_resident_ro_count": 1,
+        "individual_role": "licensed_representative",
+        "licensed_ra_count": 3,
+        "cpt_total_hours_tenths": 140
+      },
+      "expect": {
+        "cpt_regime": "pre_2022_per_competence_group",
+        "cpt_effective_competence_groups": 3,
+        "cpt_group_count_inferred": true,
+        "cpt_required_total_tenths": 150,
+        "cpt_total_shortfall_tenths": 10,
+        "cpt_compliant": false,
+        "verification_tier": "tier1_official_vectors"
+      }
+    },
+    {
+      "id": "cap571_lic_synth_19_s194_skipped_for_uncommenced_ra",
+      "source_type": "clean_room_synthetic",
+      "summary": "Uncommenced Type 11 skips the s. 194(2) penalty excess breach gate while still reporting the reference ceiling.",
+      "tool": "hk_cap571_licensing_cpt_ro_eval",
+      "input": {
+        "evaluation_date": "2026-12-26",
+        "regulated_activity_type": 11,
+        "entity_type": "licensed_corporation",
+        "has_sfc_licence_or_registration": false,
+        "proposed_penalty_cents": 2000000000
+      },
+      "expect": {
+        "ra_status": "not_yet_commenced",
+        "penalty_gate_applicable": false,
+        "statutory_penalty_ceiling_cents": 1000000000,
+        "penalty_within_statutory_cap": true,
+        "penalty_excess_cents": 0,
+        "overall_compliant": true,
+        "non_compliance_reasons": []
       }
     }
   ]

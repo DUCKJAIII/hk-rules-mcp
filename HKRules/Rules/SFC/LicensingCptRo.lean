@@ -6,7 +6,8 @@
   Responsible Officer requirements (>=2 ROs, >=1 ED, zero unapproved EDs,
   >=1 HK-resident RO policy), s. 194(2)/s. 196(2) pecuniary penalty ceiling
   max(HK$10M, 3x profit gained or loss avoided), and non-statutory SFC CPT
-  hours (eff. 2022-01-01: 10h LR / 12h RO vs pre-2022 5h/RA).
+  hours (pre-2022 5h/competence-group excl. Type 7 vs post-2022 eff. 2022-01-01:
+  10h LR / 12h RO).
 
   Every exported theorem is universally quantified over `evalCore` (or its
   exact helper definitions), the function called by `hk-rules cap571-licensing-cpt-ro`.
@@ -37,6 +38,7 @@ def maxRaCount : Nat := 13
 def maxRoCount : Nat := 500
 def maxAmountCents : Nat := 100000000000000
 def maxCptHoursTenths : Nat := 10000
+def pre2022ExcludedRaType : Nat := 7
 
 def minRosPerRa : Nat := 2
 def minEdRosPerRa : Nat := 1
@@ -51,7 +53,11 @@ def cptMinDirectTenths : Nat := 50
 def cptMinEthicsOrCompTenths : Nat := 20
 def cptRoAdditionalRegCompTenths : Nat := 20
 def cptNewJoinerEthicsTenths : Nat := 20
-def cptPre2022PerRaTenths : Nat := 50
+def cptPre2022PerGroupTenths : Nat := 50
+
+def cptGroupWarningText : String :=
+  "Pre-2022 CPT applied per competence group (excluding Type 7), not per RA; " ++
+  "pass cpt_competence_group_count explicitly for Tier 3 exactness."
 
 /-! ## Types -/
 
@@ -100,6 +106,7 @@ structure EvalInput where
   proposedPenaltyCents : Nat
   individualRole : IndividualRole
   licensedRaCount : Nat
+  cptCompetenceGroupCount : Option Nat
   isNewJoiner : Bool
   cptTotalHoursTenths : Nat
   cptDirectlyRelevantHoursTenths : Nat
@@ -130,6 +137,7 @@ structure EvalResult where
   roStatutoryS125Compliant : Bool
   roAllGatesCompliant : Bool
   penaltyProvision : String
+  penaltyGateApplicable : Bool
   profitGainedOrLossAvoidedCents : Nat
   threeTimesProfitLossCents : Nat
   statutoryPenaltyCeilingCents : Nat
@@ -139,6 +147,10 @@ structure EvalResult where
   penaltyExcessCents : Nat
   individualRole : IndividualRole
   licensedRaCount : Nat
+  cptCompetenceGroupCount : Option Nat
+  cptEffectiveCompetenceGroups : Nat
+  cptGroupCountInferred : Bool
+  cptCompetenceGroupWarning : Option String
   isNewJoiner : Bool
   cptRegime : String
   cptRequiredTotalTenths : Nat
@@ -154,6 +166,7 @@ structure EvalResult where
   cptCompliant : Bool
   overallCompliant : Bool
   nonComplianceReasons : List String
+  verificationTier : VerificationTier
   deriving Repr, DecidableEq
 
 /-! ## Evaluator Core -/
@@ -171,7 +184,7 @@ def isRaCommenced (evalDate : YMD) (raType : Nat) : Bool :=
 
 def buildReasons
     (entityType : EntityType)
-    (s114Breach s115Caught roGateApp roOk edOk unappOk hkOk penWithin : Bool)
+    (s114Breach s115Caught roGateApp roOk edOk unappOk hkOk penGateApp penWithin : Bool)
     (cptTotSf cptDirSf cptEcSf cptRoSf cptNjSf : Nat) : List String :=
   (if s114Breach then ["s114_unlicensed_regulated_activity"] else []) ++
   (if s115Caught then ["s115_active_marketing_without_licence"] else []) ++
@@ -179,7 +192,7 @@ def buildReasons
   (if roGateApp && !edOk then ["s125_missing_executive_director_ro"] else []) ++
   (if roGateApp && !unappOk then ["s125_unapproved_executive_director"] else []) ++
   (if roGateApp && !hkOk then ["sfc_policy_missing_hk_resident_ro"] else []) ++
-  (if !penWithin then
+  (if penGateApp && !penWithin then
     [if entityType == .registeredInstitution
      then "s196_penalty_exceeds_statutory_ceiling"
      else "s194_penalty_exceeds_statutory_ceiling"]
@@ -223,19 +236,28 @@ def evalCore (inp : EvalInput) : EvalResult :=
   let limb :=
     if threeX > s194FixedCeilingCents then "three_times_profit_or_loss_avoided"
     else "fixed_hkd_10m_floor"
-  let penWithin := decide (inp.proposedPenaltyCents ≤ ceiling)
-  let penExcess := inp.proposedPenaltyCents - ceiling
+  let penGateApp := raCommenced
+  let penWithin := if penGateApp then decide (inp.proposedPenaltyCents ≤ ceiling) else true
+  let penExcess := if penGateApp then inp.proposedPenaltyCents - ceiling else 0
 
   let isPost2022 := decide (cpt2022Cutoff.toKey ≤ inp.evaluationDate.toKey)
   let isRo := inp.individualRole == .responsibleOfficer
-  let (cptRegime, reqTot, reqDir, reqEc, reqRoReg, reqNjEth, totSf, dirSf, ecSf, roRegSf, njEthSf) :=
+  let (cptRegime, effGroups, grpInferred, reqTot, reqDir, reqEc, reqRoReg, reqNjEth, totSf, dirSf, ecSf, roRegSf, njEthSf) :=
     match inp.individualRole with
     | .none =>
-      ("not_applicable", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+      ("not_applicable", 0, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     | _ =>
       if !isPost2022 then
-        let rt := cptPre2022PerRaTenths * inp.licensedRaCount
-        ("pre_2022_per_ra", rt, 0, 0, 0, 0, rt - inp.cptTotalHoursTenths, 0, 0, 0, 0)
+        let (reg, eg, inf) :=
+          match inp.cptCompetenceGroupCount with
+          | some g => ("pre_2022_per_competence_group", g, false)
+          | Option.none =>
+            if inp.regulatedActivityType == pre2022ExcludedRaType then
+              ("pre_2022_type7_excluded", 0, false)
+            else
+              ("pre_2022_per_competence_group", inp.licensedRaCount, decide (inp.licensedRaCount > 1))
+        let rt := cptPre2022PerGroupTenths * eg
+        (reg, eg, inf, rt, 0, 0, 0, 0, rt - inp.cptTotalHoursTenths, 0, 0, 0, 0)
       else
         let rt := if isRo then cptRoTotalTenths else cptLrTotalTenths
         let rd := cptMinDirectTenths
@@ -245,7 +267,7 @@ def evalCore (inp : EvalInput) : EvalResult :=
         let rr := if isRo then cptRoAdditionalRegCompTenths else 0
         let rn := if inp.isNewJoiner then cptNewJoinerEthicsTenths else 0
         let combinedEc := inp.cptEthicsHoursTenths + inp.cptRegulatoryComplianceHoursTenths
-        ("post_2022_flat_hours", rt, rd, re, rr, rn,
+        ("post_2022_flat_hours", 0, false, rt, rd, re, rr, rn,
           rt - inp.cptTotalHoursTenths,
           rd - inp.cptDirectlyRelevantHoursTenths,
           re - combinedEc,
@@ -253,9 +275,11 @@ def evalCore (inp : EvalInput) : EvalResult :=
           rn - inp.cptEthicsHoursTenths)
   let cptOk :=
     totSf == 0 && dirSf == 0 && ecSf == 0 && roRegSf == 0 && njEthSf == 0
+  let tier := if grpInferred then VerificationTier.tier1OfficialVectors else VerificationTier.tier3Lean4Proved
+  let grpWarn := if grpInferred then some cptGroupWarningText else Option.none
 
   let reasons := buildReasons
-    inp.entityType s114Breach s115Caught roGateApp roOk edOk unappOk hkOk penWithin
+    inp.entityType s114Breach s115Caught roGateApp roOk edOk unappOk hkOk penGateApp penWithin
     totSf dirSf ecSf roRegSf njEthSf
   let overallOk := reasons.isEmpty
   {
@@ -281,6 +305,7 @@ def evalCore (inp : EvalInput) : EvalResult :=
     roStatutoryS125Compliant := roStatOk
     roAllGatesCompliant := roAllOk
     penaltyProvision := penProv
+    penaltyGateApplicable := penGateApp
     profitGainedOrLossAvoidedCents := inp.profitGainedOrLossAvoidedCents
     threeTimesProfitLossCents := threeX
     statutoryPenaltyCeilingCents := ceiling
@@ -290,6 +315,10 @@ def evalCore (inp : EvalInput) : EvalResult :=
     penaltyExcessCents := penExcess
     individualRole := inp.individualRole
     licensedRaCount := inp.licensedRaCount
+    cptCompetenceGroupCount := inp.cptCompetenceGroupCount
+    cptEffectiveCompetenceGroups := effGroups
+    cptGroupCountInferred := grpInferred
+    cptCompetenceGroupWarning := grpWarn
     isNewJoiner := inp.isNewJoiner
     cptRegime := cptRegime
     cptRequiredTotalTenths := reqTot
@@ -305,9 +334,10 @@ def evalCore (inp : EvalInput) : EvalResult :=
     cptCompliant := cptOk
     overallCompliant := overallOk
     nonComplianceReasons := reasons
+    verificationTier := tier
   }
 
-/-! ## Universal General-Property Theorems (18) -/
+/-! ## Universal General-Property Theorems (19) -/
 
 theorem ra_1_to_9_commenced_from_2003 (d : YMD) (ra : Nat)
     (h1 : 1 ≤ ra) (h9 : ra ≤ 9) (hd : partVBaseCutoff.toKey ≤ d.toKey) :
@@ -412,25 +442,60 @@ theorem s194_ceiling_monotone_in_profit_loss (inp1 inp2 : EvalInput)
   simp [evalCore, s194Multiplier]
   omega
 
-theorem s194_excess_conservation (inp : EvalInput) :
+theorem s194_penalty_exempt_when_uncommenced (inp : EvalInput)
+    (hUncomm : isRaCommenced inp.evaluationDate inp.regulatedActivityType = false) :
+    (evalCore inp).penaltyGateApplicable = false ∧
+      (evalCore inp).penaltyWithinStatutoryCap = true ∧
+      (evalCore inp).penaltyExcessCents = 0 := by
+  simp [evalCore, hUncomm]
+
+theorem s194_excess_conservation (inp : EvalInput)
+    (hComm : isRaCommenced inp.evaluationDate inp.regulatedActivityType = true) :
     (evalCore inp).penaltyExcessCents +
       min inp.proposedPenaltyCents (evalCore inp).statutoryPenaltyCeilingCents =
         inp.proposedPenaltyCents := by
-  simp only [evalCore]
+  simp only [evalCore, hComm, ↓reduceIte]
   omega
 
-theorem cpt_pre_2022_scales_linearly_by_ra_count (inp : EvalInput)
+theorem cpt_pre_2022_per_competence_group_and_type7_excluded (inp : EvalInput)
     (hRole : inp.individualRole ≠ .none)
     (hPre : inp.evaluationDate.toKey < cpt2022Cutoff.toKey) :
-    (evalCore inp).cptRegime = "pre_2022_per_ra" ∧
-      (evalCore inp).cptRequiredTotalTenths = cptPre2022PerRaTenths * inp.licensedRaCount ∧
-      (evalCore inp).cptRequiredEthicsOrComplianceTenths = 0 ∧
-      (evalCore inp).cptRequiredRoRegulatoryComplianceTenths = 0 := by
+    (∀ g, inp.cptCompetenceGroupCount = some g →
+      (evalCore inp).cptRegime = "pre_2022_per_competence_group" ∧
+        (evalCore inp).cptEffectiveCompetenceGroups = g ∧
+        (evalCore inp).cptRequiredTotalTenths = cptPre2022PerGroupTenths * g ∧
+        (evalCore inp).cptGroupCountInferred = false ∧
+        (evalCore inp).verificationTier = VerificationTier.tier3Lean4Proved) ∧
+    (inp.cptCompetenceGroupCount = none → inp.regulatedActivityType = pre2022ExcludedRaType →
+      (evalCore inp).cptRegime = "pre_2022_type7_excluded" ∧
+        (evalCore inp).cptEffectiveCompetenceGroups = 0 ∧
+        (evalCore inp).cptRequiredTotalTenths = 0 ∧
+        (evalCore inp).cptGroupCountInferred = false ∧
+        (evalCore inp).verificationTier = VerificationTier.tier3Lean4Proved) ∧
+    (inp.cptCompetenceGroupCount = none → inp.regulatedActivityType ≠ pre2022ExcludedRaType →
+      inp.licensedRaCount > 1 →
+      (evalCore inp).cptRegime = "pre_2022_per_competence_group" ∧
+        (evalCore inp).cptEffectiveCompetenceGroups = inp.licensedRaCount ∧
+        (evalCore inp).cptRequiredTotalTenths = cptPre2022PerGroupTenths * inp.licensedRaCount ∧
+        (evalCore inp).cptGroupCountInferred = true ∧
+        (evalCore inp).verificationTier = VerificationTier.tier1OfficialVectors) := by
   have hNotPost : ¬(cpt2022Cutoff.toKey ≤ inp.evaluationDate.toKey) := by omega
-  cases hr : inp.individualRole with
-  | none => exact absurd hr hRole
-  | licensedRepresentative => simp [evalCore, hr, hNotPost]
-  | responsibleOfficer => simp [evalCore, hr, hNotPost]
+  refine ⟨?_, ?_, ?_⟩
+  · intro g hg
+    cases hr : inp.individualRole with
+    | none => exact absurd hr hRole
+    | licensedRepresentative => simp [evalCore, hr, hNotPost, hg]
+    | responsibleOfficer => simp [evalCore, hr, hNotPost, hg]
+  · intro hNone hRa7
+    cases hr : inp.individualRole with
+    | none => exact absurd hr hRole
+    | licensedRepresentative => simp [evalCore, hr, hNotPost, hNone, hRa7]
+    | responsibleOfficer => simp [evalCore, hr, hNotPost, hNone, hRa7]
+  · intro hNone hNot7 hGt1
+    cases hr : inp.individualRole with
+    | none => exact absurd hr hRole
+    | licensedRepresentative => simp [evalCore, hr, hNotPost, hNone, hNot7, hGt1]
+    | responsibleOfficer => simp [evalCore, hr, hNotPost, hNone, hNot7, hGt1]
 
 theorem cpt_post_2022_lr_vs_ro_required_hours (inp : EvalInput)
     (hPost : cpt2022Cutoff.toKey ≤ inp.evaluationDate.toKey) :
@@ -502,6 +567,10 @@ private def parseNatBounded (field s : String) (lo hi : Nat) : Except String Nat
       throw s!"{field} must be between {lo} and {hi}."
     return n
 
+private def parseOptNatBounded (field s : String) (lo hi : Nat) : Except String (Option Nat) :=
+  if s == "-" then .ok none
+  else (parseNatBounded field s lo hi).map some
+
 private def parseBoolStrict (field s : String) : Except String Bool :=
   match s with
   | "true" => .ok true
@@ -519,6 +588,14 @@ private def jOptYmd : Option YMD → String
   | none => "null"
   | some d => jStr d.toISO
 
+private def jOptNat : Option Nat → String
+  | none => "null"
+  | some n => jNat n
+
+private def jOptStr : Option String → String
+  | none => "null"
+  | some s => jStr s
+
 def leanTheorems : List String := [
   "HKRules.Rules.SFC.LicensingCptRo.ra_1_to_9_commenced_from_2003",
   "HKRules.Rules.SFC.LicensingCptRo.ra_10_commences_2011_06_01",
@@ -532,8 +609,9 @@ def leanTheorems : List String := [
   "HKRules.Rules.SFC.LicensingCptRo.s194_ceiling_ge_fixed_10m_and_3x",
   "HKRules.Rules.SFC.LicensingCptRo.s194_binding_limb_exact",
   "HKRules.Rules.SFC.LicensingCptRo.s194_ceiling_monotone_in_profit_loss",
+  "HKRules.Rules.SFC.LicensingCptRo.s194_penalty_exempt_when_uncommenced",
   "HKRules.Rules.SFC.LicensingCptRo.s194_excess_conservation",
-  "HKRules.Rules.SFC.LicensingCptRo.cpt_pre_2022_scales_linearly_by_ra_count",
+  "HKRules.Rules.SFC.LicensingCptRo.cpt_pre_2022_per_competence_group_and_type7_excluded",
   "HKRules.Rules.SFC.LicensingCptRo.cpt_post_2022_lr_vs_ro_required_hours",
   "HKRules.Rules.SFC.LicensingCptRo.cpt_post_2022_ro_requires_2h_reg_compliance",
   "HKRules.Rules.SFC.LicensingCptRo.cpt_post_2022_new_joiner_requires_2h_ethics",
@@ -566,6 +644,7 @@ private def resultToJson (r : EvalResult) : String :=
     ("ro_statutory_s125_compliant", jBool r.roStatutoryS125Compliant),
     ("ro_all_gates_compliant", jBool r.roAllGatesCompliant),
     ("penalty_provision", jStr r.penaltyProvision),
+    ("penalty_gate_applicable", jBool r.penaltyGateApplicable),
     ("profit_gained_or_loss_avoided_cents", jNat r.profitGainedOrLossAvoidedCents),
     ("three_times_profit_loss_cents", jNat r.threeTimesProfitLossCents),
     ("statutory_penalty_ceiling_cents", jNat r.statutoryPenaltyCeilingCents),
@@ -575,6 +654,10 @@ private def resultToJson (r : EvalResult) : String :=
     ("penalty_excess_cents", jNat r.penaltyExcessCents),
     ("individual_role", jStr r.individualRole.toSlug),
     ("licensed_ra_count", jNat r.licensedRaCount),
+    ("cpt_competence_group_count", jOptNat r.cptCompetenceGroupCount),
+    ("cpt_effective_competence_groups", jNat r.cptEffectiveCompetenceGroups),
+    ("cpt_group_count_inferred", jBool r.cptGroupCountInferred),
+    ("cpt_competence_group_warning", jOptStr r.cptCompetenceGroupWarning),
     ("is_new_joiner", jBool r.isNewJoiner),
     ("cpt_regime", jStr r.cptRegime),
     ("cpt_required_total_tenths", jNat r.cptRequiredTotalTenths),
@@ -590,14 +673,14 @@ private def resultToJson (r : EvalResult) : String :=
     ("cpt_compliant", jBool r.cptCompliant),
     ("overall_compliant", jBool r.overallCompliant),
     ("non_compliance_reasons", jArr (r.nonComplianceReasons.map jStr)),
-    ("verification_tier", jStr VerificationTier.tier3Lean4Proved.toSlug),
+    ("verification_tier", jStr r.verificationTier.toSlug),
     ("lean_theorems", jArr (leanTheorems.map jStr))
   ]
 
 def evalCap571LicensingCli (args : List String) : Except String String :=
   match args with
   | [evalStr, raStr, entStr, hasLicStr, actMktStr, roStr, edRoStr, unappEdStr, hkRoStr,
-      profitStr, propPenStr, roleStr, licRaStr, njStr, cptTotStr, cptDirStr, cptEthStr, cptRegStr] => do
+      profitStr, propPenStr, roleStr, licRaStr, grpStr, njStr, cptTotStr, cptDirStr, cptEthStr, cptRegStr] => do
     let evalDate ← parseIsoStrict "evaluation_date" evalStr
     let raType ← parseNatBounded "regulated_activity_type" raStr minRaType maxRaType
     let entType ← match parseEntityType entStr with
@@ -615,6 +698,7 @@ def evalCap571LicensingCli (args : List String) : Except String String :=
       | some r => .ok r
       | none => .error s!"Invalid individual_role: {roleStr}"
     let licRaCount ← parseNatBounded "licensed_ra_count" licRaStr 1 maxRaCount
+    let grpCount? ← parseOptNatBounded "cpt_competence_group_count" grpStr 0 maxRaCount
     let isNj ← parseBoolStrict "is_new_joiner" njStr
     let cptTot ← parseNatBounded "cpt_total_hours_tenths" cptTotStr 0 maxCptHoursTenths
     let cptDir ← parseNatBounded "cpt_directly_relevant_hours_tenths" cptDirStr 0 maxCptHoursTenths
@@ -642,6 +726,7 @@ def evalCap571LicensingCli (args : List String) : Except String String :=
       proposedPenaltyCents := propPen
       individualRole := role
       licensedRaCount := licRaCount
+      cptCompetenceGroupCount := grpCount?
       isNewJoiner := isNj
       cptTotalHoursTenths := cptTot
       cptDirectlyRelevantHoursTenths := cptDir
@@ -650,7 +735,7 @@ def evalCap571LicensingCli (args : List String) : Except String String :=
     }
     return resultToJson r
   | _ =>
-    .error "Usage: hk-rules cap571-licensing-cpt-ro <eval_date> <ra_type> <entity_type> <has_licence> <active_marketing> <ro_count> <ed_ro_count> <unapproved_ed_count> <hk_resident_ro_count> <profit_loss_cents> <proposed_penalty_cents> <individual_role> <licensed_ra_count> <is_new_joiner> <cpt_total_tenths> <cpt_direct_tenths> <cpt_ethics_tenths> <cpt_reg_comp_tenths>"
+    .error "Usage: hk-rules cap571-licensing-cpt-ro <eval_date> <ra_type> <entity_type> <has_licence> <active_marketing> <ro_count> <ed_ro_count> <unapproved_ed_count> <hk_resident_ro_count> <profit_loss_cents> <proposed_penalty_cents> <individual_role> <licensed_ra_count> <cpt_group_count|-> <is_new_joiner> <cpt_total_tenths> <cpt_direct_tenths> <cpt_ethics_tenths> <cpt_reg_comp_tenths>"
 
 private def runCap571LicensingCli (args : List String) : IO UInt32 := do
   match evalCap571LicensingCli args with
