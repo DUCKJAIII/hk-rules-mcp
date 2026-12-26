@@ -2523,14 +2523,6 @@
         "hk_copyright_duration_eval",
         "hk_public_domain_eval"
       ],
-    },
-    {
-      "id": "cap511_estate_agents_gates",
-      "pillar": "property",
-      "cap": "Cap. 511 & Cap. 511A/B/C/D",
-      "effective": "1999-01-01",
-      "status": "live",
-      "tier": "Tier 3 · Lean 4",
       "stages": {
         "vectors": "done",
         "fact_pin": "done",
@@ -2547,6 +2539,19 @@
       "source_hint": "https://www.elegislation.gov.hk/hk/cap528"
     },
     {
+      "id": "cap511_estate_agents_gates",
+      "pillar": "property",
+      "cap": "Cap. 511 & Cap. 511A/B/C/D",
+      "effective": "1999-01-01",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
       "title_en": "Cap. 511 Estate Agents Licensing, Forms 1-6, 3-Year Retention & Penalty Gates",
       "title_zh": "第 511 章地產代理發牌、表格 1-6、3 年備存紀錄及紀律罰款上限",
       "summary_en": "Evaluates Cap. 511 and Cap. 511A/B/C/D gates: E-licence vs. S-licence vs. Cap. 511B non-local exemption (with disclaimer), SPOB display and s. 38 office-manager rules, mandatory HK residential Forms 1-6, 7-working-day vendor/landlord signing limit, dual-agency written commission disclosure, s. 45 commission-action bar, s. 49 / Cap. 511D s. 3 HK$300,000 dispute cap, 3-year (36-month) record retention, s. 30 HK$300,000 fine / 24-month suspension ceilings, and s. 31(1) 21-day appeal window.",
