@@ -333,7 +333,7 @@ def _route_controlled_clause(
         }[liability_category]
         if party_role == "consumer":
             return ("void_consumer", f"Cap. 71 s. 11(2) / {cap26_sec}", False)
-        if party_role == "b2b_non_consumer":
+        if party_role == "b2b_non_consumer" or seller_in_course_of_business:
             outcome = "enforceable_reasonable" if reasonableness_test_satisfied else "void_unreasonable"
             return (outcome, f"Cap. 71 s. 11(3) / {cap26_sec}", True)
         return ("enforceable_not_controlled", f"Cap. 71 s. 11 / {cap26_sec}", False)
@@ -437,16 +437,29 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
     s17_anti_evasion_triggered = (
         cap71_in_force and foreign_law_clause_selected and foreign_law_evasion_or_hk_consumer
     )
-    # Cap. 71 s. 17(1) disapplies ss. 7-12 only (s. 15 consumer arbitration remains unaffected).
+    # Non-evasive foreign governing-law clause on a contract (not a non-contractual notice) displaces Cap. 71.
+    s17_2_foreign_law_exempt = (
+        cap71_in_force
+        and foreign_law_clause_selected
+        and (not foreign_law_evasion_or_hk_consumer)
+        and (not is_non_contractual_notice)
+    )
+    # Cap. 71 s. 17(1) disapplies ss. 7-12 only for the proper law of a contract (s. 15 & notices unaffected).
     s17_1_hk_choice_disapplies_ss7_to_12 = (
         cap71_in_force
         and proper_law_is_hk_only_by_choice
         and (not foreign_law_clause_selected)
         and (not foreign_law_evasion_or_hk_consumer)
+        and (not is_non_contractual_notice)
         and (liability_category != "consumer_arbitration_predispute")
     )
     sch1_covered = liability_category in sch1_excluded
-    if schedule1_category == "none" or not sch1_covered or not cap71_in_force:
+    if (
+        schedule1_category == "none"
+        or not sch1_covered
+        or not cap71_in_force
+        or is_non_contractual_notice
+    ):
         schedule1_applies_to_section = False
     elif schedule1_category == "marine_salvage_towage_charterparty":
         schedule1_applies_to_section = (
@@ -458,6 +471,7 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
     cap71_applies = (
         cap71_in_force
         and (not s17_1_hk_choice_disapplies_ss7_to_12)
+        and (not s17_2_foreign_law_exempt)
         and (not schedule1_applies_to_section)
         and (not s16_exempt_applies)
     )
@@ -469,6 +483,10 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
     elif s17_1_hk_choice_disapplies_ss7_to_12:
         exemption_outcome = "exempt_s17_1_hk_choice"
         controlling_section = "Cap. 71 s. 17(1)"
+        reasonableness_required = False
+    elif s17_2_foreign_law_exempt:
+        exemption_outcome = "exempt_foreign_law"
+        controlling_section = "Cap. 71 s. 17(2)"
         reasonableness_required = False
     elif schedule1_applies_to_section:
         exemption_outcome = "exempt_schedule1"
@@ -499,11 +517,15 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
     )
     disallowed_exclusion_cents = claim_amount_cents - capped_liability_cents
 
-    s37_lapse_of_time_met = had_reasonable_opportunity_to_examine and (
-        days_retained_after_delivery >= reasonable_inspection_days
+    s37_lapse_of_time_met = (
+        is_goods_supply_contract
+        and had_reasonable_opportunity_to_examine
+        and (days_retained_after_delivery >= reasonable_inspection_days)
     )
-    s37_deemed_accepted = had_reasonable_opportunity_to_examine and (
-        buyer_intimated_acceptance or buyer_inconsistent_act or s37_lapse_of_time_met
+    s37_deemed_accepted = (
+        is_goods_supply_contract
+        and had_reasonable_opportunity_to_examine
+        and (buyer_intimated_acceptance or buyer_inconsistent_act or s37_lapse_of_time_met)
     )
     buyer_may_reject_goods = sogo_implied_term_applies and (not s37_deemed_accepted)
     if not sogo_implied_term_applies:
@@ -525,6 +547,7 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
         "is_international_supply_contract": is_international_supply_contract,
         "s16_exempt_applies": s16_exempt_applies,
         "s17_1_hk_choice_disapplies_ss7_to_12": s17_1_hk_choice_disapplies_ss7_to_12,
+        "s17_2_foreign_law_exempt": s17_2_foreign_law_exempt,
         "s17_anti_evasion_triggered": s17_anti_evasion_triggered,
         "schedule1_applies_to_section": schedule1_applies_to_section,
         "cap71_applies": cap71_applies,

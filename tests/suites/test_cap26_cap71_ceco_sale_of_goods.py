@@ -304,6 +304,120 @@ def test_cap26_no_sogo_implied_term_coherent_receipts() -> None:
     assert r_non_biz["controlling_section"] == "Cap. 26 s. 16(2) (non-business seller)"
 
 
+def test_cap71_review_v2_edges_and_zero_inspection_window() -> None:
+    # 1. s. 17(1) does NOT exempt non-contractual notice (incl. death/PI).
+    r_notice_s17 = execute_tool(
+        TOOL,
+        _base(
+            liability_category="death_personal_injury_negligence",
+            party_role="consumer",
+            proper_law_is_hk_only_by_choice=True,
+            is_non_contractual_notice=True,
+        ),
+    )
+    assert r_notice_s17["s17_1_hk_choice_disapplies_ss7_to_12"] is False
+    assert r_notice_s17["exemption_outcome"] == "void_absolute"
+
+    # 2. Non-evasive foreign governing-law clause displaces Cap. 71 explicitly.
+    r_foreign_ok = execute_tool(
+        TOOL,
+        _base(
+            liability_category="contract_breach_term",
+            party_role="b2b_non_consumer",
+            is_written_standard_terms=True,
+            foreign_law_clause_selected=True,
+            foreign_law_evasion_or_hk_consumer=False,
+            claim_amount_cents=30_000_000,
+            proposed_liability_cap_cents=5_000_000,
+        ),
+    )
+    assert r_foreign_ok["s17_2_foreign_law_exempt"] is True
+    assert r_foreign_ok["cap71_applies"] is False
+    assert r_foreign_ok["exemption_outcome"] == "exempt_foreign_law"
+    assert r_foreign_ok["capped_liability_cents"] == 5_000_000
+
+    # Non-contractual notice is never exempted by s. 17(2) foreign law clause either.
+    r_notice_s17_2 = execute_tool(
+        TOOL,
+        _base(
+            liability_category="other_negligence_loss",
+            party_role="b2b_non_consumer",
+            foreign_law_clause_selected=True,
+            foreign_law_evasion_or_hk_consumer=False,
+            is_non_contractual_notice=True,
+        ),
+    )
+    assert r_notice_s17_2["s17_2_foreign_law_exempt"] is False
+    assert r_notice_s17_2["exemption_outcome"] == "void_unreasonable"
+
+    # 3. private_non_business + business seller triggers s. 11(3) reasonableness.
+    for reas, want in [(False, "void_unreasonable"), (True, "enforceable_reasonable")]:
+        r_priv = execute_tool(
+            TOOL,
+            _base(
+                liability_category="sogo_s15_description",
+                party_role="private_non_business",
+                seller_in_course_of_business=True,
+                reasonableness_test_satisfied=reas,
+            ),
+        )
+        assert r_priv["exemption_outcome"] == want
+        assert r_priv["reasonableness_required"] is True
+        assert r_priv["controlling_section"] == "Cap. 71 s. 11(3) / Cap. 26 s. 15"
+
+    # 4. Non-goods contract zeroes s. 37 flags even when retained/intimated/inconsistent.
+    r_ng = execute_tool(
+        TOOL,
+        _base(
+            liability_category="contract_breach_term",
+            is_goods_supply_contract=False,
+            buyer_intimated_acceptance=True,
+            buyer_inconsistent_act=True,
+            days_retained_after_delivery=100,
+            reasonable_inspection_days=14,
+            had_reasonable_opportunity_to_examine=True,
+        ),
+    )
+    assert r_ng["s37_lapse_of_time_met"] is False
+    assert r_ng["s37_deemed_accepted"] is False
+
+    # 5. Schedule 1 does NOT exempt non-contractual notices.
+    r_sch1_notice = execute_tool(
+        TOOL,
+        _base(
+            liability_category="other_negligence_loss",
+            party_role="b2b_non_consumer",
+            schedule1_category="land_interest",
+            is_non_contractual_notice=True,
+        ),
+    )
+    assert r_sch1_notice["schedule1_applies_to_section"] is False
+    assert r_sch1_notice["exemption_outcome"] == "void_unreasonable"
+
+    # 6. reasonable_inspection_days=0 boundary (0 days retained immediately meets 0-day window iff examined).
+    r_zero_exam = execute_tool(
+        TOOL,
+        _base(
+            days_retained_after_delivery=0,
+            reasonable_inspection_days=0,
+            had_reasonable_opportunity_to_examine=True,
+        ),
+    )
+    assert r_zero_exam["s37_lapse_of_time_met"] is True
+    assert r_zero_exam["s37_deemed_accepted"] is True
+
+    r_zero_no_exam = execute_tool(
+        TOOL,
+        _base(
+            days_retained_after_delivery=0,
+            reasonable_inspection_days=0,
+            had_reasonable_opportunity_to_examine=False,
+        ),
+    )
+    assert r_zero_no_exam["s37_lapse_of_time_met"] is False
+    assert r_zero_no_exam["s37_deemed_accepted"] is False
+
+
 def test_cap71_claim_cap_boundary_and_monotonicity() -> None:
     cap = 5_000_000
     prev_capped = -1
