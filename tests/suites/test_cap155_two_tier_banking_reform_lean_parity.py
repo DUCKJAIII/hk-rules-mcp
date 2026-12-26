@@ -176,6 +176,37 @@ def test_boundary_and_fuzz_parity(lean_bin: Path) -> None:
                                 case["deposit_maturity_date"] = rng.choice(mat_candidates)
             cases.append(case)
 
+        # Boundary: converted RLB renewing HK$500k-1c vs HK$500k maturing on 2032-01-01
+        cases.extend([
+            {
+                "assessment_date": "2031-10-15",
+                "institution_tier": "restricted_licence_bank",
+                "is_authorization_suspended": False,
+                "paid_up_capital_cents": 10_000_000_000,
+                "is_existing_pre_2027_dtc": True,
+                "is_converted_rlb": True,
+                "transition_effective_date": "2028-06-01",
+                "deposit_amount_cents": 49_999_999,
+                "deposit_maturity_months": 3,
+                "is_legacy_pre_transition_deposit": True,
+                "is_renewal_or_rollover": True,
+                "deposit_maturity_date": "2032-01-01",
+            },
+            {
+                "assessment_date": "2031-10-15",
+                "institution_tier": "restricted_licence_bank",
+                "is_authorization_suspended": False,
+                "paid_up_capital_cents": 10_000_000_000,
+                "is_existing_pre_2027_dtc": True,
+                "is_converted_rlb": True,
+                "transition_effective_date": "2028-06-01",
+                "deposit_amount_cents": 50_000_000,
+                "deposit_maturity_months": 3,
+                "is_legacy_pre_transition_deposit": True,
+                "is_renewal_or_rollover": True,
+                "deposit_maturity_date": "2032-01-01",
+            },
+        ])
         with ThreadPoolExecutor(max_workers=4) as pool:
             list(pool.map(lambda c: _assert_parity(lean_bin, c), cases))
     finally:
@@ -192,6 +223,10 @@ def test_bad_cli_args_rejected(lean_bin: Path) -> None:
         ["2027-02-29", "licensed_bank", "false", "0", "false", "false", "false", "null", "null", "0", "0", "false", "false", "null", "false"],
         # Cross-field mismatch: renewal without legacy flag
         ["2029-06-01", "restricted_licence_bank", "false", "0", "false", "true", "false", "null", "2028-01-01", "0", "0", "false", "true", "2030-01-01", "false"],
+        # Cross-field mismatch: deposit_maturity_date set when is_renewal_or_rollover=false
+        ["2029-06-01", "licensed_bank", "false", "0", "false", "false", "false", "null", "null", "0", "0", "false", "false", "2030-01-01", "false"],
+        # Cross-field mismatch: pre-2027 transition_notice_date for converted RLB
+        ["2028-06-01", "restricted_licence_bank", "false", "0", "true", "true", "true", "2026-12-31", "2028-05-01", "0", "0", "false", "false", "null", "false"],
     ]
     for args in bad_cases:
         code, body = _run_lean(lean_bin, args)

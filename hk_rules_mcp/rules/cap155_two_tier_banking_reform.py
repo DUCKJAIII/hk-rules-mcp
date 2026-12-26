@@ -177,7 +177,7 @@ _PROPERTIES: dict[str, Any] = {
         "default": False,
         "description": (
             "True if a non-renewable or uncontacted legacy pre-transition deposit is held "
-            "in a designated suspense account under Part IVA ss. 21F-21G."
+            "in a designated suspense account under Part IVA s. 21G (supplementary rules in s. 21F)."
         ),
     },
 }
@@ -195,8 +195,8 @@ TOOLS: list[dict[str, Any]] = [
             "s. 21B streamlined DTC-to-RLB conversion eligibility (HK$100M capital, timely notice, "
             "non-suspended); s. 21J automatic revocation of unconverted DTCs on 2032-01-01; and "
             "deposit size/maturity gates including ss. 21D-21E legacy pre-transition deposit "
-            "grandfathering (>=HK$100k, >=3m, renewal maturing before 2032-01-01) and ss. 21F-21G "
-            "designated suspense account handling. Companion to hk_cap155s_banking_exposure_eval "
+            "grandfathering (>=HK$100k, >=3m, renewal maturing before 2032-01-01; s. 21F supplementary), "
+            "and s. 21G designated suspense account handling. Companion to hk_cap155s_banking_exposure_eval "
             "(Cap. 155S concentration/connected-party limits; non-overlapping scope)."
         ),
         "inputSchema": {
@@ -309,8 +309,13 @@ def handle_hk_cap155_two_tier_banking_eval(arguments: dict[str, Any]) -> dict[st
             )
         if effective_dt > assessment_dt:
             raise ValueError("transition_effective_date cannot be after assessment_date.")
-        if notice_dt is not None and notice_dt > effective_dt:
-            raise ValueError("transition_notice_date cannot be after transition_effective_date.")
+        if notice_dt is not None:
+            if notice_dt < commence_dt:
+                raise ValueError(
+                    f"transition_notice_date must be on or after {commence_str} when is_converted_rlb is true."
+                )
+            if notice_dt > effective_dt:
+                raise ValueError("transition_notice_date cannot be after transition_effective_date.")
     else:
         if effective_dt is not None:
             raise ValueError("transition_effective_date must be null when is_converted_rlb is false.")
@@ -331,6 +336,9 @@ def handle_hk_cap155_two_tier_banking_eval(arguments: dict[str, Any]) -> dict[st
             raise ValueError("deposit_maturity_date is required when is_renewal_or_rollover is true.")
         if maturity_dt < assessment_dt:
             raise ValueError("deposit_maturity_date cannot be before assessment_date for a renewal or rollover.")
+    else:
+        if maturity_dt is not None:
+            raise ValueError("deposit_maturity_date must be null when is_renewal_or_rollover is false.")
 
     # Effective-date regime routing
     reform_commenced = assessment_dt >= commence_dt
@@ -446,13 +454,21 @@ def handle_hk_cap155_two_tier_banking_eval(arguments: dict[str, Any]) -> dict[st
             deposit_gate_compliant = deposit_size_compliant
             legacy_repayment_or_suspense_required = not deposit_gate_compliant
         elif is_renewal and maturity_dt is not None and maturity_dt >= sunset_dt:
-            deposit_handling_regime = "renewal_past_sunset_barred"
-            eff_min_deposit_cents = dtc_cfg["min_deposit_cents"]
-            eff_min_maturity_months = dtc_cfg["min_maturity_months"]
-            deposit_size_compliant = deposit_cents >= eff_min_deposit_cents
-            deposit_maturity_compliant = deposit_months >= eff_min_maturity_months
-            deposit_gate_compliant = False
-            legacy_repayment_or_suspense_required = True
+            if deposit_cents < rlb_cfg["min_deposit_cents"]:
+                deposit_handling_regime = "renewal_past_sunset_barred"
+                eff_min_deposit_cents = dtc_cfg["min_deposit_cents"]
+                eff_min_maturity_months = dtc_cfg["min_maturity_months"]
+                deposit_size_compliant = deposit_cents >= eff_min_deposit_cents
+                deposit_maturity_compliant = deposit_months >= eff_min_maturity_months
+                deposit_gate_compliant = False
+                legacy_repayment_or_suspense_required = True
+            else:
+                deposit_handling_regime = "rlb_standard_floor"
+                eff_min_deposit_cents = rlb_cfg["min_deposit_cents"]
+                eff_min_maturity_months = rlb_cfg["min_maturity_months"]
+                deposit_size_compliant = True
+                deposit_maturity_compliant = True
+                deposit_gate_compliant = True
         else:
             deposit_handling_regime = "grandfathered_dtc_floor_ss21de"
             legacy_grandfathering_applied = True
