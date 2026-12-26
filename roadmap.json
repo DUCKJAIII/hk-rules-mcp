@@ -2754,6 +2754,33 @@
       "trap_en": "LLMs route Cap. 639 family judgments to the Court of First Instance (confusing it with Cap. 645), apply a 2-year limit to status-related orders or divorce certificates, treat day 14 of the setting-aside window as already expired, or forget the Cap. 192 Part IIA carve-out from s. 27.",
       "trap_zh": "大模型常誤將第 639 章家事判決送往原訟法庭（與第 645 章混淆）、誤對狀況相關命令或離婚證套用兩年限期、誤將撤銷期第 14 日視為已屆滿，或忽略第 27 條對第 192 章第 IIA 部申請之豁免。",
       "source_hint": "https://www.elegislation.gov.hk/hk/cap639"
+    },
+    {
+      "id": "cap615_vatp_licensing_custody",
+      "pillar": "securities",
+      "cap": "Cap. 615 Part 5B & SFC VATP Guidelines",
+      "effective": "2023-06-01",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "mcp_tool": "hk_cap615_vatp_eval",
+      "candidate_slugs": [
+        "hk_vatp_licensing_eval",
+        "hk_sfc_vatp_custody_eval"
+      ],
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "title_en": "Cap. 615 Part 5B SFC VATP Licensing, 98% Cold Storage & Retail Token Admission Gates",
+      "title_zh": "第 615 章第 5B 部證監會虛擬資產交易平台發牌、98% 冷儲存及零售代幣納入閘門",
+      "summary_en": "Evaluates Cap. 615 Part 5B (ss. 53ZRD-53ZRK, eff. 2023-06-01; transitional window ended 2024-05-31) and SFC VATP Guidelines numeric thresholds: HK$5M paid-up capital, HK$3M liquid capital floor vs variable RLC, 12-month operating-expense liquid-asset reserve, >= 98% cold storage / <= 2% hot storage split, 50% cold + 100% hot compensation backing, non-security large-cap retail token admission (>= 12m track record, >= 2 acceptable indices from >= 2 independent providers), and ss. 53ZRD/53ZRE penalties.",
+      "summary_zh": "評估第 615 章第 5B 部（第 53ZRD 至 53ZRK 條，2023-06-01 生效；過渡期至 2024-05-31）及證監會虛擬資產交易平台指引數值門檻：HK$500 萬繳足股本、HK$300 萬速動資金下限或變動速動資金要求、12 個月營運開支流動資產儲備、最少 98% 冷儲存及最多 2% 熱儲存比例、50% 冷儲存加 100% 熱儲存補償安排、非證券大型零售代幣納入要求（最少 12 個月紀錄及最少兩個獨立供應商之合資格指數），以及第 53ZRD/53ZRE 條刑罰上限。",
+      "trap_en": "LLMs retain the retired 100% cold-storage insurance proposal instead of the final 50% cold + 100% hot compensation rule, miss the 2024-05-31 end of the transitional window, or drop the 2 independent index providers requirement for retail tokens.",
+      "trap_zh": "大模型常誤用已撤回的 100% 冷儲存保險方案而非最終 50% 冷加 100% 熱補償規定、忽略過渡期已於 2024-05-31 結束，或遺漏零售代幣須獲最少兩個獨立指數供應商納入之要求。",
+      "source_hint": "https://www.sfc.hk/en/Rules-and-standards/Virtual-assets"
     }
   ]
 }
