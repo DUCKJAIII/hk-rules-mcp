@@ -68,6 +68,7 @@ def _to_cli_args(args: dict[str, Any]) -> list[str]:
         _b(args.get("actively_markets_to_hk", False)),
         _b(args.get("is_sfc_licensed_vatp", False)),
         _b(args.get("is_pre_existing_transitional_applicant", False)),
+        _b(args.get("applied_by_2024_02_29_sch3g_pending", False)),
         str(args.get("paid_up_share_capital_cents", 0)),
         str(args.get("liquid_capital_cents", 0)),
         str(args.get("variable_required_liquid_capital_cents", 0)),
@@ -165,8 +166,20 @@ def test_cap615_vatp_boundary_and_fuzz_parity(lean_bin: Path) -> None:
     ]
 
     rng = random.Random(615_5_2026)
-    dates = ["2023-05-31", "2023-06-01", "2024-05-31", "2024-06-01", "2026-12-26", "2027-03-31", "2027-04-01"]
+    dates = [
+        "2023-05-31",
+        "2023-06-01",
+        "2024-05-31",
+        "2024-06-01",
+        "2025-11-02",
+        "2025-11-03",
+        "2026-12-26",
+        "2027-03-31",
+        "2027-04-01",
+    ]
     for _ in range(40):
+        indices = rng.choice([0, 1, 2, 3, rng.randint(0, MAX_COUNT)])
+        providers = rng.randint(0, indices)
         cases.append(
             {
                 "assessment_date": rng.choice(dates),
@@ -174,6 +187,7 @@ def test_cap615_vatp_boundary_and_fuzz_parity(lean_bin: Path) -> None:
                 "actively_markets_to_hk": rng.choice([True, False]),
                 "is_sfc_licensed_vatp": rng.choice([True, False]),
                 "is_pre_existing_transitional_applicant": rng.choice([True, False]),
+                "applied_by_2024_02_29_sch3g_pending": rng.choice([True, False]),
                 "paid_up_share_capital_cents": rng.choice([0, 499_999_999, 500_000_000, rng.randint(0, 10**9)]),
                 "liquid_capital_cents": rng.choice([0, 299_999_999, 300_000_000, rng.randint(0, 10**9)]),
                 "variable_required_liquid_capital_cents": rng.choice([0, 300_000_000, rng.randint(0, 10**9)]),
@@ -185,8 +199,8 @@ def test_cap615_vatp_boundary_and_fuzz_parity(lean_bin: Path) -> None:
                 "token_investor_class": rng.choice(list(INVESTOR_CLASSES)),
                 "token_is_security": rng.choice([True, False]),
                 "token_track_record_months": rng.choice([0, 11, 12, 13, rng.randint(0, MAX_MONTHS)]),
-                "token_acceptable_indices_count": rng.choice([0, 1, 2, 3, rng.randint(0, MAX_COUNT)]),
-                "token_independent_index_providers_count": rng.choice([0, 1, 2, 3, rng.randint(0, MAX_COUNT)]),
+                "token_acceptable_indices_count": indices,
+                "token_independent_index_providers_count": providers,
                 "unauthorized_advertising": rng.choice([True, False]),
                 "continuing_offence_days": rng.choice([0, 1, 7, rng.randint(0, MAX_DAYS)]),
             }
@@ -203,6 +217,18 @@ def test_cap615_vatp_lean_rejects_bad_dates(lean_bin: Path) -> None:
         code, payload = _run_lean(lean_bin, args)
         assert code == 1
         assert payload["ok"] is False
+
+    bad_prov = _to_cli_args(
+        {
+            "assessment_date": "2026-12-26",
+            "carries_on_va_service_in_hk": True,
+            "token_acceptable_indices_count": 1,
+            "token_independent_index_providers_count": 2,
+        }
+    )
+    code, payload = _run_lean(lean_bin, bad_prov)
+    assert code == 1
+    assert payload["ok"] is False
 
 
 def test_cap615_vatp_lean_theorem_list_exact() -> None:

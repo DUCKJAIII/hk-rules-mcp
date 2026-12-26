@@ -36,6 +36,8 @@ LEAN_THEOREMS: tuple[str, ...] = (
 STATUTORY_CUTOFFS: dict[str, str] = {
     "cap615_part5b_vatp_commencement": "2023-06-01",
     "cap615_part5b_vatp_transitional_end": "2024-05-31",
+    "cap615_sch3g_deemed_licensed": "2024-06-01",
+    "cap615_sfc_pi_track_record_waiver": "2025-11-03",
 }
 
 INVESTOR_CLASSES: tuple[str, ...] = ("retail", "professional_investor")
@@ -70,6 +72,11 @@ _PROPERTIES: dict[str, Any] = {
         "type": "boolean",
         "default": False,
         "description": "True if the platform qualified under the 2023-06-01 to 2024-05-31 pre-existing transitional window.",
+    },
+    "applied_by_2024_02_29_sch3g_pending": {
+        "type": "boolean",
+        "default": False,
+        "description": "True if a pre-existing platform filed a licence application by 2024-02-29 that remains pending under Cap. 615 Sch. 3G (deemed licensed from 2024-06-01).",
     },
     "paid_up_share_capital_cents": {
         "type": "integer",
@@ -179,12 +186,13 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "hk_cap615_vatp_eval",
         "description": (
-            "Evaluates Hong Kong Cap. 615 Part 5B (effective 2023-06-01; transitional window ended 2024-05-31) "
-            "and SFC VATP Guidelines numeric gates in exact integer cents: HK$5M paid-up share capital, "
+            "Evaluates Hong Kong Cap. 615 Part 5B (effective 2023-06-01; transitional window ended 2024-05-31; "
+            "Sch. 3G deemed licensing from 2024-06-01 for applications filed by 2024-02-29) and SFC VATP Guidelines "
+            "paras 6.1-6.3, 7.7-7.8, 10.6, 10.22 numeric gates in exact integer cents: HK$5M paid-up share capital, "
             "HK$3M liquid capital floor (vs variable RLC), 12-month operating-expense liquid-asset reserve, "
             ">= 98% cold storage / <= 2% hot wallet custody split, 50% cold + 100% hot compensation backing, "
             "non-security large-cap retail token admission (>= 12m track record, >= 2 acceptable indices from "
-            ">= 2 independent providers), and ss. 53ZRD/53ZRE criminal penalty ceilings."
+            ">= 2 independent providers), 2025-11-03 PI 12m track-record waiver, and ss. 53ZRD/53ZRE penalty ceilings."
         ),
         "inputSchema": {
             "type": "object",
@@ -237,6 +245,7 @@ def handle_hk_cap615_vatp_eval(arguments: dict[str, Any]) -> dict[str, Any]:
     actively_markets = req_bool(arguments, "actively_markets_to_hk", default=False)
     is_licensed = req_bool(arguments, "is_sfc_licensed_vatp", default=False)
     is_transitional_applicant = req_bool(arguments, "is_pre_existing_transitional_applicant", default=False)
+    applied_sch3g_pending = req_bool(arguments, "applied_by_2024_02_29_sch3g_pending", default=False)
     paid_up_cents = req_int(arguments, "paid_up_share_capital_cents", default=0, min_val=0, max_val=MAX_AMOUNT_CENTS)
     liquid_cents = req_int(arguments, "liquid_capital_cents", default=0, min_val=0, max_val=MAX_AMOUNT_CENTS)
     variable_rlc_cents = req_int(
@@ -260,6 +269,10 @@ def handle_hk_cap615_vatp_eval(arguments: dict[str, Any]) -> dict[str, Any]:
     token_providers_count = req_int(
         arguments, "token_independent_index_providers_count", default=0, min_val=0, max_val=MAX_COUNT
     )
+    if token_providers_count > token_indices_count:
+        raise ValueError(
+            "token_independent_index_providers_count cannot exceed token_acceptable_indices_count."
+        )
     unauthorized_adv = req_bool(arguments, "unauthorized_advertising", default=False)
     continuing_days = req_int(arguments, "continuing_offence_days", default=0, min_val=0, max_val=MAX_DAYS)
 
@@ -267,10 +280,17 @@ def handle_hk_cap615_vatp_eval(arguments: dict[str, Any]) -> dict[str, Any]:
     in_transitional_window = in_force and (assessment_date <= facts["transitional_window_end_date"])
     sfc_licence_required = in_force and (carries_in_hk or actively_markets)
     transitional_relief_active = sfc_licence_required and in_transitional_window and is_transitional_applicant
-    unlicensed_operation_offence = (
-        sfc_licence_required and (not is_licensed) and (not transitional_relief_active)
+    sch3g_deemed_licensed_active = (
+        sfc_licence_required
+        and (assessment_date >= facts["sch3g_deemed_licensed_date"])
+        and applied_sch3g_pending
+        and (not is_licensed)
     )
-    advertising_offence_exposed = in_force and unauthorized_adv and (not is_licensed)
+    is_licensed_or_deemed = is_licensed or sch3g_deemed_licensed_active
+    unlicensed_operation_offence = (
+        sfc_licence_required and (not is_licensed_or_deemed) and (not transitional_relief_active)
+    )
+    advertising_offence_exposed = in_force and unauthorized_adv and (not is_licensed_or_deemed)
 
     paid_up_capital_compliant = paid_up_cents >= min_paid_up
     paid_up_capital_shortfall_cents = 0 if paid_up_capital_compliant else (min_paid_up - paid_up_cents)
@@ -310,7 +330,8 @@ def handle_hk_cap615_vatp_eval(arguments: dict[str, Any]) -> dict[str, Any]:
 
     non_security_va_for_part5b = not token_is_security
     is_pi_token = token_investor_class == "professional_investor"
-    track_record_compliant = is_pi_token or (token_track_months >= retail_min_track)
+    pi_track_record_waived = is_pi_token and (assessment_date >= facts["pi_track_record_waiver_date"])
+    track_record_compliant = pi_track_record_waived or (token_track_months >= retail_min_track)
     indices_compliant = is_pi_token or (
         token_indices_count >= retail_min_indices and token_providers_count >= retail_min_providers
     )
@@ -319,7 +340,11 @@ def handle_hk_cap615_vatp_eval(arguments: dict[str, Any]) -> dict[str, Any]:
     if token_is_security:
         token_admission_reason = "security_token_sfo_regime_required"
     elif is_pi_token:
-        token_admission_reason = "pi_non_security_eligible"
+        token_admission_reason = (
+            "pi_non_security_eligible"
+            if track_record_compliant
+            else "pi_track_record_below_12m_pre_2025_11_03"
+        )
     elif not track_record_compliant:
         token_admission_reason = "retail_track_record_below_12m"
     elif token_indices_count < retail_min_indices:
@@ -353,7 +378,7 @@ def handle_hk_cap615_vatp_eval(arguments: dict[str, Any]) -> dict[str, Any]:
         (not unlicensed_operation_offence)
         and (not advertising_offence_exposed)
         and (
-            (not is_licensed)
+            (not is_licensed_or_deemed)
             or (
                 financial_resources_compliant
                 and custody_and_compensation_compliant
@@ -371,6 +396,7 @@ def handle_hk_cap615_vatp_eval(arguments: dict[str, Any]) -> dict[str, Any]:
         "in_transitional_window": in_transitional_window,
         "sfc_licence_required": sfc_licence_required,
         "transitional_relief_active": transitional_relief_active,
+        "sch3g_deemed_licensed_active": sch3g_deemed_licensed_active,
         "unlicensed_operation_offence": unlicensed_operation_offence,
         "advertising_offence_exposed": advertising_offence_exposed,
         "required_paid_up_capital_cents": min_paid_up,
@@ -395,6 +421,7 @@ def handle_hk_cap615_vatp_eval(arguments: dict[str, Any]) -> dict[str, Any]:
         "custody_and_compensation_compliant": custody_and_compensation_compliant,
         "token_investor_class": token_investor_class,
         "non_security_va_for_part5b": non_security_va_for_part5b,
+        "pi_track_record_waived": pi_track_record_waived,
         "track_record_compliant": track_record_compliant,
         "indices_compliant": indices_compliant,
         "token_admission_eligible": token_admission_eligible,

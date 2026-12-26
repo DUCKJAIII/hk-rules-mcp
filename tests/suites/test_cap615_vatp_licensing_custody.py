@@ -189,11 +189,17 @@ def test_cap615_vatp_threshold_sweeps() -> None:
         (2, True, "retail_large_cap_eligible"),
         (3, True, "retail_large_cap_eligible"),
     ):
-        res = execute_tool("hk_cap615_vatp_eval", _base_licensed(token_acceptable_indices_count=indices))
+        res = execute_tool(
+            "hk_cap615_vatp_eval",
+            _base_licensed(
+                token_acceptable_indices_count=indices,
+                token_independent_index_providers_count=min(indices, 2),
+            ),
+        )
         assert res["indices_compliant"] is expected
         assert res["token_admission_reason"] == reason
 
-    # Date cutoffs: 2023-06-01, 2024-05-31, 2027-03-31.
+    # Date cutoffs: 2023-06-01, 2024-05-31, 2024-06-01 (Sch. 3G), 2025-11-03 (PI waiver), 2027-03-31.
     assert execute_tool("hk_cap615_vatp_eval", {"assessment_date": "2023-05-31", "carries_on_va_service_in_hk": True})[
         "in_force"
     ] is False
@@ -206,6 +212,49 @@ def test_cap615_vatp_threshold_sweeps() -> None:
     assert execute_tool("hk_cap615_vatp_eval", {"assessment_date": "2024-06-01", "carries_on_va_service_in_hk": True})[
         "in_transitional_window"
     ] is False
+    assert execute_tool(
+        "hk_cap615_vatp_eval",
+        {
+            "assessment_date": "2024-05-31",
+            "carries_on_va_service_in_hk": True,
+            "applied_by_2024_02_29_sch3g_pending": True,
+        },
+    )["sch3g_deemed_licensed_active"] is False
+    sch3g_on = execute_tool(
+        "hk_cap615_vatp_eval",
+        _base_licensed(
+            assessment_date="2024-06-01",
+            is_sfc_licensed_vatp=False,
+            applied_by_2024_02_29_sch3g_pending=True,
+        ),
+    )
+    assert sch3g_on["sch3g_deemed_licensed_active"] is True
+    assert sch3g_on["unlicensed_operation_offence"] is False
+    assert sch3g_on["overall_compliant"] is True
+    pi_pre = execute_tool(
+        "hk_cap615_vatp_eval",
+        _base_licensed(
+            assessment_date="2025-11-02",
+            token_investor_class="professional_investor",
+            token_track_record_months=11,
+            token_acceptable_indices_count=0,
+            token_independent_index_providers_count=0,
+        ),
+    )
+    assert pi_pre["pi_track_record_waived"] is False
+    assert pi_pre["token_admission_eligible"] is False
+    pi_post = execute_tool(
+        "hk_cap615_vatp_eval",
+        _base_licensed(
+            assessment_date="2025-11-03",
+            token_investor_class="professional_investor",
+            token_track_record_months=0,
+            token_acceptable_indices_count=0,
+            token_independent_index_providers_count=0,
+        ),
+    )
+    assert pi_post["pi_track_record_waived"] is True
+    assert pi_post["token_admission_eligible"] is True
     assert execute_tool("hk_cap615_vatp_eval", _base_licensed(assessment_date="2027-03-31"))[
         "verification_tier"
     ] == "tier3_lean4_proved"
@@ -228,6 +277,12 @@ def test_cap615_vatp_threshold_sweeps() -> None:
         {"assessment_date": "2026-12-26", "carries_on_va_service_in_hk": True, "paid_up_share_capital_cents": MAX_AMOUNT_CENTS + 1},
         {"assessment_date": "2026-12-26", "carries_on_va_service_in_hk": True, "token_track_record_months": MAX_MONTHS + 1},
         {"assessment_date": "2026-12-26", "carries_on_va_service_in_hk": True, "token_acceptable_indices_count": MAX_COUNT + 1},
+        {
+            "assessment_date": "2026-12-26",
+            "carries_on_va_service_in_hk": True,
+            "token_acceptable_indices_count": 1,
+            "token_independent_index_providers_count": 2,
+        },
         {"assessment_date": "2026-12-26", "carries_on_va_service_in_hk": True, "continuing_offence_days": MAX_DAYS + 1},
         {"assessment_date": "2026-12-26", "carries_on_va_service_in_hk": True, "token_investor_class": "vip"},
         {"assessment_date": "2026-12-26", "carries_on_va_service_in_hk": True, "unexpected": 1},

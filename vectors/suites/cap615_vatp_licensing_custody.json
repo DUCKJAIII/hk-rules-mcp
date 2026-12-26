@@ -315,6 +315,97 @@
         "schedule_covered_until": "2027-03-31",
         "overall_compliant": false
       }
+    },
+    {
+      "id": "cap615_vatp_13_pi_pre_2025_11_03_track_record_blocked",
+      "tool": "hk_cap615_vatp_eval",
+      "source_type": "clean_room_synthetic",
+      "input": {
+        "assessment_date": "2025-11-02",
+        "carries_on_va_service_in_hk": true,
+        "is_sfc_licensed_vatp": true,
+        "paid_up_share_capital_cents": 500000000,
+        "liquid_capital_cents": 300000000,
+        "token_investor_class": "professional_investor",
+        "token_is_security": false,
+        "token_track_record_months": 3,
+        "token_acceptable_indices_count": 0,
+        "token_independent_index_providers_count": 0
+      },
+      "expect": {
+        "pi_track_record_waived": false,
+        "track_record_compliant": false,
+        "indices_compliant": true,
+        "token_admission_eligible": false,
+        "token_admission_reason": "pi_track_record_below_12m_pre_2025_11_03",
+        "overall_compliant": false
+      }
+    },
+    {
+      "id": "cap615_vatp_14_pi_from_2025_11_03_waived",
+      "tool": "hk_cap615_vatp_eval",
+      "source_type": "clean_room_synthetic",
+      "input": {
+        "assessment_date": "2025-11-03",
+        "carries_on_va_service_in_hk": true,
+        "is_sfc_licensed_vatp": true,
+        "paid_up_share_capital_cents": 500000000,
+        "liquid_capital_cents": 300000000,
+        "token_investor_class": "professional_investor",
+        "token_is_security": false,
+        "token_track_record_months": 3,
+        "token_acceptable_indices_count": 0,
+        "token_independent_index_providers_count": 0
+      },
+      "expect": {
+        "pi_track_record_waived": true,
+        "track_record_compliant": true,
+        "indices_compliant": true,
+        "token_admission_eligible": true,
+        "token_admission_reason": "pi_non_security_eligible",
+        "overall_compliant": true
+      }
+    },
+    {
+      "id": "cap615_vatp_15_sch3g_deemed_licensed_2024_06_01",
+      "tool": "hk_cap615_vatp_eval",
+      "source_type": "clean_room_synthetic",
+      "input": {
+        "assessment_date": "2024-06-01",
+        "carries_on_va_service_in_hk": true,
+        "is_sfc_licensed_vatp": false,
+        "is_pre_existing_transitional_applicant": true,
+        "applied_by_2024_02_29_sch3g_pending": true,
+        "paid_up_share_capital_cents": 500000000,
+        "liquid_capital_cents": 300000000,
+        "monthly_operating_expenses_cents": 10000000,
+        "hk_liquid_assets_ex_va_cents": 120000000,
+        "cold_storage_client_va_cents": 98000000,
+        "hot_storage_client_va_cents": 2000000,
+        "compensation_coverage_cents": 51000000,
+        "token_investor_class": "retail",
+        "token_is_security": false,
+        "token_track_record_months": 12,
+        "token_acceptable_indices_count": 2,
+        "token_independent_index_providers_count": 2,
+        "unauthorized_advertising": true,
+        "continuing_offence_days": 5
+      },
+      "expect": {
+        "in_force": true,
+        "in_transitional_window": false,
+        "transitional_relief_active": false,
+        "sch3g_deemed_licensed_active": true,
+        "unlicensed_operation_offence": false,
+        "advertising_offence_exposed": false,
+        "max_summary_fine_cents": 0,
+        "max_indictment_fine_cents": 0,
+        "max_advertising_fine_cents": 0,
+        "financial_resources_compliant": true,
+        "custody_and_compensation_compliant": true,
+        "token_admission_eligible": true,
+        "overall_compliant": true
+      }
     }
   ]
 }

@@ -30,6 +30,8 @@ open HKRules.Kernel.ClaimAudit
 
 def commencementDate : YMD := { year := 2023, month := 6, day := 1 }
 def transitionalWindowEndDate : YMD := { year := 2024, month := 5, day := 31 }
+def sch3gDeemedLicensedDate : YMD := { year := 2024, month := 6, day := 1 }
+def piTrackRecordWaiverDate : YMD := { year := 2025, month := 11, day := 3 }
 def coveredUntilDate : YMD := { year := 2027, month := 3, day := 31 }
 
 def vatpSchedule : DatedSchedule := {
@@ -81,6 +83,7 @@ structure VatpInput where
   activelyMarketsToHk : Bool := false
   isSfcLicensedVatp : Bool := false
   isPreExistingTransitionalApplicant : Bool := false
+  appliedBy20240229Sch3gPending : Bool := false
   paidUpShareCapitalCents : Nat := 0
   liquidCapitalCents : Nat := 0
   variableRequiredLiquidCapitalCents : Nat := 0
@@ -105,6 +108,7 @@ structure VatpResult where
   inTransitionalWindow : Bool
   sfcLicenceRequired : Bool
   transitionalReliefActive : Bool
+  sch3gDeemedLicensedActive : Bool
   unlicensedOperationOffence : Bool
   advertisingOffenceExposed : Bool
   requiredPaidUpCapitalCents : Nat
@@ -129,6 +133,7 @@ structure VatpResult where
   custodyAndCompensationCompliant : Bool
   tokenInvestorClass : InvestorClass
   nonSecurityVaForPart5b : Bool
+  piTrackRecordWaived : Bool
   trackRecordCompliant : Bool
   indicesCompliant : Bool
   tokenAdmissionEligible : Bool
@@ -173,6 +178,8 @@ def VatpInput.firstError (inp : VatpInput) : Option String :=
     some s!"Field 'token_acceptable_indices_count' out of range (0..{maxCount})."
   else if maxCount < inp.tokenIndependentIndexProvidersCount then
     some s!"Field 'token_independent_index_providers_count' out of range (0..{maxCount})."
+  else if inp.tokenAcceptableIndicesCount < inp.tokenIndependentIndexProvidersCount then
+    some "token_independent_index_providers_count cannot exceed token_acceptable_indices_count."
   else if maxDays < inp.continuingOffenceDays then
     some s!"Field 'continuing_offence_days' out of range (0..{maxDays})."
   else
@@ -183,8 +190,12 @@ def VatpInput.receipt (inp : VatpInput) : VatpResult :=
   let inTransWindow := inForce && decide (inp.assessmentDate.toKey ≤ transitionalWindowEndDate.toKey)
   let licenceReq := inForce && (inp.carriesOnVaServiceInHk || inp.activelyMarketsToHk)
   let transRelief := licenceReq && inTransWindow && inp.isPreExistingTransitionalApplicant
-  let unlicOffence := licenceReq && !inp.isSfcLicensedVatp && !transRelief
-  let advOffence := inForce && inp.unauthorizedAdvertising && !inp.isSfcLicensedVatp
+  let sch3gDeemed :=
+    licenceReq && decide (sch3gDeemedLicensedDate.toKey ≤ inp.assessmentDate.toKey) &&
+      inp.appliedBy20240229Sch3gPending && !inp.isSfcLicensedVatp
+  let licOrDeemed := inp.isSfcLicensedVatp || sch3gDeemed
+  let unlicOffence := licenceReq && !licOrDeemed && !transRelief
+  let advOffence := inForce && inp.unauthorizedAdvertising && !licOrDeemed
 
   let paidUpOk := decide (minPaidUpCapitalCents ≤ inp.paidUpShareCapitalCents)
   let paidUpShort := if paidUpOk then 0 else minPaidUpCapitalCents - inp.paidUpShareCapitalCents
@@ -217,14 +228,16 @@ def VatpInput.receipt (inp : VatpInput) : VatpResult :=
 
   let nonSec := !inp.tokenIsSecurity
   let isPi := inp.tokenInvestorClass == .professionalInvestor
-  let trackOk := isPi || decide (retailMinTrackRecordMonths ≤ inp.tokenTrackRecordMonths)
+  let piTrackWaived := isPi && decide (piTrackRecordWaiverDate.toKey ≤ inp.assessmentDate.toKey)
+  let trackOk := piTrackWaived || decide (retailMinTrackRecordMonths ≤ inp.tokenTrackRecordMonths)
   let indicesOk := isPi ||
     (decide (retailMinAcceptableIndices ≤ inp.tokenAcceptableIndicesCount) &&
      decide (retailMinIndependentProviders ≤ inp.tokenIndependentIndexProvidersCount))
   let tokenOk := nonSec && trackOk && indicesOk
   let tokenReason :=
     if inp.tokenIsSecurity then "security_token_sfo_regime_required"
-    else if isPi then "pi_non_security_eligible"
+    else if isPi then
+      if trackOk then "pi_non_security_eligible" else "pi_track_record_below_12m_pre_2025_11_03"
     else if !trackOk then "retail_track_record_below_12m"
     else if inp.tokenAcceptableIndicesCount < retailMinAcceptableIndices then "retail_insufficient_acceptable_indices"
     else if inp.tokenIndependentIndexProvidersCount < retailMinIndependentProviders then "retail_insufficient_independent_providers"
@@ -238,7 +251,7 @@ def VatpInput.receipt (inp : VatpInput) : VatpResult :=
   let advPrison := if advOffence then advertisingMaxImprisonmentMonths else 0
 
   let overallOk :=
-    !inForce || (!unlicOffence && !advOffence && (!inp.isSfcLicensedVatp || (finOk && custodyAndCompOk && tokenOk)))
+    !inForce || (!unlicOffence && !advOffence && (!licOrDeemed || (finOk && custodyAndCompOk && tokenOk)))
 
   let tier := stepDownIfPast vatpSchedule inp.assessmentDate .tier3Lean4Proved
 
@@ -249,6 +262,7 @@ def VatpInput.receipt (inp : VatpInput) : VatpResult :=
     inTransitionalWindow := inTransWindow
     sfcLicenceRequired := licenceReq
     transitionalReliefActive := transRelief
+    sch3gDeemedLicensedActive := sch3gDeemed
     unlicensedOperationOffence := unlicOffence
     advertisingOffenceExposed := advOffence
     requiredPaidUpCapitalCents := minPaidUpCapitalCents
@@ -273,6 +287,7 @@ def VatpInput.receipt (inp : VatpInput) : VatpResult :=
     custodyAndCompensationCompliant := custodyAndCompOk
     tokenInvestorClass := inp.tokenInvestorClass
     nonSecurityVaForPart5b := nonSec
+    piTrackRecordWaived := piTrackWaived
     trackRecordCompliant := trackOk
     indicesCompliant := indicesOk
     tokenAdmissionEligible := tokenOk
@@ -329,7 +344,7 @@ private theorem ceil_div_le_iff (a b c : Nat) (hb : 0 < b) :
 
 /-! ## Exported Theorems -/
 
-/-- Commencement (2023-06-01), transitional window (through 2024-05-31), and s. 53ZRD offence routing. -/
+/-- Commencement (2023-06-01), transitional window (through 2024-05-31), Sch. 3G deeming (from 2024-06-01), and s. 53ZRD offence routing. -/
 theorem cap615_commencement_and_transitional_window
     (inp : VatpInput) (r : VatpResult) (h : evalVatp inp = .ok r) :
     (r.inForce = true ↔ commencementDate.toKey ≤ inp.assessmentDate.toKey) ∧
@@ -341,9 +356,12 @@ theorem cap615_commencement_and_transitional_window
       (r.transitionalReliefActive = true ↔
         r.sfcLicenceRequired = true ∧ r.inTransitionalWindow = true ∧
           inp.isPreExistingTransitionalApplicant = true) ∧
+      (r.sch3gDeemedLicensedActive = true ↔
+        r.sfcLicenceRequired = true ∧ sch3gDeemedLicensedDate.toKey ≤ inp.assessmentDate.toKey ∧
+          inp.appliedBy20240229Sch3gPending = true ∧ inp.isSfcLicensedVatp = false) ∧
       (r.unlicensedOperationOffence = true ↔
         r.sfcLicenceRequired = true ∧ inp.isSfcLicensedVatp = false ∧
-          r.transitionalReliefActive = false) := by
+          r.sch3gDeemedLicensedActive = false ∧ r.transitionalReliefActive = false) := by
   obtain ⟨-, rfl⟩ := (eval_ok_iff inp r).mp h
   unfold VatpInput.receipt
   dsimp only
@@ -352,6 +370,8 @@ theorem cap615_commencement_and_transitional_window
     cases hM : inp.activelyMarketsToHk <;>
     cases hT : decide (inp.assessmentDate.toKey ≤ transitionalWindowEndDate.toKey) <;>
     cases hA : inp.isPreExistingTransitionalApplicant <;>
+    cases hD : decide (sch3gDeemedLicensedDate.toKey ≤ inp.assessmentDate.toKey) <;>
+    cases hS : inp.appliedBy20240229Sch3gPending <;>
     cases hL : inp.isSfcLicensedVatp <;>
     simp_all
 
@@ -505,12 +525,17 @@ theorem cap615_compensation_hot_costs_double_cold
   simp only [compColdStorageBps, compHotStorageBps, bpsDenom]
   omega
 
-/-- Retail token admission requires non-security, >= 12m track record, >= 2 acceptable indices, >= 2 independent providers. -/
+/-- Retail token admission requires non-security, >= 12m track record, >= 2 acceptable indices, >= 2 independent providers; PI 12m track record waived from 2025-11-03. -/
 theorem cap615_token_admission_retail_vs_pi
     (inp : VatpInput) (r : VatpResult) (h : evalVatp inp = .ok r) :
     (inp.tokenIsSecurity = true → r.tokenAdmissionEligible = false) ∧
       (inp.tokenInvestorClass = .professionalInvestor →
+        piTrackRecordWaiverDate.toKey ≤ inp.assessmentDate.toKey →
         (r.tokenAdmissionEligible = true ↔ inp.tokenIsSecurity = false)) ∧
+      (inp.tokenInvestorClass = .professionalInvestor →
+        inp.assessmentDate.toKey < piTrackRecordWaiverDate.toKey →
+        (r.tokenAdmissionEligible = true ↔
+          inp.tokenIsSecurity = false ∧ retailMinTrackRecordMonths ≤ inp.tokenTrackRecordMonths)) ∧
       (inp.tokenInvestorClass = .retail →
         (r.tokenAdmissionEligible = true ↔
           inp.tokenIsSecurity = false ∧
@@ -520,11 +545,14 @@ theorem cap615_token_admission_retail_vs_pi
   obtain ⟨-, rfl⟩ := (eval_ok_iff inp r).mp h
   unfold VatpInput.receipt
   dsimp only
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
   · intro hs
     simp [hs]
-  · intro hpi
-    cases hs : inp.tokenIsSecurity <;> simp [hpi]
+  · intro hpi hge
+    cases hs : inp.tokenIsSecurity <;> simp [hpi, hge]
+  · intro hpi hlt
+    have hnot : ¬(piTrackRecordWaiverDate.toKey ≤ inp.assessmentDate.toKey) := Nat.not_le_of_gt hlt
+    cases hs : inp.tokenIsSecurity <;> simp [hpi, hnot]
   · intro hret
     cases hs : inp.tokenIsSecurity <;> simp [hret]
 
@@ -638,27 +666,29 @@ theorem cap615_overall_compliant_soundness
     (hIn : r.inForce = true) (hOk : r.overallCompliant = true) :
     r.unlicensedOperationOffence = false ∧
       r.advertisingOffenceExposed = false ∧
-      (inp.isSfcLicensedVatp = true →
+      ((inp.isSfcLicensedVatp = true ∨ r.sch3gDeemedLicensedActive = true) →
         r.financialResourcesCompliant = true ∧
           r.custodyAndCompensationCompliant = true ∧
           r.tokenAdmissionEligible = true) := by
   obtain ⟨-, rfl⟩ := (eval_ok_iff inp r).mp h
   unfold VatpInput.receipt at hIn hOk ⊢
   dsimp only at hIn hOk ⊢
-  have hbool : ∀ (inF unlic adv lic fin cc tok : Bool),
+  have hbool : ∀ (inF unlic adv lic deem fin cc tok : Bool),
       inF = true →
-      (!inF || (!unlic && !adv && (!lic || (fin && cc && tok)))) = true →
-      unlic = false ∧ adv = false ∧ (lic = true → fin = true ∧ cc = true ∧ tok = true) := by
-    intro inF unlic adv lic fin cc tok h1 h2
+      (!inF || (!unlic && !adv && (!(lic || deem) || (fin && cc && tok)))) = true →
+      unlic = false ∧ adv = false ∧ ((lic = true ∨ deem = true) → fin = true ∧ cc = true ∧ tok = true) := by
+    intro inF unlic adv lic deem fin cc tok h1 h2
     subst h1
-    cases unlic <;> cases adv <;> cases lic <;> cases fin <;> cases cc <;> cases tok <;> simp_all
-  exact hbool _ _ _ _ _ _ _ hIn hOk
+    cases unlic <;> cases adv <;> cases lic <;> cases deem <;> cases fin <;> cases cc <;> cases tok <;> simp_all
+  exact hbool _ _ _ _ _ _ _ _ hIn hOk
 
-/-- Validated inputs satisfy calendar bounds, amount bounds, and strict chronological cutoff ordering. -/
+/-- Validated inputs satisfy calendar bounds, amount bounds, provider/index bound, and strict chronological cutoff ordering. -/
 theorem cap615_eval_ok_bounds
     (inp : VatpInput) (r : VatpResult) (h : evalVatp inp = .ok r) :
     commencementDate.toKey < transitionalWindowEndDate.toKey ∧
-      transitionalWindowEndDate.toKey < coveredUntilDate.toKey ∧
+      transitionalWindowEndDate.toKey < sch3gDeemedLicensedDate.toKey ∧
+      sch3gDeemedLicensedDate.toKey < piTrackRecordWaiverDate.toKey ∧
+      piTrackRecordWaiverDate.toKey < coveredUntilDate.toKey ∧
       1900 ≤ inp.assessmentDate.year ∧ inp.assessmentDate.year ≤ 2100 ∧
       1 ≤ inp.assessmentDate.month ∧ inp.assessmentDate.month ≤ 12 ∧
       1 ≤ inp.assessmentDate.day ∧
@@ -674,18 +704,21 @@ theorem cap615_eval_ok_bounds
       inp.tokenTrackRecordMonths ≤ maxMonths ∧
       inp.tokenAcceptableIndicesCount ≤ maxCount ∧
       inp.tokenIndependentIndexProvidersCount ≤ maxCount ∧
+      inp.tokenIndependentIndexProvidersCount ≤ inp.tokenAcceptableIndicesCount ∧
       inp.continuingOffenceDays ≤ maxDays := by
   obtain ⟨herr, -⟩ := (eval_ok_iff inp r).mp h
   unfold VatpInput.firstError at herr
   have hcut : commencementDate.toKey < transitionalWindowEndDate.toKey ∧
-      transitionalWindowEndDate.toKey < coveredUntilDate.toKey := by decide
-  refine ⟨hcut.1, hcut.2, ?_⟩
+      transitionalWindowEndDate.toKey < sch3gDeemedLicensedDate.toKey ∧
+      sch3gDeemedLicensedDate.toKey < piTrackRecordWaiverDate.toKey ∧
+      piTrackRecordWaiverDate.toKey < coveredUntilDate.toKey := by decide
+  refine ⟨hcut.1, hcut.2.1, hcut.2.2.1, hcut.2.2.2, ?_⟩
   have hifp : ∀ (c : Prop) [Decidable c] (a : String) (b : Option String),
       (if c then some a else b) = none → ¬c ∧ b = none := by
     intro c _ a b hb
     by_cases hc : c
-    · rw [if_pos hc] at hb; cases hb
-    · rw [if_neg hc] at hb; exact ⟨hc, hb⟩
+    · rw [ite_eq_left hc] at hb; cases hb
+    · rw [ite_eq_right hc] at hb; exact ⟨hc, hb⟩
   obtain ⟨hy, herr⟩ := hifp _ _ _ herr
   obtain ⟨hm, herr⟩ := hifp _ _ _ herr
   obtain ⟨hd, herr⟩ := hifp _ _ _ herr
@@ -700,6 +733,7 @@ theorem cap615_eval_ok_bounds
   obtain ⟨htrack, herr⟩ := hifp _ _ _ herr
   obtain ⟨hidx, herr⟩ := hifp _ _ _ herr
   obtain ⟨hprov, herr⟩ := hifp _ _ _ herr
+  obtain ⟨hprovle, herr⟩ := hifp _ _ _ herr
   obtain ⟨hdays, -⟩ := hifp _ _ _ herr
   have hfalse : ∀ (a b : Prop) [Decidable a] [Decidable b],
       ¬((decide a || decide b) = true) → ¬a ∧ ¬b := by
@@ -714,7 +748,8 @@ theorem cap615_eval_ok_bounds
     Nat.le_of_not_lt hd1, Nat.le_of_not_lt hd2,
     Nat.le_of_not_lt hpaid, Nat.le_of_not_lt hliq, Nat.le_of_not_lt hvar, Nat.le_of_not_lt hopex,
     Nat.le_of_not_lt hhkliq, Nat.le_of_not_lt hcold, Nat.le_of_not_lt hhot, Nat.le_of_not_lt hcomp,
-    Nat.le_of_not_lt htrack, Nat.le_of_not_lt hidx, Nat.le_of_not_lt hprov, Nat.le_of_not_lt hdays⟩
+    Nat.le_of_not_lt htrack, Nat.le_of_not_lt hidx, Nat.le_of_not_lt hprov,
+    Nat.le_of_not_lt hprovle, Nat.le_of_not_lt hdays⟩
 
 /-! ## CLI -/
 
@@ -761,16 +796,16 @@ private def parseInvestorClass (s : String) : Except String InvestorClass :=
 
 /--
   `hk-rules cap615-vatp <assessment_date> <carries_on_va_service_in_hk> <actively_markets_to_hk>
-  <is_sfc_licensed_vatp> <is_pre_existing_transitional_applicant> <paid_up_share_capital_cents>
-  <liquid_capital_cents> <variable_required_liquid_capital_cents> <monthly_operating_expenses_cents>
-  <hk_liquid_assets_ex_va_cents> <cold_storage_client_va_cents> <hot_storage_client_va_cents>
-  <compensation_coverage_cents> <token_investor_class> <token_is_security>
-  <token_track_record_months> <token_acceptable_indices_count>
+  <is_sfc_licensed_vatp> <is_pre_existing_transitional_applicant> <applied_by_2024_02_29_sch3g_pending>
+  <paid_up_share_capital_cents> <liquid_capital_cents> <variable_required_liquid_capital_cents>
+  <monthly_operating_expenses_cents> <hk_liquid_assets_ex_va_cents> <cold_storage_client_va_cents>
+  <hot_storage_client_va_cents> <compensation_coverage_cents> <token_investor_class>
+  <token_is_security> <token_track_record_months> <token_acceptable_indices_count>
   <token_independent_index_providers_count> <unauthorized_advertising> <continuing_offence_days>`.
 -/
 def evalVatpCli (args : List String) : Except String String := do
   match args with
-  | [dateStr, carriesStr, marketsStr, licStr, transStr, paidStr, liqStr, varRlcStr,
+  | [dateStr, carriesStr, marketsStr, licStr, transStr, sch3gStr, paidStr, liqStr, varRlcStr,
      opexStr, hkLiqStr, coldStr, hotStr, compStr, invStr, secStr, trackStr, idxStr,
      provStr, advStr, contStr] =>
     let inp : VatpInput := {
@@ -779,6 +814,7 @@ def evalVatpCli (args : List String) : Except String String := do
       activelyMarketsToHk := ← parseBoolStrict "actively_markets_to_hk" marketsStr
       isSfcLicensedVatp := ← parseBoolStrict "is_sfc_licensed_vatp" licStr
       isPreExistingTransitionalApplicant := ← parseBoolStrict "is_pre_existing_transitional_applicant" transStr
+      appliedBy20240229Sch3gPending := ← parseBoolStrict "applied_by_2024_02_29_sch3g_pending" sch3gStr
       paidUpShareCapitalCents := ← parseNatStrict "paid_up_share_capital_cents" paidStr
       liquidCapitalCents := ← parseNatStrict "liquid_capital_cents" liqStr
       variableRequiredLiquidCapitalCents := ← parseNatStrict "variable_required_liquid_capital_cents" varRlcStr
@@ -805,6 +841,7 @@ def evalVatpCli (args : List String) : Except String String := do
       ("in_transitional_window", jBool r.inTransitionalWindow),
       ("sfc_licence_required", jBool r.sfcLicenceRequired),
       ("transitional_relief_active", jBool r.transitionalReliefActive),
+      ("sch3g_deemed_licensed_active", jBool r.sch3gDeemedLicensedActive),
       ("unlicensed_operation_offence", jBool r.unlicensedOperationOffence),
       ("advertising_offence_exposed", jBool r.advertisingOffenceExposed),
       ("required_paid_up_capital_cents", jNat r.requiredPaidUpCapitalCents),
@@ -829,6 +866,7 @@ def evalVatpCli (args : List String) : Except String String := do
       ("custody_and_compensation_compliant", jBool r.custodyAndCompensationCompliant),
       ("token_investor_class", jStr r.tokenInvestorClass.toSlug),
       ("non_security_va_for_part5b", jBool r.nonSecurityVaForPart5b),
+      ("pi_track_record_waived", jBool r.piTrackRecordWaived),
       ("track_record_compliant", jBool r.trackRecordCompliant),
       ("indices_compliant", jBool r.indicesCompliant),
       ("token_admission_eligible", jBool r.tokenAdmissionEligible),
@@ -842,11 +880,11 @@ def evalVatpCli (args : List String) : Except String String := do
       ("overall_compliant", jBool r.overallCompliant),
       ("lean_theorems", jArr (cap615VatpLeanTheorems.map jStr))
     ]
-  | _ => .error "expected 20 arguments"
+  | _ => .error "expected 21 arguments"
 
 private def runVatpCli (args : List String) : IO UInt32 := do
-  if args.length != 20 then
-    IO.eprintln "Usage: hk-rules cap615-vatp <assessment_date> <carries_on_va_service_in_hk> <actively_markets_to_hk> <is_sfc_licensed_vatp> <is_pre_existing_transitional_applicant> <paid_up_share_capital_cents> <liquid_capital_cents> <variable_required_liquid_capital_cents> <monthly_operating_expenses_cents> <hk_liquid_assets_ex_va_cents> <cold_storage_client_va_cents> <hot_storage_client_va_cents> <compensation_coverage_cents> <token_investor_class> <token_is_security> <token_track_record_months> <token_acceptable_indices_count> <token_independent_index_providers_count> <unauthorized_advertising> <continuing_offence_days>"
+  if args.length != 21 then
+    IO.eprintln "Usage: hk-rules cap615-vatp <assessment_date> <carries_on_va_service_in_hk> <actively_markets_to_hk> <is_sfc_licensed_vatp> <is_pre_existing_transitional_applicant> <applied_by_2024_02_29_sch3g_pending> <paid_up_share_capital_cents> <liquid_capital_cents> <variable_required_liquid_capital_cents> <monthly_operating_expenses_cents> <hk_liquid_assets_ex_va_cents> <cold_storage_client_va_cents> <hot_storage_client_va_cents> <compensation_coverage_cents> <token_investor_class> <token_is_security> <token_track_record_months> <token_acceptable_indices_count> <token_independent_index_providers_count> <unauthorized_advertising> <continuing_offence_days>"
     return 1
   match evalVatpCli args with
   | .ok out =>
