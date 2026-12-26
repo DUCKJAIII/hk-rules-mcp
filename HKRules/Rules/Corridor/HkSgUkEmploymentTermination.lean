@@ -370,15 +370,33 @@ structure CorridorInput where
   ukContractualNoticeWeeks? : Option Nat
   deriving Repr, DecidableEq
 
+def hkHolidayYearCovered (y : Nat) : Bool :=
+  decide (2025 ≤ y && y ≤ 2027)
+
+def ukScheduleWarning (termDate : YMD) : Option String :=
+  let iso := termDate.toISO
+  if ukCapSchedule.beforeStart termDate then
+    some (iso ++ " is before 2023-04-06, the first date covered by the pinned UK ERA 1996 s. 227(1) statutory week's pay cap. The earliest pinned schedule was used, but a different one may have applied on that date; check the figures for that date with the official source (facts/corridor_hk_sg_uk_employment_termination.json).")
+  else if ukCapSchedule.afterEnd termDate then
+    some (iso ++ " is after 2027-04-05, the last date the pinned UK ERA 1996 s. 227(1) statutory week's pay cap are taken to cover. The latest pinned schedule was used and may have been updated since; check the current figures with the official source (facts/corridor_hk_sg_uk_employment_termination.json).")
+  else
+    none
+
 structure CorridorResult where
   serviceDays : Nat
   completeYears : Nat
   hkNotice : RequiredNotice
   hkNoticeEnd? : Option YMD
+  hkByDays : Bool
+  hkHolidayCovComplete : Bool
+  hkProbCrossBoundary : Bool
+  hkNoticeTier3 : Bool
   hkSev : SeveranceLspResult
   sg : SgResult
   uk : UkResult
-  hkEligible : Bool
+  hkRedundancyEligible : Bool
+  hkLspEligible : Bool
+  hkPaymentEligible : Bool
   inCoverage : Bool
   verificationTier : VerificationTier
   deriving Repr, DecidableEq
@@ -388,13 +406,32 @@ def evalCorridorEnacted (inp : CorridorInput) : CorridorResult :=
   let serviceDays := toDayNum termEndExcl - toDayNum inp.commencementDate
   let completeYears := completeYearsBetween inp.commencementDate termEndExcl
   let freeUntil := (noticeEnds inp.commencementDate probationFreeMonths .months).1
-  let free := inp.onProbation && decide (inp.noticeDate.toKey ≤ freeUntil.toKey)
+  let hkProbCrossBoundary :=
+    inp.onProbation && decide (inp.noticeDate.toKey ≤ freeUntil.toKey) && decide (freeUntil.toKey < inp.terminationDate.toKey)
+  let free := inp.onProbation && decide (inp.terminationDate.toKey ≤ freeUntil.toKey)
   let hkNotice :=
     requiredNotice inp.hasContinuousContract inp.onProbation free inp.agreedNotice? inp.contractTerm
   let hkNoticeEnd? :=
     match hkNotice.length?, hkNotice.unit? with
     | some len, some unit => some (noticeEnds inp.noticeDate len unit).1
     | _, _ => none
+  let hkByDays :=
+    match hkNotice.length?, hkNotice.unit? with
+    | some len, some unit => decide (len > 0) && (unit != .months)
+    | _, _ => false
+  let hkHolidayCovComplete :=
+    if !hkByDays then true
+    else
+      let endCovered :=
+        match hkNoticeEnd? with
+        | some d => hkHolidayYearCovered d.year
+        | none => true
+      let shortStartCovered :=
+        match hkNotice.length?, hkNotice.unit? with
+        | some len, some .days =>
+          if len ≤ 6 then hkHolidayYearCovered (addDays inp.noticeDate 1).year else true
+        | _, _ => true
+      endCovered && shortStartCovered
   let hkSevInp : SeveranceLspInput := {
     paymentType := inp.hkPaymentType
     terminationDate := inp.terminationDate
@@ -410,33 +447,44 @@ def evalCorridorEnacted (inp : CorridorInput) : CorridorResult :=
     evalUkLeg
       inp.commencementDate inp.terminationDate termEndExcl inp.employeeDob completeYears
       inp.terminatingParty inp.dismissalReason inp.ukWeeklyPayPence inp.ukContractualNoticeWeeks?
-  let hkEligible :=
-    match inp.hkPaymentType with
-    | .sp => (inp.dismissalReason == .redundancy) && hkSev.qualifyingServiceMet
-    | .lsp => (inp.dismissalReason != .resignation) && hkSev.qualifyingServiceMet
-  let hkNoticeTier3 := hkNotice.notes.isEmpty
+  let hkRedundancyEligible :=
+    (inp.hkPaymentType == .sp) && (inp.dismissalReason == .redundancy) && hkSev.qualifyingServiceMet
+  let hkLspEligible :=
+    (inp.hkPaymentType == .lsp) && (inp.dismissalReason != .resignation) && hkSev.qualifyingServiceMet
+  let hkPaymentEligible := hkRedundancyEligible || hkLspEligible
+  let hkNoticeTier3 := hkNotice.notes.isEmpty && !hkProbCrossBoundary && hkHolidayCovComplete
   let tier := corridorVerificationTier hkNoticeTier3 inp.terminationDate
   {
     serviceDays := serviceDays
     completeYears := completeYears
     hkNotice := hkNotice
     hkNoticeEnd? := hkNoticeEnd?
+    hkByDays := hkByDays
+    hkHolidayCovComplete := hkHolidayCovComplete
+    hkProbCrossBoundary := hkProbCrossBoundary
+    hkNoticeTier3 := hkNoticeTier3
     hkSev := hkSev
     sg := sg
     uk := uk
-    hkEligible := hkEligible
+    hkRedundancyEligible := hkRedundancyEligible
+    hkLspEligible := hkLspEligible
+    hkPaymentEligible := hkPaymentEligible
     inCoverage := ukCapSchedule.inCoverage inp.terminationDate
     verificationTier := tier
   }
 
 /-! ## Universal General-Property Theorems -/
 
-theorem sg_notice_ladder_monotone_and_bounded (sDays y : Nat) :
-    1 ≤ sgDefaultNoticeDays sDays y ∧ sgDefaultNoticeDays sDays y ≤ 28 := by
+theorem sg_notice_ladder_monotone_and_bounded (s1 y1 s2 y2 : Nat)
+    (hs : s1 ≤ s2) (hy : y1 ≤ y2) :
+    1 ≤ sgDefaultNoticeDays s1 y1 ∧
+      sgDefaultNoticeDays s1 y1 ≤ sgDefaultNoticeDays s2 y2 ∧
+      sgDefaultNoticeDays s2 y2 ≤ 28 := by
   unfold sgDefaultNoticeDays sgWeek26Days sgUnder26wDays sgTier2y sg26wTo2yDays sgTier5y sg2yTo5yDays sg5yPlusDays
-  split <;> try (constructor <;> omega)
-  split <;> try (constructor <;> omega)
-  split <;> constructor <;> omega
+  by_cases h1s : s1 < 182 <;> by_cases h2s : s2 < 182 <;>
+    by_cases h1y2 : y1 < 2 <;> by_cases h2y2 : y2 < 2 <;>
+    by_cases h1y5 : y1 < 5 <;> by_cases h2y5 : y2 < 5 <;>
+    simp [h1s, h2s, h1y2, h2y2, h1y5, h2y5] <;> omega
 
 theorem sg_notice_exact_boundaries :
     sgDefaultNoticeDays 181 0 = 1 ∧
@@ -588,27 +636,36 @@ private def renderJsonReceipt (inp : CorridorInput) (res : CorridorResult) : Str
     match res.hkNoticeEnd? with
     | some d => jStr d.toISO
     | none => "null"
-  let hkNoticeTier := if res.hkNotice.notes.isEmpty then "tier3_lean4_proved" else "tier1_official_vectors"
+  let hkNoticeTier := if res.hkNoticeTier3 then "tier3_lean4_proved" else "tier1_official_vectors"
+  let hkNoticeBaseFields := [
+    ("section", jStr res.hkNotice.sectionStr),
+    ("notice_basis", jStr res.hkNotice.basis),
+    ("required_notice_length", hkNoticeLenJson),
+    ("required_notice_unit", hkNoticeUnitJson),
+    ("earliest_last_day_with_notice", hkNoticeEndJson),
+    ("verification_tier", jStr hkNoticeTier)
+  ]
+  let hkNoticeFields :=
+    if res.hkByDays then hkNoticeBaseFields ++ [("holiday_coverage_complete", jBool res.hkHolidayCovComplete)]
+    else hkNoticeBaseFields
+  let hkTotalPayable := if res.hkPaymentEligible then res.hkSev.totalSpLspCents else 0
+  let hkNetPayable := if res.hkPaymentEligible then res.hkSev.netEmployerCashPayableCents else 0
   let hkObj := jObj [
     ("currency", jStr "HKD"),
     ("minor_unit", jStr "hk_cents"),
-    ("notice", jObj [
-      ("section", jStr res.hkNotice.sectionStr),
-      ("notice_basis", jStr res.hkNotice.basis),
-      ("required_notice_length", hkNoticeLenJson),
-      ("required_notice_unit", hkNoticeUnitJson),
-      ("earliest_last_day_with_notice", hkNoticeEndJson),
-      ("verification_tier", jStr hkNoticeTier)
-    ]),
+    ("notice", jObj hkNoticeFields),
     ("severance_lsp", jObj [
       ("payment_type", jStr res.hkSev.paymentType.toSlug),
       ("qualifying_service_met", jBool res.hkSev.qualifyingServiceMet),
-      ("total_sp_lsp_cents", jNat res.hkSev.totalSpLspCents),
+      ("payment_eligible", jBool res.hkPaymentEligible),
+      ("total_sp_lsp_cents", jNat hkTotalPayable),
+      ("formula_total_sp_lsp_cents", jNat res.hkSev.totalSpLspCents),
       ("pre_transition_cents", jNat res.hkSev.preTransitionCents),
       ("post_transition_cents", jNat res.hkSev.postTransitionCents),
       ("ermc_offset_cents", jNat res.hkSev.ermcOffsetCents),
       ("ervc_offset_cents", jNat res.hkSev.ervcOffsetCents),
-      ("net_employer_cash_payable_cents", jNat res.hkSev.netEmployerCashPayableCents),
+      ("net_employer_cash_payable_cents", jNat hkNetPayable),
+      ("formula_net_employer_cash_payable_cents", jNat res.hkSev.netEmployerCashPayableCents),
       ("ermc_retained_by_employee_cents", jNat res.hkSev.ermcRetainedByEmployeeCents),
       ("cap_390k_applied", jBool res.hkSev.cap390kApplied)
     ])
@@ -650,12 +707,23 @@ private def renderJsonReceipt (inp : CorridorInput) (res : CorridorResult) : Str
   ]
   let tierStr := res.verificationTier.toSlug
   let thms := if res.verificationTier == .tier3Lean4Proved then corridorLeanTheorems else []
-  jObj [
+  let baseFields := [
     ("ok", jBool true),
     ("rule_id", jStr ruleIdCorridor),
     ("verification_tier", jStr tierStr),
     ("lean_theorems", jArr (thms.map jStr)),
-    ("schedule_coverage_complete", jBool res.inCoverage),
+    ("schedule_covered_from", jStr "2023-04-06"),
+    ("schedule_covered_until", jStr "2027-04-05"),
+    ("schedule_coverage_complete", jBool res.inCoverage)
+  ]
+  let covWarnFields :=
+    match ukScheduleWarning inp.terminationDate with
+    | some w => [("schedule_coverage_warning", jStr w)]
+    | none => []
+  let holFields :=
+    if res.hkByDays then [("holiday_coverage_complete", jBool res.hkHolidayCovComplete)]
+    else []
+  jObj (baseFields ++ covWarnFields ++ holFields ++ [
     ("commencement_date", jStr inp.commencementDate.toISO),
     ("notice_date", jStr inp.noticeDate.toISO),
     ("termination_date", jStr inp.terminationDate.toISO),
@@ -664,8 +732,9 @@ private def renderJsonReceipt (inp : CorridorInput) (res : CorridorResult) : Str
     ("hk", hkObj),
     ("sg", sgObj),
     ("uk", ukObj),
-    ("hk_eligible", jBool res.hkEligible)
-  ]
+    ("hk_redundancy_eligible", jBool res.hkRedundancyEligible),
+    ("hk_lsp_eligible", jBool res.hkLspEligible)
+  ])
 
 def evalCorridorCli : List String → Except String String
   | [commStr, noticeStr, termStr, dobStr, partyStr, probStr, contStr, termKindStr,
@@ -696,7 +765,17 @@ def evalCorridorCli : List String → Except String String
     let agreed? ←
       match agreedLen?, agreedUnit? with
       | none, none => .ok none
-      | some l, some u => .ok (some (l, u))
+      | some l, some u =>
+        match u with
+        | .days =>
+          if l ≤ maxNoticeDays then .ok (some (l, u))
+          else .error s!"Field 'agreed_notice_length' exceeds maximum {maxNoticeDays} for days."
+        | .weeks =>
+          if 1 ≤ l && l ≤ maxNoticeWeeks then .ok (some (l, u))
+          else .error s!"Field 'agreed_notice_length' must be in 1..{maxNoticeWeeks} for weeks."
+        | .months =>
+          if 1 ≤ l && l ≤ maxNoticeMonths then .ok (some (l, u))
+          else .error s!"Field 'agreed_notice_length' must be in 1..{maxNoticeMonths} for months."
       | _, _ => .error "Supply agreed_notice_length and agreed_notice_unit together."
     let reason ← parseReasonStrict reasonStr
     let hkPayType ←

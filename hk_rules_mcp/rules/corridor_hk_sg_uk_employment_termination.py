@@ -14,6 +14,7 @@ from hk_rules_mcp.rules import (
     req_bool,
     req_enum,
     req_int,
+    req_iso_date,
 )
 from hk_rules_mcp.rules.cap57_notice_layoff_gates import (
     FACT_FILE as _HK_NOTICE_FACT_FILE,
@@ -176,20 +177,12 @@ TOOLS: list[dict[str, Any]] = [
 
 
 def _req_strict_iso_date(raw: Any, field: str) -> dt.date:
-    if not isinstance(raw, str) or not raw.isascii() or len(raw) != 10 or raw != raw.strip():
+    if not isinstance(raw, str) or not raw.isascii() or raw != raw.strip():
         raise ValueError(f"Field '{field}' must be a canonical YYYY-MM-DD string with no whitespace.")
-    parts = raw.split("-")
-    if len(parts) != 3 or len(parts[0]) != 4 or len(parts[1]) != 2 or len(parts[2]) != 2:
+    parsed = req_iso_date(raw, field)
+    if parsed.isoformat() != raw:
         raise ValueError(f"Field '{field}' must be a canonical YYYY-MM-DD string.")
-    if not all(p.isascii() and p.isdigit() for p in parts):
-        raise ValueError(f"Field '{field}' must contain ASCII digits only.")
-    y, m, d = int(parts[0]), int(parts[1]), int(parts[2])
-    if not (1900 <= y <= 2100):
-        raise ValueError(f"Field '{field}' year must be in 1900..2100.")
-    try:
-        return dt.date(y, m, d)
-    except ValueError as exc:
-        raise ValueError(f"Field '{field}' is not a valid calendar date: {raw!r}") from exc
+    return parsed
 
 
 def _add_months_clamped(d: dt.date, months: int) -> dt.date:
@@ -345,7 +338,7 @@ def _eval_uk_leg(
     )
 
     cap_row = _select_uk_week_pay_cap(term_dt.isoformat(), facts["uk_week_pay_caps_gbp_pence"])
-    week_pay_cap_pence = int(cap_row["cap_pence"])
+    week_pay_cap_pence = req_int(cap_row, "cap_pence", min_val=0, max_val=MAX_CENTS)
     capped_weekly_pay_pence = min(weekly_pay_pence, week_pay_cap_pence)
     formula_redundancy_pay_pence = (total_half_weeks * capped_weekly_pay_pence) // 2
     redundancy_pay_pence = formula_redundancy_pay_pence if redundancy_eligible else 0
@@ -457,6 +450,7 @@ def handle_hk_corridor_employment_termination_eval(arguments: dict[str, Any]) ->
     facts = load_fact_json(FACT_FILE)
 
     # 1. Delegate HK leg directly to existing Cap. 57 notice and SP/LSP rules.
+    free_until = _add_months_clamped(comm_dt, 1) - dt.timedelta(days=1)
     hk_notice_args: dict[str, Any] = {
         "mode": "termination_notice",
         "employment_start_date": comm_dt.isoformat(),
@@ -465,6 +459,9 @@ def handle_hk_corridor_employment_termination_eval(arguments: dict[str, Any]) ->
         "has_continuous_contract": has_continuous_contract,
         "contract_term": contract_term,
     }
+    if on_probation and notice_dt <= free_until < term_dt:
+        hk_notice_args["notice_ends_on"] = term_dt.isoformat()
+        hk_notice_args["last_day"] = term_dt.isoformat()
     if agreed_notice_length is not None and agreed_notice_unit is not None:
         hk_notice_args["agreed_notice_length"] = agreed_notice_length
         hk_notice_args["agreed_notice_unit"] = agreed_notice_unit
@@ -509,43 +506,61 @@ def handle_hk_corridor_employment_termination_eval(arguments: dict[str, Any]) ->
         facts=facts,
     )
 
-    hk_redundancy_eligible = (
-        (dismissal_reason == "redundancy" and bool(hk_sev["qualifying_service_met"]))
-        if hk_payment_type == "sp"
-        else (dismissal_reason != "resignation" and bool(hk_sev["qualifying_service_met"]))
-    )
+    hk_qual_met = bool(hk_sev["qualifying_service_met"])
+    hk_redundancy_eligible = hk_payment_type == "sp" and dismissal_reason == "redundancy" and hk_qual_met
+    hk_lsp_eligible = hk_payment_type == "lsp" and dismissal_reason != "resignation" and hk_qual_met
+    hk_payment_eligible = hk_redundancy_eligible or hk_lsp_eligible
 
     hk_notice_tier = hk_notice.get("verification_tier")
     hk_sev_tier = hk_sev.get("verification_tier")
     hk_by_days = bool(hk_notice.get("required_notice_length")) and hk_notice.get("required_notice_unit") != "months"
+    hk_holiday_cov_complete = hk_notice.get("holiday_coverage_complete") if hk_by_days else None
+    hk_holiday_cov_warning = hk_notice.get("stale_weight_warning") if hk_by_days else None
     all_tier3 = hk_notice_tier == "tier3_lean4_proved" and hk_sev_tier == "tier3_lean4_proved"
+
+    hk_notice_summary: dict[str, Any] = {
+        "section": hk_notice["section"],
+        "notice_basis": hk_notice["notice_basis"],
+        "required_notice_length": hk_notice["required_notice_length"],
+        "required_notice_unit": hk_notice["required_notice_unit"],
+        "earliest_last_day_with_notice": hk_notice.get("earliest_last_day_with_notice"),
+        "verification_tier": hk_notice_tier,
+    }
+    if hk_by_days:
+        hk_notice_summary["holiday_coverage_complete"] = hk_holiday_cov_complete
+        if hk_holiday_cov_warning is not None:
+            hk_notice_summary["holiday_coverage_warning"] = hk_holiday_cov_warning
+    if hk_notice.get("verification_scope_note"):
+        hk_notice_summary["verification_scope_note"] = hk_notice["verification_scope_note"]
+
+    hk_sev_summary: dict[str, Any] = {
+        "payment_type": hk_sev["payment_type"],
+        "regime_applied": hk_sev["regime_applied"],
+        "qualifying_service_met": hk_qual_met,
+        "payment_eligible": hk_payment_eligible,
+        "total_sp_lsp_cents": hk_sev["total_sp_lsp_cents"] if hk_payment_eligible else 0,
+        "formula_total_sp_lsp_cents": hk_sev["total_sp_lsp_cents"],
+        "pre_transition_cents": hk_sev.get("pre_transition_cents"),
+        "post_transition_cents": hk_sev.get("post_transition_cents"),
+        "ermc_offset_cents": hk_sev["ermc_offset_cents"],
+        "ervc_offset_cents": hk_sev["ervc_offset_cents"],
+        "net_employer_cash_payable_cents": (
+            hk_sev["net_employer_cash_payable_cents"] if hk_payment_eligible else 0
+        ),
+        "formula_net_employer_cash_payable_cents": hk_sev["net_employer_cash_payable_cents"],
+        "ermc_retained_by_employee_cents": hk_sev["ermc_retained_by_employee_cents"],
+        "cap_390k_applied": hk_sev["cap_390k_applied"],
+        "verification_tier": hk_sev_tier,
+    }
+    if hk_sev.get("qualifying_service_note"):
+        hk_sev_summary["qualifying_service_note"] = hk_sev["qualifying_service_note"]
 
     hk_summary: dict[str, Any] = {
         "statute": "HK Employment Ordinance (Cap. 57)",
         "currency": "HKD",
         "minor_unit": "hk_cents",
-        "notice": {
-            "section": hk_notice["section"],
-            "notice_basis": hk_notice["notice_basis"],
-            "required_notice_length": hk_notice["required_notice_length"],
-            "required_notice_unit": hk_notice["required_notice_unit"],
-            "earliest_last_day_with_notice": hk_notice.get("earliest_last_day_with_notice"),
-            "verification_tier": hk_notice_tier,
-        },
-        "severance_lsp": {
-            "payment_type": hk_sev["payment_type"],
-            "regime_applied": hk_sev["regime_applied"],
-            "qualifying_service_met": hk_sev["qualifying_service_met"],
-            "total_sp_lsp_cents": hk_sev["total_sp_lsp_cents"],
-            "pre_transition_cents": hk_sev.get("pre_transition_cents"),
-            "post_transition_cents": hk_sev.get("post_transition_cents"),
-            "ermc_offset_cents": hk_sev["ermc_offset_cents"],
-            "ervc_offset_cents": hk_sev["ervc_offset_cents"],
-            "net_employer_cash_payable_cents": hk_sev["net_employer_cash_payable_cents"],
-            "ermc_retained_by_employee_cents": hk_sev["ermc_retained_by_employee_cents"],
-            "cap_390k_applied": hk_sev["cap_390k_applied"],
-            "verification_tier": hk_sev_tier,
-        },
+        "notice": hk_notice_summary,
+        "severance_lsp": hk_sev_summary,
     }
 
     provenance_files = [FACT_FILE, _HK_NOTICE_FACT_FILE, HK_SP_LSP_FACT_FILE]
@@ -575,17 +590,24 @@ def handle_hk_corridor_employment_termination_eval(arguments: dict[str, Any]) ->
             "uk_statutory_notice_weeks": uk_leg["statutory_notice_weeks"],
             "uk_effective_notice_weeks": uk_leg["effective_notice_weeks"],
             "redundancy_eligibility": {
-                "hk_eligible": hk_redundancy_eligible,
+                "hk_redundancy_eligible": hk_redundancy_eligible,
+                "hk_lsp_eligible": hk_lsp_eligible,
                 "sg_eligible": sg_leg["retrenchment_eligible"],
                 "uk_eligible": uk_leg["redundancy_eligible"],
             },
         },
         "fact_provenance": [fact_pin_for(f) for f in provenance_files],
     }
+    if hk_by_days:
+        res["holiday_coverage_complete"] = hk_holiday_cov_complete
+        if hk_holiday_cov_warning is not None:
+            res["holiday_coverage_warning"] = hk_holiday_cov_warning
 
     if not all_tier3:
         res["verification_scope_note"] = (
-            "Stepped down because a delegated HK Cap. 57 leg returned below tier3_lean4_proved."
+            hk_notice.get("verification_scope_note")
+            or hk_holiday_cov_warning
+            or "Stepped down because a delegated HK Cap. 57 leg returned below tier3_lean4_proved."
         )
 
     res = apply_schedule_coverage_guard(

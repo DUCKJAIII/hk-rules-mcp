@@ -159,6 +159,111 @@ def test_hk_no_scheme_contributions_steps_down_tier() -> None:
     assert res["lean_theorems"] == []
 
 
+def test_sg_2y_and_5y_threshold_sweeps() -> None:
+    cases = [
+        ("2024-07-01", "2026-06-29", 1, 7, False),
+        ("2024-07-01", "2026-06-30", 2, 14, True),
+        ("2021-07-01", "2026-06-29", 4, 14, True),
+        ("2021-07-01", "2026-06-30", 5, 28, True),
+    ]
+    for comm_dt, term_dt, want_years, want_days, want_elig in cases:
+        res = execute_tool(
+            TOOL,
+            _base_payload(
+                commencement_date=comm_dt,
+                termination_date=term_dt,
+                hk_pre_transition_monthly_wage_cents=2250000,
+            ),
+        )
+        assert res["complete_service_years"] == want_years
+        assert res["sg"]["required_notice_days"] == want_days
+        assert res["sg"]["retrenchment_eligible"] is want_elig
+
+
+def test_uk_age_22_and_41_boundaries() -> None:
+    # 2y service: [2024-06-01, 2026-06-01).
+    # Year starts: 2025-06-01 and 2024-06-01.
+    # DOB 2003-06-01 -> ages 21 (under 22) and 22 (22..40) => 1 + 2 = 3 half-weeks.
+    # DOB 2003-06-02 -> ages 20 and 21 (both under 22) => 1 + 1 = 2 half-weeks.
+    r22 = execute_tool(TOOL, _base_payload(commencement_date="2024-06-01", termination_date="2026-05-31", employee_dob="2003-06-01", hk_pre_transition_monthly_wage_cents=2250000))
+    r21 = execute_tool(TOOL, _base_payload(commencement_date="2024-06-01", termination_date="2026-05-31", employee_dob="2003-06-02", hk_pre_transition_monthly_wage_cents=2250000))
+    assert (r22["uk"]["years_under_22"], r22["uk"]["years_22_to_40"], r22["uk"]["total_half_weeks"]) == (1, 1, 3)
+    assert (r21["uk"]["years_under_22"], r21["uk"]["years_22_to_40"], r21["uk"]["total_half_weeks"]) == (2, 0, 2)
+
+    # DOB 1984-06-01 -> ages 40 (22..40) and 41 (41+) => 2 + 3 = 5 half-weeks.
+    # DOB 1984-06-02 -> ages 39 and 40 (both 22..40) => 2 + 2 = 4 half-weeks.
+    r41 = execute_tool(TOOL, _base_payload(commencement_date="2024-06-01", termination_date="2026-05-31", employee_dob="1984-06-01", hk_pre_transition_monthly_wage_cents=2250000))
+    r40 = execute_tool(TOOL, _base_payload(commencement_date="2024-06-01", termination_date="2026-05-31", employee_dob="1984-06-02", hk_pre_transition_monthly_wage_cents=2250000))
+    assert (r41["uk"]["years_22_to_40"], r41["uk"]["years_41_plus"], r41["uk"]["total_half_weeks"]) == (1, 1, 5)
+    assert (r40["uk"]["years_22_to_40"], r40["uk"]["years_41_plus"], r40["uk"]["total_half_weeks"]) == (2, 0, 4)
+
+
+def test_hk_agreed_zero_days_and_ineligibility_gating() -> None:
+    res = execute_tool(
+        TOOL,
+        _base_payload(
+            commencement_date="2020-01-01",
+            termination_date="2026-06-30",
+            dismissal_reason="dismissal_other",
+            hk_payment_type="lsp",
+            hk_pre_transition_monthly_wage_cents=2250000,
+            agreed_notice_length=0,
+            agreed_notice_unit="days",
+        ),
+    )
+    assert res["hk"]["notice"]["required_notice_length"] == 7
+    assert res["hk"]["notice"]["notice_basis"] == "statutory_minimum"
+    assert res["comparison"]["redundancy_eligibility"]["hk_redundancy_eligible"] is False
+    assert res["comparison"]["redundancy_eligibility"]["hk_lsp_eligible"] is True
+
+    inelig = execute_tool(
+        TOOL,
+        _base_payload(
+            commencement_date="2024-01-01",
+            termination_date="2025-04-01",
+            dismissal_reason="redundancy",
+            hk_payment_type="sp",
+        ),
+    )
+    assert inelig["hk"]["severance_lsp"]["payment_eligible"] is False
+    assert inelig["hk"]["severance_lsp"]["total_sp_lsp_cents"] == 0
+    assert inelig["hk"]["severance_lsp"]["net_employer_cash_payable_cents"] == 0
+    assert inelig["hk"]["severance_lsp"]["formula_total_sp_lsp_cents"] > 0
+    assert "qualifying_service_note" in inelig["hk"]["severance_lsp"]
+
+
+def test_probation_cross_boundary_and_2024_holiday_coverage() -> None:
+    prob = execute_tool(
+        TOOL,
+        _base_payload(
+            commencement_date="2026-06-01",
+            notice_date="2026-06-20",
+            termination_date="2026-07-05",
+            on_probation=True,
+        ),
+    )
+    assert prob["verification_tier"] == "tier1_official_vectors"
+    assert prob["lean_theorems"] == []
+    assert prob["hk"]["notice"]["required_notice_length"] == 7
+    assert prob["hk"]["notice"]["verification_tier"] == "tier1_official_vectors"
+
+    hol = execute_tool(
+        TOOL,
+        _base_payload(
+            commencement_date="2024-01-01",
+            notice_date="2024-03-01",
+            termination_date="2024-03-15",
+            on_probation=True,
+        ),
+    )
+    assert hol["verification_tier"] == "tier1_official_vectors"
+    assert hol["lean_theorems"] == []
+    assert hol["schedule_coverage_complete"] is True
+    assert hol["holiday_coverage_complete"] is False
+    assert "holiday_coverage_warning" in hol
+    assert hol["hk"]["notice"]["holiday_coverage_complete"] is False
+
+
 def test_http_422_validation_errors() -> None:
     RATE_LIMITER.configure(limit_rpm=None)
     client = TestClient(app)
@@ -172,6 +277,10 @@ def test_http_422_validation_errors() -> None:
             _base_payload(sg_contractual_notice_days=30),
             _base_payload(sg_has_contractual_notice=True),
             _base_payload(agreed_notice_length=30),
+            _base_payload(agreed_notice_length=0, agreed_notice_unit="weeks"),
+            _base_payload(agreed_notice_length=0, agreed_notice_unit="months"),
+            _base_payload(agreed_notice_length=105, agreed_notice_unit="weeks"),
+            _base_payload(agreed_notice_length=25, agreed_notice_unit="months"),
             _base_payload(uk_weekly_pay_pence=-1),
             _base_payload(unknown_field=123),
         ]
