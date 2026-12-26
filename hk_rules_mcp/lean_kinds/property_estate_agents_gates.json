@@ -1,0 +1,16 @@
+{
+  "HKRules.Rules.Property.EstateAgentsGates.cap511_all_gates_implies_every_subgate": "general_property",
+  "HKRules.Rules.Property.EstateAgentsGates.cap511_e_licence_satisfies_licence_sufficiency": "general_property",
+  "HKRules.Rules.Property.EstateAgentsGates.cap511_s30_fine_and_suspension_caps_exact": "general_property",
+  "HKRules.Rules.Property.EstateAgentsGates.cap511_s31_appeal_window_21_days_exact": "general_property",
+  "HKRules.Rules.Property.EstateAgentsGates.cap511_s45_bar_without_licence_or_signed_res_form": "general_property",
+  "HKRules.Rules.Property.EstateAgentsGates.cap511_s49_dispute_cap_300k_and_consent": "general_property",
+  "HKRules.Rules.Property.EstateAgentsGates.cap511_s55_exposure_iff_unlicensed_or_independent_s": "general_property",
+  "HKRules.Rules.Property.EstateAgentsGates.cap511_s_licence_cannot_act_as_independent_principal": "general_property",
+  "HKRules.Rules.Property.EstateAgentsGates.cap511a_spob_compliant_requires_all_offices_displayed_and_managed": "general_property",
+  "HKRules.Rules.Property.EstateAgentsGates.cap511b_exemption_iff_non_local_and_disclaimer": "general_property",
+  "HKRules.Rules.Property.EstateAgentsGates.cap511c_dual_agency_requires_both_disclosures": "general_property",
+  "HKRules.Rules.Property.EstateAgentsGates.cap511c_prescribed_forms_hk_residential_bijective": "general_property",
+  "HKRules.Rules.Property.EstateAgentsGates.cap511c_retention_36_months_exact_boundary": "general_property",
+  "HKRules.Rules.Property.EstateAgentsGates.cap511c_vendor_landlord_7wd_boundary": "general_property"
+}
