@@ -250,7 +250,7 @@ def test_cap571_s103_rest_422_validation() -> None:
     TELEMETRY.reset()
     client = TestClient(app)
     try:
-        bad_cases: list[tuple[dict[str, object], str]] = [
+        bad_cases: list[tuple[dict[str, object], str | tuple[str, ...]]] = [
             # Unknown mode
             ({"evaluation_mode": "invalid_mode", "assessment_date": "2026-06-01"}, "evaluation_mode"),
             # Additional unknown property
@@ -324,8 +324,8 @@ def test_cap571_s103_rest_422_validation() -> None:
             (_sch17_base(current_non_pi_offerees=1.0), "current_non_pi_offerees"),
             (_sch17_base(min_denomination_cents=50000000.5), "min_denomination_cents"),
             # Invalid calendar date (Python 3.12 + 3.14 compatible)
-            (_penalty_base(assessment_date="2026-02-30"), "day 30 must be in range 1..28"),
-            (_sch17_base(offer_date="2026-02-30"), "day 30 must be in range 1..28"),
+            (_penalty_base(assessment_date="2026-02-30"), ("day is out of range", "range 1..")),
+            (_sch17_base(offer_date="2026-02-30"), ("day is out of range", "range 1..")),
             # Negative and bool inputs on sch17 numeric fields
             (_sch17_base(prior_12m_same_class_offerees=-1), "prior_12m_same_class_offerees"),
             (_sch17_base(current_non_pi_offerees=True), "current_non_pi_offerees"),
@@ -333,14 +333,15 @@ def test_cap571_s103_rest_422_validation() -> None:
             (_sch17_base(prior_12m_same_class_consideration_cents=False), "prior_12m_same_class_consideration_cents"),
             (_sch17_base(current_offer_consideration_cents=-5), "current_offer_consideration_cents"),
         ]
-        for payload, substr in bad_cases:
+        for payload, expected in bad_cases:
             resp = client.post("/v1/eval/hk_cap571_s103_offers_prospectus_eval", json=payload)
             assert resp.status_code == 422, (
                 f"Expected 422 for {payload!r}, got {resp.status_code}: {resp.text}"
             )
-            detail = resp.json().get("detail", "")
-            assert substr in str(detail), (
-                f"Expected {substr!r} in 422 detail for {payload!r}, got {detail!r}"
+            detail = str(resp.json().get("detail", ""))
+            candidates = (expected,) if isinstance(expected, str) else expected
+            assert any(s in detail for s in candidates), (
+                f"Expected one of {candidates!r} in 422 detail for {payload!r}, got {detail!r}"
             )
     finally:
         TELEMETRY.reset()
