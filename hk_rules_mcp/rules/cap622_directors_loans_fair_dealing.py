@@ -511,13 +511,16 @@ def handle_hk_cap622_directors_loans_fair_dealing_eval(arguments: dict[str, Any]
         cfg = facts["service_contract_s534_s535"]
         guaranteed_months = _req_bounded_int(arguments, "guaranteed_term_months", max_val=MAX_TERM_MONTHS)
         is_further = req_bool(arguments, "is_further_contract", default=False)
-        months_before_expiry = _req_bounded_int(arguments, "months_before_expiry", max_val=MAX_TERM_MONTHS, default=0)
         pursuant_right = req_bool(arguments, "pursuant_to_existing_right", default=False)
+        if is_further and not pursuant_right:
+            months_before_expiry = _req_bounded_int(arguments, "months_before_expiry", max_val=MAX_TERM_MONTHS)
+        else:
+            months_before_expiry = _req_bounded_int(arguments, "months_before_expiry", max_val=MAX_TERM_MONTHS, default=0)
         prior_approval = req_bool(arguments, "prior_member_approval", default=False)
 
         statutory_section = str(cfg["sections"])
         early_threshold = int(cfg["early_renewal_threshold_months"])
-        if is_further and months_before_expiry > early_threshold:
+        if is_further and (not pursuant_right) and (months_before_expiry > early_threshold):
             existing_unexpired = _req_bounded_int(arguments, "existing_unexpired_months", max_val=MAX_TERM_MONTHS)
         else:
             existing_unexpired = _req_bounded_int(arguments, "existing_unexpired_months", max_val=MAX_TERM_MONTHS, default=0)

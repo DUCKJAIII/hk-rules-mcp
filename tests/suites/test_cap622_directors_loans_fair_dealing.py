@@ -338,20 +338,32 @@ def test_s534_36m_and_6m_early_renewal_sweeps() -> None:
         assert res["effective_guaranteed_months"] == (32 + before if exp_agg else 32)
         assert res["compliant"] is (not exp_agg)
 
-    # Pursuant to existing right suppresses early-renewal aggregation even at 12 months before expiry.
+    # Pursuant to existing right suppresses early-renewal aggregation even at 12 months before expiry,
+    # and does not require existing_unexpired_months (nor months_before_expiry) to be supplied.
     r_right = _run(
         {
             "mode": "service_contract_s534_s535",
             "transaction_date": "2026-06-01",
             "guaranteed_term_months": 36,
             "is_further_contract": True,
-            "existing_unexpired_months": 12,
             "months_before_expiry": 12,
             "pursuant_to_existing_right": True,
         }
     )
     assert r_right["early_renewal_aggregation_applied"] is False
     assert r_right["compliant"] is True
+
+    r_right_min = _run(
+        {
+            "mode": "service_contract_s534_s535",
+            "transaction_date": "2026-06-01",
+            "guaranteed_term_months": 36,
+            "is_further_contract": True,
+            "pursuant_to_existing_right": True,
+        }
+    )
+    assert r_right_min["early_renewal_aggregation_applied"] is False
+    assert r_right_min["compliant"] is True
 
 
 @pytest.mark.parametrize(
@@ -383,6 +395,8 @@ def test_s534_36m_and_6m_early_renewal_sweeps() -> None:
         {"mode": "home_loan_or_lease_s509_s510", "transaction_date": "2026-06-01", "exception_type": "leasing_s510", "transaction_amount_cents": 1, "has_relevant_financial_statements": False},
         {"mode": "home_loan_or_lease_s509_s510", "transaction_date": "2014-03-02", "exception_type": "home_loan_s509", "transaction_amount_cents": 1, "net_assets_cents": 1000},
         {"mode": "service_contract_s534_s535", "transaction_date": "2026-06-01", "guaranteed_term_months": 24, "is_further_contract": True, "months_before_expiry": 7},
+        {"mode": "service_contract_s534_s535", "transaction_date": "2026-06-01", "guaranteed_term_months": 24, "is_further_contract": True},
+        {"mode": "service_contract_s534_s535", "transaction_date": "2026-06-01", "guaranteed_term_months": 24, "is_further_contract": True, "pursuant_to_existing_right": False},
     ],
 )
 def test_http_422_bad_inputs(bad_payload: dict[str, Any]) -> None:
