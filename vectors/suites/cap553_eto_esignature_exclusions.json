@@ -1,0 +1,241 @@
+{
+  "vectors": [
+    {
+      "id": "cap553_01_private_commercial_esig_ok",
+      "source_type": "clean_room_synthetic",
+      "summary": "Private commercial contract signed with a compliant electronic signature under s. 6(1).",
+      "tool": "hk_cap553_eto_esignature_eval",
+      "input": {
+        "execution_date": "2026-12-26",
+        "instrument_type": "general_commercial",
+        "requirement_kind": "signature_s6",
+        "party_is_government_entity": false,
+        "signature_kind": "electronic_signature",
+        "identifies_and_approves": true,
+        "method_reliable_appropriate": true,
+        "recipient_consents": true
+      },
+      "expect": {
+        "schedule1_item_number": 0,
+        "schedule1_excluded": false,
+        "requires_recognized_digital_sig": false,
+        "satisfied": true,
+        "reason_code": "ok_s6_1_electronic_sig",
+        "signature_regime": "s6_1_private_electronic_sig"
+      }
+    },
+    {
+      "id": "cap553_02_gov_plain_esig_rejected",
+      "source_type": "clean_room_synthetic",
+      "summary": "Government-facing transaction fails s. 6(1A) when only a plain electronic signature is provided.",
+      "tool": "hk_cap553_eto_esignature_eval",
+      "input": {
+        "execution_date": "2026-12-26",
+        "instrument_type": "general_commercial",
+        "requirement_kind": "signature_s6",
+        "party_is_government_entity": true,
+        "signature_kind": "electronic_signature"
+      },
+      "expect": {
+        "requires_recognized_digital_sig": true,
+        "satisfied": false,
+        "reason_code": "fail_s6_recognized_cert_required",
+        "signature_regime": "s6_1a_government_recognized_digital_sig"
+      }
+    },
+    {
+      "id": "cap553_03_gov_recognized_cert_ok",
+      "source_type": "clean_room_synthetic",
+      "summary": "Government-facing transaction satisfies s. 6(1A) with valid recognized digital signature used within cert terms.",
+      "tool": "hk_cap553_eto_esignature_eval",
+      "input": {
+        "execution_date": "2026-12-26",
+        "instrument_type": "general_commercial",
+        "requirement_kind": "signature_s6",
+        "party_is_government_entity": true,
+        "signature_kind": "digital_signature_recognized_cert",
+        "cert_valid_at_signing": true,
+        "used_within_cert_terms": true
+      },
+      "expect": {
+        "requires_recognized_digital_sig": true,
+        "satisfied": true,
+        "reason_code": "ok_s6_1a_digital_sig",
+        "signature_regime": "s6_1a_government_recognized_digital_sig"
+      }
+    },
+    {
+      "id": "cap553_04_gov_expired_cert_rejected",
+      "source_type": "clean_room_synthetic",
+      "summary": "Government-facing recognized digital signature fails s. 6(1A)(b) if certificate was not valid at signing.",
+      "tool": "hk_cap553_eto_esignature_eval",
+      "input": {
+        "execution_date": "2026-12-26",
+        "instrument_type": "general_commercial",
+        "requirement_kind": "signature_s6",
+        "party_is_government_entity": true,
+        "signature_kind": "digital_signature_recognized_cert",
+        "cert_valid_at_signing": false,
+        "used_within_cert_terms": true
+      },
+      "expect": {
+        "requires_recognized_digital_sig": true,
+        "satisfied": false,
+        "reason_code": "fail_s6_cert_invalid_or_terms"
+      }
+    },
+    {
+      "id": "cap553_05_pre2004_private_requires_digital_sig",
+      "source_type": "clean_room_synthetic",
+      "summary": "Before Ord. 14 of 2004 (2004-06-30), private s. 6 signatures required a recognized digital signature.",
+      "tool": "hk_cap553_eto_esignature_eval",
+      "input": {
+        "execution_date": "2004-06-29",
+        "instrument_type": "general_commercial",
+        "requirement_kind": "signature_s6",
+        "party_is_government_entity": false,
+        "signature_kind": "electronic_signature"
+      },
+      "expect": {
+        "eto_in_force": true,
+        "two_tier_s6_in_force": false,
+        "requires_recognized_digital_sig": true,
+        "satisfied": false,
+        "reason_code": "fail_s6_recognized_cert_required",
+        "signature_regime": "s6_pre2004_recognized_digital_sig"
+      }
+    },
+    {
+      "id": "cap553_06_will_excluded_sch1_item1",
+      "source_type": "clean_room_synthetic",
+      "summary": "Will or codicil is excluded under Schedule 1 item 1 even with a recognized digital signature.",
+      "tool": "hk_cap553_eto_esignature_eval",
+      "input": {
+        "execution_date": "2026-12-26",
+        "instrument_type": "will_codicil_testamentary",
+        "requirement_kind": "signature_s6",
+        "signature_kind": "digital_signature_recognized_cert",
+        "cert_valid_at_signing": true,
+        "used_within_cert_terms": true
+      },
+      "expect": {
+        "schedule1_item_number": 1,
+        "schedule1_excluded": true,
+        "excluded_by_schedule": true,
+        "satisfied": false,
+        "reason_code": "excluded_schedule1"
+      }
+    },
+    {
+      "id": "cap553_07_resulting_trust_carveout_not_excluded",
+      "source_type": "clean_room_synthetic",
+      "summary": "Resulting, implied or constructive trusts are carved out from Schedule 1 item 2.",
+      "tool": "hk_cap553_eto_esignature_eval",
+      "input": {
+        "execution_date": "2026-12-26",
+        "instrument_type": "trust_resulting_implied_constructive",
+        "requirement_kind": "writing_s5",
+        "accessible_for_reference": true
+      },
+      "expect": {
+        "schedule1_item_number": 0,
+        "schedule1_excluded": false,
+        "satisfied": true,
+        "reason_code": "ok_s5"
+      }
+    },
+    {
+      "id": "cap553_08_stampable_instrument_excluded_sch1_item4",
+      "source_type": "clean_room_synthetic",
+      "summary": "Stampable land instrument under Cap. 117 is excluded by Schedule 1 item 4.",
+      "tool": "hk_cap553_eto_esignature_eval",
+      "input": {
+        "execution_date": "2026-12-26",
+        "instrument_type": "stampable_instrument",
+        "requirement_kind": "contract_formation_s17"
+      },
+      "expect": {
+        "schedule1_item_number": 4,
+        "schedule1_excluded": true,
+        "satisfied": false,
+        "reason_code": "excluded_schedule1"
+      }
+    },
+    {
+      "id": "cap553_09_cap117_s5a_contract_note_carveout",
+      "source_type": "clean_room_synthetic",
+      "summary": "Contract note covered by a Cap. 117 s. 5A agreement is carved out from Schedule 1 item 4.",
+      "tool": "hk_cap553_eto_esignature_eval",
+      "input": {
+        "execution_date": "2026-12-26",
+        "instrument_type": "cap117_s5a_contract_note",
+        "requirement_kind": "signature_s6",
+        "signature_kind": "electronic_signature"
+      },
+      "expect": {
+        "schedule1_item_number": 0,
+        "schedule1_excluded": false,
+        "satisfied": true,
+        "reason_code": "ok_s6_1_electronic_sig"
+      }
+    },
+    {
+      "id": "cap553_10_s5a_service_2024_expanded",
+      "source_type": "clean_room_synthetic",
+      "summary": "Post-2024-01-19 s. 5A electronic service allows a single electronic copy (assuming Schedule 3 listing).",
+      "tool": "hk_cap553_eto_esignature_eval",
+      "input": {
+        "execution_date": "2024-01-19",
+        "instrument_type": "general_commercial",
+        "requirement_kind": "service_s5a",
+        "accessible_for_reference": true
+      },
+      "expect": {
+        "s5a_in_force": true,
+        "s5a_2024_expanded_in_force": true,
+        "requires_schedule3_listing": true,
+        "s5a_single_copy_allowed": true,
+        "satisfied": true,
+        "reason_code": "ok_s5a"
+      }
+    },
+    {
+      "id": "cap553_11_s8_retention_missing_metadata_fails",
+      "source_type": "clean_room_synthetic",
+      "summary": "Retention under s. 8 fails when origin, destination and timestamp metadata are not retained.",
+      "tool": "hk_cap553_eto_esignature_eval",
+      "input": {
+        "execution_date": "2026-12-26",
+        "instrument_type": "general_commercial",
+        "requirement_kind": "retention_s8",
+        "accessible_for_reference": true,
+        "format_accurate": true,
+        "origin_dest_time_retained": false
+      },
+      "expect": {
+        "satisfied": false,
+        "reason_code": "fail_s8_metadata_missing"
+      }
+    },
+    {
+      "id": "cap553_12_schedule2_excludes_s6_not_s17",
+      "source_type": "clean_room_synthetic",
+      "summary": "Schedule 2 court proceeding excludes s. 6 signature recognition unless expressly overridden.",
+      "tool": "hk_cap553_eto_esignature_eval",
+      "input": {
+        "execution_date": "2026-12-26",
+        "instrument_type": "general_commercial",
+        "requirement_kind": "signature_s6",
+        "in_schedule2_court_proceeding": true,
+        "signature_kind": "electronic_signature"
+      },
+      "expect": {
+        "schedule1_excluded": false,
+        "schedule2_excluded": true,
+        "excluded_by_schedule": true,
+        "satisfied": false,
+        "reason_code": "excluded_schedule2"
+      }
+    }
+  ]
+}

@@ -2645,6 +2645,33 @@
         "hk_patent_deadline_eval"
       ],
       "mcp_tool": "hk_cap559_cap514_ip_eval"
+    },
+    {
+      "id": "cap553_eto_esignature_exclusions",
+      "pillar": "corporate",
+      "cap": "Cap. 553",
+      "effective": "2000-04-07",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "title_en": "Cap. 553 Electronic Transactions Ordinance E-Signature (s. 6(1)/(1A)) & Schedule 1 Exclusions",
+      "title_zh": "第 553 章《電子交易條例》電子簽署（第 6(1)／(1A) 條）及附表 1 豁除事項",
+      "summary_en": "Evaluates Cap. 553 ss. 3, 5, 5A, 6(1)-(2), 7, 8, 17, Schedule 1 (items 1-13 with resulting/implied/constructive trust and Cap. 117 s. 5A contract note carve-outs), and Schedule 2 court-proceeding exclusions, routing 2000-04-07 commencement, 2004-06-30 two-tier s. 6 and s. 5A commencement, and 2024-01-19 expanded s. 5A service.",
+      "summary_zh": "評估第 553 章第 3、5、5A、6(1)-(2)、7、8、17 條、附表 1（第 1 至 13 項及推定信託與第 117 章第 5A 條成交單據例外）及附表 2 法院程序豁除，涵蓋 2000-04-07 生效、2004-06-30 雙層簽署與第 5A 條生效及 2024-01-19 擴展第 5A 條電子送達規則。",
+      "trap_en": "LLMs accept plain electronic signatures for government-facing filings (barred by s. 6(1A): recognized CA digital certificate required), miss the pre-2004-06-30 digital-signature requirement for private s. 6 filings, or overlook Schedule 1 carve-outs for resulting/implied/constructive trusts and Cap. 117 s. 5A contract notes.",
+      "trap_zh": "大模型常誤認政府交易可使用一般電子簽署（第 6(1A) 條規定須使用認可數碼證書之數碼簽署）、遺漏 2004-06-30 前私人第 6 條亦須認可數碼簽署，或忽略附表 1 對推定信託及第 117 章第 5A 條成交單據之例外。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap553",
+      "candidate_slugs": [
+        "hk_eto_esignature_eval",
+        "hk_cap553_exclusions_eval"
+      ],
+      "mcp_tool": "hk_cap553_eto_esignature_eval"
     }
   ]
 }
