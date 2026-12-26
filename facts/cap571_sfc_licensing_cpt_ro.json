@@ -1,0 +1,53 @@
+{
+  "dataset_id": "cap571_sfc_licensing_cpt_ro",
+  "source_provider": "Hong Kong e-Legislation; SFC (non-statutory guidelines noted)",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap571",
+  "secondary_urls": [
+    "https://www.sfc.hk/en/Rules-and-standards/Codes-and-guidelines/Guidelines",
+    "https://www.sfc.hk/en/Regulatory-functions/Intermediaries/Licensing"
+  ],
+  "nonstatutory_cpt_authority_class": "hk_regulator_nonstatutory",
+  "nonstatutory_source_url": "https://www.sfc.hk/en/Rules-and-standards/Codes-and-guidelines/Guidelines",
+  "authority_note": "CPT hours and HK-resident RO policy come from non-statutory SFC Guidelines and Licensing Handbook, not Cap. 571 statutory text.",
+  "references": [
+    "Cap. 571 Part V ss. 114-126 (licensing, active marketing s. 115, ROs ss. 125-126)",
+    "Cap. 571 Schedule 5 (RA 1-9: 2003-04-01; RA 10: 2011-06-01; RA 13: 2024-10-02; RA 11-12 not commenced)",
+    "Cap. 571 s. 194(2) and s. 196(2) pecuniary penalty ceiling: max(HK$10M, 3x profit gained or loss avoided)",
+    "SFC CPT Guidelines (eff. 2022-01-01, non-statutory): 10h LR / 12h RO, 5h direct, 2h ethics/comp, +2h RO reg comp",
+    "SFC Licensing Handbook (non-statutory, s. 129 fit and proper): >=1 RO ordinarily resident in Hong Kong"
+  ],
+  "retrieved_date": "2026-12-26",
+  "commencement_dates": {
+    "part_v_base": "2003-04-01",
+    "type_10": "2011-06-01",
+    "type_13": "2024-10-02",
+    "cpt_revised_regime": "2022-01-01"
+  },
+  "not_yet_commenced_ra_types": [11, 12],
+  "min_ra_type": 1,
+  "max_ra_type": 13,
+  "ro_requirements": {
+    "min_ros_per_ra": 2,
+    "min_executive_director_ros_per_ra": 1,
+    "min_hk_resident_ros_per_ra": 1
+  },
+  "s194_penalty": {
+    "fixed_ceiling_cents": 1000000000,
+    "profit_loss_multiplier": 3
+  },
+  "cpt_post_2022": {
+    "lr_total_hours_tenths": 100,
+    "ro_total_hours_tenths": 120,
+    "min_directly_relevant_hours_tenths": 50,
+    "min_ethics_or_compliance_hours_tenths": 20,
+    "ro_additional_regulatory_compliance_hours_tenths": 20,
+    "new_joiner_ethics_hours_tenths": 20
+  },
+  "cpt_pre_2022": {
+    "hours_per_ra_tenths": 50
+  },
+  "max_ra_count": 13,
+  "max_ro_count": 500,
+  "max_amount_cents": 100000000000000,
+  "max_cpt_hours_tenths": 10000
+}
