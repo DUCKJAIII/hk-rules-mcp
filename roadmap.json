@@ -2456,6 +2456,33 @@
         "hk_cap155s_banking_eval",
         "hk_cap155_ai_tier_eval"
       ]
+    },
+    {
+      "id": "cap159_solicitors_accounts_admission",
+      "pillar": "public_gates",
+      "cap": "Cap. 159, 159A, 159F, 159H, 159J & 159W",
+      "effective": "1997-07-01",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "title_en": "Cap. 159 Legal Practitioners Accountant's Report (6m), Trainee/Admission Gates & 15-Point CPD",
+      "title_zh": "第 159 章法律執業者會計師報告（6 個月）、實習與執業資格門檻及每年 15 分 CPD",
+      "summary_en": "Evaluates Cap. 159A r. 8 Accountant's Report 6-month delivery deadline and >=12-month period (with cessation/initial exceptions), Cap. 159F r. 10(6)-(6A) 6-year client account record retention in Hong Kong, Cap. 159J 24-month trainee solicitor contract (r. 9A max 6-month prior-work reduction, r. 9(3) max 12-month secondment), s. 6(6)/6(6A)/6(6B) unconditional PC gates, Cap. 159H r. 4A office supervision, s. 20(1) 5-year trainee principal gate, and Cap. 159W r. 5 15 annual CPD points.",
+      "summary_zh": "評估第 159A 章第 8 條會計師報告 6 個月遞交期限及不少於 12 個月會計期（含結業及首次報告例外）、第 159F 章第 10(6)-(6A) 條香港 6 年客戶帳目紀錄保存、第 159J 章 24 個月實習律師合約（第 9A 條最多減免 6 個月、第 9(3) 條最多借調 12 個月）、第 6(6)/6(6A)/6(6B) 條無條件執業證書門檻、第 159H 章第 4A 條辦事處監管、第 20(1) 條 5 年實習主事人門檻及第 159W 章每年 15 分 CPD 義務。",
+      "trap_en": "LLMs confuse the Cap. 159J r. 9A 6-month max prior-work reduction with the r. 9(3) 12-month secondment cap, omit the s. 6(6B) mandatory practice management course, or confuse the 2-year s. 6(6)/r. 4A threshold with the 5-year s. 20(1) trainee principal threshold.",
+      "trap_zh": "大模型常混淆第 159J 章第 9A 條最多減免 6 個月與第 9(3) 條最多借調 12 個月、漏計第 6(6B) 條強制執業管理課程，或混淆第 6(6)/第 4A 條 2 年門檻與第 20(1) 條 5 年實習主事人門檻。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap159",
+      "candidate_slugs": [
+        "hk_cap159_accountants_report_eval",
+        "hk_solicitors_cpd_eval"
+      ],
+      "mcp_tool": "hk_cap159_solicitors_gates_eval"
     }
   ]
 }

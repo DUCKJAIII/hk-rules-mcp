@@ -1,0 +1,405 @@
+{
+  "vectors": [
+    {
+      "id": "cap159-report-on-time-exact-6m",
+      "description": "Standard 12-month accounting period delivered on the exact 6-month statutory deadline (Cap. 159A r. 8) with 6-year HK record retention (Cap. 159F r. 10(6)).",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap159_solicitors_gates_eval",
+      "input": {
+        "mode": "accountants_report",
+        "accounting_period_start": "2025-11-01",
+        "accounting_period_end": "2026-10-31",
+        "delivery_date": "2027-04-30",
+        "last_book_entry_date": "2026-10-31"
+      },
+      "expect": {
+        "ok": true,
+        "report_delivery_deadline": "2027-04-30",
+        "delivered_on_time": true,
+        "days_overdue": 0,
+        "period_meets_12_month_minimum": true,
+        "period_duration_compliant": true,
+        "record_retention_years": 6,
+        "record_retention_until": "2032-10-31",
+        "compliant": true,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap159-report-one-day-late",
+      "description": "Accountant's Report delivered 1 day after the 6-month Cap. 159A r. 8 deadline.",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap159_solicitors_gates_eval",
+      "input": {
+        "mode": "accountants_report",
+        "accounting_period_start": "2025-11-01",
+        "accounting_period_end": "2026-10-31",
+        "delivery_date": "2027-05-01"
+      },
+      "expect": {
+        "ok": true,
+        "report_delivery_deadline": "2027-04-30",
+        "delivered_on_time": false,
+        "days_overdue": 1,
+        "period_meets_12_month_minimum": true,
+        "period_duration_compliant": true,
+        "compliant": false,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap159-report-cessation-short-period",
+      "description": "Final Accountant's Report upon cessation of practice: short period (<12m) is allowed and 6-month clock runs from cessation_date.",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap159_solicitors_gates_eval",
+      "input": {
+        "mode": "accountants_report",
+        "accounting_period_start": "2026-01-01",
+        "accounting_period_end": "2026-06-30",
+        "delivery_date": "2026-12-31",
+        "ceased_practice": true,
+        "cessation_date": "2026-06-30"
+      },
+      "expect": {
+        "ok": true,
+        "delivery_deadline_basis_date": "2026-06-30",
+        "report_delivery_deadline": "2026-12-30",
+        "delivered_on_time": false,
+        "days_overdue": 1,
+        "period_meets_12_month_minimum": false,
+        "period_duration_compliant": true,
+        "compliant": false,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap159-report-month-end-clamp-aug-feb",
+      "description": "Accounting period ending 2026-08-31 clamps 6-month deadline to 2027-02-28 (non-leap year).",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap159_solicitors_gates_eval",
+      "input": {
+        "mode": "accountants_report",
+        "accounting_period_start": "2025-09-01",
+        "accounting_period_end": "2026-08-31",
+        "delivery_date": "2027-02-28",
+        "council_shorter_deadline_months": 6
+      },
+      "expect": {
+        "ok": true,
+        "report_delivery_deadline": "2027-02-28",
+        "delivered_on_time": true,
+        "days_overdue": 0,
+        "period_meets_12_month_minimum": true,
+        "compliant": true,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap159-trainee-r9a-reduction-cap",
+      "description": "Trainee solicitor with 10 years prior relevant HK experience and explicit 6-month approved reduction (Cap. 159J r. 9A(3) cap).",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap159_solicitors_gates_eval",
+      "input": {
+        "mode": "admission_and_practice",
+        "stage": "trainee_contract",
+        "prior_relevant_years": 10,
+        "prior_experience_within_10_years": true,
+        "approved_reduction_months": 6,
+        "completed_contract_months": 18,
+        "secondment_months": 12
+      },
+      "expect": {
+        "ok": true,
+        "eligible_reduction_months": 6,
+        "applied_reduction_months": 6,
+        "reduction_exceeds_guideline_formula": false,
+        "required_contract_months": 18,
+        "secondment_within_limit": true,
+        "excess_leave_extension_required": false,
+        "compliant": true,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap159-trainee-r9a-defaults-to-zero",
+      "description": "Discretionary r. 9A(3) reduction defaults to 0 when approved_reduction_months is omitted even if eligible_reduction_months is 6.",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap159_solicitors_gates_eval",
+      "input": {
+        "mode": "admission_and_practice",
+        "stage": "trainee_contract",
+        "prior_relevant_years": 10,
+        "prior_experience_within_10_years": true,
+        "completed_contract_months": 18
+      },
+      "expect": {
+        "ok": true,
+        "eligible_reduction_months": 6,
+        "applied_reduction_months": 0,
+        "required_contract_months": 24,
+        "compliant": false,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap159-trainee-r9a-override-exceeds-formula-stepdown",
+      "description": "approved_reduction_months exceeding the guideline r. 9A(3) formula steps verification_tier down to tier1_official_vectors.",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap159_solicitors_gates_eval",
+      "input": {
+        "mode": "admission_and_practice",
+        "stage": "trainee_contract",
+        "prior_relevant_years": 3,
+        "approved_reduction_months": 4,
+        "completed_contract_months": 20
+      },
+      "expect": {
+        "ok": true,
+        "eligible_reduction_months": 1,
+        "applied_reduction_months": 4,
+        "reduction_exceeds_guideline_formula": true,
+        "required_contract_months": 20,
+        "compliant": true,
+        "verification_tier": "tier1_official_vectors"
+      }
+    },
+    {
+      "id": "cap159-trainee-excess-leave-stepdown",
+      "description": "Excess leave above 44 working days requires contract extension, blocks compliant=true, and steps down to tier1_official_vectors.",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap159_solicitors_gates_eval",
+      "input": {
+        "mode": "admission_and_practice",
+        "stage": "trainee_contract",
+        "completed_contract_months": 24,
+        "excess_leave_working_days": 5
+      },
+      "expect": {
+        "ok": true,
+        "excess_leave_extension_working_days": 5,
+        "excess_leave_extension_required": true,
+        "compliant": false,
+        "verification_tier": "tier1_official_vectors"
+      }
+    },
+    {
+      "id": "cap159-trainee-secondment-over-12m",
+      "description": "Trainee solicitor exceeding the 12-month Cap. 159J r. 9(3) secondment ceiling fails compliance even after 24 months.",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap159_solicitors_gates_eval",
+      "input": {
+        "mode": "admission_and_practice",
+        "stage": "trainee_contract",
+        "prior_relevant_years": 2,
+        "completed_contract_months": 24,
+        "secondment_months": 13
+      },
+      "expect": {
+        "ok": true,
+        "eligible_reduction_months": 0,
+        "required_contract_months": 24,
+        "secondment_within_limit": false,
+        "compliant": false,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap159-trainee-stale-prior-experience",
+      "description": "Prior relevant experience outside the 10-year Cap. 159J r. 9A(4) lookback yields 0 reduction.",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap159_solicitors_gates_eval",
+      "input": {
+        "mode": "admission_and_practice",
+        "stage": "trainee_contract",
+        "prior_relevant_years": 5,
+        "prior_experience_within_10_years": false,
+        "completed_contract_months": 23
+      },
+      "expect": {
+        "ok": true,
+        "prior_experience_window_years": 10,
+        "eligible_reduction_months": 0,
+        "applied_reduction_months": 0,
+        "required_contract_months": 24,
+        "compliant": false,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap159-unconditional-pc-eligible",
+      "description": "Solicitor with 24 continuous post-admission HK months and completed PMC obtains unconditional PC on/after 2023-07-03.",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap159_solicitors_gates_eval",
+      "input": {
+        "mode": "admission_and_practice",
+        "stage": "unconditional_pc",
+        "application_date": "2023-07-03",
+        "post_admission_hk_employment_months": 24,
+        "qualifying_gap_over_30_days": false,
+        "practice_management_course_done": true,
+        "total_legal_experience_years": 2
+      },
+      "expect": {
+        "ok": true,
+        "pmc_required": true,
+        "effective_regime": "post_2023_07_03_pmc_required",
+        "max_continuity_gap_days": 30,
+        "effective_required_months": 24,
+        "employment_satisfied": true,
+        "unconditional_pc_eligible": true,
+        "may_practise_as_sole_proprietor_or_partner": true,
+        "qualifies_substantial_exp_guideline": false,
+        "compliant": true,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap159-unconditional-pc-pre-2023-no-pmc",
+      "description": "First unconditional PC application dated 2023-07-02 precedes s. 6(6B) commencement and does not require PMC.",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap159_solicitors_gates_eval",
+      "input": {
+        "mode": "admission_and_practice",
+        "stage": "unconditional_pc",
+        "application_date": "2023-07-02",
+        "post_admission_hk_employment_months": 24,
+        "practice_management_course_done": false
+      },
+      "expect": {
+        "ok": true,
+        "pmc_required": false,
+        "effective_regime": "pre_2023_07_03_no_pmc",
+        "employment_satisfied": true,
+        "unconditional_pc_eligible": true,
+        "compliant": true,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap159-unconditional-pc-missing-pmc",
+      "description": "Solicitor with 24 months continuous HK employment on/after 2023-07-03 (or omitted application_date) missing PMC is ineligible.",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap159_solicitors_gates_eval",
+      "input": {
+        "mode": "admission_and_practice",
+        "stage": "unconditional_pc",
+        "post_admission_hk_employment_months": 24,
+        "practice_management_course_done": false
+      },
+      "expect": {
+        "ok": true,
+        "pmc_required": true,
+        "employment_satisfied": true,
+        "unconditional_pc_eligible": false,
+        "compliant": false,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap159-unconditional-pc-s6-6a-waiver",
+      "description": "Senior lawyer with >5 years substantial experience receives 12-month s. 6(6A) waiver and qualifies after 12 months + PMC.",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap159_solicitors_gates_eval",
+      "input": {
+        "mode": "admission_and_practice",
+        "stage": "unconditional_pc",
+        "post_admission_hk_employment_months": 12,
+        "substantial_experience_waiver_months": 12,
+        "practice_management_course_done": true,
+        "total_legal_experience_years": 6
+      },
+      "expect": {
+        "ok": true,
+        "effective_required_months": 12,
+        "qualifies_substantial_exp_guideline": true,
+        "unconditional_pc_eligible": true,
+        "compliant": true,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap159h-r4a-office-supervision-ok",
+      "description": "Cap. 159H r. 4A(b) office supervision satisfied by unconditional PC solicitor admitted 24 months in normal attendance.",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap159_solicitors_gates_eval",
+      "input": {
+        "mode": "admission_and_practice",
+        "stage": "supervise_office",
+        "holds_unconditional_pc": true,
+        "months_since_admission": 24,
+        "is_principal_or_employed_solicitor": true,
+        "in_normal_attendance_open_days": true
+      },
+      "expect": {
+        "ok": true,
+        "eligible_to_supervise_office": true,
+        "compliant": true,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap159-s20-trainee-principal-59m-no-leave",
+      "description": "Solicitor with 59 continuous months HK practice and no Society special leave cannot act as trainee principal (Cap. 159 s. 20(1)).",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap159_solicitors_gates_eval",
+      "input": {
+        "mode": "admission_and_practice",
+        "stage": "trainee_principal",
+        "continuous_hk_practice_months": 59,
+        "has_society_special_leave": false
+      },
+      "expect": {
+        "ok": true,
+        "requires_special_leave": true,
+        "eligible_as_trainee_principal": false,
+        "compliant": false,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap159w-cpd-full-year-15-points",
+      "description": "Full 12-month CPD practice year (1 Nov - 31 Oct) met with 15 points (Cap. 159W r. 5).",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap159_solicitors_gates_eval",
+      "input": {
+        "mode": "cpd",
+        "practitioner_role": "solicitor",
+        "practice_year_months_active": 12,
+        "cpd_points_earned": 15,
+        "cpd_practice_year_start_year": 2025
+      },
+      "expect": {
+        "ok": true,
+        "cpd_practice_year_start": "2025-11-01",
+        "cpd_practice_year_end": "2026-10-31",
+        "pro_rata_applied": false,
+        "required_cpd_points": 15,
+        "points_shortfall": 0,
+        "trainee_two_year_points_required": null,
+        "compliant": true,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap159w-cpd-partial-year-stepdown",
+      "description": "Part-year trainee CPD (6 active months) uses integer ceiling pro-rata estimate (8 points) and steps down to tier1_official_vectors.",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap159_solicitors_gates_eval",
+      "input": {
+        "mode": "cpd",
+        "practitioner_role": "trainee_solicitor",
+        "practice_year_months_active": 6,
+        "cpd_points_earned": 7
+      },
+      "expect": {
+        "ok": true,
+        "pro_rata_applied": true,
+        "required_cpd_points": 8,
+        "points_shortfall": 1,
+        "trainee_two_year_points_required": 30,
+        "compliant": false,
+        "verification_tier": "tier1_official_vectors"
+      }
+    }
+  ]
+}

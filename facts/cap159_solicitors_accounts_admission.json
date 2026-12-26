@@ -1,0 +1,57 @@
+{
+  "dataset_id": "cap159_solicitors_accounts_admission",
+  "source_provider": "Hong Kong e-Legislation",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap159",
+  "secondary_urls": [
+    "https://www.elegislation.gov.hk/hk/cap159A",
+    "https://www.elegislation.gov.hk/hk/cap159F",
+    "https://www.elegislation.gov.hk/hk/cap159H",
+    "https://www.elegislation.gov.hk/hk/cap159J",
+    "https://www.elegislation.gov.hk/hk/cap159W"
+  ],
+  "references": [
+    "Cap. 159 ss. 4, 6(6), 6(6A), 6(6B), 6(6C), 8, 20(1)",
+    "Cap. 159A r. 8 (accounting period >= 12 months; delivery <= 6 months)",
+    "Cap. 159F rr. 3, 4, 10(6), 10(6A) (6-year client account record retention in HK)",
+    "Cap. 159H r. 4A(b) (office supervision by unconditional PC solicitor, >= 2 years admitted)",
+    "Cap. 159J rr. 9(3), 9A(3)-(4) (2-year contract; max 6-month discretionary reduction; max 12-month secondment)",
+    "Cap. 159W r. 5 (15 CPD points per 1 Nov - 31 Oct practice year; phased in 1998-2003)"
+  ],
+  "retrieved_date": "2026-12-26",
+  "law_from": "1997-07-01",
+  "accountants_report": {
+    "min_accounting_period_months": 12,
+    "max_delivery_deadline_months": 6,
+    "record_retention_years": 6,
+    "record_retention_months": 72,
+    "records_kept_in_hk_required": true
+  },
+  "admission_and_practice": {
+    "trainee_contract_months": 24,
+    "trainee_max_reduction_months": 6,
+    "trainee_reduction_min_prior_years": 3,
+    "trainee_prior_experience_window_years": 10,
+    "trainee_max_secondment_months": 12,
+    "trainee_leave_allowance_working_days": 44,
+    "s6_6_post_admission_employment_months": 24,
+    "s6_6_max_continuity_gap_days": 30,
+    "s6_6a_guideline_substantial_exp_years": 5,
+    "s6_6b_pmc_effective_date": "2023-07-03",
+    "spr_r4a_min_admission_months": 24,
+    "s20_principal_min_continuous_hk_practice_months": 60
+  },
+  "cpd": {
+    "practice_year_start_month": 11,
+    "practice_year_start_day": 1,
+    "practice_year_end_month": 10,
+    "practice_year_end_day": 31,
+    "annual_points_required": 15,
+    "trainee_two_year_points_required": 30,
+    "phase_in_dates": [
+      "1998-01-01",
+      "1999-01-01",
+      "2000-01-01",
+      "2003-01-01"
+    ]
+  }
+}
