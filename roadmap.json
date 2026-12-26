@@ -2487,14 +2487,14 @@
     {
       "id": "cap41_rbc_intermediary_gates",
       "pillar": "securities",
-      "cap": "Cap. 41, Cap. 41R & IA GL24",
+      "cap": "Cap. 41, Cap. 41R, Cap. 41U & IA GL24",
       "effective": "2024-07-01",
       "status": "live",
       "tier": "Tier 3 · Lean 4",
-      "title_en": "Cap. 41 & Cap. 41R Risk-Based Capital (eff. 2024-07-01) & Licensed Intermediary Gates",
-      "title_zh": "第 41 章及第 41R 章風險為本資本制度（2024 年 7 月 1 日生效）及持牌保險中介人門檻",
-      "summary_en": "Evaluates Cap. 41 paid-up share capital floors (general/long-term/composite/statutory/captive), Cap. 41R r. 5 RBC (PCA >= 100%, MCA = ceil(50% PCA), HK$20M floor, 50% PCA Tier 2 cap; Cap. 41U captive carve-out), s. 64ZY 36-month licence / s. 64ZX 45-day renewal / GL24 15.0h CPD (5.0h e-learning cap, 3.0h ethics), and ss. 80-81 pecuniary penalty ceiling max(HK$10M, 3x profit/loss avoided).",
-      "summary_zh": "評估第 41 章繳足股本下限（一般／長期／綜合／法定／專屬自保）、第 41R 章第 5 條風險為本資本要求（PCA 100%、MCA 50%、HK$2,000 萬下限及二級資本上限；第 41U 章專屬自保豁免）、第 64ZY 條 36 個月牌照期／第 64ZX 條 45 日續牌／GL24 15 小時 CPD（網上學習上限 5 小時、操守法規 3 小時），以及第 80 至 81 條罰款上限。",
+      "title_en": "Cap. 41, Cap. 41R/41U Risk-Based Capital (eff. 2024-07-01) & Licensed Intermediary Gates",
+      "title_zh": "第 41 章、第 41R/41U 章風險為本資本制度（2024 年 7 月 1 日生效）及持牌保險中介人門檻",
+      "summary_en": "Evaluates Cap. 41/41U paid-up share capital floors (general/long-term/composite/statutory/captive/marine), Cap. 41R r. 5 RBC (PCA >= 100%, MCA = ceil(50% PCA), HK$20M floor, 50% PCA Tier 2 cap; Cap. 41U captive/marine carve-out eff. 2024-07-01), s. 64ZY 36-month licence / s. 64ZX 45-day renewal / non-statutory IA GL24 15.0h CPD (5.0h e-learning cap before 2025-08-01; uncapped eff. 2025-08-01; 3.0h ethics subset), and ss. 80-81 pecuniary penalty ceiling max(HK$10M, 3x profit/loss avoided).",
+      "summary_zh": "評估第 41/41U 章繳足股本下限（一般／長期／綜合／法定／專屬自保／海事）、第 41R 章第 5 條風險為本資本要求（PCA 100%、MCA 50%、HK$2,000 萬下限及二級資本上限；第 41U 章專屬自保及海事豁免 2024-07-01 生效）、第 64ZY 條 36 個月牌照期／第 64ZX 條 45 日續牌／非屬法例的保監局 GL24 15 小時 CPD（2025-08-01 前網上學習上限 5 小時，2025-08-01 起永久取消上限，操守法規 3 小時），以及第 80 至 81 條罰款上限。",
       "stages": {
         "vectors": "done",
         "fact_pin": "done",
@@ -2502,8 +2502,8 @@
         "lean4": "done"
       },
       "needs_roles": [],
-      "trap_en": "LLMs apply Cap. 41R RBC before 2024-07-01 or to Cap. 41U captives, omit the r. 5 HK$20M absolute floor and 50% PCA Tier 2 cap, ignore GL24's 5.0h e-learning cap, or cap s. 81 penalties at HK$10M when 3x profit/loss avoided is higher.",
-      "trap_zh": "大模型常於 2024 年 7 月 1 日前或對專屬自保公司套用第 41R 章 RBC、忽略 HK$2,000 萬下限與二級資本 50% 上限、漏計 GL24 網上學習 5 小時上限，或在 3 倍利潤／避免損失高於 HK$1,000 萬時誤截於 HK$1,000 萬。",
+      "trap_en": "LLMs apply Cap. 41R/41U before 2024-07-01 or apply Cap. 41R to Cap. 41U captive/marine insurers, omit the r. 5 HK$20M floor and 50% PCA Tier 2 cap, keep applying GL24's repealed 5.0h e-learning cap after 2025-08-01, or cap s. 81 penalties at HK$10M when 3x profit/loss avoided is higher.",
+      "trap_zh": "大模型常於 2024 年 7 月 1 日前套用第 41R/41U 章或對專屬自保／海事保險人套用第 41R 章、忽略 HK$2,000 萬下限與二級資本 50% 上限、於 2025-08-01 後仍誤套已永久取消的 GL24 網上學習 5 小時上限，或在 3 倍利潤／避免損失高於 HK$1,000 萬時誤截於 HK$1,000 萬。",
       "source_hint": "https://www.elegislation.gov.hk/hk/cap41",
       "candidate_slugs": [
         "hk_cap41_rbc_eval",

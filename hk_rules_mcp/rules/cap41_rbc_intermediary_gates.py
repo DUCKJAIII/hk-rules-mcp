@@ -1,4 +1,4 @@
-"""Clean-room HK Insurance Ordinance (Cap. 41) & Cap. 41R RBC (eff. 2024-07-01) evaluator (?packs=securities)."""
+"""Clean-room HK Insurance Ordinance (Cap. 41), Cap. 41R RBC & Cap. 41U (eff. 2024-07-01), and IA GL24 evaluator (?packs=securities)."""
 
 from __future__ import annotations
 
@@ -31,9 +31,11 @@ LEAN_THEOREMS: tuple[str, ...] = (
 
 STATUTORY_CUTOFFS: dict[str, str] = {
     "cap41r_rbc_commencement": "2024-07-01",
+    "cap41u_commencement": "2024-07-01",
+    "ia_gl24_elearning_cap_removal": "2025-08-01",
 }
 
-INSURER_CATEGORIES: tuple[str, ...] = ("general", "long_term", "composite", "statutory", "captive")
+INSURER_CATEGORIES: tuple[str, ...] = ("general", "long_term", "composite", "statutory", "captive", "marine")
 MAX_AMOUNT_CENTS = 10**15
 MAX_MONTHS = 1200
 MAX_DAYS = 3650
@@ -45,12 +47,12 @@ _PROPERTIES: dict[str, Any] = {
     "assessment_date": {
         "type": "string",
         "format": "date",
-        "description": "Assessment date in YYYY-MM-DD format (1900-01-01 to 2100-12-31; Cap. 41R RBC commences 2024-07-01).",
+        "description": "Assessment date in YYYY-MM-DD format (1900-01-01 to 2100-12-31; Cap. 41R/41U commence 2024-07-01; GL24 removes 5.0h e-learning cap 2025-08-01).",
     },
     "insurer_category": {
         "type": "string",
         "enum": list(INSURER_CATEGORIES),
-        "description": "Authorized insurer category under Cap. 41 / Cap. 41U: general, long_term, composite, statutory, or captive.",
+        "description": "Authorized insurer category under Cap. 41 / Cap. 41U: general, long_term, composite, statutory, captive, or marine.",
     },
     "paid_up_capital_cents": {
         "type": "integer",
@@ -106,14 +108,14 @@ _PROPERTIES: dict[str, Any] = {
         "minimum": 0,
         "maximum": MAX_CPD_TENTHS,
         "default": 0,
-        "description": "E-learning CPD hours in integer tenths (GL24 annual cap: 5.0h = 50).",
+        "description": "E-learning CPD hours in integer tenths (GL24 historical 5.0h = 50 cap removed permanently eff. 2025-08-01).",
     },
     "cpd_ethics_hours_tenths": {
         "type": "integer",
         "minimum": 0,
         "maximum": MAX_CPD_TENTHS,
         "default": 30,
-        "description": "Ethics or regulations CPD hours in integer tenths (GL24 annual minimum: 3.0h = 30).",
+        "description": "Ethics or regulations CPD hours in integer tenths (subset of total CPD; GL24 annual minimum: 3.0h = 30).",
     },
     "misconduct_alleged": {
         "type": "boolean",
@@ -136,10 +138,11 @@ TOOLS: list[dict[str, Any]] = [
         "name": "hk_cap41_rbc_intermediary_eval",
         "description": (
             "Evaluates Hong Kong Insurance Ordinance (Cap. 41) paid-up capital floors, "
-            "Cap. 41R Risk-Based Capital (effective 2024-07-01; Cap. 41U captive carve-out) "
+            "Cap. 41R Risk-Based Capital (effective 2024-07-01; Cap. 41U captive and marine carve-out eff. 2024-07-01) "
             "Prescribed Capital Amount (PCA >= 100%), Minimum Capital Amount (MCA = ceil(50% of PCA)), "
             "r. 5 HK$20M absolute floor and 50% PCA Tier 2 cap, plus licensed insurance intermediary gates "
-            "(s. 64ZY 36-month validity, s. 64ZX 45-day renewal continuation, IA GL24 15.0h CPD / 5.0h e-learning cap / "
+            "(s. 64ZY 36-month validity, s. 64ZX 45-day renewal continuation, non-statutory IA GL24 15.0h CPD / "
+            "5.0h e-learning cap before 2025-08-01 and uncapped e-learning eff. 2025-08-01 / "
             "3.0h ethics or regulations in integer tenths), and ss. 80-81 pecuniary penalty ceiling "
             "(max(HK$10M, 3x profit gained or loss avoided))."
         ),
@@ -183,6 +186,11 @@ def handle_hk_cap41_rbc_intermediary_eval(arguments: dict[str, Any]) -> dict[str
     cpd_non_el = req_int(arguments, "cpd_non_elearning_hours_tenths", default=150, min_val=0, max_val=MAX_CPD_TENTHS)
     cpd_el = req_int(arguments, "cpd_elearning_hours_tenths", default=0, min_val=0, max_val=MAX_CPD_TENTHS)
     cpd_ethics = req_int(arguments, "cpd_ethics_hours_tenths", default=30, min_val=0, max_val=MAX_CPD_TENTHS)
+    if cpd_ethics > cpd_non_el + cpd_el:
+        raise ValueError(
+            "cpd_ethics_hours_tenths cannot exceed total submitted CPD hours "
+            "(cpd_non_elearning_hours_tenths + cpd_elearning_hours_tenths)."
+        )
     misconduct_alleged = req_bool(arguments, "misconduct_alleged", default=False)
     profit_loss_cents = req_int(arguments, "profit_or_loss_avoided_cents", default=0, min_val=0, max_val=MAX_AMOUNT_CENTS)
 
@@ -191,22 +199,27 @@ def handle_hk_cap41_rbc_intermediary_eval(arguments: dict[str, Any]) -> dict[str
     penalty_facts = facts["disciplinary_penalty"]
 
     rbc_in_force = assessment_date >= facts["rbc_commencement_date"]
-    is_captive = insurer_category == "captive"
-    rbc_applicable = rbc_in_force and (not is_captive)
+    is_cap41u_category = insurer_category in ("captive", "marine")
+    rbc_applicable = rbc_in_force and (not is_cap41u_category)
 
-    if is_captive:
-        capital_regime = "cap41u_captive"
-    elif rbc_in_force:
-        capital_regime = "cap41r_rbc_2024"
-    else:
+    if not rbc_in_force:
         capital_regime = "cap41_pre_rbc_statutory"
+    elif insurer_category == "captive":
+        capital_regime = "cap41u_captive"
+    elif insurer_category == "marine":
+        capital_regime = "cap41u_marine"
+    else:
+        capital_regime = "cap41r_rbc_2024"
 
     required_paid_up_cents = floors[insurer_category]
     paid_up_compliant = paid_up_cents >= required_paid_up_cents
     paid_up_shortfall_cents = 0 if paid_up_compliant else (required_paid_up_cents - paid_up_cents)
 
+    mca_ratio_bps = facts["rbc_mca_pca_ratio_bps"]
+    tier2_cap_bps = facts["rbc_tier2_pca_cap_bps"]
+
     if rbc_applicable:
-        mca_cents = (pca_cents + 1) // 2
+        mca_cents = (pca_cents * mca_ratio_bps + 9999) // 10_000
         rbc_floor_cents = facts["rbc_r5_absolute_floor_cents"]
         required_capital_base_cents = max(pca_cents, mca_cents, rbc_floor_cents)
         pca_compliant = capital_base_cents >= pca_cents
@@ -215,7 +228,7 @@ def handle_hk_cap41_rbc_intermediary_eval(arguments: dict[str, Any]) -> dict[str
         pca_shortfall_cents = 0 if pca_compliant else (pca_cents - capital_base_cents)
         mca_shortfall_cents = 0 if mca_compliant else (mca_cents - capital_base_cents)
         rbc_floor_shortfall_cents = 0 if rbc_floor_compliant else (rbc_floor_cents - capital_base_cents)
-        tier2_cap_cents = pca_cents // 2
+        tier2_cap_cents = (pca_cents * tier2_cap_bps) // 10_000
         tier2_compliant = tier2_cents <= tier2_cap_cents
         if capital_base_cents < mca_cents:
             rbc_intervention_level = "below_mca_critical"
@@ -247,14 +260,19 @@ def handle_hk_cap41_rbc_intermediary_eval(arguments: dict[str, Any]) -> dict[str
     renewal_min_days = facts["intermediary_renewal_advance_days"]
     cpd_min_tenths = facts["cpd_annual_min_hours_tenths"]
     cpd_ethics_min_tenths = facts["cpd_ethics_min_hours_tenths"]
-    cpd_el_max_tenths = facts["cpd_elearning_max_hours_tenths"]
+    cpd_el_max_tenths = facts["cpd_elearning_max_hours_tenths_pre_2025_08"]
+    cpd_elearning_cap_applies = assessment_date < facts["gl24_elearning_cap_removal_date"]
 
     licence_validity_compliant = licence_months <= licence_max_months
     renewal_continuation_s64zx = renewal_days >= renewal_min_days
 
-    creditable_elearning_tenths = min(cpd_el, cpd_el_max_tenths)
+    if cpd_elearning_cap_applies:
+        creditable_elearning_tenths = min(cpd_el, cpd_el_max_tenths)
+        cpd_elearning_within_cap = cpd_el <= cpd_el_max_tenths
+    else:
+        creditable_elearning_tenths = cpd_el
+        cpd_elearning_within_cap = True
     creditable_total_cpd_tenths = cpd_non_el + creditable_elearning_tenths
-    cpd_elearning_within_cap = cpd_el <= cpd_el_max_tenths
     cpd_total_compliant = creditable_total_cpd_tenths >= cpd_min_tenths
     cpd_ethics_compliant = cpd_ethics >= cpd_ethics_min_tenths
     cpd_compliant = cpd_total_compliant and cpd_ethics_compliant
@@ -297,6 +315,7 @@ def handle_hk_cap41_rbc_intermediary_eval(arguments: dict[str, Any]) -> dict[str
         "insurer_capital_compliant": insurer_capital_compliant,
         "licence_validity_compliant": licence_validity_compliant,
         "renewal_continuation_s64zx": renewal_continuation_s64zx,
+        "cpd_elearning_cap_applies": cpd_elearning_cap_applies,
         "creditable_elearning_tenths": creditable_elearning_tenths,
         "creditable_total_cpd_tenths": creditable_total_cpd_tenths,
         "cpd_elearning_within_cap": cpd_elearning_within_cap,

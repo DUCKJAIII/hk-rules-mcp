@@ -126,9 +126,14 @@ def test_cap41_boundary_and_fuzz_parity(lean_bin: Path) -> None:
 
     rng = random.Random(41_2024)
     for _ in range(40):
+        non_el = rng.choice([0, 99, 100, 120, 150])
+        el = rng.choice([0, 25, 49, 50, 51, 100, 150])
+        eth = min(rng.choice([0, 29, 30, 31]), non_el + el)
         cases.append(
             {
-                "assessment_date": rng.choice(["1900-01-01", "2024-06-30", "2024-07-01", "2025-12-31", "2026-08-01"]),
+                "assessment_date": rng.choice(
+                    ["1900-01-01", "2024-06-30", "2024-07-01", "2025-07-31", "2025-08-01", "2026-08-01"]
+                ),
                 "insurer_category": rng.choice(INSURER_CATEGORIES),
                 "paid_up_capital_cents": rng.choice([0, 199_999_999, 200_000_000, 1_000_000_000, 2_000_000_000]),
                 "capital_base_cents": rng.choice([0, 1_500_000_000, 1_999_999_999, 2_000_000_000, 2_500_000_001, 5_000_000_001]),
@@ -136,9 +141,9 @@ def test_cap41_boundary_and_fuzz_parity(lean_bin: Path) -> None:
                 "tier2_capital_cents": rng.choice([0, 500_000_000, 2_500_000_000, 2_500_000_001]),
                 "licence_duration_months": rng.choice([0, 12, 35, 36, 37]),
                 "renewal_days_before_expiry": rng.choice([0, 44, 45, 46, 90]),
-                "cpd_non_elearning_hours_tenths": rng.choice([0, 99, 100, 120, 150]),
-                "cpd_elearning_hours_tenths": rng.choice([0, 25, 49, 50, 51, 100]),
-                "cpd_ethics_hours_tenths": rng.choice([0, 29, 30, 31]),
+                "cpd_non_elearning_hours_tenths": non_el,
+                "cpd_elearning_hours_tenths": el,
+                "cpd_ethics_hours_tenths": eth,
                 "misconduct_alleged": rng.choice([False, True]),
                 "profit_or_loss_avoided_cents": rng.choice([0, 100_000_000, 333_333_333, 333_333_334, 1_000_000_000]),
             }
@@ -153,6 +158,7 @@ def test_cap41_cli_rejects_malformed_inputs(lean_bin: Path) -> None:
     mutations: list[tuple[int, str]] = [
         (0, "2024-7-1"),
         (0, " 2024-07-01"),
+        (0, "2024-02-30"),
         (0, "1899-12-31"),
         (0, "2101-01-01"),
         (1, "reinsurer"),
@@ -169,6 +175,15 @@ def test_cap41_cli_rejects_malformed_inputs(lean_bin: Path) -> None:
         code, body = _run_lean(lean_bin, mutated)
         assert code == 1, (idx, bad_val, body)
         assert body["ok"] is False
+
+    # Ethics CPD cannot exceed total submitted CPD hours
+    bad_eth = list(base)
+    bad_eth[8] = "10"
+    bad_eth[9] = "10"
+    bad_eth[10] = "21"
+    code, body = _run_lean(lean_bin, bad_eth)
+    assert code == 1, body
+    assert body["ok"] is False
 
     proc = subprocess.run(
         [str(lean_bin), "cap41-rbc", "only-one"],

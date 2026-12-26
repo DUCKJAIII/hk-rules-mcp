@@ -1,4 +1,4 @@
-"""Unit, boundary-sweep, HTTP 422, and pin-integrity tests for Cap. 41 & Cap. 41R RBC (#369)."""
+"""Unit, boundary-sweep, HTTP 422, and pin-integrity tests for Cap. 41, Cap. 41R & Cap. 41U RBC (#369)."""
 
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ def test_cap41_vectors_and_pin_integrity() -> None:
         (REPO_ROOT / "vectors" / "suites" / "cap41_rbc_intermediary_gates.json").read_text(encoding="utf-8")
     )
     vectors = vec_doc["vectors"]
-    assert len(vectors) >= 8
+    assert len(vectors) >= 11
     seen_ids: set[str] = set()
     for vec in vectors:
         assert vec["id"] not in seen_ids
@@ -71,20 +71,29 @@ def test_cap41_vectors_and_pin_integrity() -> None:
     fact = json.loads((REPO_ROOT / "facts" / "cap41_rbc_intermediary_gates.json").read_text(encoding="utf-8"))
     assert "covered_until" not in fact
     assert "coverage_kind" not in fact
+    assert "secondary_urls" in fact
+    assert any("cap41U" in u for u in fact["secondary_urls"])
+    assert any("ia.org.hk" in u for u in fact["secondary_urls"])
 
 
 @pytest.mark.parametrize(
-    ("date", "expected_in_force", "expected_regime"),
+    ("category", "date", "expected_in_force", "expected_applicable", "expected_regime"),
     [
-        ("2024-06-30", False, "cap41_pre_rbc_statutory"),
-        ("2024-07-01", True, "cap41r_rbc_2024"),
-        ("2024-07-02", True, "cap41r_rbc_2024"),
+        ("general", "2024-06-30", False, False, "cap41_pre_rbc_statutory"),
+        ("general", "2024-07-01", True, True, "cap41r_rbc_2024"),
+        ("general", "2024-07-02", True, True, "cap41r_rbc_2024"),
+        ("captive", "2024-06-30", False, False, "cap41_pre_rbc_statutory"),
+        ("captive", "2024-07-01", True, False, "cap41u_captive"),
+        ("marine", "2024-06-30", False, False, "cap41_pre_rbc_statutory"),
+        ("marine", "2024-07-01", True, False, "cap41u_marine"),
     ],
 )
-def test_cap41_rbc_commencement_boundary_sweep(date: str, expected_in_force: bool, expected_regime: str) -> None:
-    res = execute_tool(TOOL, _base(assessment_date=date))
+def test_cap41_rbc_and_cap41u_commencement_boundary_sweep(
+    category: str, date: str, expected_in_force: bool, expected_applicable: bool, expected_regime: str
+) -> None:
+    res = execute_tool(TOOL, _base(insurer_category=category, assessment_date=date))
     assert res["rbc_in_force"] is expected_in_force
-    assert res["rbc_applicable"] is expected_in_force
+    assert res["rbc_applicable"] is expected_applicable
     assert res["capital_regime"] == expected_regime
 
 
@@ -96,6 +105,7 @@ def test_cap41_rbc_commencement_boundary_sweep(date: str, expected_in_force: boo
         ("composite", 2_000_000_000),
         ("statutory", 2_000_000_000),
         ("captive", 200_000_000),
+        ("marine", 200_000_000),
     ],
 )
 def test_cap41_paid_up_capital_floor_sweep(category: str, floor_cents: int) -> None:
@@ -116,7 +126,6 @@ def test_cap41_paid_up_capital_floor_sweep(category: str, floor_cents: int) -> N
 
 
 def test_cap41r_pca_mca_floor_and_tier2_sweeps() -> None:
-    # Odd PCA: ceil(PCA / 2) governs MCA
     pca = 5_000_000_001
     mca = 2_500_000_001
     for base, level, mca_ok, pca_ok in [
@@ -131,7 +140,6 @@ def test_cap41r_pca_mca_floor_and_tier2_sweeps() -> None:
         assert res["pca_compliant"] is pca_ok
         assert res["rbc_intervention_level"] == level
 
-    # r. 5 HK$20M floor sweep when PCA is HK$10M
     for base, expected_ok, expected_level in [
         (1_999_999_999, False, "below_r5_floor"),
         (2_000_000_000, True, "above_all_controls"),
@@ -141,26 +149,66 @@ def test_cap41r_pca_mca_floor_and_tier2_sweeps() -> None:
         assert res["rbc_floor_compliant"] is expected_ok
         assert res["rbc_intervention_level"] == expected_level
 
-    # Tier 2 cap = floor(PCA / 2)
     t2_cap = pca // 2
-    assert execute_tool(TOOL, _base(pca_cents=pca, capital_base_cents=pca, tier2_capital_cents=t2_cap))["rbc_tier2_compliant"] is True
-    assert execute_tool(TOOL, _base(pca_cents=pca, capital_base_cents=pca, tier2_capital_cents=t2_cap + 1))["rbc_tier2_compliant"] is False
+    assert (
+        execute_tool(TOOL, _base(pca_cents=pca, capital_base_cents=pca, tier2_capital_cents=t2_cap))[
+            "rbc_tier2_compliant"
+        ]
+        is True
+    )
+    assert (
+        execute_tool(TOOL, _base(pca_cents=pca, capital_base_cents=pca, tier2_capital_cents=t2_cap + 1))[
+            "rbc_tier2_compliant"
+        ]
+        is False
+    )
 
 
-def test_cap41_intermediary_and_penalty_sweeps() -> None:
-    # Licence 36m & renewal 45d cliffs
+def test_cap41_intermediary_gl24_cutoff_and_penalty_sweeps() -> None:
     assert execute_tool(TOOL, _base(licence_duration_months=36))["licence_validity_compliant"] is True
     assert execute_tool(TOOL, _base(licence_duration_months=37))["licence_validity_compliant"] is False
     assert execute_tool(TOOL, _base(renewal_days_before_expiry=44))["renewal_continuation_s64zx"] is False
     assert execute_tool(TOOL, _base(renewal_days_before_expiry=45))["renewal_continuation_s64zx"] is True
 
-    # GL24 CPD: 15.0h total (5.0h e-learning cap), 3.0h ethics
-    assert execute_tool(TOOL, _base(cpd_non_elearning_hours_tenths=100, cpd_elearning_hours_tenths=50))["cpd_total_compliant"] is True
-    assert execute_tool(TOOL, _base(cpd_non_elearning_hours_tenths=99, cpd_elearning_hours_tenths=80))["cpd_total_compliant"] is False
+    # Pre-2025-08-01: 5.0h (50 tenths) e-learning cap applies
+    pre_ok = execute_tool(
+        TOOL,
+        _base(assessment_date="2025-07-31", cpd_non_elearning_hours_tenths=100, cpd_elearning_hours_tenths=50),
+    )
+    assert pre_ok["cpd_elearning_cap_applies"] is True
+    assert pre_ok["cpd_elearning_within_cap"] is True
+    assert pre_ok["cpd_total_compliant"] is True
+
+    pre_fail = execute_tool(
+        TOOL,
+        _base(assessment_date="2025-07-31", cpd_non_elearning_hours_tenths=99, cpd_elearning_hours_tenths=80),
+    )
+    assert pre_fail["cpd_elearning_cap_applies"] is True
+    assert pre_fail["creditable_elearning_tenths"] == 50
+    assert pre_fail["creditable_total_cpd_tenths"] == 149
+    assert pre_fail["cpd_total_compliant"] is False
+
+    # Post-2025-08-01: GL24 permanently removes the 5.0h e-learning cap
+    post_all_el = execute_tool(
+        TOOL,
+        _base(
+            assessment_date="2025-08-01",
+            cpd_non_elearning_hours_tenths=0,
+            cpd_elearning_hours_tenths=150,
+            cpd_ethics_hours_tenths=30,
+        ),
+    )
+    assert post_all_el["cpd_elearning_cap_applies"] is False
+    assert post_all_el["cpd_elearning_within_cap"] is True
+    assert post_all_el["creditable_elearning_tenths"] == 150
+    assert post_all_el["creditable_total_cpd_tenths"] == 150
+    assert post_all_el["cpd_total_compliant"] is True
+    assert post_all_el["cpd_compliant"] is True
+
     assert execute_tool(TOOL, _base(cpd_ethics_hours_tenths=29))["cpd_ethics_compliant"] is False
     assert execute_tool(TOOL, _base(cpd_ethics_hours_tenths=30))["cpd_ethics_compliant"] is True
 
-    # s. 80-81 penalty crossover: 3 * 333_333_333 = 999_999_999 < 1_000_000_000 < 3 * 333_333_334
+    # s. 80-81 penalty crossover
     p1 = execute_tool(TOOL, _base(misconduct_alleged=True, profit_or_loss_avoided_cents=333_333_333))
     assert p1["three_times_exceeds_flat_cap"] is False
     assert p1["misconduct_penalty_ceiling_cents"] == 1_000_000_000
@@ -177,14 +225,19 @@ def test_cap41_http_422_validation() -> None:
         bad_payloads: list[dict[str, Any]] = [
             {},
             _base(assessment_date="2024-7-1"),
+            _base(assessment_date=" 2024-07-01"),
+            _base(assessment_date="2024-02-30"),
             _base(assessment_date="1899-12-31"),
             _base(assessment_date="2101-01-01"),
             _base(insurer_category="unknown"),
             _base(paid_up_capital_cents=-1),
+            _base(paid_up_capital_cents=True),
+            _base(paid_up_capital_cents=100.5),
             _base(paid_up_capital_cents=MAX_AMOUNT_CENTS + 1),
             _base(licence_duration_months=MAX_MONTHS + 1),
             _base(renewal_days_before_expiry=MAX_DAYS + 1),
             _base(cpd_elearning_hours_tenths=MAX_CPD_TENTHS + 1),
+            _base(cpd_non_elearning_hours_tenths=10, cpd_elearning_hours_tenths=10, cpd_ethics_hours_tenths=21),
             _base(misconduct_alleged="yes"),
             _base(unexpected_field=1),
             _base(pca_cents=None),
