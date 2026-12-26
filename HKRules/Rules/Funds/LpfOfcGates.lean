@@ -6,7 +6,7 @@
       HK registered office (s.18), investment manager (s.20), AML/CFT responsible person (s.33),
       independent HK CPA auditor (s.21), s.29(1) record-keeping location/scope,
       >= 6-year post-dissolution record retention by former GP/IM (s.72),
-      15-day Form LPF4A/LPF4B change notice (ss.25/31), 42-day Form LPF5 annual return (s.24),
+      15-day Form LPF4A (ss.25/31) / LPF4B (ss.23(6)/25) change notice, 42-day Form LPF5 annual return (s.24),
       15-day Form LPF8 dissolution notice (s.70(6); court dissolution s.71),
       and 60-day foreign deregistration after inward re-domiciliation (s.82E).
       Advisory note (separate statutes): Cap. 112 s.51C (7y tax) & Cap. 615 (5y AML).
@@ -14,7 +14,7 @@
       (commenced 2018-07-30): SFC one-stop incorporation & separate legal personality (s.112C),
       >= 2 individual directors (s.112U; min age 18 s.112W), corporate director ban (s.112V),
       SFC Type 9 investment manager (s.112Z), qualified custodian (s.112ZA), and inward
-      re-domiciliation (s.112ZJB, commenced 2021-11-01).
+      re-domiciliation (s.112ZJB registration; s.112ZJE 60d foreign deregistration; commenced 2021-11-01).
   - Non-statutory SFC Code on Open-ended Fund Companies:
       independent-director rule (independent of custodian), functionally independent custodian,
       4-month audited annual report, and 2-month interim report (optional for private OFCs).

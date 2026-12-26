@@ -44,11 +44,11 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Deterministic Hong Kong Cap. 637 Limited Partnership Fund (LPF, commenced 2020-08-31) "
             "and Cap. 571 Part IVA / Cap. 571AQ Open-ended Fund Company (OFC, commenced 2018-07-30; "
-            "inward re-domiciliation 2021-11-01 under Cap. 637 s.82E and Cap. 571 s.112ZJB) evaluator. "
+            "inward re-domiciliation 2021-11-01 under Cap. 637 s.82E and Cap. 571 s.112ZJB/s.112ZJE) evaluator. "
             "Checks LPF >=2 partners (1 GP + 1 LP, s.7), no separate legal personality (s.15), HK "
             "registered office (s.18), investment manager (s.20), AML responsible person (s.33), HK "
             "auditor (s.21), 6-year post-dissolution retention of s.29(1) records under s.72 (advisory "
-            "only: Cap. 112 s.51C 7y tax & Cap. 615 5y AML), 15d LPF4A/4B change notice (ss.25/31), "
+            "only: Cap. 112 s.51C 7y tax & Cap. 615 5y AML), 15d LPF4A (ss.25/31) / LPF4B (ss.23(6)/25) change notice, "
             "42d LPF5 annual return (s.24), and 15d LPF8 dissolution notice (ss.70-71; 15d notice under "
             "s.70(6)). Checks OFC separate legal personality / SFC one-stop incorporation (s.112C), >=2 "
             "individual directors (s.112U; min age 18 s.112W; corporate director prohibited s.112V), SFC "
