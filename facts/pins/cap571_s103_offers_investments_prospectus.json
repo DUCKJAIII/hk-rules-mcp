@@ -1,0 +1,9 @@
+{
+  "file": "facts/cap571_s103_offers_investments_prospectus.json",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap571",
+  "authority_class": "hksar_statute",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2026-12-26",
+  "sha256": "bac28d5836b43ac7ea9ed38bfecb54c151cc0b5d778339fd547393b8357ae41b",
+  "bytes": 1016
+}
