@@ -1,0 +1,10 @@
+{
+  "HKRules.Rules.Banking.ExposureCapital.cap155_deposit_size_and_maturity_gates": "general_property",
+  "HKRules.Rules.Banking.ExposureCapital.cap155_sch7_capital_floors_exact": "general_property",
+  "HKRules.Rules.Banking.ExposureCapital.cap155s_commencement_and_ln152_cutoff_routing": "general_property",
+  "HKRules.Rules.Banking.ExposureCapital.cap155s_gsib_limit_strictly_tighter_than_general": "general_property",
+  "HKRules.Rules.Banking.ExposureCapital.cap155s_part2_equity_exposure_cap": "general_property",
+  "HKRules.Rules.Banking.ExposureCapital.cap155s_part7_large_exposure_gsib_gate": "general_property",
+  "HKRules.Rules.Banking.ExposureCapital.cap155s_part8_connected_party_caps": "general_property",
+  "HKRules.Rules.Banking.ExposureCapital.cap155s_tier1_capital_and_paid_up_monotonic": "general_property"
+}

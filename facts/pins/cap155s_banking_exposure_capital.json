@@ -1,0 +1,9 @@
+{
+  "file": "facts/cap155s_banking_exposure_capital.json",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap155S",
+  "authority_class": "hksar_statute",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2026-12-26",
+  "sha256": "484b355d169e0473c834bd3e6b5b6200fde8506c173758ea6d9a24402b16dc5c",
+  "bytes": 1361
+}
