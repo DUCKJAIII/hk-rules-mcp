@@ -2321,6 +2321,33 @@
       "trap_en": "LLMs confuse Cap. 645 (civil and commercial judgments, effective 2024-01-29) with Cap. 639 (matrimonial and family cases), require an exclusive jurisdiction agreement for post-2024-01-29 judgments, bar all IP disputes or all punitive damages, or ignore the s. 27 automatic enforcement stay during the 14-day setting-aside window.",
       "trap_zh": "大模型常將第 645 章（民商事判決，2024-01-29 生效）與第 639 章（婚姻及家庭案件）混淆、誤指新制仍須專屬管轄權協議、將所有知識產權糾紛或懲罰性賠償一概排除，或忽略第 27 條於 14 日撤銷期內自動暫緩執行。",
       "source_hint": "https://www.elegislation.gov.hk/hk/cap645"
+    },
+    {
+      "id": "cap571_market_misconduct_inside_info",
+      "pillar": "securities",
+      "cap": "Cap. 571 (Parts XIII, XIV, XIVA & s. 170)",
+      "effective": "2013-01-01",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "mcp_tool": "hk_cap571_market_misconduct_eval",
+      "candidate_slugs": [
+        "hk_market_misconduct_mmt_eval",
+        "hk_s307b_inside_info_eval"
+      ],
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "title_en": "Cap. 571 Market Misconduct (Parts XIII/XIV), s. 307B Inside Information & s. 170 Short Selling",
+      "title_zh": "第 571 章市場失當行為（第 XIII/XIV 部）、第 307B 條內幕消息及第 170 條賣空",
+      "summary_en": "Evaluates Cap. 571 Parts XIII & XIV dual-track Market Misconduct Tribunal (civil) vs. criminal prosecution (ss. 270/291, 274-278/295-299, criminal-only s. 300), s. 303(1)(a)/(b) penalty ceilings (HK$10M/10y indictment, HK$1M/3y summary), and s. 283 / s. 307 double-jeopardy bars; Part XIVA inside-information disclosure (s. 307B, eff. 2013-01-01), s. 307D / s. 307E safe harbours, and s. 307N HK$8M regulatory fine ceiling (excluding non-director/non-CE officers); and s. 170 naked short-selling ban, s. 170(3)(a)/(e) exemptions, and s. 170(4) Level 6 (HK$100,000) / 2y penalty.",
+      "summary_zh": "評估第 571 章第 XIII 及 XIV 部雙軌市場失當行為審裁處（民事）與刑事檢控（第 270/291、274-278/295-299 條及純刑事第 300 條）、第 303(1)(a)/(b) 條刑罰上限（公訴 HK$1,000 萬／10 年；簡易程序 HK$100 萬／3 年）及第 283/307 條免受雙重檢控限制；第 XIVA 部內幕消息披露（第 307B 條，2013-01-01 生效）、第 307D/307E 條安全港及第 307N 條 HK$800 萬規管罰款上限（不含非董事／行政總裁高級人員）；以及第 170 條無擔保賣空禁令、第 170(3)(a)/(e) 條豁免及第 170(4) 條第 6 級罰款（HK$100,000）／監禁 2 年。",
+      "trap_en": "LLMs treat MMT and criminal prosecution as usable simultaneously (ignoring s. 283 / s. 307 bars), claim s. 300 has a Part XIII civil counterpart, apply Part XIVA before 2013-01-01, treat s. 307D(2) safe harbours as surviving a leak, impose the s. 307N(1)(d) HK$8M fine on non-director/non-CE officers, or apply s. 170 to OTC sales.",
+      "trap_zh": "大模型常誤稱可同時展開審裁處民事及刑事程序（忽略第 283/307 條禁止規定）、誤指第 300 條設有第 XIII 部民事對應條文、將第 XIVA 部追溯至 2013-01-01 前、誤指安全港於洩密後仍有效、對非董事或行政總裁高級人員施加第 307N(1)(d) 條 HK$800 萬罰款，或將第 170 條套用於場外交易。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap571"
     }
   ]
 }
