@@ -2672,6 +2672,33 @@
         "hk_cap553_exclusions_eval"
       ],
       "mcp_tool": "hk_cap553_eto_esignature_eval"
+    },
+    {
+      "id": "cap4a_judgment_execution",
+      "pillar": "public_gates",
+      "cap": "Cap. 4A, Cap. 336H & Cap. 347 s. 4(4)",
+      "effective": "1991-07-01",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "mcp_tool": "hk_judgment_execution_eval",
+      "candidate_slugs": [
+        "hk_writ_of_execution_leave_eval",
+        "hk_garnishee_charging_order_eval"
+      ],
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "title_en": "Cap. 4A / Cap. 336H Enforcing a Judgment: Leave After 6 Years, 12-Month Writs, Garnishee & Charging Order Service",
+      "title_zh": "第 4A 章／第 336H 章判決的強制執行：6 年後須許可、令狀有效 12 個月、第三債務人命令及押記令的送達期限",
+      "summary_en": "Checks whether a writ of execution needs leave (O. 46 r. 2 after 6 years, O. 113 r. 7 after 3 months, other possession writs always), the year a leave order lasts, the 12 years for all enforcement and 6 years of interest (Cap. 347 s. 4(4)), how long a writ and its extensions last (O. 46 r. 8), and the last days to serve garnishee and charging orders to show cause, counted without Saturdays and holidays.",
+      "summary_zh": "判斷發出執行令狀是否須先得法庭許可（第 46 號命令第 2 條：6 年後；第 113 號命令第 7 條：3 個月後；其他管有令狀：任何時間）、許可令的一年期限、所有執行方式的 12 年期限及可追討的 6 年利息（第 347 章第 4(4) 條）、令狀及其延期的有效期（第 46 號命令第 8 條），以及不計星期六及假期的第三債務人命令和押記令送達期限。",
+      "trap_en": "LLMs follow English law and say that enforcement is never time-barred, apply the 6-year leave rule to garnishee and charging orders, run an extension from the old expiry date instead of the order, or count 7 days before the hearing with weekends.",
+      "trap_zh": "大模型常套用英國法而稱執行判決沒有期限、將 6 年許可規定誤用於第三債務人命令及押記令、由原到期日而非命令日起計令狀延期，或計算聆訊前 7 天時把星期六、日及假期算在內。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap4A"
     }
   ]
 }
