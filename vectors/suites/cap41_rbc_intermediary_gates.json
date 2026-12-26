@@ -1,0 +1,324 @@
+{
+  "vectors": [
+    {
+      "id": "cap41_synth_01_rbc_general_fully_compliant",
+      "source_type": "clean_room_synthetic",
+      "summary": "Post-2024-07-01 general insurer meeting HK$10M paid-up floor, HK$50M PCA, HK$20M r. 5 floor, 50% PCA Tier 2 cap, 36m licence, 45d renewal, and 15.0h GL24 CPD (pre-2025-08-01 5.0h e-learning cap applies) including 3.0h ethics.",
+      "tool": "hk_cap41_rbc_intermediary_eval",
+      "input": {
+        "assessment_date": "2024-07-01",
+        "insurer_category": "general",
+        "paid_up_capital_cents": 1000000000,
+        "capital_base_cents": 5000000000,
+        "pca_cents": 5000000000,
+        "tier2_capital_cents": 2500000000,
+        "licence_duration_months": 36,
+        "renewal_days_before_expiry": 45,
+        "cpd_non_elearning_hours_tenths": 100,
+        "cpd_elearning_hours_tenths": 50,
+        "cpd_ethics_hours_tenths": 30,
+        "misconduct_alleged": false,
+        "profit_or_loss_avoided_cents": 0
+      },
+      "expect": {
+        "ok": true,
+        "rule_id": "ia.cap41.rbc_intermediary_gates",
+        "verification_tier": "tier3_lean4_proved",
+        "rbc_in_force": true,
+        "rbc_applicable": true,
+        "capital_regime": "cap41r_rbc_2024",
+        "required_paid_up_capital_cents": 1000000000,
+        "paid_up_capital_compliant": true,
+        "mca_cents": 2500000000,
+        "rbc_absolute_floor_cents": 2000000000,
+        "required_capital_base_cents": 5000000000,
+        "pca_compliant": true,
+        "mca_compliant": true,
+        "rbc_floor_compliant": true,
+        "rbc_tier2_cap_cents": 2500000000,
+        "rbc_tier2_compliant": true,
+        "rbc_intervention_level": "above_all_controls",
+        "insurer_capital_compliant": true,
+        "licence_validity_compliant": true,
+        "renewal_continuation_s64zx": true,
+        "cpd_elearning_cap_applies": true,
+        "creditable_elearning_tenths": 50,
+        "creditable_total_cpd_tenths": 150,
+        "cpd_elearning_within_cap": true,
+        "cpd_compliant": true,
+        "intermediary_compliant": true,
+        "misconduct_penalty_ceiling_cents": 0,
+        "overall_compliant": true
+      }
+    },
+    {
+      "id": "cap41_synth_02_pre_rbc_2024_06_30",
+      "source_type": "clean_room_synthetic",
+      "summary": "Day before Cap. 41R/41U commencement (2024-06-30): statutory paid-up floor applies while RBC PCA/MCA/Tier 2 rules are not yet in force.",
+      "tool": "hk_cap41_rbc_intermediary_eval",
+      "input": {
+        "assessment_date": "2024-06-30",
+        "insurer_category": "long_term",
+        "paid_up_capital_cents": 1000000000,
+        "capital_base_cents": 0,
+        "pca_cents": 4000000000,
+        "tier2_capital_cents": 3000000000
+      },
+      "expect": {
+        "ok": true,
+        "rbc_in_force": false,
+        "rbc_applicable": false,
+        "capital_regime": "cap41_pre_rbc_statutory",
+        "required_paid_up_capital_cents": 1000000000,
+        "paid_up_capital_compliant": true,
+        "mca_cents": 0,
+        "rbc_absolute_floor_cents": 0,
+        "pca_compliant": true,
+        "mca_compliant": true,
+        "rbc_floor_compliant": true,
+        "rbc_tier2_compliant": true,
+        "rbc_intervention_level": "not_applicable",
+        "insurer_capital_compliant": true,
+        "overall_compliant": true
+      }
+    },
+    {
+      "id": "cap41_synth_03_rbc_below_pca_supervisory",
+      "source_type": "clean_room_synthetic",
+      "summary": "Long-term insurer under RBC with capital base above MCA (50% PCA) but 1 cent below PCA enters below_pca_supervisory intervention.",
+      "tool": "hk_cap41_rbc_intermediary_eval",
+      "input": {
+        "assessment_date": "2024-07-01",
+        "insurer_category": "long_term",
+        "paid_up_capital_cents": 1000000000,
+        "capital_base_cents": 3999999999,
+        "pca_cents": 4000000000,
+        "tier2_capital_cents": 2000000000
+      },
+      "expect": {
+        "ok": true,
+        "rbc_applicable": true,
+        "mca_cents": 2000000000,
+        "pca_compliant": false,
+        "mca_compliant": true,
+        "rbc_floor_compliant": true,
+        "pca_shortfall_cents": 1,
+        "mca_shortfall_cents": 0,
+        "rbc_intervention_level": "below_pca_supervisory",
+        "insurer_capital_compliant": false,
+        "overall_compliant": false
+      }
+    },
+    {
+      "id": "cap41_synth_04_rbc_below_mca_critical_odd_pca",
+      "source_type": "clean_room_synthetic",
+      "summary": "Composite insurer with odd PCA (4,000,000,001 cents): ceil-half MCA is 2,000,000,001 cents so 2,000,000,000 cents triggers below_mca_critical.",
+      "tool": "hk_cap41_rbc_intermediary_eval",
+      "input": {
+        "assessment_date": "2025-01-15",
+        "insurer_category": "composite",
+        "paid_up_capital_cents": 2000000000,
+        "capital_base_cents": 2000000000,
+        "pca_cents": 4000000001,
+        "tier2_capital_cents": 0
+      },
+      "expect": {
+        "ok": true,
+        "required_paid_up_capital_cents": 2000000000,
+        "paid_up_capital_compliant": true,
+        "mca_cents": 2000000001,
+        "pca_compliant": false,
+        "mca_compliant": false,
+        "mca_shortfall_cents": 1,
+        "pca_shortfall_cents": 2000000001,
+        "rbc_intervention_level": "below_mca_critical",
+        "insurer_capital_compliant": false,
+        "overall_compliant": false
+      }
+    },
+    {
+      "id": "cap41_synth_05_rbc_below_r5_20m_floor",
+      "source_type": "clean_room_synthetic",
+      "summary": "Statutory-class insurer meets HK$15M PCA and HK$20M paid-up capital, but capital base of HK$19,999,999.99 breaches Cap. 41R r. 5 HK$20M absolute floor.",
+      "tool": "hk_cap41_rbc_intermediary_eval",
+      "input": {
+        "assessment_date": "2024-08-01",
+        "insurer_category": "statutory",
+        "paid_up_capital_cents": 2000000000,
+        "capital_base_cents": 1999999999,
+        "pca_cents": 1500000000,
+        "tier2_capital_cents": 750000000
+      },
+      "expect": {
+        "ok": true,
+        "required_paid_up_capital_cents": 2000000000,
+        "paid_up_capital_compliant": true,
+        "pca_compliant": true,
+        "mca_compliant": true,
+        "rbc_floor_compliant": false,
+        "rbc_floor_shortfall_cents": 1,
+        "required_capital_base_cents": 2000000000,
+        "rbc_intervention_level": "below_r5_floor",
+        "insurer_capital_compliant": false,
+        "overall_compliant": false
+      }
+    },
+    {
+      "id": "cap41_synth_06_captive_carveout_cap41u",
+      "source_type": "clean_room_synthetic",
+      "summary": "Captive insurer on/after 2024-07-01 uses Cap. 41U regime: HK$2M paid-up capital floor and carved out of Cap. 41R RBC.",
+      "tool": "hk_cap41_rbc_intermediary_eval",
+      "input": {
+        "assessment_date": "2025-03-01",
+        "insurer_category": "captive",
+        "paid_up_capital_cents": 200000000,
+        "capital_base_cents": 0,
+        "pca_cents": 5000000000,
+        "tier2_capital_cents": 5000000000
+      },
+      "expect": {
+        "ok": true,
+        "rbc_in_force": true,
+        "rbc_applicable": false,
+        "capital_regime": "cap41u_captive",
+        "required_paid_up_capital_cents": 200000000,
+        "paid_up_capital_compliant": true,
+        "rbc_intervention_level": "not_applicable",
+        "insurer_capital_compliant": true,
+        "overall_compliant": true
+      }
+    },
+    {
+      "id": "cap41_synth_07_tier2_excess_breaches_rbc",
+      "source_type": "clean_room_synthetic",
+      "summary": "Insurer meets paid-up floor, PCA, MCA, and r. 5 HK$20M floor, yet Tier 2 capital exceeds 50% of PCA by 1 cent.",
+      "tool": "hk_cap41_rbc_intermediary_eval",
+      "input": {
+        "assessment_date": "2025-06-01",
+        "insurer_category": "general",
+        "paid_up_capital_cents": 1000000000,
+        "capital_base_cents": 6000000000,
+        "pca_cents": 5000000000,
+        "tier2_capital_cents": 2500000001
+      },
+      "expect": {
+        "ok": true,
+        "pca_compliant": true,
+        "mca_compliant": true,
+        "rbc_floor_compliant": true,
+        "rbc_tier2_cap_cents": 2500000000,
+        "rbc_tier2_compliant": false,
+        "rbc_intervention_level": "above_all_controls",
+        "insurer_capital_compliant": false,
+        "overall_compliant": false
+      }
+    },
+    {
+      "id": "cap41_synth_08_gl24_pre_2025_08_elearning_cap_and_renewal_miss",
+      "source_type": "clean_room_synthetic",
+      "summary": "Day before GL24 e-learning cap removal (2025-07-31): 9.0h non-e-learning plus 8.0h e-learning is capped to 5.0h (14.0h creditable), 2.5h ethics, 37m term, and 44d renewal lead time.",
+      "tool": "hk_cap41_rbc_intermediary_eval",
+      "input": {
+        "assessment_date": "2025-07-31",
+        "insurer_category": "captive",
+        "paid_up_capital_cents": 200000000,
+        "licence_duration_months": 37,
+        "renewal_days_before_expiry": 44,
+        "cpd_non_elearning_hours_tenths": 90,
+        "cpd_elearning_hours_tenths": 80,
+        "cpd_ethics_hours_tenths": 25
+      },
+      "expect": {
+        "ok": true,
+        "insurer_capital_compliant": true,
+        "licence_validity_compliant": false,
+        "renewal_continuation_s64zx": false,
+        "cpd_elearning_cap_applies": true,
+        "creditable_elearning_tenths": 50,
+        "creditable_total_cpd_tenths": 140,
+        "cpd_elearning_within_cap": false,
+        "cpd_total_compliant": false,
+        "cpd_ethics_compliant": false,
+        "cpd_total_shortfall_tenths": 10,
+        "cpd_ethics_shortfall_tenths": 5,
+        "cpd_compliant": false,
+        "intermediary_compliant": false,
+        "overall_compliant": false
+      }
+    },
+    {
+      "id": "cap41_synth_09_s80_s81_penalty_flat_10m_cap",
+      "source_type": "clean_room_synthetic",
+      "summary": "Regulated-person misconduct with HK$2M profit gained: 3x (HK$6M) is below flat HK$10M ceiling so HK$10M governs.",
+      "tool": "hk_cap41_rbc_intermediary_eval",
+      "input": {
+        "assessment_date": "2025-09-01",
+        "insurer_category": "captive",
+        "paid_up_capital_cents": 200000000,
+        "misconduct_alleged": true,
+        "profit_or_loss_avoided_cents": 200000000
+      },
+      "expect": {
+        "ok": true,
+        "misconduct_alleged": true,
+        "three_times_exceeds_flat_cap": false,
+        "misconduct_penalty_ceiling_cents": 1000000000,
+        "overall_compliant": false
+      }
+    },
+    {
+      "id": "cap41_synth_10_s80_s81_penalty_3x_exceeds_flat_cap",
+      "source_type": "clean_room_synthetic",
+      "summary": "Regulated-person misconduct with HK$5M profit gained: 3x (HK$15M) exceeds HK$10M flat ceiling so HK$15M governs.",
+      "tool": "hk_cap41_rbc_intermediary_eval",
+      "input": {
+        "assessment_date": "2025-09-01",
+        "insurer_category": "captive",
+        "paid_up_capital_cents": 200000000,
+        "misconduct_alleged": true,
+        "profit_or_loss_avoided_cents": 500000000
+      },
+      "expect": {
+        "ok": true,
+        "misconduct_alleged": true,
+        "three_times_exceeds_flat_cap": true,
+        "misconduct_penalty_ceiling_cents": 1500000000,
+        "overall_compliant": false
+      }
+    },
+    {
+      "id": "cap41_synth_11_gl24_post_2025_08_all_elearning_passes",
+      "source_type": "clean_room_synthetic",
+      "summary": "Effective 2025-08-01, revised IA GL24 permanently removes the 5.0h e-learning cap: all 15.0h (including 3.0h ethics) via recognized e-learning satisfies CPD.",
+      "tool": "hk_cap41_rbc_intermediary_eval",
+      "input": {
+        "assessment_date": "2025-08-01",
+        "insurer_category": "marine",
+        "paid_up_capital_cents": 200000000,
+        "licence_duration_months": 36,
+        "renewal_days_before_expiry": 45,
+        "cpd_non_elearning_hours_tenths": 0,
+        "cpd_elearning_hours_tenths": 150,
+        "cpd_ethics_hours_tenths": 30
+      },
+      "expect": {
+        "ok": true,
+        "rbc_in_force": true,
+        "rbc_applicable": false,
+        "capital_regime": "cap41u_marine",
+        "required_paid_up_capital_cents": 200000000,
+        "paid_up_capital_compliant": true,
+        "insurer_capital_compliant": true,
+        "cpd_elearning_cap_applies": false,
+        "creditable_elearning_tenths": 150,
+        "creditable_total_cpd_tenths": 150,
+        "cpd_elearning_within_cap": true,
+        "cpd_total_compliant": true,
+        "cpd_ethics_compliant": true,
+        "cpd_compliant": true,
+        "intermediary_compliant": true,
+        "overall_compliant": true
+      }
+    }
+  ]
+}

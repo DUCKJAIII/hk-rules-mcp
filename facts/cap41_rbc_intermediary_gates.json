@@ -1,0 +1,36 @@
+{
+  "dataset_id": "hksar-cap41-rbc-intermediary-gates",
+  "ordinance": "Insurance Ordinance (Cap. 41, ss. 8, 13AA, 64ZX-64ZY, 80-81), Cap. 41R r. 5 (RBC, eff. 2024-07-01), Cap. 41U (eff. 2024-07-01) & IA GL24",
+  "source_provider": "Department of Justice (Hong Kong e-Legislation)",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap41",
+  "secondary_urls": [
+    "https://www.elegislation.gov.hk/hk/cap41R",
+    "https://www.elegislation.gov.hk/hk/cap41U",
+    "https://www.ia.org.hk/en/legislative_framework/guidelines/"
+  ],
+  "gl24_authority_note": "IA GL24 is non-statutory regulatory guidance (not subsidiary legislation); revised 2025-08-01 permanently removing the 5.0h e-learning cap.",
+  "retrieved_date": "2026-12-26",
+  "rbc_commencement_date": "2024-07-01",
+  "cap41u_commencement_date": "2024-07-01",
+  "gl24_elearning_cap_removal_date": "2025-08-01",
+  "paid_up_capital_floors_cents": {
+    "general": 1000000000,
+    "long_term": 1000000000,
+    "composite": 2000000000,
+    "statutory": 2000000000,
+    "captive": 200000000,
+    "marine": 200000000
+  },
+  "rbc_r5_absolute_floor_cents": 2000000000,
+  "rbc_mca_pca_ratio_bps": 5000,
+  "rbc_tier2_pca_cap_bps": 5000,
+  "intermediary_licence_max_months": 36,
+  "intermediary_renewal_advance_days": 45,
+  "cpd_annual_min_hours_tenths": 150,
+  "cpd_ethics_min_hours_tenths": 30,
+  "cpd_elearning_max_hours_tenths_pre_2025_08": 50,
+  "disciplinary_penalty": {
+    "flat_cap_cents": 1000000000,
+    "profit_loss_multiplier": 3
+  }
+}
