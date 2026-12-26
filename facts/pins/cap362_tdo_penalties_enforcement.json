@@ -1,0 +1,9 @@
+{
+  "file": "facts/cap362_tdo_penalties_enforcement.json",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap362",
+  "authority_class": "hksar_statute",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2026-12-26",
+  "sha256": "917ceef104f702b375e4c6666c9f7aa6408bba17ecd2f88cc1c85435d69193be",
+  "bytes": 1424
+}

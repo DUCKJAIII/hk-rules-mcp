@@ -1,0 +1,14 @@
+{
+  "HKRules.Rules.Commercial.TradeDescriptions.addYears_monotone_years": "general_property",
+  "HKRules.Rules.Commercial.TradeDescriptions.addYears_month_end_clamp": "general_property",
+  "HKRules.Rules.Commercial.TradeDescriptions.pre_2013_goods_only_in_scope": "general_property",
+  "HKRules.Rules.Commercial.TradeDescriptions.regulator_routing_exact": "general_property",
+  "HKRules.Rules.Commercial.TradeDescriptions.s18_indictment_strictly_dominates_summary": "general_property",
+  "HKRules.Rules.Commercial.TradeDescriptions.s19_deadline_is_exact_min": "general_property",
+  "HKRules.Rules.Commercial.TradeDescriptions.s19_discovery_monotonicity": "general_property",
+  "HKRules.Rules.Commercial.TradeDescriptions.s19_time_barred_iff_strictly_after_deadline": "general_property",
+  "HKRules.Rules.Commercial.TradeDescriptions.s30l_undertaking_precludes_iff_in_scope": "general_property",
+  "HKRules.Rules.Commercial.TradeDescriptions.s36_contracting_out_void_and_forum_tiers": "general_property",
+  "HKRules.Rules.Commercial.TradeDescriptions.sch3_exclusion_takes_precedence_and_zeroes_penalties": "general_property",
+  "HKRules.Rules.Commercial.TradeDescriptions.sch4_exclusion_blocks_scope_and_zeroes_penalties": "general_property"
+}
