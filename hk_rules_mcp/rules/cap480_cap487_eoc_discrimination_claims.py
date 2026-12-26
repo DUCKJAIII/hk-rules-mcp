@@ -21,8 +21,9 @@ LEAN_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap480.EocDiscriminationClaims.eoc_effective_act_date_and_commencement",
     "HKRules.Rules.Cap480.EocDiscriminationClaims.eoc_2020_and_2021_amendment_routing",
     "HKRules.Rules.Cap480.EocDiscriminationClaims.eoc_rdo_small_employer_grace_expired",
-    "HKRules.Rules.Cap480.EocDiscriminationClaims.eoc_12m_and_24m_deadline_monotone",
-    "HKRules.Rules.Cap480.EocDiscriminationClaims.eoc_toll_extends_court_deadline_exact",
+    "HKRules.Rules.Cap480.EocDiscriminationClaims.eoc_exemption_requires_covered_in_force",
+    "HKRules.Rules.Cap480.EocDiscriminationClaims.eoc_deadlines_monotone_in_act_end_date",
+    "HKRules.Rules.Cap480.EocDiscriminationClaims.eoc_toll_bounded_and_eligible",
     "HKRules.Rules.Cap480.EocDiscriminationClaims.eoc_toll_preserves_unadjusted_timeliness",
     "HKRules.Rules.Cap480.EocDiscriminationClaims.eoc_vicarious_liability_defence_gate",
     "HKRules.Rules.Cap480.EocDiscriminationClaims.eoc_exemption_never_excuses_harassment_or_vilification",
@@ -98,7 +99,7 @@ _PROPERTIES: dict[str, Any] = {
         "type": "string",
         "enum": list(EXEMPTIONS),
         "default": "none",
-        "description": "Statutory exemption claimed by respondent (defaults to none).",
+        "description": "Statutory exemption claimed by respondent (defaults to none). Non-headcount exemptions are caller-asserted flags and not independently verified from facts.",
     },
     "eoc_complaint_filed": {
         "type": "boolean",
@@ -342,6 +343,8 @@ def handle_hk_eoc_discrimination_claims_eval(arguments: dict[str, Any]) -> dict[
             raise ValueError("court_filing_date must be on or after effective act date.")
         if court_filing_days > assessment_days:
             raise ValueError("court_filing_date must be on or before assessment_date.")
+        if eoc_complaint_filed and eoc_complaint_days > court_filing_days:
+            raise ValueError("eoc_complaint_date must be on or before court_filing_date.")
     else:
         if "court_filing_date" in arguments:
             raise ValueError("court_filing_date is forbidden when court_proceedings_filed is false.")
@@ -356,7 +359,11 @@ def handle_hk_eoc_discrimination_claims_eval(arguments: dict[str, Any]) -> dict[
     rdo_grace_years = facts["rdo_small_employer_grace_years"]
     amendment_2020_days = _to_civil_days(_parse_iso_tuple(facts["amendment_2020_effective_date"]))
     breastfeeding_days = _to_civil_days(_parse_iso_tuple(facts["sdo_breastfeeding_effective_date"]))
-    rdo_grace_end_days = _to_civil_days(_parse_iso_tuple(facts["rdo_small_employer_grace_end_date"]))
+    rdo_commencement_ymd = _parse_iso_tuple(facts["ordinances"]["rdo_cap602"]["commencement_date"])
+    rdo_grace_end_ymd = _add_months_clamped(rdo_commencement_ymd, rdo_grace_years * 12)
+    if _fmt_date(rdo_grace_end_ymd) != facts["rdo_small_employer_grace_end_date"]:
+        raise ValueError("Pinned rdo_small_employer_grace_end_date does not match commencement + grace years.")
+    rdo_grace_end_days = _to_civil_days(rdo_grace_end_ymd)
     commencement_days = _to_civil_days(_parse_iso_tuple(ord_meta["commencement_date"]))
 
     ordinance_in_force = effective_act_days >= commencement_days
@@ -379,10 +386,22 @@ def handle_hk_eoc_discrimination_claims_eval(arguments: dict[str, Any]) -> dict[
     is_discrim_basis = claim_basis in ("direct_discrimination", "indirect_discrimination")
     is_discrim_or_breastfeeding = is_discrim_basis or claim_basis == "breastfeeding"
     rdo_small_employer_grace_active = (
-        ordinance == "rdo_cap602" and employee_count <= rdo_small_threshold and effective_act_days < rdo_grace_end_days
+        ordinance_in_force
+        and ordinance == "rdo_cap602"
+        and employee_count <= rdo_small_threshold
+        and effective_act_days < rdo_grace_end_days
+    )
+    exemption_is_caller_asserted = exemption_claimed in (
+        "goq",
+        "inherent_requirements_or_hardship",
+        "special_measures",
+        "rdo_special_skills_overseas",
+        "rdo_existing_overseas_terms",
     )
 
-    if exemption_claimed == "none":
+    if not (ordinance_in_force and claim_basis_covered):
+        exemption_valid = False
+    elif exemption_claimed == "none":
         exemption_valid = False
     elif exemption_claimed == "goq":
         exemption_valid = ordinance in ("sdo_cap480", "rdo_cap602") and is_discrim_basis
@@ -402,14 +421,17 @@ def handle_hk_eoc_discrimination_claims_eval(arguments: dict[str, Any]) -> dict[
     base_court_deadline_ymd = _add_months_clamped(effective_act_ymd, court_window_months)
     base_court_deadline_days = _to_civil_days(base_court_deadline_ymd)
 
+    eoc_toll_eligible = eoc_complaint_filed and eoc_complaint_days <= base_court_deadline_days
+
     if eoc_complaint_filed:
         eoc_check_days = eoc_complaint_days
-        if eoc_disposed:
-            eoc_complaint_pending = False
-            eoc_disregarded_days = eoc_disposal_days - eoc_complaint_days
+        eoc_complaint_pending = not eoc_disposed
+        if eoc_toll_eligible:
+            toll_raw_end = eoc_disposal_days if eoc_disposed else assessment_days
+            toll_end_days = min(toll_raw_end, court_filing_days) if court_proceedings_filed else toll_raw_end
+            eoc_disregarded_days = toll_end_days - eoc_complaint_days
         else:
-            eoc_complaint_pending = True
-            eoc_disregarded_days = assessment_days - eoc_complaint_days
+            eoc_disregarded_days = 0
     else:
         eoc_check_days = assessment_days
         eoc_complaint_pending = False
@@ -458,11 +480,13 @@ def handle_hk_eoc_discrimination_claims_eval(arguments: dict[str, Any]) -> dict[
         "rdo_small_employer_grace_years": rdo_grace_years,
         "rdo_small_employer_grace_active": rdo_small_employer_grace_active,
         "exemption_claimed": exemption_claimed,
+        "exemption_is_caller_asserted": exemption_is_caller_asserted,
         "exemption_valid": exemption_valid,
         "substantive_claim_actionable": substantive_claim_actionable,
         "eoc_complaint_filed": eoc_complaint_filed,
         "eoc_complaint_pending": eoc_complaint_pending,
         "eoc_disposed": eoc_disposed,
+        "eoc_toll_eligible": eoc_toll_eligible,
         "eoc_complaint_deadline_date": _fmt_date(eoc_deadline_ymd),
         "eoc_within_12m_window": eoc_within_12m_window,
         "eoc_days_remaining": eoc_days_remaining,

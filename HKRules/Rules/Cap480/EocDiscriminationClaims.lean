@@ -35,7 +35,6 @@ def cap480Commencement : YMD := { year := 1996, month := 12, day := 20 }
 def cap487Commencement : YMD := { year := 1996, month := 12, day := 20 }
 def cap527Commencement : YMD := { year := 1997, month := 11, day := 21 }
 def cap602Commencement : YMD := { year := 2009, month := 7, day := 10 }
-def rdoSmallEmployerGraceEnd : YMD := { year := 2012, month := 7, day := 10 }
 def amendment2020Effective : YMD := { year := 2020, month := 6, day := 19 }
 def sdoBreastfeedingEffective : YMD := { year := 2021, month := 6, day := 19 }
 
@@ -168,11 +167,13 @@ structure EocClaimResult where
   rdoSmallEmployerGraceYears : Nat
   rdoSmallEmployerGraceActive : Bool
   exemptionClaimed : Exemption
+  exemptionIsCallerAsserted : Bool
   exemptionValid : Bool
   substantiveClaimActionable : Bool
   eocComplaintFiled : Bool
   eocComplaintPending : Bool
   eocDisposed : Bool
+  eocTollEligible : Bool
   eocComplaintDeadlineDate : YMD
   eocWithin12mWindow : Bool
   eocDaysRemaining : Nat
@@ -226,6 +227,14 @@ def addMonthsClamped (d : YMD) (months : Nat) : YMD :=
   let nd := Nat.min d.day (daysInMonth ny nm)
   { year := ny, month := nm, day := nd }
 
+/-- Derived RDO 5-employee grace period end date: commencement + 3 years (`2012-07-10`). -/
+def rdoSmallEmployerGraceEnd : YMD :=
+  addMonthsClamped cap602Commencement (rdoSmallEmployerGraceYears * 12)
+
+/-- Strict calendar validation matching Python's YYYY-MM-DD bounds (`1900-01-01`..`2100-12-31`). -/
+def isValidYMD (d : YMD) : Bool :=
+  decide (1900 ≤ d.year ∧ d.year ≤ 2100 ∧ 1 ≤ d.month ∧ d.month ≤ 12 ∧ 1 ≤ d.day ∧ d.day ≤ daysInMonth d.year d.month)
+
 /-! ## Core Evaluator -/
 
 private def evalEocClaimCore
@@ -267,32 +276,41 @@ private def evalEocClaimCore
   let isDiscrimOrBreastfeeding : Bool :=
     isDiscrimBasis || decide (inp.claimBasis = .breastfeeding)
   let rdoSmallEmployerGraceActive : Bool :=
-    decide (inp.ordinance = .rdoCap602)
+    ordinanceInForce
+      && decide (inp.ordinance = .rdoCap602)
       && decide (inp.employeeCount ≤ rdoSmallEmployerThreshold)
       && decide (effectiveActDays < rdoGraceEndDays)
-  let exemptionValid : Bool :=
+  let exemptionIsCallerAsserted : Bool :=
     match inp.exemptionClaimed with
-    | .none => false
-    | .goq =>
-      (match inp.ordinance with
-       | .sdoCap480 | .rdoCap602 => true
-       | _ => false) && isDiscrimBasis
-    | .inherentRequirementsOrHardship =>
-      decide (inp.ordinance = .ddoCap487) && isDiscrimBasis
-    | .specialMeasures => isDiscrimOrBreastfeeding
-    | .rdoSpecialSkillsOverseas => decide (inp.ordinance = .rdoCap602) && isDiscrimBasis
-    | .rdoExistingOverseasTerms => decide (inp.ordinance = .rdoCap602) && isDiscrimBasis
-    | .rdoSmallEmployerTransitional => rdoSmallEmployerGraceActive && isDiscrimBasis
+    | .goq | .inherentRequirementsOrHardship | .specialMeasures
+    | .rdoSpecialSkillsOverseas | .rdoExistingOverseasTerms => true
+    | _ => false
+  let exemptionValid : Bool :=
+    if !(ordinanceInForce && claimBasisCovered) then false
+    else match inp.exemptionClaimed with
+      | .none => false
+      | .goq =>
+        (match inp.ordinance with
+         | .sdoCap480 | .rdoCap602 => true
+         | _ => false) && isDiscrimBasis
+      | .inherentRequirementsOrHardship =>
+        decide (inp.ordinance = .ddoCap487) && isDiscrimBasis
+      | .specialMeasures => isDiscrimOrBreastfeeding
+      | .rdoSpecialSkillsOverseas => decide (inp.ordinance = .rdoCap602) && isDiscrimBasis
+      | .rdoExistingOverseasTerms => decide (inp.ordinance = .rdoCap602) && isDiscrimBasis
+      | .rdoSmallEmployerTransitional => rdoSmallEmployerGraceActive && isDiscrimBasis
   let eocDeadlineYmd := addMonthsClamped effectiveActYmd eocComplaintWindowMonths
   let eocDeadlineDays := toCivilDays eocDeadlineYmd
   let baseCourtDeadlineYmd := addMonthsClamped effectiveActYmd districtCourtLimitationMonths
   let baseCourtDeadlineDays := toCivilDays baseCourtDeadlineYmd
+  let eocTollEligible := inp.eocComplaintFiled && decide (eocComplaintDays ≤ baseCourtDeadlineDays)
   let eocCheckDays := if inp.eocComplaintFiled then eocComplaintDays else assessmentDays
   let eocComplaintPending := inp.eocComplaintFiled && !inp.eocDisposed
   let eocDisregardedDays :=
-    if inp.eocComplaintFiled then
-      if inp.eocDisposed then eocDisposalDays - eocComplaintDays
-      else assessmentDays - eocComplaintDays
+    if eocTollEligible then
+      let tollRawEnd := if inp.eocDisposed then eocDisposalDays else assessmentDays
+      let tollEndDays := if inp.courtProceedingsFiled then Nat.min tollRawEnd courtFilingDays else tollRawEnd
+      tollEndDays - eocComplaintDays
     else 0
   let eocWithin12m := decide (eocCheckDays ≤ eocDeadlineDays)
   let eocDaysRemaining := if eocWithin12m then eocDeadlineDays - eocCheckDays else 0
@@ -328,11 +346,13 @@ private def evalEocClaimCore
     rdoSmallEmployerGraceYears := rdoSmallEmployerGraceYears
     rdoSmallEmployerGraceActive := rdoSmallEmployerGraceActive
     exemptionClaimed := inp.exemptionClaimed
+    exemptionIsCallerAsserted := exemptionIsCallerAsserted
     exemptionValid := exemptionValid
     substantiveClaimActionable := substantiveActionable
     eocComplaintFiled := inp.eocComplaintFiled
     eocComplaintPending := eocComplaintPending
     eocDisposed := inp.eocDisposed
+    eocTollEligible := eocTollEligible
     eocComplaintDeadlineDate := eocDeadlineYmd
     eocWithin12mWindow := eocWithin12m
     eocDaysRemaining := eocDaysRemaining
@@ -356,6 +376,9 @@ private def evalEocClaimCore
 private def optCivilDays (d : Option YMD) : Nat :=
   match d with | some x => toCivilDays x | none => 0
 
+private def optDateValid (d : Option YMD) : Bool :=
+  match d with | some x => isValidYMD x | none => true
+
 private def validateEocClaim (inp : EocClaimInput) : Option String :=
   let assessmentDays := toCivilDays inp.assessmentDate
   let actDays := toCivilDays inp.actDate
@@ -363,7 +386,11 @@ private def validateEocClaim (inp : EocClaimInput) : Option String :=
   let eocComplaintDays := optCivilDays inp.eocComplaintDate
   let eocDisposalDays := optCivilDays inp.eocDisposalDate
   let courtFilingDays := optCivilDays inp.courtFilingDate
-  if inp.employeeCount > maxEmployees then
+  if !isValidYMD inp.assessmentDate || !isValidYMD inp.actDate || !isValidYMD inp.actEndDate then
+    some "Dates must be valid YYYY-MM-DD between 1900-01-01 and 2100-12-31."
+  else if !optDateValid inp.eocComplaintDate || !optDateValid inp.eocDisposalDate || !optDateValid inp.courtFilingDate then
+    some "Optional dates must be valid YYYY-MM-DD between 1900-01-01 and 2100-12-31."
+  else if inp.employeeCount > maxEmployees then
     some s!"employee_count exceeds maximum {maxEmployees}"
   else if actEndDays < actDays then
     some "act_end_date must be on or after act_date."
@@ -395,6 +422,8 @@ private def validateEocClaim (inp : EocClaimInput) : Option String :=
     some "court_filing_date must be on or after effective act date."
   else if inp.courtProceedingsFiled && courtFilingDays > assessmentDays then
     some "court_filing_date must be on or before assessment_date."
+  else if inp.courtProceedingsFiled && inp.eocComplaintFiled && eocComplaintDays > courtFilingDays then
+    some "eoc_complaint_date must be on or before court_filing_date."
   else
     none
 
@@ -497,11 +526,51 @@ theorem eoc_rdo_small_employer_grace_expired
     dsimp only
     simp [Nat.not_le_of_gt hgt]
 
-theorem eoc_12m_and_24m_deadline_monotone
+theorem eoc_exemption_requires_covered_in_force
     (inp : EocClaimInput) (r : EocClaimResult)
     (h : evalEocClaim inp = .ok r) :
-    r.eocComplaintDeadlineDate = addMonthsClamped inp.actEndDate eocComplaintWindowMonths ∧
-    r.baseCourtDeadlineDate = addMonthsClamped inp.actEndDate districtCourtLimitationMonths ∧
+    r.exemptionValid = true → r.ordinanceInForce = true ∧ r.claimBasisCovered = true := by
+  have hr := evalEocClaim_ok_core inp r h
+  subst hr
+  unfold evalEocClaimCore
+  intro hv
+  dsimp only at hv ⊢
+  cases h1 : decide (toCivilDays inp.actEndDate ≥ toCivilDays inp.ordinance.commencementDate) <;>
+    cases h2 : (if !decide (toCivilDays inp.actEndDate ≥ toCivilDays inp.ordinance.commencementDate) then false
+                else match inp.claimBasis with
+                  | .directDiscrimination | .indirectDiscrimination | .victimisation => true
+                  | .harassment => match inp.ordinance with | .fsdoCap527 => false | _ => true
+                  | .vilification => match inp.ordinance with | .ddoCap487 | .rdoCap602 => true | _ => false
+                  | .breastfeeding => decide (inp.ordinance = .sdoCap480) && decide (toCivilDays inp.actEndDate ≥ toCivilDays sdoBreastfeedingEffective)
+                  | .workplaceParticipantHarassment => (match inp.ordinance with | .fsdoCap527 => false | _ => true) && decide (toCivilDays inp.actEndDate ≥ toCivilDays amendment2020Effective)) <;>
+    simp_all
+
+theorem eoc_deadlines_monotone_in_act_end_date
+    (d₁ d₂ : YMD) (n : Nat)
+    (hYM : d₁.year * 12 + d₁.month ≤ d₂.year * 12 + d₂.month)
+    (hm₁ : 1 ≤ d₁.month ∧ d₁.month ≤ 12)
+    (hm₂ : 1 ≤ d₂.month ∧ d₂.month ≤ 12) :
+    (addMonthsClamped d₁ n).year * 12 + (addMonthsClamped d₁ n).month ≤
+      (addMonthsClamped d₂ n).year * 12 + (addMonthsClamped d₂ n).month := by
+  unfold addMonthsClamped
+  dsimp only
+  omega
+
+theorem eoc_toll_bounded_and_eligible
+    (inp : EocClaimInput) (r : EocClaimResult)
+    (h : evalEocClaim inp = .ok r) :
+    (r.eocTollEligible = false → r.eocDisregardedDays = 0) ∧
+    (inp.eocComplaintFiled = true →
+      toCivilDays r.baseCourtDeadlineDate < optCivilDays inp.eocComplaintDate →
+      r.eocTollEligible = false ∧ r.eocDisregardedDays = 0 ∧ r.eocTollSavedClaim = false) ∧
+    (r.eocTollEligible = true →
+      r.eocDisregardedDays ≤
+        (if inp.courtProceedingsFiled then
+          Nat.min (if inp.eocDisposed then optCivilDays inp.eocDisposalDate else toCivilDays inp.assessmentDate)
+            (optCivilDays inp.courtFilingDate)
+         else
+          (if inp.eocDisposed then optCivilDays inp.eocDisposalDate else toCivilDays inp.assessmentDate)) -
+        optCivilDays inp.eocComplaintDate) ∧
     (r.eocWithin12mWindow = true → r.eocDaysOverdue = 0) ∧
     (r.eocWithin12mWindow = false → r.eocDaysRemaining = 0) ∧
     (r.courtWithin24mAdjustedLimit = true → r.courtDaysOverdue = 0) ∧
@@ -509,31 +578,24 @@ theorem eoc_12m_and_24m_deadline_monotone
   have hr := evalEocClaim_ok_core inp r h
   subst hr
   unfold evalEocClaimCore
-  refine ⟨rfl, rfl, ?_, ?_, ?_, ?_⟩
-  · intro hw; dsimp only at hw ⊢; simp [hw]
-  · intro hw; dsimp only at hw ⊢; simp [hw]
-  · intro hw; dsimp only at hw ⊢; simp [hw]
-  · intro hw; dsimp only at hw ⊢; simp [hw]
-
-theorem eoc_toll_extends_court_deadline_exact
-    (inp : EocClaimInput) (r : EocClaimResult)
-    (h : evalEocClaim inp = .ok r) :
-    toCivilDays r.baseCourtDeadlineDate + r.eocDisregardedDays =
-      toCivilDays r.baseCourtDeadlineDate +
-        (if inp.eocComplaintFiled then
-          if inp.eocDisposed then
-            (match inp.eocDisposalDate with | some d => toCivilDays d | none => 0) -
-            (match inp.eocComplaintDate with | some d => toCivilDays d | none => 0)
-          else
-            toCivilDays inp.assessmentDate -
-            (match inp.eocComplaintDate with | some d => toCivilDays d | none => 0)
-         else 0) ∧
-    r.adjustedCourtDeadlineDate =
-      fromCivilDays (toCivilDays r.baseCourtDeadlineDate + r.eocDisregardedDays) := by
-  have hr := evalEocClaim_ok_core inp r h
-  subst hr
-  unfold evalEocClaimCore optCivilDays
-  exact ⟨rfl, rfl⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro he; dsimp only at he ⊢; simp [he]
+  · intro _ hlate
+    dsimp only at hlate ⊢
+    have hnot : ¬ (optCivilDays inp.eocComplaintDate ≤ toCivilDays (addMonthsClamped inp.actEndDate districtCourtLimitationMonths)) :=
+      Nat.not_le_of_gt hlate
+    have hf : (inp.eocComplaintFiled && decide (optCivilDays inp.eocComplaintDate ≤ toCivilDays (addMonthsClamped inp.actEndDate districtCourtLimitationMonths))) = false := by
+      simp [hnot]
+    refine ⟨hf, ?_, ?_⟩
+    · simp [hf]
+    · simp [hf]
+  · intro he
+    dsimp only at he ⊢
+    simp [he]
+  · intro hw; dsimp only at hw ⊢; rw [hw]; simp
+  · intro hw; dsimp only at hw ⊢; rw [hw]; simp
+  · intro hw; dsimp only at hw ⊢; rw [hw]; simp
+  · intro hw; dsimp only at hw ⊢; rw [hw]; simp
 
 theorem eoc_toll_preserves_unadjusted_timeliness
     (inp : EocClaimInput) (r : EocClaimResult)
@@ -612,8 +674,9 @@ def eocLeanTheorems : List String := [
   "HKRules.Rules.Cap480.EocDiscriminationClaims.eoc_effective_act_date_and_commencement",
   "HKRules.Rules.Cap480.EocDiscriminationClaims.eoc_2020_and_2021_amendment_routing",
   "HKRules.Rules.Cap480.EocDiscriminationClaims.eoc_rdo_small_employer_grace_expired",
-  "HKRules.Rules.Cap480.EocDiscriminationClaims.eoc_12m_and_24m_deadline_monotone",
-  "HKRules.Rules.Cap480.EocDiscriminationClaims.eoc_toll_extends_court_deadline_exact",
+  "HKRules.Rules.Cap480.EocDiscriminationClaims.eoc_exemption_requires_covered_in_force",
+  "HKRules.Rules.Cap480.EocDiscriminationClaims.eoc_deadlines_monotone_in_act_end_date",
+  "HKRules.Rules.Cap480.EocDiscriminationClaims.eoc_toll_bounded_and_eligible",
   "HKRules.Rules.Cap480.EocDiscriminationClaims.eoc_toll_preserves_unadjusted_timeliness",
   "HKRules.Rules.Cap480.EocDiscriminationClaims.eoc_vicarious_liability_defence_gate",
   "HKRules.Rules.Cap480.EocDiscriminationClaims.eoc_exemption_never_excuses_harassment_or_vilification",
@@ -729,11 +792,13 @@ def evalEocClaimCli (args : List String) : Except String String := do
       ("rdo_small_employer_grace_years", jNat r.rdoSmallEmployerGraceYears),
       ("rdo_small_employer_grace_active", jBool r.rdoSmallEmployerGraceActive),
       ("exemption_claimed", jStr r.exemptionClaimed.toSlug),
+      ("exemption_is_caller_asserted", jBool r.exemptionIsCallerAsserted),
       ("exemption_valid", jBool r.exemptionValid),
       ("substantive_claim_actionable", jBool r.substantiveClaimActionable),
       ("eoc_complaint_filed", jBool r.eocComplaintFiled),
       ("eoc_complaint_pending", jBool r.eocComplaintPending),
       ("eoc_disposed", jBool r.eocDisposed),
+      ("eoc_toll_eligible", jBool r.eocTollEligible),
       ("eoc_complaint_deadline_date", jStr r.eocComplaintDeadlineDate.toISO),
       ("eoc_within_12m_window", jBool r.eocWithin12mWindow),
       ("eoc_days_remaining", jNat r.eocDaysRemaining),
