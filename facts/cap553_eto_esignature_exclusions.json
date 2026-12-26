@@ -6,6 +6,7 @@
   "retrieved_date": "2026-12-26",
   "commencement_ss3_5_6_7_8_sch1": "2000-04-07",
   "amendment_2004_s6_two_tier_date": "2004-06-30",
+  "amendment_2015_echeque_carveout_date": "2015-04-01",
   "amendment_2024_s5a_service_date": "2024-01-19",
   "excluded_sections_schedule1": [
     "5",
@@ -99,8 +100,8 @@
     {
       "item": 13,
       "slug": "negotiable_instrument",
-      "citation": "Cap. 553 Sch. 1 item 13",
-      "label": "Negotiable instruments"
+      "citation": "Cap. 553 Sch. 1 item 13 (L.N. 141 of 2014)",
+      "label": "Negotiable instruments (excl. cheques marked 'not negotiable' from 2015-04-01)"
     }
   ],
   "schedule1_carveouts": [

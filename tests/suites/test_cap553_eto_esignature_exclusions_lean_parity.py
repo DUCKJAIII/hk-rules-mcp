@@ -74,6 +74,7 @@ def _cli_args(args: dict[str, Any]) -> list[str]:
         _b(args.get("origin_dest_time_retained", True)),
         _b(args.get("express_rule_permits_override", False)),
         _b(args.get("in_schedule2_court_proceeding", False)),
+        _b(args.get("is_non_negotiable_cheque", False)),
     ]
 
 
@@ -103,7 +104,7 @@ def test_cap553_tier3_metadata() -> None:
     assert res["lean_theorem_kinds"]["HKRules.Rules.Commercial.ElectronicTransactions.eto_cutoff_dates_ordered"] == (
         "kernel_checked_example"
     )
-    assert sum(1 for v in res["lean_theorem_kinds"].values() if v == "general_property") == 12
+    assert sum(1 for v in res["lean_theorem_kinds"].values() if v == "general_property") == 13
 
 
 def test_cap553_parity_vectors_and_exhaustive_slices(lean_bin: Path) -> None:
@@ -116,9 +117,21 @@ def test_cap553_parity_vectors_and_exhaustive_slices(lean_bin: Path) -> None:
         cases.append({"instrument_type": inst, "requirement_kind": "contract_formation_s17"})
 
     # Effective-date cliff sweeps across all signature kinds and government flag.
-    for d in ("2000-04-06", "2000-04-07", "2004-06-29", "2004-06-30", "2024-01-18", "2024-01-19"):
+    for d in ("2000-04-06", "2000-04-07", "2004-06-29", "2004-06-30", "2015-03-31", "2015-04-01", "2024-01-18", "2024-01-19"):
         for req_kind in ("signature_s6", "service_s5a", "writing_s5", "original_form_s7", "retention_s8"):
             cases.append({"execution_date": d, "instrument_type": "general_commercial", "requirement_kind": req_kind})
+
+    for d in ("2015-03-31", "2015-04-01", "2015-04-02"):
+        for is_cheque in (False, True):
+            cases.append(
+                {
+                    "execution_date": d,
+                    "instrument_type": "negotiable_instrument",
+                    "requirement_kind": "signature_s6",
+                    "signature_kind": "electronic_signature",
+                    "is_non_negotiable_cheque": is_cheque,
+                }
+            )
 
     for d in ("2004-06-29", "2004-06-30"):
         for gov in (False, True):
@@ -188,8 +201,8 @@ def test_cap553_lean_cli_rejects_malformed_inputs(lean_bin: Path) -> None:
         _cli_args({"instrument_type": "general_commercial", "execution_date": "2026-12-26\n"}),
         _cli_args({"instrument_type": "general_commercial", "execution_date": "\u00a02026-12-26"}),
         _cli_args({"instrument_type": "general_commercial", "execution_date": "2026-12-26\u2003"}),
-        ["2026-12-26", "bad_inst", "signature_s6", "false", "electronic_signature"] + ["true"] * 11,
-        ["2026-12-26", "general_commercial", "signature_s6", "yes", "electronic_signature"] + ["true"] * 11,
+        ["2026-12-26", "bad_inst", "signature_s6", "false", "electronic_signature"] + ["true"] * 12,
+        ["2026-12-26", "general_commercial", "signature_s6", "yes", "electronic_signature"] + ["true"] * 12,
     ]
     for bad in bad_arg_lists:
         code, payload = _run_lean(lean_bin, bad)

@@ -16,12 +16,10 @@ VERIFICATION_TIER = "tier3_lean4_proved"
 STATUTORY_CUTOFFS = {
     "cap553_eto_commencement": "2000-04-07",
     "cap553_amendment_2004_s6_two_tier": "2004-06-30",
+    "cap553_amendment_2015_echeque_carveout": "2015-04-01",
     "cap553_amendment_2024_s5a_service": "2024-01-19",
 }
 
-ETO_COMMENCEMENT = dt.date(2000, 4, 7)
-AMENDMENT_2004_CUTOFF = dt.date(2004, 6, 30)
-AMENDMENT_2024_S5A_CUTOFF = dt.date(2024, 1, 19)
 MIN_DATE = "1900-01-01"
 MAX_DATE = "2100-12-31"
 DEFAULT_EXECUTION_DATE = "2026-12-26"
@@ -93,6 +91,7 @@ LEAN_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Commercial.ElectronicTransactions.eto_cutoff_dates_ordered",
     "HKRules.Rules.Commercial.ElectronicTransactions.schedule1_zero_iff_non_excluded_or_carveout",
     "HKRules.Rules.Commercial.ElectronicTransactions.schedule1_excluded_blocks_all_sections",
+    "HKRules.Rules.Commercial.ElectronicTransactions.echeque_carveout_effective_2015_04_01",
     "HKRules.Rules.Commercial.ElectronicTransactions.carveouts_not_excluded_by_schedule1",
     "HKRules.Rules.Commercial.ElectronicTransactions.gov_transaction_requires_recognized_cert",
     "HKRules.Rules.Commercial.ElectronicTransactions.plain_esignature_fails_for_government",
@@ -123,6 +122,7 @@ _ALLOWED_KEYS = frozenset(
         "origin_dest_time_retained",
         "express_rule_permits_override",
         "in_schedule2_court_proceeding",
+        "is_non_negotiable_cheque",
     }
 )
 
@@ -212,6 +212,13 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "boolean",
                     "description": "True if arising in a Schedule 2 court proceeding (excludes ss. 5, 5A, 6, 7, 8; not s. 17; default false).",
                 },
+                "is_non_negotiable_cheque": {
+                    "type": "boolean",
+                    "description": (
+                        "For negotiable_instrument: true if the cheque bears the words 'not negotiable' "
+                        "(carved out from Sch. 1 item 13 from 2015-04-01 under L.N. 141 of 2014; default false)."
+                    ),
+                },
             },
             "required": ["instrument_type"],
             "additionalProperties": False,
@@ -249,6 +256,7 @@ def eval_cap553_eto_esignature(
     origin_dest_time_retained: bool = True,
     express_rule_permits_override: bool = False,
     in_schedule2_court_proceeding: bool = False,
+    is_non_negotiable_cheque: bool = False,
 ) -> dict[str, Any]:
     """Evaluate Cap. 553 ss. 5, 5A, 6, 7, 8, 17 and Schedule 1/2 exclusions."""
     # Load and wire every parameter from the pinned fact JSON.
@@ -263,6 +271,9 @@ def eval_cap553_eto_esignature(
         raise ValueError("Pinned Cap. 553 facts carveouts collide with excluded Schedule 1 items.")
     eto_commencement = req_iso_date(facts["commencement_ss3_5_6_7_8_sch1"], "commencement_ss3_5_6_7_8_sch1")
     amendment_2004_cutoff = req_iso_date(facts["amendment_2004_s6_two_tier_date"], "amendment_2004_s6_two_tier_date")
+    amendment_2015_echeque_cutoff = req_iso_date(
+        facts["amendment_2015_echeque_carveout_date"], "amendment_2015_echeque_carveout_date"
+    )
     amendment_2024_s5a_cutoff = req_iso_date(
         facts["amendment_2024_s5a_service_date"], "amendment_2024_s5a_service_date"
     )
@@ -286,14 +297,20 @@ def eval_cap553_eto_esignature(
     meta_ret = req_bool({"origin_dest_time_retained": origin_dest_time_retained}, "origin_dest_time_retained", default=True)
     override = req_bool({"express_rule_permits_override": express_rule_permits_override}, "express_rule_permits_override", default=False)
     in_sch2 = req_bool({"in_schedule2_court_proceeding": in_schedule2_court_proceeding}, "in_schedule2_court_proceeding", default=False)
+    non_neg_cheque = req_bool({"is_non_negotiable_cheque": is_non_negotiable_cheque}, "is_non_negotiable_cheque", default=False)
 
     eto_in_force = exec_dt >= eto_commencement
     two_tier_s6 = exec_dt >= amendment_2004_cutoff
+    echeque_in_force = exec_dt >= amendment_2015_echeque_cutoff
     s5a_in_force = exec_dt >= amendment_2004_cutoff
     s5a_2024 = exec_dt >= amendment_2024_s5a_cutoff
 
     section_code = REQUIREMENT_TO_SECTION[req_kind]
-    sch1_item = 0 if (inst == "general_commercial" or inst in fact_carveouts) else fact_sch1_map[inst]
+    echeque_carveout = echeque_in_force and (inst == "negotiable_instrument") and non_neg_cheque
+    if inst == "general_commercial" or inst in fact_carveouts or echeque_carveout:
+        sch1_item = 0
+    else:
+        sch1_item = fact_sch1_map[inst]
     sch1_excl = (sch1_item != 0) and (section_code in sch1_sections)
     sch2_excl = in_sch2 and (section_code in sch2_sections)
     excl = (sch1_excl or sch2_excl) and (not override)
@@ -336,12 +353,7 @@ def eval_cap553_eto_esignature(
                 sat, reason = False, "fail_s6_cert_invalid_or_terms"
             else:
                 sat = True
-                if not two_tier_s6:
-                    reason = "ok_s6_pre2004_digital_sig"
-                elif party_gov:
-                    reason = "ok_s6_1a_digital_sig"
-                else:
-                    reason = "ok_s6_pre2004_digital_sig"
+                reason = "ok_s6_pre2004_digital_sig" if (not two_tier_s6) else "ok_s6_1a_digital_sig"
         else:
             if sig_kind == "none":
                 sat, reason = False, "fail_s6_missing_signature"
@@ -383,6 +395,7 @@ def eval_cap553_eto_esignature(
         "signature_kind": sig_kind,
         "eto_in_force": eto_in_force,
         "two_tier_s6_in_force": two_tier_s6,
+        "echeque_carveout_in_force": echeque_in_force,
         "s5a_in_force": s5a_in_force,
         "s5a_2024_expanded_in_force": s5a_2024,
         "schedule1_item_number": sch1_item,
@@ -426,6 +439,7 @@ def handle_cap553_eto_esignature(arguments: dict[str, Any]) -> dict[str, Any]:
         origin_dest_time_retained=req_bool(arguments, "origin_dest_time_retained", default=True),
         express_rule_permits_override=req_bool(arguments, "express_rule_permits_override", default=False),
         in_schedule2_court_proceeding=req_bool(arguments, "in_schedule2_court_proceeding", default=False),
+        is_non_negotiable_cheque=req_bool(arguments, "is_non_negotiable_cheque", default=False),
     )
 
 

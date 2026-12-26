@@ -7,6 +7,7 @@
   Effective dates:
   - 2000-04-07: ss. 3, 5, 6, 7, 8, 17 and Schedules 1-2 commenced (L.N. 60 of 2000).
   - 2004-06-30: Ord. 14 of 2004 introduced two-tier s. 6(1)/s. 6(1A) and added s. 5A.
+  - 2015-04-01: L.N. 141 of 2014 carved out cheques bearing "not negotiable" from Sch. 1 item 13.
   - 2024-01-19: Electronic Transactions (Amendment) Ordinance 2024 expanded s. 5A service.
 -/
 
@@ -22,6 +23,7 @@ open HKRules.Kernel.Json
 
 def etoCommencement : YMD := { year := 2000, month := 4, day := 7 }
 def amendment2004Cutoff : YMD := { year := 2004, month := 6, day := 30 }
+def amendment2015EchequeCutoff : YMD := { year := 2015, month := 4, day := 1 }
 def amendment2024S5aCutoff : YMD := { year := 2024, month := 1, day := 19 }
 
 /-! ## Domain Types -/
@@ -163,11 +165,13 @@ structure EtoInput where
   originDestTimeRetained : Bool
   expressRulePermitsOverride : Bool
   inSchedule2CourtProceeding : Bool
+  isNonNegotiableCheque : Bool
   deriving Repr, DecidableEq
 
 structure EtoResult where
   etoInForce : Bool
   twoTierS6InForce : Bool
+  echequeCarveoutInForce : Bool
   s5aInForce : Bool
   s5a2024ExpandedInForce : Bool
   schedule1ItemNumber : Nat
@@ -187,9 +191,11 @@ structure EtoResult where
 def evalEto (inp : EtoInput) : EtoResult :=
   let etoInForce := decide (etoCommencement.toKey ≤ inp.executionDate.toKey)
   let twoTierS6 := decide (amendment2004Cutoff.toKey ≤ inp.executionDate.toKey)
+  let echequeInForce := decide (amendment2015EchequeCutoff.toKey ≤ inp.executionDate.toKey)
   let s5aInForce := decide (amendment2004Cutoff.toKey ≤ inp.executionDate.toKey)
   let s5a2024 := decide (amendment2024S5aCutoff.toKey ≤ inp.executionDate.toKey)
-  let sch1Item := schedule1Item inp.instrumentType
+  let echequeCarveout := echequeInForce && decide (inp.instrumentType = .negotiableInstrument) && inp.isNonNegotiableCheque
+  let sch1Item := if echequeCarveout then 0 else schedule1Item inp.instrumentType
   let sch1Excl := decide (sch1Item ≠ 0)
   let sch2Excl := inp.inSchedule2CourtProceeding && decide (inp.requirementKind ≠ .contractFormationS17)
   let excl := (sch1Excl || sch2Excl) && !inp.expressRulePermitsOverride
@@ -226,9 +232,7 @@ def evalEto (inp : EtoInput) : EtoResult :=
           else if !(inp.certValidAtSigning && inp.usedWithinCertTerms) then
             (false, "fail_s6_cert_invalid_or_terms")
           else
-            (true, if !twoTierS6 then "ok_s6_pre2004_digital_sig"
-              else if inp.partyIsGovernmentEntity then "ok_s6_1a_digital_sig"
-              else "ok_s6_pre2004_digital_sig")
+            (true, if !twoTierS6 then "ok_s6_pre2004_digital_sig" else "ok_s6_1a_digital_sig")
         else
           if inp.signatureKind == .none then
             (false, "fail_s6_missing_signature")
@@ -254,6 +258,7 @@ def evalEto (inp : EtoInput) : EtoResult :=
   {
     etoInForce := etoInForce
     twoTierS6InForce := twoTierS6
+    echequeCarveoutInForce := echequeInForce
     s5aInForce := s5aInForce
     s5a2024ExpandedInForce := s5a2024
     schedule1ItemNumber := sch1Item
@@ -272,7 +277,8 @@ def evalEto (inp : EtoInput) : EtoResult :=
 
 theorem eto_cutoff_dates_ordered :
     etoCommencement.toKey < amendment2004Cutoff.toKey ∧
-      amendment2004Cutoff.toKey < amendment2024S5aCutoff.toKey := by
+      amendment2004Cutoff.toKey < amendment2015EchequeCutoff.toKey ∧
+      amendment2015EchequeCutoff.toKey < amendment2024S5aCutoff.toKey := by
   decide
 
 theorem schedule1_zero_iff_non_excluded_or_carveout (t : InstrumentType) :
@@ -284,16 +290,36 @@ theorem schedule1_zero_iff_non_excluded_or_carveout (t : InstrumentType) :
 
 theorem schedule1_excluded_blocks_all_sections (inp : EtoInput)
     (hItem : schedule1Item inp.instrumentType ≠ 0)
+    (hNoEcheque : !(decide (amendment2015EchequeCutoff.toKey ≤ inp.executionDate.toKey) &&
+      decide (inp.instrumentType = .negotiableInstrument) && inp.isNonNegotiableCheque) = true)
     (hNoOverride : inp.expressRulePermitsOverride = false) :
     (evalEto inp).schedule1Excluded = true ∧
       (evalEto inp).excludedBySchedule = true ∧
       (evalEto inp).satisfied = false := by
+  have hFalse : (decide (amendment2015EchequeCutoff.toKey ≤ inp.executionDate.toKey) &&
+      decide (inp.instrumentType = .negotiableInstrument) && inp.isNonNegotiableCheque) = false := by
+    cases h : (decide (amendment2015EchequeCutoff.toKey ≤ inp.executionDate.toKey) &&
+      decide (inp.instrumentType = .negotiableInstrument) && inp.isNonNegotiableCheque) <;> simp [h] at hNoEcheque ⊢
   unfold evalEto
-  simp only [hItem, hNoOverride, ne_eq, not_false_eq_true, decide_true, Bool.true_or,
-    Bool.not_false, Bool.and_true]
+  simp only [hFalse, hItem, hNoOverride, Bool.false_eq_true, ite_false, ne_eq, not_false_eq_true,
+    decide_true, Bool.true_or, Bool.not_false, Bool.and_true]
   by_cases hIn : etoCommencement.toKey ≤ inp.executionDate.toKey
   · simp [hIn]
   · simp [hIn]
+
+theorem echeque_carveout_effective_2015_04_01 (inp : EtoInput)
+    (hInst : inp.instrumentType = .negotiableInstrument)
+    (hCheque : inp.isNonNegotiableCheque = true) :
+    (amendment2015EchequeCutoff.toKey ≤ inp.executionDate.toKey →
+      (evalEto inp).schedule1ItemNumber = 0 ∧ (evalEto inp).schedule1Excluded = false) ∧
+      (inp.executionDate.toKey < amendment2015EchequeCutoff.toKey →
+        (evalEto inp).schedule1ItemNumber = 13 ∧ (evalEto inp).schedule1Excluded = true) := by
+  constructor
+  · intro hGe
+    simp [evalEto, hInst, hCheque, hGe]
+  · intro hLt
+    have hNot : ¬ (amendment2015EchequeCutoff.toKey ≤ inp.executionDate.toKey) := by omega
+    simp [evalEto, hInst, hCheque, hNot, schedule1Item]
 
 theorem carveouts_not_excluded_by_schedule1 (inp : EtoInput)
     (hCarve : inp.instrumentType = .trustResultingImpliedConstructive ∨
@@ -313,11 +339,18 @@ theorem gov_transaction_requires_recognized_cert (inp : EtoInput)
   by_cases hIn : etoCommencement.toKey ≤ inp.executionDate.toKey
   · simp only [hIn, decide_true, Bool.not_true, Bool.false_eq_true, ite_false] at hSat
     split at hSat
-    · cases hSat
-    · cases hSig : inp.signatureKind <;>
-        cases hVal : inp.certValidAtSigning <;>
-        cases hTerms : inp.usedWithinCertTerms <;>
-        simp [hSig, hVal, hTerms] at hSat ⊢
+    · split at hSat
+      · cases hSat
+      · cases hSig : inp.signatureKind <;>
+          cases hVal : inp.certValidAtSigning <;>
+          cases hTerms : inp.usedWithinCertTerms <;>
+          simp [hSig, hVal, hTerms] at hSat ⊢
+    · split at hSat
+      · cases hSat
+      · cases hSig : inp.signatureKind <;>
+          cases hVal : inp.certValidAtSigning <;>
+          cases hTerms : inp.usedWithinCertTerms <;>
+          simp [hSig, hVal, hTerms] at hSat ⊢
   · simp [hIn] at hSat
 
 theorem plain_esignature_fails_for_government (inp : EtoInput)
@@ -329,7 +362,7 @@ theorem plain_esignature_fails_for_government (inp : EtoInput)
   simp only [hReq, hGov, hSig, decide_true, Bool.true_or, Bool.true_and]
   by_cases hIn : etoCommencement.toKey ≤ inp.executionDate.toKey
   · simp only [hIn, decide_true, Bool.not_true, Bool.false_eq_true, ite_false]
-    split <;> simp
+    split <;> split <;> simp
   · simp [hIn]
 
 theorem pre2004_s6_requires_recognized_cert (inp : EtoInput)
@@ -340,8 +373,12 @@ theorem pre2004_s6_requires_recognized_cert (inp : EtoInput)
       inp.certValidAtSigning = true ∧
       inp.usedWithinCertTerms = true := by
   have hNot2004 : ¬ (amendment2004Cutoff.toKey ≤ inp.executionDate.toKey) := by omega
+  have hNotEch : ¬ (amendment2015EchequeCutoff.toKey ≤ inp.executionDate.toKey) := by
+    have : amendment2004Cutoff.toKey < amendment2015EchequeCutoff.toKey := by decide
+    omega
   unfold evalEto at hSat
-  simp only [hReq, hNot2004, decide_false, Bool.not_false, Bool.or_true] at hSat
+  simp only [hReq, hNot2004, hNotEch, decide_false, Bool.false_and, Bool.false_eq_true, ite_false,
+    Bool.not_false, Bool.or_true] at hSat
   by_cases hIn : etoCommencement.toKey ≤ inp.executionDate.toKey
   · simp only [hIn, decide_true, Bool.not_true, Bool.false_eq_true, ite_false] at hSat
     split at hSat
@@ -357,8 +394,12 @@ theorem pre2004_never_applies_s6_1a_regime (inp : EtoInput)
     (evalEto inp).signatureRegime ≠ "s6_1a_government_recognized_digital_sig" ∧
       (evalEto inp).reasonCode ≠ "ok_s6_1a_digital_sig" := by
   have hNot2004 : ¬ (amendment2004Cutoff.toKey ≤ inp.executionDate.toKey) := by omega
+  have hNotEch : ¬ (amendment2015EchequeCutoff.toKey ≤ inp.executionDate.toKey) := by
+    have : amendment2004Cutoff.toKey < amendment2015EchequeCutoff.toKey := by decide
+    omega
   unfold evalEto
-  simp only [hNot2004, decide_false, Bool.not_false, Bool.or_true, ite_true]
+  simp only [hNot2004, hNotEch, decide_false, Bool.false_and, Bool.false_eq_true, ite_false,
+    Bool.not_false, Bool.or_true, ite_true]
   constructor
   · cases inp.requirementKind <;>
       by_cases hIn : etoCommencement.toKey ≤ inp.executionDate.toKey <;>
@@ -386,11 +427,15 @@ theorem s6_gov_satisfied_implies_private_satisfied (inp : EtoInput)
     decide_true, Bool.true_and, Bool.and_true, Bool.not_true]
   by_cases hIn : etoCommencement.toKey ≤ inp.executionDate.toKey
   · simp only [hIn, decide_true, Bool.not_true, Bool.false_eq_true, ite_false] at hSat ⊢
-    split at hSat
-    · cases hSat
-    · rename_i hNotExcl
-      simp only [hNotExcl]
-      by_cases h2004 : amendment2004Cutoff.toKey ≤ inp.executionDate.toKey <;> simp [h2004]
+    cases hEch : (decide (amendment2015EchequeCutoff.toKey ≤ inp.executionDate.toKey) &&
+        decide (inp.instrumentType = .negotiableInstrument) && inp.isNonNegotiableCheque) <;>
+      simp only [hEch, Bool.false_eq_true, ite_false, ite_true] at hSat ⊢
+    · split at hSat
+      · simp at hSat
+      · by_cases h2004 : amendment2004Cutoff.toKey ≤ inp.executionDate.toKey <;> split <;> simp_all
+    · split at hSat
+      · simp at hSat
+      · by_cases h2004 : amendment2004Cutoff.toKey ≤ inp.executionDate.toKey <;> split <;> simp_all
   · simp [hIn] at hSat
 
 theorem schedule2_excludes_ss5_to_8_but_not_s17 (inp : EtoInput)
@@ -407,7 +452,7 @@ theorem schedule2_excludes_ss5_to_8_but_not_s17 (inp : EtoInput)
     simp [evalEto, hS17]
   · intro hNe
     unfold evalEto
-    simp only [hSch1, hSch2, hNoOverride, hNe, ne_eq, not_true_eq_false, decide_false,
+    simp only [hSch1, hSch2, hNoOverride, hNe, ite_self, ne_eq, not_true_eq_false, decide_false,
       Bool.true_and, Bool.false_or, Bool.not_false, Bool.and_true]
     by_cases hIn : etoCommencement.toKey ≤ inp.executionDate.toKey
     · simp [hIn]
@@ -424,8 +469,12 @@ theorem s5a_before_2004_never_satisfied (inp : EtoInput)
     (hPre : inp.executionDate.toKey < amendment2004Cutoff.toKey) :
     (evalEto inp).s5aInForce = false ∧ (evalEto inp).satisfied = false := by
   have hNot : ¬ (amendment2004Cutoff.toKey ≤ inp.executionDate.toKey) := by omega
+  have hNotEch : ¬ (amendment2015EchequeCutoff.toKey ≤ inp.executionDate.toKey) := by
+    have : amendment2004Cutoff.toKey < amendment2015EchequeCutoff.toKey := by decide
+    omega
   unfold evalEto
-  simp only [hReq, hNot, decide_false, Bool.not_false, true_and]
+  simp only [hReq, hNot, hNotEch, decide_false, Bool.false_and, Bool.false_eq_true, ite_false,
+    Bool.not_false, true_and]
   split
   · rfl
   · split <;> rfl
@@ -434,10 +483,12 @@ theorem effective_flags_monotone_in_date (inp : EtoInput) (d : YMD)
     (hLe : inp.executionDate.toKey ≤ d.toKey) :
     ((evalEto inp).etoInForce = true → (evalEto { inp with executionDate := d }).etoInForce = true) ∧
       ((evalEto inp).twoTierS6InForce = true → (evalEto { inp with executionDate := d }).twoTierS6InForce = true) ∧
+      ((evalEto inp).echequeCarveoutInForce = true →
+        (evalEto { inp with executionDate := d }).echequeCarveoutInForce = true) ∧
       ((evalEto inp).s5aInForce = true → (evalEto { inp with executionDate := d }).s5aInForce = true) ∧
       ((evalEto inp).s5a2024ExpandedInForce = true →
         (evalEto { inp with executionDate := d }).s5a2024ExpandedInForce = true) := by
-  refine ⟨?_, ?_, ?_, ?_⟩ <;> intro h <;> simp only [evalEto, decide_eq_true_eq] at h ⊢ <;> omega
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> intro h <;> simp only [evalEto, decide_eq_true_eq] at h ⊢ <;> omega
 
 /-! ## CLI -/
 
@@ -445,6 +496,7 @@ def etoLeanTheorems : List String := [
   "HKRules.Rules.Commercial.ElectronicTransactions.eto_cutoff_dates_ordered",
   "HKRules.Rules.Commercial.ElectronicTransactions.schedule1_zero_iff_non_excluded_or_carveout",
   "HKRules.Rules.Commercial.ElectronicTransactions.schedule1_excluded_blocks_all_sections",
+  "HKRules.Rules.Commercial.ElectronicTransactions.echeque_carveout_effective_2015_04_01",
   "HKRules.Rules.Commercial.ElectronicTransactions.carveouts_not_excluded_by_schedule1",
   "HKRules.Rules.Commercial.ElectronicTransactions.gov_transaction_requires_recognized_cert",
   "HKRules.Rules.Commercial.ElectronicTransactions.plain_esignature_fails_for_government",
@@ -479,12 +531,12 @@ private def parseSignature? (s : String) : Option SignatureKind :=
 
 /-- `hk-rules cap553-eto <execution_date> <instrument_type> <requirement_kind> <party_is_gov> <signature_kind>
     <identifies> <reliable> <consent> <cert_valid> <cert_terms> <accessible> <integrity> <format_acc> <metadata>
-    <override> <in_sch2>`. -/
+    <override> <in_sch2> <is_non_neg_cheque>`. -/
 def evalEtoCli (args : List String) : Except String String := do
   match args with
   | [dateStr, instStr, reqStr, govStr, sigStr,
      idStr, relStr, consStr, certValidStr, certTermsStr,
-     accStr, intStr, fmtStr, metaStr, ovrStr, sch2Str] =>
+     accStr, intStr, fmtStr, metaStr, ovrStr, sch2Str, chequeStr] =>
     let some date := parseIsoStrict dateStr
       | throw s!"Invalid YYYY-MM-DD date for execution_date: {dateStr}"
     let some inst := parseInstrument? instStr
@@ -505,6 +557,7 @@ def evalEtoCli (args : List String) : Except String String := do
     let metaRet ← parseBoolStrict "origin_dest_time_retained" metaStr
     let ovr ← parseBoolStrict "express_rule_permits_override" ovrStr
     let sch2 ← parseBoolStrict "in_schedule2_court_proceeding" sch2Str
+    let cheque ← parseBoolStrict "is_non_negotiable_cheque" chequeStr
     let r := evalEto {
       executionDate := date
       instrumentType := inst
@@ -522,6 +575,7 @@ def evalEtoCli (args : List String) : Except String String := do
       originDestTimeRetained := metaRet
       expressRulePermitsOverride := ovr
       inSchedule2CourtProceeding := sch2
+      isNonNegotiableCheque := cheque
     }
     return jObj [
       ("ok", jBool true),
@@ -534,6 +588,7 @@ def evalEtoCli (args : List String) : Except String String := do
       ("signature_kind", jStr sig.toSlug),
       ("eto_in_force", jBool r.etoInForce),
       ("two_tier_s6_in_force", jBool r.twoTierS6InForce),
+      ("echeque_carveout_in_force", jBool r.echequeCarveoutInForce),
       ("s5a_in_force", jBool r.s5aInForce),
       ("s5a_2024_expanded_in_force", jBool r.s5a2024ExpandedInForce),
       ("schedule1_item_number", jNat r.schedule1ItemNumber),
@@ -549,7 +604,7 @@ def evalEtoCli (args : List String) : Except String String := do
       ("lean_theorems", jArr (etoLeanTheorems.map jStr))
     ]
   | _ =>
-    throw "Usage: hk-rules cap553-eto <execution_date> <instrument_type> <requirement_kind> <party_is_gov> <signature_kind> <identifies> <reliable> <consent> <cert_valid> <cert_terms> <accessible> <integrity> <format_acc> <metadata> <override> <in_sch2>"
+    throw "Usage: hk-rules cap553-eto <execution_date> <instrument_type> <requirement_kind> <party_is_gov> <signature_kind> <identifies> <reliable> <consent> <cert_valid> <cert_terms> <accessible> <integrity> <format_acc> <metadata> <override> <in_sch2> <is_non_neg_cheque>"
 
 private def runEtoCli (args : List String) : IO UInt32 := do
   match evalEtoCli args with

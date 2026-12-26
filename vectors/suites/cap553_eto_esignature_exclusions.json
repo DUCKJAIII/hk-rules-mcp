@@ -282,6 +282,46 @@
         "reason_code": "ok_s6_1a_digital_sig",
         "signature_regime": "s6_1a_government_recognized_digital_sig"
       }
+    },
+    {
+      "id": "cap553_15_echeque_post2015_carveout_ok",
+      "source_type": "clean_room_synthetic",
+      "summary": "Cheque bearing 'not negotiable' is carved out from Schedule 1 item 13 on/after 2015-04-01 (L.N. 141 of 2014).",
+      "tool": "hk_cap553_eto_esignature_eval",
+      "input": {
+        "execution_date": "2015-04-01",
+        "instrument_type": "negotiable_instrument",
+        "requirement_kind": "signature_s6",
+        "signature_kind": "electronic_signature",
+        "is_non_negotiable_cheque": true
+      },
+      "expect": {
+        "echeque_carveout_in_force": true,
+        "schedule1_item_number": 0,
+        "schedule1_excluded": false,
+        "satisfied": true,
+        "reason_code": "ok_s6_1_electronic_sig"
+      }
+    },
+    {
+      "id": "cap553_16_echeque_pre2015_excluded",
+      "source_type": "clean_room_synthetic",
+      "summary": "Before L.N. 141 of 2014 commenced (2015-03-31), even a non-negotiable cheque remained excluded under Schedule 1 item 13.",
+      "tool": "hk_cap553_eto_esignature_eval",
+      "input": {
+        "execution_date": "2015-03-31",
+        "instrument_type": "negotiable_instrument",
+        "requirement_kind": "signature_s6",
+        "signature_kind": "electronic_signature",
+        "is_non_negotiable_cheque": true
+      },
+      "expect": {
+        "echeque_carveout_in_force": false,
+        "schedule1_item_number": 13,
+        "schedule1_excluded": true,
+        "satisfied": false,
+        "reason_code": "excluded_schedule1"
+      }
     }
   ]
 }

@@ -249,6 +249,43 @@ def test_cap553_pre_and_post_2004_gov_s6_1a_boundary() -> None:
     assert post["reason_code"] == "ok_s6_1a_digital_sig"
 
 
+def test_cap553_ln141_2014_echeque_carveout_boundary() -> None:
+    for d, expected_excl, expected_item, expected_in_force in [
+        ("2015-03-31", True, 13, False),
+        ("2015-04-01", False, 0, True),
+        ("2015-04-02", False, 0, True),
+    ]:
+        res = execute_tool(
+            TOOL,
+            {
+                "execution_date": d,
+                "instrument_type": "negotiable_instrument",
+                "requirement_kind": "signature_s6",
+                "signature_kind": "electronic_signature",
+                "is_non_negotiable_cheque": True,
+            },
+        )
+        assert res["echeque_carveout_in_force"] is expected_in_force
+        assert res["schedule1_excluded"] is expected_excl
+        assert res["schedule1_item_number"] == expected_item
+        assert res["satisfied"] is (not expected_excl)
+
+    # Regular negotiable instrument (not marked "not negotiable") stays excluded post-2015.
+    reg = execute_tool(
+        TOOL,
+        {
+            "execution_date": "2015-04-01",
+            "instrument_type": "negotiable_instrument",
+            "requirement_kind": "signature_s6",
+            "signature_kind": "electronic_signature",
+            "is_non_negotiable_cheque": False,
+        },
+    )
+    assert reg["schedule1_excluded"] is True
+    assert reg["schedule1_item_number"] == 13
+    assert reg["satisfied"] is False
+
+
 @pytest.mark.parametrize(
     "payload",
     [

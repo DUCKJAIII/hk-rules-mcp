@@ -1,6 +1,7 @@
 {
   "HKRules.Rules.Commercial.ElectronicTransactions.before_eto_commencement_never_satisfied": "general_property",
   "HKRules.Rules.Commercial.ElectronicTransactions.carveouts_not_excluded_by_schedule1": "general_property",
+  "HKRules.Rules.Commercial.ElectronicTransactions.echeque_carveout_effective_2015_04_01": "general_property",
   "HKRules.Rules.Commercial.ElectronicTransactions.effective_flags_monotone_in_date": "general_property",
   "HKRules.Rules.Commercial.ElectronicTransactions.eto_cutoff_dates_ordered": "kernel_checked_example",
   "HKRules.Rules.Commercial.ElectronicTransactions.gov_transaction_requires_recognized_cert": "general_property",
