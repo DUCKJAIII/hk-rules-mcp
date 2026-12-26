@@ -1,0 +1,9 @@
+{
+  "file": "facts/cap571t_icf_compensation_levy.json",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap571T",
+  "authority_class": "hksar_statute",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2026-12-26",
+  "sha256": "b0e693a623ff9f39a08c3bf6bf7e55421cf8e4e8f24605a2a2c451f407d17893",
+  "bytes": 1416
+}
