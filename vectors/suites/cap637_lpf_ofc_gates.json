@@ -1,0 +1,370 @@
+{
+  "vectors": [
+    {
+      "id": "cap637_lpf_01_fully_compliant_at_commencement",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap637_lpf_ofc_eval",
+      "input": {
+        "vehicle_type": "lpf",
+        "assessment_date": "2020-08-31",
+        "general_partner_count": 1,
+        "limited_partner_count": 1,
+        "has_hk_registered_office": true,
+        "has_investment_manager": true,
+        "has_aml_responsible_person": true,
+        "has_hk_auditor": true,
+        "record_retention_years": 6,
+        "change_notice_days": 15,
+        "annual_return_days": 42,
+        "dissolution_notice_days": 15
+      },
+      "expect": {
+        "rule_id": "funds.cap637_lpf_and_cap571_ofc",
+        "verification_tier": "tier3_lean4_proved",
+        "vehicle_type": "lpf",
+        "regime_commencement_date": "2020-08-31",
+        "separate_legal_personality": false,
+        "redomiciliation_regime_active": false,
+        "total_partner_count": 2,
+        "applicable_change_notice_days": 15,
+        "applicable_annual_return_days": 42,
+        "applicable_dissolution_notice_days": 15,
+        "applicable_record_retention_years": 6,
+        "structure_gates_ok": true,
+        "filing_deadlines_ok": true,
+        "redomiciliation_ok": true,
+        "all_gates_passed": true,
+        "deficiencies": []
+      }
+    },
+    {
+      "id": "cap637_lpf_02_missing_limited_partner_fails_min_two",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap637_lpf_ofc_eval",
+      "input": {
+        "vehicle_type": "lpf",
+        "assessment_date": "2025-05-01",
+        "general_partner_count": 1,
+        "limited_partner_count": 0,
+        "has_hk_registered_office": true,
+        "has_investment_manager": true,
+        "has_aml_responsible_person": true,
+        "has_hk_auditor": true,
+        "record_retention_years": 6
+      },
+      "expect": {
+        "total_partner_count": 1,
+        "structure_gates_ok": false,
+        "filing_deadlines_ok": true,
+        "redomiciliation_ok": true,
+        "all_gates_passed": false,
+        "deficiencies": [
+          "lpf_missing_limited_partner",
+          "lpf_below_min_two_partners"
+        ]
+      }
+    },
+    {
+      "id": "cap637_lpf_03_missing_roles_and_5yr_retention",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap637_lpf_ofc_eval",
+      "input": {
+        "vehicle_type": "lpf",
+        "assessment_date": "2026-03-15",
+        "general_partner_count": 1,
+        "limited_partner_count": 3,
+        "has_hk_registered_office": false,
+        "has_investment_manager": false,
+        "has_aml_responsible_person": false,
+        "has_hk_auditor": false,
+        "record_retention_years": 5
+      },
+      "expect": {
+        "total_partner_count": 4,
+        "structure_gates_ok": false,
+        "all_gates_passed": false,
+        "deficiencies": [
+          "lpf_missing_hk_registered_office",
+          "lpf_missing_investment_manager",
+          "lpf_missing_aml_responsible_person",
+          "lpf_missing_hk_auditor",
+          "lpf_record_retention_below_6y"
+        ]
+      }
+    },
+    {
+      "id": "cap637_lpf_04_late_lpf4_lpf5_lpf8_filings",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap637_lpf_ofc_eval",
+      "input": {
+        "vehicle_type": "lpf",
+        "assessment_date": "2026-06-01",
+        "general_partner_count": 1,
+        "limited_partner_count": 2,
+        "has_hk_registered_office": true,
+        "has_investment_manager": true,
+        "has_aml_responsible_person": true,
+        "has_hk_auditor": true,
+        "record_retention_years": 6,
+        "change_notice_days": 16,
+        "annual_return_days": 43,
+        "dissolution_notice_days": 16
+      },
+      "expect": {
+        "structure_gates_ok": true,
+        "filing_deadlines_ok": false,
+        "redomiciliation_ok": true,
+        "all_gates_passed": false,
+        "deficiencies": [
+          "lpf_change_notice_late",
+          "lpf_annual_return_late",
+          "lpf_dissolution_notice_late"
+        ]
+      }
+    },
+    {
+      "id": "cap637_lpf_05_redomiciliation_pass_at_cutoff_60d",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap637_lpf_ofc_eval",
+      "input": {
+        "vehicle_type": "lpf",
+        "assessment_date": "2021-11-01",
+        "is_redomiciliation": true,
+        "foreign_deregistration_days_after_reg": 60,
+        "general_partner_count": 1,
+        "limited_partner_count": 5,
+        "has_hk_registered_office": true,
+        "has_investment_manager": true,
+        "has_aml_responsible_person": true,
+        "has_hk_auditor": true,
+        "record_retention_years": 6
+      },
+      "expect": {
+        "is_redomiciliation": true,
+        "redomiciliation_regime_active": true,
+        "redomiciliation_dereg_deadline_days": 60,
+        "redomiciliation_ok": true,
+        "all_gates_passed": true,
+        "deficiencies": []
+      }
+    },
+    {
+      "id": "cap637_lpf_06_redomiciliation_pre_cutoff_and_61d_late",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap637_lpf_ofc_eval",
+      "input": {
+        "vehicle_type": "lpf",
+        "assessment_date": "2021-10-31",
+        "is_redomiciliation": true,
+        "foreign_deregistration_days_after_reg": 61,
+        "general_partner_count": 1,
+        "limited_partner_count": 2,
+        "has_hk_registered_office": true,
+        "has_investment_manager": true,
+        "has_aml_responsible_person": true,
+        "has_hk_auditor": true,
+        "record_retention_years": 6
+      },
+      "expect": {
+        "redomiciliation_regime_active": false,
+        "redomiciliation_ok": false,
+        "all_gates_passed": false,
+        "deficiencies": [
+          "redomiciliation_before_2021_11_01",
+          "redomiciliation_deregistration_late"
+        ]
+      }
+    },
+    {
+      "id": "cap571_ofc_07_fully_compliant_private_ofc_at_commencement",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap637_lpf_ofc_eval",
+      "input": {
+        "vehicle_type": "ofc",
+        "assessment_date": "2018-07-30",
+        "individual_director_count": 2,
+        "independent_director_count": 1,
+        "has_corporate_director": false,
+        "has_sfc_type9_manager": true,
+        "has_qualified_custodian": true,
+        "custodian_independent_from_manager": true,
+        "is_public_ofc": false,
+        "annual_report_months": 4,
+        "interim_report_months": 2
+      },
+      "expect": {
+        "vehicle_type": "ofc",
+        "regime_commencement_date": "2018-07-30",
+        "separate_legal_personality": true,
+        "is_public_ofc": false,
+        "applicable_annual_report_months": 4,
+        "applicable_interim_report_months": 2,
+        "applicable_record_retention_years": null,
+        "primary_form_refs": [
+          "OFCNC1",
+          "OFCR1",
+          "Cap. 571AQ",
+          "SFC OFC Code"
+        ],
+        "structure_gates_ok": true,
+        "filing_deadlines_ok": true,
+        "redomiciliation_ok": true,
+        "all_gates_passed": true,
+        "deficiencies": []
+      }
+    },
+    {
+      "id": "cap571_ofc_08_single_director_and_corporate_director_fail",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap637_lpf_ofc_eval",
+      "input": {
+        "vehicle_type": "ofc",
+        "assessment_date": "2026-04-01",
+        "individual_director_count": 1,
+        "independent_director_count": 0,
+        "has_corporate_director": true,
+        "has_sfc_type9_manager": true,
+        "has_qualified_custodian": true,
+        "custodian_independent_from_manager": true
+      },
+      "expect": {
+        "structure_gates_ok": false,
+        "all_gates_passed": false,
+        "deficiencies": [
+          "ofc_below_min_two_directors",
+          "ofc_missing_independent_director",
+          "ofc_corporate_director_prohibited"
+        ]
+      }
+    },
+    {
+      "id": "cap571_ofc_09_missing_type9_and_non_independent_custodian",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap637_lpf_ofc_eval",
+      "input": {
+        "vehicle_type": "ofc",
+        "assessment_date": "2026-04-15",
+        "individual_director_count": 3,
+        "independent_director_count": 1,
+        "has_corporate_director": false,
+        "has_sfc_type9_manager": false,
+        "has_qualified_custodian": false,
+        "custodian_independent_from_manager": false
+      },
+      "expect": {
+        "structure_gates_ok": false,
+        "all_gates_passed": false,
+        "deficiencies": [
+          "ofc_missing_sfc_type9_manager",
+          "ofc_missing_qualified_custodian",
+          "ofc_custodian_not_independent"
+        ]
+      }
+    },
+    {
+      "id": "cap571_ofc_10_late_annual_5m_and_interim_3m_public_ofc",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap637_lpf_ofc_eval",
+      "input": {
+        "vehicle_type": "ofc",
+        "assessment_date": "2026-07-01",
+        "individual_director_count": 2,
+        "independent_director_count": 1,
+        "has_corporate_director": false,
+        "has_sfc_type9_manager": true,
+        "has_qualified_custodian": true,
+        "custodian_independent_from_manager": true,
+        "is_public_ofc": true,
+        "annual_report_months": 5,
+        "interim_report_months": 3
+      },
+      "expect": {
+        "is_public_ofc": true,
+        "structure_gates_ok": true,
+        "filing_deadlines_ok": false,
+        "all_gates_passed": false,
+        "deficiencies": [
+          "ofc_annual_report_late",
+          "ofc_interim_report_late"
+        ]
+      }
+    },
+    {
+      "id": "cap571_ofc_11_redomiciliation_pass_2026_45d",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap637_lpf_ofc_eval",
+      "input": {
+        "vehicle_type": "ofc",
+        "assessment_date": "2026-02-01",
+        "is_redomiciliation": true,
+        "foreign_deregistration_days_after_reg": 45,
+        "individual_director_count": 2,
+        "independent_director_count": 2,
+        "has_corporate_director": false,
+        "has_sfc_type9_manager": true,
+        "has_qualified_custodian": true,
+        "custodian_independent_from_manager": true
+      },
+      "expect": {
+        "separate_legal_personality": true,
+        "is_redomiciliation": true,
+        "redomiciliation_regime_active": true,
+        "redomiciliation_ok": true,
+        "all_gates_passed": true,
+        "deficiencies": []
+      }
+    },
+    {
+      "id": "cap571_ofc_12_redomiciliation_61d_deregistration_fails",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap637_lpf_ofc_eval",
+      "input": {
+        "vehicle_type": "ofc",
+        "assessment_date": "2026-09-01",
+        "is_redomiciliation": true,
+        "foreign_deregistration_days_after_reg": 61,
+        "individual_director_count": 2,
+        "independent_director_count": 1,
+        "has_corporate_director": false,
+        "has_sfc_type9_manager": true,
+        "has_qualified_custodian": true,
+        "custodian_independent_from_manager": true
+      },
+      "expect": {
+        "structure_gates_ok": true,
+        "filing_deadlines_ok": true,
+        "redomiciliation_ok": false,
+        "all_gates_passed": false,
+        "deficiencies": [
+          "redomiciliation_deregistration_late"
+        ]
+      }
+    },
+    {
+      "id": "cap637_lpf_13_redomiciliation_missing_deregistration_days_fails",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap637_lpf_ofc_eval",
+      "input": {
+        "vehicle_type": "lpf",
+        "assessment_date": "2026-09-01",
+        "is_redomiciliation": true,
+        "general_partner_count": 1,
+        "limited_partner_count": 2,
+        "has_hk_registered_office": true,
+        "has_investment_manager": true,
+        "has_aml_responsible_person": true,
+        "has_hk_auditor": true,
+        "record_retention_years": 6
+      },
+      "expect": {
+        "structure_gates_ok": true,
+        "filing_deadlines_ok": true,
+        "redomiciliation_ok": false,
+        "all_gates_passed": false,
+        "deficiencies": [
+          "redomiciliation_deregistration_days_missing"
+        ]
+      }
+    }
+  ]
+}

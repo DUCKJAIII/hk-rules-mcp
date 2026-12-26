@@ -1,0 +1,46 @@
+{
+  "dataset_id": "hksar-cap637-lpf-and-cap571-part4a-ofc-gates",
+  "ordinance": "Cap. 637 ss.7, 15, 18-21, 23(6), 24-25, 29, 31, 33, 70-72, 82E & Cap. 571 Pt.IVA ss.112C, 112U, 112V, 112W, 112Z, 112ZA, 112ZJB, 112ZJE / Cap. 571AQ",
+  "source_provider": "Department of Justice (Hong Kong e-Legislation)",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap637",
+  "secondary_urls": [
+    "https://www.elegislation.gov.hk/hk/cap571",
+    "https://www.elegislation.gov.hk/hk/cap571AQ",
+    "https://www.cr.gov.hk/en/services/lpf/index.htm",
+    "https://www.cr.gov.hk/en/services/ofc/index.htm",
+    "https://www.sfc.hk/en/Rules-and-standards/Codes-and-guidelines/Codes"
+  ],
+  "retrieved_date": "2026-12-26",
+  "lpf_commencement_date": "2020-08-31",
+  "ofc_commencement_date": "2018-07-30",
+  "redomiciliation_commencement_date": "2021-11-01",
+  "redomiciliation_deregistration_days": 60,
+  "lpf_min_general_partners": 1,
+  "lpf_min_limited_partners": 1,
+  "lpf_min_total_partners": 2,
+  "lpf_separate_legal_personality": false,
+  "lpf_change_notice_days": 15,
+  "lpf_annual_return_days": 42,
+  "lpf_dissolution_notice_days": 15,
+  "lpf_record_retention_years": 6,
+  "lpf_retention_advisory": "Cap. 637 s.72 mandates 6y post-dissolution retention (former GP/IM) of s.29(1) records; Cap. 112 s.51C (7y tax) and Cap. 615 (5y AML) apply separately.",
+  "lpf_primary_form_refs": [
+    "LPF4A",
+    "LPF4B",
+    "LPF5",
+    "LPF8"
+  ],
+  "ofc_min_individual_directors": 2,
+  "ofc_min_independent_directors": 1,
+  "ofc_corporate_director_allowed": false,
+  "ofc_separate_legal_personality": true,
+  "ofc_annual_report_months": 4,
+  "ofc_interim_report_months": 2,
+  "ofc_code_authority_note": "Non-statutory SFC OFC Code sets the independent-director rule (independent of custodian), independent custodian rule, 4m annual report, and 2m interim report (optional for private OFCs).",
+  "ofc_primary_form_refs": [
+    "OFCNC1",
+    "OFCR1",
+    "Cap. 571AQ",
+    "SFC OFC Code"
+  ]
+}

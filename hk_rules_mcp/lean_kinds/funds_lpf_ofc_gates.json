@@ -1,0 +1,12 @@
+{
+  "HKRules.Rules.Funds.LpfOfcGates.all_gates_passed_iff_empty_deficiencies": "general_property",
+  "HKRules.Rules.Funds.LpfOfcGates.lpf_all_core_roles_and_6yr_retention_required": "general_property",
+  "HKRules.Rules.Funds.LpfOfcGates.lpf_filing_deadlines_exact_15_42_15": "general_property",
+  "HKRules.Rules.Funds.LpfOfcGates.lpf_no_separate_legal_personality_and_ofc_has_personality": "general_property",
+  "HKRules.Rules.Funds.LpfOfcGates.lpf_requires_gp_and_lp_at_least_two_partners": "general_property",
+  "HKRules.Rules.Funds.LpfOfcGates.lpf_role_and_retention_monotonicity": "general_property",
+  "HKRules.Rules.Funds.LpfOfcGates.ofc_report_deadlines_exact_4m_and_2m": "general_property",
+  "HKRules.Rules.Funds.LpfOfcGates.ofc_requires_two_individual_one_independent_no_corporate": "general_property",
+  "HKRules.Rules.Funds.LpfOfcGates.ofc_requires_type9_and_independent_qualified_custodian": "general_property",
+  "HKRules.Rules.Funds.LpfOfcGates.redomiciliation_requires_2021_11_01_and_60d_dereg": "general_property"
+}

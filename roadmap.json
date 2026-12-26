@@ -2564,6 +2564,33 @@
         "hk_estate_agent_licence_eval"
       ],
       "mcp_tool": "hk_cap511_estate_agents_eval"
+    },
+    {
+      "id": "cap637_lpf_ofc_gates",
+      "pillar": "securities",
+      "cap": "Cap. 637 / Cap. 571 Pt. IVA",
+      "effective": "2021-11-01",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "title_en": "Cap. 637 Limited Partnership Fund (LPF) & Cap. 571 Part IVA Open-ended Fund Company (OFC) Gates",
+      "title_zh": "第 637 章有限合夥基金（LPF）及第 571 章 IVA 部開放式基金型公司（OFC）法定合規門檻",
+      "summary_en": "Evaluates Cap. 637 LPF structural roles (>=2 partners: 1 GP + 1 LP s.7, no separate legal personality s.15, HK registered office s.18, investment manager s.20, AML responsible person s.33, HK auditor s.21, 6-year post-dissolution retention of s.29(1) records under s.72), LPF4/LPF5/LPF8 deadlines (15d / 42d / 15d under s.70(6); court dissolution s.71), Cap. 571 Part IVA OFC governance (SFC one-stop incorporation & separate personality s.112C, >=2 individual directors s.112U, min age 18 s.112W, corporate director ban s.112V, SFC Type 9 manager s.112Z, qualified custodian s.112ZA), non-statutory SFC OFC Code gates (independent director, independent custodian, 4m annual / 2m interim reports optional for private OFCs), and 2021-11-01 inward re-domiciliation 60d foreign deregistration (s.82E / s.112ZJE).",
+      "summary_zh": "評估第 637 章有限合夥基金架構門檻（最少 2 名合夥人：1 普通 + 1 有限、s.15 無獨立法人資格、s.18 香港註冊辦事處、s.20 投資經理、s.33 反洗錢負責人、s.21 香港核數師、s.72 解散後保存 s.29(1) 紀錄 6 年）、LPF4/LPF5/LPF8 限期（15 日／42 日／s.70(6) 15 日；法庭解散 s.71）、第 571 章 IVA 部開放式基金型公司管治（s.112C 一站式註冊及法人資格、s.112U 最少 2 名自然人董事、s.112W 滿 18 歲、s.112V 禁止法團董事、s.112Z 第 9 類投資經理、s.112ZA 合資格保管人）、非法定證監會《開放式基金型公司守則》規定（獨立董事、獨立保管人、4 個月年報／2 個月期中報告，私募可選擇是否編製）及 2021-11-01 起遷冊來港 60 日境外撤銷註冊限期（s.82E／s.112ZJE）。",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "trap_en": "LLMs confuse LPF post-dissolution retention (6 years under Cap. 637 s.72) with tax retention (7 years under Cap. 112 s.51C) or s.29 record-keeping location, cite s.112W instead of s.112V for the OFC corporate-director ban, treat non-statutory SFC OFC Code interim reports as mandatory for private OFCs, or miss the 60-day foreign deregistration clock under s.82E / s.112ZJE.",
+      "trap_zh": "大模型常將 LPF 解散後 6 年保存期（第 637 章 s.72）與稅務 7 年（第 112 章 s.51C）或 s.29 保存地點混淆、將禁止法團董事條文誤引為 s.112W 而非 s.112V、誤把證監會《守則》期中報告視為私募 OFC 強制要求，或漏計 s.82E／s.112ZJE 60 日境外撤銷註冊限期。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap637",
+      "mcp_tool": "hk_cap637_lpf_ofc_eval",
+      "candidate_slugs": [
+        "hk_lpf_ofc_eval",
+        "hk_cap637_lpf_eval"
+      ]
     }
   ]
 }
