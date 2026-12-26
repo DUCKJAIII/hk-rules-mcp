@@ -114,7 +114,10 @@ _PROPERTIES: dict[str, Any] = {
         "type": ["string", "null"],
         "format": "date",
         "default": None,
-        "description": "Closing date (YYYY-MM-DD) specified in the notice inviting claims (must be >= notice_date + 3m).",
+        "description": (
+            "Closing date (YYYY-MM-DD) specified in the notice inviting claims (must be >= notice_date; "
+            "periods shorter than 3 months are flagged non-compliant and floored to notice_date + 3m)."
+        ),
     },
     "awareness_date": {
         "type": ["string", "null"],
@@ -129,11 +132,14 @@ _PROPERTIES: dict[str, Any] = {
         "description": "Actual or proposed claim lodging date (YYYY-MM-DD) to test Cap. 571T s. 4(4) timeliness.",
     },
     "icf_nav_cents": {
-        "type": "integer",
+        "type": ["integer", "null"],
         "minimum": 0,
         "maximum": MAX_AMOUNT_CENTS,
-        "default": 0,
-        "description": "Investor Compensation Fund net asset value in integer HK cents for Cap. 571AB ss. 25-26 triggers.",
+        "default": None,
+        "description": (
+            "Optional Investor Compensation Fund net asset value in integer HK cents for Cap. 571AB ss. 25-26 "
+            "triggers. When omitted/null, returns levy_nav_checked=false and levy_trigger_action='not_evaluated'."
+        ),
     },
     "exemption_notice_active": {
         "type": "boolean",
@@ -253,7 +259,10 @@ def _eval_cap571t_icf(arguments: dict[str, Any]) -> dict[str, Any]:
     notice_closing_date = _opt_bounded_iso_date(arguments, "notice_closing_date")
     awareness_date = _opt_bounded_iso_date(arguments, "awareness_date")
     claim_lodged_date = _opt_bounded_iso_date(arguments, "claim_lodged_date")
-    icf_nav_cents = req_int(arguments, "icf_nav_cents", default=0, min_val=0, max_val=MAX_AMOUNT_CENTS)
+    if "icf_nav_cents" not in arguments or arguments["icf_nav_cents"] is None:
+        icf_nav_cents: int | None = None
+    else:
+        icf_nav_cents = req_int(arguments, "icf_nav_cents", min_val=0, max_val=MAX_AMOUNT_CENTS)
     exemption_notice_active = req_bool(arguments, "exemption_notice_active", default=True)
     securities_consideration_cents = req_int(
         arguments, "securities_consideration_cents", default=0, min_val=0, max_val=MAX_AMOUNT_CENTS
@@ -270,10 +279,16 @@ def _eval_cap571t_icf(arguments: dict[str, Any]) -> dict[str, Any]:
 
     if notice_published and notice_date is None:
         raise ValueError("Field 'notice_date' is required when 'notice_published' is true.")
+    if not notice_published and notice_date is not None:
+        raise ValueError("Field 'notice_date' cannot be provided when 'notice_published' is false.")
     if not notice_published and notice_closing_date is not None:
         raise ValueError("Field 'notice_closing_date' cannot be provided when 'notice_published' is false.")
     if notice_date is not None and notice_closing_date is not None and notice_closing_date < notice_date:
         raise ValueError("Field 'notice_closing_date' must be on or after 'notice_date'.")
+    if claim_lodged_date is not None and claim_lodged_date < default_date:
+        raise ValueError("Field 'claim_lodged_date' must be on or after 'default_date'.")
+    if notice_published and notice_date is not None and claim_lodged_date is not None and claim_lodged_date < notice_date:
+        raise ValueError("Field 'claim_lodged_date' must be on or after 'notice_date'.")
 
     post_2020 = default_date >= amend_2019_cutoff
     compensation_regime = "post_2020_500k" if post_2020 else "pre_2020_150k"
@@ -305,14 +320,15 @@ def _eval_cap571t_icf(arguments: dict[str, Any]) -> dict[str, Any]:
 
     statutory_min_deadline: dt.date | None = None
     effective_deadline: dt.date | None = None
-    notice_period_compliant = True
+    notice_period_compliant: bool | None = None
     if notice_published and notice_date is not None:
         deadline_basis = "cap571t_s3_2_notice_3m_min"
         statutory_min_deadline = _add_months_clamped(notice_date, notice_min_months)
         if notice_closing_date is not None:
             notice_period_compliant = notice_closing_date >= statutory_min_deadline
-            effective_deadline = notice_closing_date
+            effective_deadline = max(notice_closing_date, statutory_min_deadline)
         else:
+            notice_period_compliant = True
             effective_deadline = statutory_min_deadline
     elif awareness_date is not None:
         deadline_basis = "cap571t_s4_3_b_no_notice_6m"
@@ -334,12 +350,17 @@ def _eval_cap571t_icf(arguments: dict[str, Any]) -> dict[str, Any]:
     levy_suspension_threshold_cents = post_2020_susp_nav if post_2020 else pre_2020_susp_nav
     levy_reinstatement_threshold_cents = post_2020_rein_nav if post_2020 else pre_2020_rein_nav
 
-    if icf_nav_cents > levy_suspension_threshold_cents:
-        levy_trigger_action = "suspend_levy_s25_notice_allowed"
-    elif icf_nav_cents < levy_reinstatement_threshold_cents:
-        levy_trigger_action = "reinstate_levy_s26_termination_required"
+    if icf_nav_cents is None:
+        levy_nav_checked = False
+        levy_trigger_action = "not_evaluated"
     else:
-        levy_trigger_action = "hold_current_status"
+        levy_nav_checked = True
+        if icf_nav_cents > levy_suspension_threshold_cents:
+            levy_trigger_action = "suspend_levy_s25_notice_allowed"
+        elif icf_nav_cents < levy_reinstatement_threshold_cents:
+            levy_trigger_action = "reinstate_levy_s26_termination_required"
+        else:
+            levy_trigger_action = "hold_current_status"
 
     levy_exemption_2005_in_force = default_date >= exemption_2005_cutoff
     effective_levy_suspended = levy_exemption_2005_in_force and exemption_notice_active
@@ -384,6 +405,7 @@ def _eval_cap571t_icf(arguments: dict[str, Any]) -> dict[str, Any]:
         "levy_reinstatement_threshold_cents": levy_reinstatement_threshold_cents,
         "s25_exemption_min_lead_months": s25_lead_months,
         "s26_termination_min_lead_months": s26_lead_months,
+        "levy_nav_checked": levy_nav_checked,
         "levy_trigger_action": levy_trigger_action,
         "levy_exemption_2005_in_force": levy_exemption_2005_in_force,
         "effective_levy_suspended": effective_levy_suspended,

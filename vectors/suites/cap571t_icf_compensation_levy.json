@@ -55,7 +55,7 @@
       "id": "CAP571T-ICF-003",
       "tool": "hk_cap571t_icf_eval",
       "source_type": "clean_room_synthetic",
-      "description": "Dual HK securities and futures default post-2020 receives separate HK$500k + HK$500k = HK$1M.",
+      "description": "Dual HK securities and futures default post-2020 receives separate HK$500k + HK$500k = HK$1M; omitted NAV skips levy trigger.",
       "input": {
         "default_date": "2026-06-15",
         "product_channel": "hk_securities_and_futures",
@@ -71,7 +71,10 @@
         "total_payable_cents": 100000000,
         "securities_excess_loss_cents": 20000000,
         "futures_excess_loss_cents": 2000000,
-        "total_excess_loss_cents": 22000000
+        "total_excess_loss_cents": 22000000,
+        "notice_period_compliant": null,
+        "levy_nav_checked": false,
+        "levy_trigger_action": "not_evaluated"
       }
     },
     {
@@ -213,7 +216,7 @@
       "id": "CAP571T-ICF-011",
       "tool": "hk_cap571t_icf_eval",
       "source_type": "clean_room_synthetic",
-      "description": "Notice closing date 1 day shorter than 3-month minimum fails compliance; late lodging barred.",
+      "description": "Notice closing date 1 day shorter than 3-month minimum is flagged non-compliant and floored to statutory minimum; claim lodged on 3m boundary is timely.",
       "input": {
         "default_date": "2025-01-10",
         "product_channel": "hk_sehk_securities",
@@ -225,11 +228,11 @@
       "expect": {
         "deadline_basis": "cap571t_s3_2_notice_3m_min",
         "statutory_min_deadline_date": "2025-05-01",
-        "effective_deadline_date": "2025-04-30",
+        "effective_deadline_date": "2025-05-01",
         "notice_period_compliant": false,
         "claim_timeliness_checked": true,
-        "claim_lodged_on_time": false,
-        "claim_barred_absent_sfc_discretion": true
+        "claim_lodged_on_time": true,
+        "claim_barred_absent_sfc_discretion": false
       }
     },
     {
