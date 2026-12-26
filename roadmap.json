@@ -2429,6 +2429,33 @@
       "trap_en": "LLMs confuse the s. 37CA(2)(b) HK$500k non-PIE CPA ceiling with the s. 37D(3)(b)(iv) max(HK$10M, 3x) PIE auditor ceiling, misdate the 2022-01-01 Schedule 7 levies vs 2022-10-01 expanded AFRC regime, or omit the HK$2,000 flat auditor levy when N=0.",
       "trap_zh": "大模型常混淆第 37CA(2)(b) 條 HK$500,000 非 PIE 會計師上限與第 37D(3)(b)(iv) 條 HK$1,000 萬或 3 倍 PIE 核數師上限，錯配 2022-01-01 徵費與 2022-10-01 擴大制度生效日，或漏計 N=0 時 HK$2,000 定額徵費。",
       "source_hint": "https://www.elegislation.gov.hk/hk/cap588"
+    },
+    {
+      "id": "cap155s_banking_exposure_capital",
+      "pillar": "securities",
+      "cap": "Cap. 155 & Cap. 155S",
+      "effective": "2026-01-01",
+      "status": "live",
+      "mcp_tool": "hk_cap155s_banking_exposure_eval",
+      "tier": "Tier 3 · Lean 4",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "title_en": "Cap. 155 Sch. 7 Banking Tiers & Cap. 155S Exposure Limits Rules (Part 2 / Part 7 / Part 8)",
+      "title_zh": "第 155 章附表 7 銀行三級發牌門檻及第 155S 章《銀行業（風險承擔限度）規則》（第 2／7／8 部）",
+      "summary_en": "Evaluates Cap. 155 three-tier AI paid-up share capital and deposit/maturity floors (Licensed Bank HK$300M, RLB HK$100M / >=HK$500k, DTC HK$25M / >=HK$100k & >=3 months) and Cap. 155S Tier 1 concentration limits: Part 7 r. 44 single counterparty 25% vs local G-SIB-to-G-SIB 15%, Part 2 r. 11 equity exposure 25%, and Part 8 r. 87 connected-party limits (15% ACPE, 5% ACNPE, and ASCP natural-person cap routed by 2026-01-01 L.N. 152 of 2025: min(HK$10M pre-2026 / HK$20M from 2026-01-01, 5% Tier 1)).",
+      "summary_zh": "評估第 155 章銀行三級認可機構繳足股本及存款／年期門檻（持牌銀行 HK$3 億、有限制牌照銀行 HK$1 億／存款不少於 HK$50 萬、接受存款公司 HK$2,500 萬／存款不少於 HK$10 萬及年期不少於 3 個月），以及第 155S 章一級資本風險承擔上限：第 7 部第 44 條單一交易對手 25% 對比本地 G-SIB 對 G-SIB 15%、第 2 部第 11 條股權 25%，及第 8 部第 87 條關連方限額（15% ACPE、5% ACNPE，及按 2026-01-01 L.N. 152 of 2025 路由之單一關連自然人 ASCP 上限）。",
+      "trap_en": "LLMs apply the general 25% large exposure limit to local G-SIB-to-G-SIB exposures (capped at 15% under r. 44(2)), omit the 2026-01-01 L.N. 152 of 2025 increase of the r. 87(c) ASCP cap from HK$10M to min(HK$20M, 5% Tier 1), or conflate RLB HK$500k deposit floors with DTC 3-month maturity rules.",
+      "trap_zh": "大模型常對本地 G-SIB 對 G-SIB 風險承擔誤用 25% 一般上限（第 44(2) 條實為 15%）、忽略 2026-01-01 L.N. 152 of 2025 將第 87(c) 條 ASCP 上限由 HK$1,000 萬調升至 HK$2,000 萬及一級資本 5% 較低者，或混淆有限制牌照銀行與接受存款公司的存款門檻。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap155S",
+      "candidate_slugs": [
+        "hk_cap155s_banking_eval",
+        "hk_cap155_ai_tier_eval"
+      ]
     }
   ]
 }

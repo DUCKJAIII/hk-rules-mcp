@@ -1,0 +1,335 @@
+{
+  "vectors": [
+    {
+      "id": "cap155s_synth_01_lb_fully_compliant_2026",
+      "source_type": "clean_room_synthetic",
+      "summary": "Licensed bank on 2026-01-01 with HK$300M paid-up capital, small retail deposit, HK$10B Tier 1 capital, and all Part 2/7/8 exposures at or below limits.",
+      "tool": "hk_cap155s_banking_exposure_eval",
+      "input": {
+        "assessment_date": "2026-01-01",
+        "ai_tier": "licensed_bank",
+        "paid_up_capital_cents": 30000000000,
+        "deposit_amount_cents": 100,
+        "deposit_maturity_months": 0,
+        "tier1_capital_cents": 1000000000000,
+        "single_counterparty_exposure_cents": 250000000000,
+        "is_local_gsib": false,
+        "counterparty_is_gsib": true,
+        "equity_exposure_cents": 250000000000,
+        "connected_parties_total_exposure_cents": 150000000000,
+        "connected_natural_persons_total_exposure_cents": 50000000000,
+        "single_connected_natural_person_exposure_cents": 2000000000
+      },
+      "expect": {
+        "ok": true,
+        "rule_id": "hkma.cap155s.banking_exposure_capital",
+        "verification_tier": "tier3_lean4_proved",
+        "cap155s_in_force": true,
+        "ln152_2025_in_force": true,
+        "connected_regime": "cap155s_ln152_2025_ascp_20m",
+        "required_capital_floor_cents": 30000000000,
+        "capital_compliant": true,
+        "capital_shortfall_cents": 0,
+        "deposit_gate_compliant": true,
+        "tier_gate_compliant": true,
+        "gsib_pair_limit_applied": false,
+        "single_counterparty_limit_bps": 2500,
+        "single_counterparty_limit_cents": 250000000000,
+        "single_counterparty_compliant": true,
+        "equity_limit_cents": 250000000000,
+        "equity_compliant": true,
+        "acpe_limit_cents": 150000000000,
+        "acpe_compliant": true,
+        "acnpe_limit_cents": 50000000000,
+        "acnpe_compliant": true,
+        "ascp_monetary_cap_cents": 2000000000,
+        "ascp_limit_cents": 2000000000,
+        "ascp_compliant": true,
+        "exposure_limits_compliant": true,
+        "overall_compliant": true
+      }
+    },
+    {
+      "id": "cap155s_synth_02_lb_capital_shortfall_1cent",
+      "source_type": "clean_room_synthetic",
+      "summary": "Licensed bank 1 HK cent below HK$300M Schedule 7 para. 6 paid-up share capital floor.",
+      "tool": "hk_cap155s_banking_exposure_eval",
+      "input": {
+        "assessment_date": "2026-06-15",
+        "ai_tier": "licensed_bank",
+        "paid_up_capital_cents": 29999999999,
+        "deposit_amount_cents": 100000,
+        "deposit_maturity_months": 0,
+        "tier1_capital_cents": 100000000000
+      },
+      "expect": {
+        "ok": true,
+        "required_capital_floor_cents": 30000000000,
+        "capital_compliant": false,
+        "capital_shortfall_cents": 1,
+        "deposit_gate_compliant": true,
+        "tier_gate_compliant": false,
+        "overall_compliant": false
+      }
+    },
+    {
+      "id": "cap155s_synth_03_rlb_compliant_500k_deposit",
+      "source_type": "clean_room_synthetic",
+      "summary": "Restricted licence bank exactly at HK$100M capital floor and HK$500k demand deposit floor.",
+      "tool": "hk_cap155s_banking_exposure_eval",
+      "input": {
+        "assessment_date": "2026-02-01",
+        "ai_tier": "restricted_licence_bank",
+        "paid_up_capital_cents": 10000000000,
+        "deposit_amount_cents": 50000000,
+        "deposit_maturity_months": 0,
+        "tier1_capital_cents": 10000000000
+      },
+      "expect": {
+        "ok": true,
+        "required_capital_floor_cents": 10000000000,
+        "capital_compliant": true,
+        "min_deposit_cents": 50000000,
+        "min_maturity_months": 0,
+        "deposit_size_compliant": true,
+        "deposit_maturity_compliant": true,
+        "deposit_gate_compliant": true,
+        "tier_gate_compliant": true,
+        "overall_compliant": true
+      }
+    },
+    {
+      "id": "cap155s_synth_04_rlb_sub_500k_deposit_breach",
+      "source_type": "clean_room_synthetic",
+      "summary": "Restricted licence bank with deposit 1 cent below HK$500k floor fails deposit gate.",
+      "tool": "hk_cap155s_banking_exposure_eval",
+      "input": {
+        "assessment_date": "2026-02-01",
+        "ai_tier": "restricted_licence_bank",
+        "paid_up_capital_cents": 10000000000,
+        "deposit_amount_cents": 49999999,
+        "deposit_maturity_months": 12,
+        "tier1_capital_cents": 10000000000
+      },
+      "expect": {
+        "ok": true,
+        "capital_compliant": true,
+        "deposit_size_compliant": false,
+        "deposit_maturity_compliant": true,
+        "deposit_gate_compliant": false,
+        "tier_gate_compliant": false,
+        "overall_compliant": false
+      }
+    },
+    {
+      "id": "cap155s_synth_05_dtc_compliant_100k_3m",
+      "source_type": "clean_room_synthetic",
+      "summary": "Deposit-taking company exactly at HK$25M capital floor, HK$100k deposit floor, and 3-month original maturity.",
+      "tool": "hk_cap155s_banking_exposure_eval",
+      "input": {
+        "assessment_date": "2026-02-01",
+        "ai_tier": "deposit_taking_company",
+        "paid_up_capital_cents": 2500000000,
+        "deposit_amount_cents": 10000000,
+        "deposit_maturity_months": 3,
+        "tier1_capital_cents": 2500000000
+      },
+      "expect": {
+        "ok": true,
+        "required_capital_floor_cents": 2500000000,
+        "capital_compliant": true,
+        "min_deposit_cents": 10000000,
+        "min_maturity_months": 3,
+        "deposit_size_compliant": true,
+        "deposit_maturity_compliant": true,
+        "deposit_gate_compliant": true,
+        "tier_gate_compliant": true,
+        "overall_compliant": true
+      }
+    },
+    {
+      "id": "cap155s_synth_06_dtc_maturity_2m_breach",
+      "source_type": "clean_room_synthetic",
+      "summary": "Deposit-taking company taking a 2-month deposit fails the 3-month maturity floor despite meeting capital and HK$100k deposit size.",
+      "tool": "hk_cap155s_banking_exposure_eval",
+      "input": {
+        "assessment_date": "2026-02-01",
+        "ai_tier": "deposit_taking_company",
+        "paid_up_capital_cents": 2500000000,
+        "deposit_amount_cents": 10000000,
+        "deposit_maturity_months": 2,
+        "tier1_capital_cents": 2500000000
+      },
+      "expect": {
+        "ok": true,
+        "capital_compliant": true,
+        "deposit_size_compliant": true,
+        "deposit_maturity_compliant": false,
+        "deposit_gate_compliant": false,
+        "overall_compliant": false
+      }
+    },
+    {
+      "id": "cap155s_synth_07_pre_cap155s_not_enforced",
+      "source_type": "clean_room_synthetic",
+      "summary": "Day before Cap. 155S commencement (2019-06-30): Cap. 155 Sch. 7 still applies while Cap. 155S exposure caps are not yet enforced.",
+      "tool": "hk_cap155s_banking_exposure_eval",
+      "input": {
+        "assessment_date": "2019-06-30",
+        "ai_tier": "licensed_bank",
+        "paid_up_capital_cents": 30000000000,
+        "tier1_capital_cents": 100000000000,
+        "single_counterparty_exposure_cents": 90000000000,
+        "is_local_gsib": true,
+        "counterparty_is_gsib": true,
+        "equity_exposure_cents": 50000000000,
+        "connected_parties_total_exposure_cents": 30000000000,
+        "connected_natural_persons_total_exposure_cents": 20000000000,
+        "single_connected_natural_person_exposure_cents": 5000000000
+      },
+      "expect": {
+        "ok": true,
+        "cap155s_in_force": false,
+        "ln152_2025_in_force": false,
+        "connected_regime": "pre_cap155s",
+        "single_counterparty_compliant": true,
+        "single_counterparty_excess_cents": 0,
+        "equity_compliant": true,
+        "acpe_compliant": true,
+        "acnpe_compliant": true,
+        "ascp_compliant": true,
+        "exposure_limits_compliant": true,
+        "overall_compliant": true
+      }
+    },
+    {
+      "id": "cap155s_synth_08_gsib_pair_15pct_breach",
+      "source_type": "clean_room_synthetic",
+      "summary": "Local G-SIB exposed to another G-SIB triggers Part 7 r. 44(2) 15% Tier 1 cap; 1 cent over 15% breaches.",
+      "tool": "hk_cap155s_banking_exposure_eval",
+      "input": {
+        "assessment_date": "2026-03-01",
+        "ai_tier": "licensed_bank",
+        "paid_up_capital_cents": 30000000000,
+        "tier1_capital_cents": 1000000000000,
+        "single_counterparty_exposure_cents": 150000000001,
+        "is_local_gsib": true,
+        "counterparty_is_gsib": true
+      },
+      "expect": {
+        "ok": true,
+        "gsib_pair_limit_applied": true,
+        "single_counterparty_limit_bps": 1500,
+        "single_counterparty_limit_cents": 150000000000,
+        "single_counterparty_compliant": false,
+        "single_counterparty_excess_cents": 1,
+        "exposure_limits_compliant": false,
+        "overall_compliant": false
+      }
+    },
+    {
+      "id": "cap155s_synth_09_part2_equity_25pct_breach",
+      "source_type": "clean_room_synthetic",
+      "summary": "Part 2 r. 11 equity exposure exceeding 25% of Tier 1 capital by HK$100 fails equity and overall compliance.",
+      "tool": "hk_cap155s_banking_exposure_eval",
+      "input": {
+        "assessment_date": "2026-03-01",
+        "ai_tier": "licensed_bank",
+        "paid_up_capital_cents": 30000000000,
+        "tier1_capital_cents": 200000000000,
+        "equity_exposure_cents": 50000010000
+      },
+      "expect": {
+        "ok": true,
+        "equity_limit_bps": 2500,
+        "equity_limit_cents": 50000000000,
+        "equity_compliant": false,
+        "equity_excess_cents": 10000,
+        "exposure_limits_compliant": false,
+        "overall_compliant": false
+      }
+    },
+    {
+      "id": "cap155s_synth_10_part8_ascp_pre2026_10m_breach",
+      "source_type": "clean_room_synthetic",
+      "summary": "Day before L.N. 152 of 2025 (2025-12-31): HK$10M+1c exposure to one connected natural person breaches the pre-2026 r. 87(c) HK$10M ASCP cap.",
+      "tool": "hk_cap155s_banking_exposure_eval",
+      "input": {
+        "assessment_date": "2025-12-31",
+        "ai_tier": "licensed_bank",
+        "paid_up_capital_cents": 30000000000,
+        "tier1_capital_cents": 100000000000,
+        "connected_parties_total_exposure_cents": 1000000001,
+        "connected_natural_persons_total_exposure_cents": 1000000001,
+        "single_connected_natural_person_exposure_cents": 1000000001
+      },
+      "expect": {
+        "ok": true,
+        "cap155s_in_force": true,
+        "ln152_2025_in_force": false,
+        "connected_regime": "cap155s_2019_ascp_10m",
+        "acpe_compliant": true,
+        "acnpe_compliant": true,
+        "ascp_monetary_cap_cents": 1000000000,
+        "ascp_limit_cents": 1000000000,
+        "ascp_compliant": false,
+        "ascp_excess_cents": 1,
+        "overall_compliant": false
+      }
+    },
+    {
+      "id": "cap155s_synth_11_part8_ascp_2026_5pct_binding",
+      "source_type": "clean_room_synthetic",
+      "summary": "Small DTC on 2026-01-01 with HK$100M Tier 1 capital: 5% of Tier 1 (HK$5M) binds below the HK$20M L.N. 152 of 2025 monetary cap.",
+      "tool": "hk_cap155s_banking_exposure_eval",
+      "input": {
+        "assessment_date": "2026-01-01",
+        "ai_tier": "deposit_taking_company",
+        "paid_up_capital_cents": 2500000000,
+        "deposit_amount_cents": 10000000,
+        "deposit_maturity_months": 3,
+        "tier1_capital_cents": 10000000000,
+        "connected_parties_total_exposure_cents": 500000001,
+        "connected_natural_persons_total_exposure_cents": 500000001,
+        "single_connected_natural_person_exposure_cents": 500000001
+      },
+      "expect": {
+        "ok": true,
+        "ln152_2025_in_force": true,
+        "ascp_monetary_cap_cents": 2000000000,
+        "acnpe_limit_cents": 500000000,
+        "ascp_limit_cents": 500000000,
+        "acnpe_compliant": false,
+        "ascp_compliant": false,
+        "ascp_excess_cents": 1,
+        "overall_compliant": false
+      }
+    },
+    {
+      "id": "cap155s_synth_12_part8_acpe_15pct_breach",
+      "source_type": "clean_room_synthetic",
+      "summary": "Corporate connected-party exposures exceeding 15% ACPE cap trigger r. 87(a) breach while ACNPE and ASCP remain compliant.",
+      "tool": "hk_cap155s_banking_exposure_eval",
+      "input": {
+        "assessment_date": "2026-04-01",
+        "ai_tier": "licensed_bank",
+        "paid_up_capital_cents": 30000000000,
+        "tier1_capital_cents": 100000000000,
+        "connected_parties_total_exposure_cents": 15000000001,
+        "connected_natural_persons_total_exposure_cents": 0,
+        "single_connected_natural_person_exposure_cents": 0
+      },
+      "expect": {
+        "ok": true,
+        "acpe_limit_bps": 1500,
+        "acpe_limit_cents": 15000000000,
+        "acpe_compliant": false,
+        "acpe_excess_cents": 1,
+        "acnpe_compliant": true,
+        "ascp_compliant": true,
+        "exposure_limits_compliant": false,
+        "overall_compliant": false
+      }
+    }
+  ]
+}
