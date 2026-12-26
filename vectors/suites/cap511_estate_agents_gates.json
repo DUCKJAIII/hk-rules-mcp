@@ -1,0 +1,350 @@
+{
+  "vectors": [
+    {
+      "id": "cap511_e_company_compliant_vendor_form3",
+      "source_type": "clean_room_synthetic",
+      "description": "Compliant corporate E-licence agency representing vendor on HK residential sale with Form 1, Form 3 signed within 7 WD, dual agency disclosed, 36m retention, fine/appeal timely.",
+      "input": {
+        "activity_scope": "local_hk",
+        "licence_type": "estate_agent_company_e",
+        "places_of_business_count": 3,
+        "valid_spob_count": 3,
+        "spob_displayed_at_all_offices": true,
+        "has_office_manager_per_place": true,
+        "property_type": "hk_residential",
+        "role": "vendor",
+        "is_dual_agency": true,
+        "info_form_provided": true,
+        "agency_agreement_signed": true,
+        "days_to_vendor_landlord_signing": 7,
+        "dual_agency_written_disclosure_signed": true,
+        "dual_agency_other_party_commission_disclosed": true,
+        "commission_claim_cents": 30000000,
+        "both_parties_consent_eaa_dispute": true,
+        "retained_months": 36,
+        "proposed_disciplinary_fine_cents": 30000000,
+        "proposed_suspension_months": 24,
+        "notice_date": "2026-06-01",
+        "appeal_filed_date": "2026-06-22"
+      },
+      "expect": {
+        "licence_sufficient": true,
+        "spob_compliant": true,
+        "required_info_form": "form_1",
+        "required_agency_form": "form_3",
+        "vendor_landlord_timing_ok": true,
+        "dual_agency_disclosure_compliant": true,
+        "can_sue_for_commission_s45": true,
+        "eaa_dispute_determination_eligible_s49": true,
+        "retention_compliant": true,
+        "fine_within_s30_cap": true,
+        "suspension_within_s30_cap": true,
+        "appeal_deadline_date": "2026-06-22",
+        "appeal_days_elapsed": 21,
+        "appeal_timely": true,
+        "all_gates_compliant": true
+      },
+      "tool": "hk_cap511_estate_agents_eval"
+    },
+    {
+      "id": "cap511_s_licence_supervised_purchaser_form4",
+      "source_type": "clean_room_synthetic",
+      "description": "Supervised S-licence salesperson acting for residential purchaser requires Form 1 and Form 4 without SPOB requirement.",
+      "input": {
+        "activity_scope": "local_hk",
+        "licence_type": "salesperson_s",
+        "is_independent_principal": false,
+        "has_licensed_supervisor": true,
+        "property_type": "hk_residential",
+        "role": "purchaser",
+        "info_form_provided": true,
+        "agency_agreement_signed": true,
+        "retained_months": 48
+      },
+      "expect": {
+        "licence_sufficient": true,
+        "spob_required": false,
+        "spob_compliant": true,
+        "unlicensed_criminal_exposure_s55": false,
+        "required_info_form": "form_1",
+        "required_agency_form": "form_4",
+        "can_sue_for_commission_s45": true,
+        "all_gates_compliant": true
+      },
+      "tool": "hk_cap511_estate_agents_eval"
+    },
+    {
+      "id": "cap511_s_licence_independent_principal_blocked",
+      "source_type": "clean_room_synthetic",
+      "description": "S-licence holder attempting to operate as an independent principal triggers licence insufficiency and s. 55 exposure.",
+      "input": {
+        "activity_scope": "local_hk",
+        "licence_type": "salesperson_s",
+        "is_independent_principal": true,
+        "has_licensed_supervisor": false,
+        "property_type": "hk_residential",
+        "role": "landlord"
+      },
+      "expect": {
+        "licence_sufficient": false,
+        "unlicensed_criminal_exposure_s55": true,
+        "max_criminal_fine_s55_cents": 50000000,
+        "max_criminal_imprisonment_s55_months": 24,
+        "required_info_form": "form_2",
+        "required_agency_form": "form_5",
+        "can_sue_for_commission_s45": false,
+        "all_gates_compliant": false
+      },
+      "tool": "hk_cap511_estate_agents_eval"
+    },
+    {
+      "id": "cap511b_non_local_exempt_with_disclaimer",
+      "source_type": "clean_room_synthetic",
+      "description": "Unlicensed operator handling exclusively non-HK property with required Cap. 511B disclaimer is exempt from licensing.",
+      "input": {
+        "activity_scope": "non_local_only",
+        "licence_type": "none",
+        "non_local_disclaimer_stated": true,
+        "property_type": "outside_hk",
+        "role": "vendor",
+        "info_form_provided": false,
+        "agency_agreement_signed": false
+      },
+      "expect": {
+        "cap511b_exemption_applies": true,
+        "licence_sufficient": true,
+        "spob_required": false,
+        "unlicensed_criminal_exposure_s55": false,
+        "required_info_form": "none",
+        "required_agency_form": "none",
+        "all_gates_compliant": true
+      },
+      "tool": "hk_cap511_estate_agents_eval"
+    },
+    {
+      "id": "cap511b_non_local_missing_disclaimer_unlicensed",
+      "source_type": "clean_room_synthetic",
+      "description": "Unlicensed operator handling non-HK property without Cap. 511B disclaimer loses exemption and faces s. 55 exposure.",
+      "input": {
+        "activity_scope": "non_local_only",
+        "licence_type": "none",
+        "non_local_disclaimer_stated": false,
+        "property_type": "outside_hk",
+        "role": "purchaser"
+      },
+      "expect": {
+        "cap511b_exemption_applies": false,
+        "licence_sufficient": false,
+        "unlicensed_criminal_exposure_s55": true,
+        "all_gates_compliant": false
+      },
+      "tool": "hk_cap511_estate_agents_eval"
+    },
+    {
+      "id": "cap511a_missing_spob_fails_licensing",
+      "source_type": "clean_room_synthetic",
+      "description": "Individual E-licence holder operating 2 offices with only 1 valid SPOB fails SPOB compliance.",
+      "input": {
+        "activity_scope": "local_hk",
+        "licence_type": "estate_agent_individual_e",
+        "places_of_business_count": 2,
+        "valid_spob_count": 1,
+        "spob_displayed_at_all_offices": true,
+        "has_office_manager_per_place": true,
+        "property_type": "hk_non_residential",
+        "role": "tenant"
+      },
+      "expect": {
+        "spob_required": true,
+        "spob_compliant": false,
+        "licensing_compliant": false,
+        "required_info_form": "none",
+        "required_agency_form": "none",
+        "all_gates_compliant": false
+      },
+      "tool": "hk_cap511_estate_agents_eval"
+    },
+    {
+      "id": "cap511c_tenant_form6_late_landlord_vs_dual_agency_missing",
+      "source_type": "clean_room_synthetic",
+      "description": "Residential tenant leasing (Form 2 + Form 6) with dual agency missing other-party commission disclosure fails.",
+      "input": {
+        "activity_scope": "local_hk",
+        "licence_type": "estate_agent_individual_e",
+        "property_type": "hk_residential",
+        "role": "tenant",
+        "is_dual_agency": true,
+        "dual_agency_written_disclosure_signed": true,
+        "dual_agency_other_party_commission_disclosed": false
+      },
+      "expect": {
+        "required_info_form": "form_2",
+        "required_agency_form": "form_6",
+        "dual_agency_disclosure_compliant": false,
+        "all_gates_compliant": false
+      },
+      "tool": "hk_cap511_estate_agents_eval"
+    },
+    {
+      "id": "cap511c_vendor_form3_late_8wd_fails",
+      "source_type": "clean_room_synthetic",
+      "description": "Vendor Form 3 signed on working day 8 exceeds the Cap. 511C s. 6 7-working-day limit.",
+      "input": {
+        "activity_scope": "local_hk",
+        "licence_type": "estate_agent_individual_e",
+        "property_type": "hk_residential",
+        "role": "vendor",
+        "agency_agreement_signed": true,
+        "days_to_vendor_landlord_signing": 8
+      },
+      "expect": {
+        "vendor_landlord_timing_ok": false,
+        "agency_form_compliant": false,
+        "all_gates_compliant": false
+      },
+      "tool": "hk_cap511_estate_agents_eval"
+    },
+    {
+      "id": "cap511c_retention_35_months_shortfall",
+      "source_type": "clean_room_synthetic",
+      "description": "35-month record retention falls 1 month short of the Cap. 511C 3-year (36-month) statutory floor.",
+      "input": {
+        "activity_scope": "local_hk",
+        "licence_type": "estate_agent_individual_e",
+        "property_type": "hk_residential",
+        "role": "vendor",
+        "retained_months": 35
+      },
+      "expect": {
+        "min_retention_years": 3,
+        "min_retention_months": 36,
+        "retention_compliant": false,
+        "all_gates_compliant": false
+      },
+      "tool": "hk_cap511_estate_agents_eval"
+    },
+    {
+      "id": "cap511_s30_fine_exceeds_300k_cap",
+      "source_type": "clean_room_synthetic",
+      "description": "Disciplinary fine of HK$300,000.01 exceeds the s. 30 HK$300,000 pecuniary penalty ceiling.",
+      "input": {
+        "activity_scope": "local_hk",
+        "licence_type": "estate_agent_company_e",
+        "proposed_disciplinary_fine_cents": 30000001,
+        "proposed_suspension_months": 25,
+        "commission_claim_cents": 30000001,
+        "both_parties_consent_eaa_dispute": true
+      },
+      "expect": {
+        "fine_within_s30_cap": false,
+        "suspension_within_s30_cap": false,
+        "commission_within_s49_cap": false,
+        "eaa_dispute_determination_eligible_s49": false,
+        "all_gates_compliant": false
+      },
+      "tool": "hk_cap511_estate_agents_eval"
+    },
+    {
+      "id": "cap511_s31_appeal_day_22_late",
+      "source_type": "clean_room_synthetic",
+      "description": "Notice of appeal filed 22 days after notice date misses the s. 31(1) 21-day window.",
+      "input": {
+        "activity_scope": "local_hk",
+        "licence_type": "estate_agent_individual_e",
+        "notice_date": "2026-06-01",
+        "appeal_filed_date": "2026-06-23"
+      },
+      "expect": {
+        "appeal_deadline_date": "2026-06-22",
+        "appeal_days_elapsed": 22,
+        "appeal_timely": false,
+        "all_gates_compliant": false
+      },
+      "tool": "hk_cap511_estate_agents_eval"
+    },
+    {
+      "id": "cap511_s20_corporate_bankrupt_director_and_unsigned_s45",
+      "source_type": "clean_room_synthetic",
+      "description": "Corporate E-licence with bankrupt director flags s. 20 fit-and-proper risk; unsigned Form 3 bars s. 45 commission claim.",
+      "input": {
+        "activity_scope": "local_hk",
+        "licence_type": "estate_agent_company_e",
+        "has_corporate_bankrupt_director": true,
+        "property_type": "hk_residential",
+        "role": "vendor",
+        "agency_agreement_signed": false,
+        "commission_claim_cents": 15000000,
+        "both_parties_consent_eaa_dispute": true
+      },
+      "expect": {
+        "fit_and_proper_adverse_flag": true,
+        "agency_form_compliant": false,
+        "can_sue_for_commission_s45": false,
+        "eaa_dispute_determination_eligible_s49": false,
+        "all_gates_compliant": false
+      },
+      "tool": "hk_cap511_estate_agents_eval"
+    },
+    {
+      "id": "cap511d_s49_excludes_non_local_exempt_none",
+      "tool": "hk_cap511_estate_agents_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Cap. 511B-exempt unlicensed non-local operator is ineligible for Cap. 511 s. 49 / Cap. 511D s. 3 EAA dispute determination even with mutual consent and claim under HK$300,000.",
+      "input": {
+        "activity_scope": "non_local_only",
+        "licence_type": "none",
+        "non_local_disclaimer_stated": true,
+        "property_type": "outside_hk",
+        "commission_claim_cents": 10000000,
+        "both_parties_consent_eaa_dispute": true
+      },
+      "expect": {
+        "cap511b_exemption_applies": true,
+        "can_sue_for_commission_s45": true,
+        "commission_within_s49_cap": true,
+        "eaa_dispute_determination_eligible_s49": false
+      }
+    },
+    {
+      "id": "cap511d_s49_excludes_supervised_salesperson_s",
+      "tool": "hk_cap511_estate_agents_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Supervised S-licence salesperson is ineligible for Cap. 511 s. 49 / Cap. 511D s. 3 EAA dispute determination (reserved for licensed estate agents).",
+      "input": {
+        "activity_scope": "local_hk",
+        "licence_type": "salesperson_s",
+        "is_independent_principal": false,
+        "has_licensed_supervisor": true,
+        "property_type": "hk_residential",
+        "commission_claim_cents": 10000000,
+        "both_parties_consent_eaa_dispute": true
+      },
+      "expect": {
+        "licence_sufficient": true,
+        "unlicensed_criminal_exposure_s55": false,
+        "commission_within_s49_cap": true,
+        "eaa_dispute_determination_eligible_s49": false
+      }
+    },
+    {
+      "id": "cap511_s16_s55_unsupervised_salesperson_s",
+      "tool": "hk_cap511_estate_agents_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "S-licence salesperson acting without a licensed supervisor triggers s. 55 criminal exposure (HK$500,000 / 24 months).",
+      "input": {
+        "activity_scope": "local_hk",
+        "licence_type": "salesperson_s",
+        "is_independent_principal": false,
+        "has_licensed_supervisor": false,
+        "property_type": "hk_residential"
+      },
+      "expect": {
+        "licence_sufficient": false,
+        "unlicensed_criminal_exposure_s55": true,
+        "max_criminal_fine_s55_cents": 50000000,
+        "max_criminal_imprisonment_s55_months": 24,
+        "all_gates_compliant": false
+      }
+    }
+  ]
+}

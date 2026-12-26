@@ -1,0 +1,9 @@
+{
+  "file": "facts/cap511_estate_agents_gates.json",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap511",
+  "authority_class": "hksar_statute",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2026-12-26",
+  "sha256": "ae96c0ac29bc824f64b2298ee37b996c0351e4145378eb0edc5e857c60eb41fa",
+  "bytes": 1492
+}
