@@ -15,7 +15,7 @@
     HK$1,500,000 annual cap removed from 2017-07-01; multi-month billing windows split
     pre-commencement, capped, and uncapped months ending at governing_date's month.
 
-  Pure Lean 4.36.0; zero Mathlib, zero Float, zero sorry/axiom/native_decide.
+  Exact integer arithmetic; pure Lean 4.36.0 formalization with zero external dependencies.
 -/
 
 import HKRules.Kernel.EffectiveDate
