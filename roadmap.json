@@ -2564,6 +2564,33 @@
         "hk_estate_agent_licence_eval"
       ],
       "mcp_tool": "hk_cap511_estate_agents_eval"
+    },
+    {
+      "id": "cap637_lpf_ofc_gates",
+      "pillar": "securities",
+      "cap": "Cap. 637 / Cap. 571 Pt. IVA",
+      "effective": "2021-11-01",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "title_en": "Cap. 637 Limited Partnership Fund (LPF) & Cap. 571 Part IVA Open-ended Fund Company (OFC) Gates",
+      "title_zh": "第 637 章有限合夥基金（LPF）及第 571 章 IVA 部開放式基金型公司（OFC）法定合規門檻",
+      "summary_en": "Evaluates Cap. 637 LPF structural roles (>=2 partners: 1 GP + 1 LP, no separate legal personality, HK registered office, investment manager, AML responsible person, HK auditor, 7-year record retention), LPF4/LPF5/LPF8 filing deadlines (15d / 42d / 15d), Cap. 571 Part IVA OFC governance (separate legal personality, >=2 individual directors with >=1 independent, no corporate director, SFC Type 9 manager, independent qualified custodian), 4m/2m reports, and 2021-11-01 inward re-domiciliation 60d foreign deregistration.",
+      "summary_zh": "評估第 637 章有限合夥基金架構門檻（最少 2 名合夥人：1 普通 + 1 有限、無獨立法人資格、香港註冊辦事處、投資經理、反洗錢負責人、香港核數師、7 年紀錄保存）、LPF4/LPF5/LPF8 申報限期（15 日／42 日／15 日）、第 571 章 IVA 部開放式基金型公司管治（具獨立法人資格、最少 2 名自然人董事含 1 名獨立董事及禁止法團董事、第 9 類持牌投資經理、獨立合資格保管人）、4 個月／2 個月財報期限及 2021-11-01 起遷冊來港 60 日境外撤銷註冊限期。",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "trap_en": "LLMs confuse LPF (no separate legal personality, 42-day Form LPF5 annual return, 15-day Form LPF4 change notice) with OFC (corporate entity, >=2 natural-person directors including 1 independent director, 4-month audited annual report) or miss the 60-day foreign deregistration window after 2021-11-01 re-domiciliation.",
+      "trap_zh": "大模型常混淆 LPF（無獨立法人、42 日 LPF5 周年申報、15 日 LPF4 變更通知）與 OFC（具獨立法人、最少 2 名自然人董事含 1 名獨立董事、4 個月經審核年報），或漏計 2021-11-01 遷冊後 60 日境外撤銷註冊期限。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap637",
+      "mcp_tool": "hk_cap637_lpf_ofc_eval",
+      "candidate_slugs": [
+        "hk_lpf_ofc_eval",
+        "hk_cap637_lpf_eval"
+      ]
     }
   ]
 }

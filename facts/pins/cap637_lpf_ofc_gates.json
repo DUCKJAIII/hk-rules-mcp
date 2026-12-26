@@ -1,0 +1,9 @@
+{
+  "file": "facts/cap637_lpf_ofc_gates.json",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap637",
+  "authority_class": "hksar_statute",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2026-12-26",
+  "sha256": "913db9ace73fb0f8bbb3aa3c35af3d27a095147d50aa25e2956acd01235222d5",
+  "bytes": 1454
+}
