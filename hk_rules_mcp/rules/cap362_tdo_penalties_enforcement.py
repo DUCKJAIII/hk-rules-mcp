@@ -42,8 +42,6 @@ STATUTORY_CUTOFFS = {
 }
 
 ORDINANCE_FROM = dt.date(1981, 4, 1)
-FAIR_TRADING_CUTOFF = dt.date(2013, 7, 19)
-CIVIL_FORUM_2018_CUTOFF = dt.date(2018, 12, 3)
 LAST_ALLOWED_DATE = dt.date(2099, 12, 31)
 MAX_LOSS_CENTS = 10_000_000_000_000
 
@@ -168,7 +166,7 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "boolean",
                     "description": (
                         "True if an SJ-consented s. 30L written undertaking was accepted and not "
-                        "withdrawn under s. 30N (triggers s. 30M bar; default false)."
+                        "withdrawn under s. 30N (Part IIIB in force from 2013-07-19; triggers s. 30M bar; default false)."
                     ),
                 },
                 "civil_claim_loss_cents": {
@@ -282,6 +280,24 @@ def eval_cap362_tdo(
             raise ValueError("civil_filing_date cannot precede civil_accrual_date.")
 
     facts = load_fact_json(FACT_FILE)
+    ordinance_from = dt.date.fromisoformat(facts["ordinance_commencement_date"])
+    fair_trading_cutoff = dt.date.fromisoformat(facts["fair_trading_amendment_commencement_date"])
+    civil_forum_2018_cutoff = dt.date.fromisoformat(facts["civil_forum_2018_revision_date"])
+    conduct_types = tuple(facts["conduct_types"])
+    sch3_categories = tuple(facts["sch3_exempt_person_categories"])
+    s2_4_categories = tuple(facts["s2_4_excluded_immovable_property"])
+    sch4_categories = tuple(facts["sch4_excluded_product_categories"])
+    reg_ced, reg_ofca = tuple(facts["enforcement_regulators"])
+
+    if off_d < ordinance_from:
+        raise ValueError(f"offence_date cannot precede {ordinance_from.isoformat()}.")
+    if checked_conduct not in conduct_types:
+        raise ValueError(f"Unsupported conduct_type: {checked_conduct!r}")
+    if checked_exempt != "none" and checked_exempt not in sch3_categories:
+        raise ValueError(f"Unsupported exempt_person_category: {checked_exempt!r}")
+    if checked_excluded != "none" and checked_excluded not in (*s2_4_categories, *sch4_categories):
+        raise ValueError(f"Unsupported excluded_product_category: {checked_excluded!r}")
+
     indict_fine = int(facts["s18_indictment_max_fine_cents"])
     indict_months = int(facts["s18_indictment_max_imprisonment_months"])
     summ_fine = int(facts["s18_summary_max_fine_cents"])
@@ -294,14 +310,14 @@ def eval_cap362_tdo(
     sct_max = int(facts["civil_forum_sct_max_cents"])
     dc_max = int(facts["civil_forum_dc_max_cents"])
 
-    fair_trading_in_force = off_d >= FAIR_TRADING_CUTOFF
+    fair_trading_in_force = off_d >= fair_trading_cutoff
     conduct_in_force = fair_trading_in_force or (checked_conduct == "false_td_goods")
 
-    if checked_exempt != "none" and checked_conduct != "false_td_goods":
+    if checked_exempt in sch3_categories and checked_conduct != "false_td_goods":
         exclusion_reason: str | None = f"sch3_exempt_person:{checked_exempt}"
-    elif checked_excluded == "immovable_property_s2_4":
+    elif checked_excluded in s2_4_categories:
         exclusion_reason = "s2_4_immovable_property"
-    elif checked_excluded != "none":
+    elif checked_excluded in sch4_categories:
         exclusion_reason = f"sch4_excluded_product:{checked_excluded}"
     elif not conduct_in_force:
         exclusion_reason = "pre_2013_07_19_commencement"
@@ -309,7 +325,13 @@ def eval_cap362_tdo(
         exclusion_reason = None
     in_tdo_scope = exclusion_reason is None
 
-    regulator = "OFCA_CA" if checked_telecom else "CED"
+    # s. 16E concurrent jurisdiction covers in-scope non-goods practices directly connected with
+    # providing Cap. 106/562 telecom/broadcasting services; standalone goods and excluded items route to CED.
+    regulator = (
+        reg_ofca
+        if (checked_telecom and in_tdo_scope and checked_conduct != "false_td_goods")
+        else reg_ced
+    )
 
     off_deadline = _add_years(off_d, off_years)
     disc_deadline: dt.date | None = _add_years(disc_d, disc_years) if disc_d is not None else None
@@ -347,7 +369,7 @@ def eval_cap362_tdo(
     civil_forum_hint: str | None = None
     if s36_available and loss_cents is not None:
         forum_date = filing_d if filing_d is not None else accrual_d
-        if forum_date < CIVIL_FORUM_2018_CUTOFF:
+        if forum_date < civil_forum_2018_cutoff:
             sct_limit, dc_limit = pre2018_sct_max, pre2018_dc_max
         else:
             sct_limit, dc_limit = sct_max, dc_max
@@ -384,7 +406,7 @@ def eval_cap362_tdo(
         "s18_max_fine_cents": max_fine,
         "s18_max_imprisonment_months": max_months,
         "s30l_civil_undertaking_accepted": checked_s30l,
-        "s30l_precludes_prosecution": in_tdo_scope and checked_s30l,
+        "s30l_precludes_prosecution": fair_trading_in_force and in_tdo_scope and checked_s30l,
         "s36_available": s36_available,
         "contracting_out_void": s36_available,
         "civil_accrual_date": accrual_d.isoformat(),

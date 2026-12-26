@@ -132,6 +132,14 @@ def test_boundary_and_cutoff_parity(lean_bin: Path) -> None:
                     {"offence_date": off, "conduct_type": conduct, "conviction_mode": conv},
                     f"cutoff-{off}-{conduct}-{conv}",
                 )
+    # s. 16E regulator routing & pre-2013-07-19 s. 30L gate
+    for label, payload in (
+        ("ofca_in_scope_service", {"offence_date": "2025-01-01", "conduct_type": "misleading_omission", "is_telecom_or_broadcasting_licensee": True}),
+        ("ced_telecom_goods", {"offence_date": "2025-01-01", "conduct_type": "false_td_goods", "is_telecom_or_broadcasting_licensee": True}),
+        ("ced_telecom_excluded", {"offence_date": "2025-01-01", "conduct_type": "misleading_omission", "excluded_product_category": "banking_cap155", "is_telecom_or_broadcasting_licensee": True}),
+        ("pre_2013_s30l_false", {"offence_date": "2013-07-18", "conduct_type": "false_td_goods", "undertaking_accepted_s30l": True}),
+    ):
+        _assert_parity(lean_bin, payload, label)
     for forum_date in ("2018-12-02", "2018-12-03"):
         for loss in (
             0,

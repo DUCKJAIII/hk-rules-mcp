@@ -163,6 +163,28 @@ def test_cap362_exclusions_and_regulator_sweep() -> None:
         "hk_cap362_tdo_eval",
         {"offence_date": "2025-01-01", "conduct_type": "misleading_omission", "is_telecom_or_broadcasting_licensee": False},
     )["regulator"] == "CED"
+    # Standalone s. 7 goods and out-of-scope practices revert to CED even for telecom/broadcasting licensees
+    assert execute_tool(
+        "hk_cap362_tdo_eval",
+        {"offence_date": "2025-01-01", "conduct_type": "false_td_goods", "is_telecom_or_broadcasting_licensee": True},
+    )["regulator"] == "CED"
+    assert execute_tool(
+        "hk_cap362_tdo_eval",
+        {
+            "offence_date": "2025-01-01",
+            "conduct_type": "misleading_omission",
+            "excluded_product_category": "banking_cap155",
+            "is_telecom_or_broadcasting_licensee": True,
+        },
+    )["regulator"] == "CED"
+    # Pre-2013-07-19 Part IIIB (s. 30L/30M/30N) was not yet in force
+    pre_s30l = execute_tool(
+        "hk_cap362_tdo_eval",
+        {"offence_date": "2013-07-18", "conduct_type": "false_td_goods", "undertaking_accepted_s30l": True},
+    )
+    assert pre_s30l["in_tdo_scope"] is True
+    assert pre_s30l["s30l_civil_undertaking_accepted"] is True
+    assert pre_s30l["s30l_precludes_prosecution"] is False
 
 
 def test_cap362_s19_and_s36_boundary_sweeps() -> None:

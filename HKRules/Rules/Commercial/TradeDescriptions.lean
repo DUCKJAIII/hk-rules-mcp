@@ -218,8 +218,8 @@ def addYears (d : YMD) (years : Nat) : YMD :=
   let targetYear := d.year + years
   { year := targetYear, month := d.month, day := min d.day (daysInMonth targetYear d.month) }
 
-def routeRegulator (isTelecomOrBroadcasting : Bool) : Regulator :=
-  if isTelecomOrBroadcasting then .ofcaCa else .ced
+def routeRegulator (isTelecomOrBroadcasting inScope : Bool) (conductType : ConductType) : Regulator :=
+  if isTelecomOrBroadcasting && inScope && (conductType != .falseTdGoods) then .ofcaCa else .ced
 
 def routeCivilForum (lossCents : Nat) (forumDate : YMD) : CivilForum :=
   let (sctLimit, dcLimit) :=
@@ -321,7 +321,7 @@ def evalTdo (inp : TdoInput) : TdoResult :=
     conductInForce := conductInForce
     inTdoScope := inScope
     exclusionReason? := exclusionReason?
-    regulator := routeRegulator inp.isTelecomOrBroadcasting
+    regulator := routeRegulator inp.isTelecomOrBroadcasting inScope inp.conductType
     offenceArmDeadline := offDeadline
     discoveryArmDeadline? := discDeadline?
     prosecutionDeadline := deadline
@@ -330,7 +330,7 @@ def evalTdo (inp : TdoInput) : TdoResult :=
     maxFineCents := maxFine
     maxImprisonmentMonths := maxMonths
     s30lCivilUndertakingAccepted := inp.undertakingAcceptedS30l
-    s30lPrecludesProsecution := inScope && inp.undertakingAcceptedS30l
+    s30lPrecludesProsecution := fairTradingInForce && inScope && inp.undertakingAcceptedS30l
     s36Available := s36Ok
     contractingOutVoid := s36Ok
     civilAccrualDate := accrual
@@ -447,13 +447,27 @@ theorem sch4_exclusion_blocks_scope_and_zeroes_penalties (inp : TdoInput)
   · simp [evalTdo, hNoP, hNe, hS24]
   · simp [evalTdo, hGoods, hNe, hS24]
 
-/-- Under s. 16E, telecom/broadcasting licensees (for directly connected services) route to `OFCA_CA`,
-    and all other traders to `CED`. -/
+/-- Under s. 16E, `OFCA_CA` applies iff the trader is a Cap. 106/562 licensee,
+    the conduct is in TDO scope, and it is not standalone `s. 7` goods; otherwise `CED`. -/
 theorem regulator_routing_exact (inp : TdoInput) :
-    ((evalTdo inp).regulator = .ofcaCa ↔ inp.isTelecomOrBroadcasting = true) ∧
-      ((evalTdo inp).regulator = .ced ↔ inp.isTelecomOrBroadcasting = false) := by
-  simp only [evalTdo, routeRegulator]
-  cases inp.isTelecomOrBroadcasting <;> simp
+    ((evalTdo inp).regulator = .ofcaCa ↔
+      inp.isTelecomOrBroadcasting = true ∧ (evalTdo inp).inTdoScope = true ∧ inp.conductType ≠ .falseTdGoods) ∧
+    ((evalTdo inp).regulator = .ced ↔
+      ¬ (inp.isTelecomOrBroadcasting = true ∧ (evalTdo inp).inTdoScope = true ∧ inp.conductType ≠ .falseTdGoods)) := by
+  have h1 : (evalTdo inp).regulator = .ofcaCa ↔
+      inp.isTelecomOrBroadcasting = true ∧ (evalTdo inp).inTdoScope = true ∧ inp.conductType ≠ .falseTdGoods := by
+    simp only [evalTdo, routeRegulator]
+    cases inp.isTelecomOrBroadcasting <;> cases hSc : (if inp.exemptPerson != .none && inp.conductType != .falseTdGoods
+        then some s!"sch3_exempt_person:{inp.exemptPerson.toSlug}"
+        else if inp.excludedProduct == .immovablePropertyS24 then some "s2_4_immovable_property"
+        else if inp.excludedProduct != .none then some s!"sch4_excluded_product:{inp.excludedProduct.toSlug}"
+        else if !(decide (fairTradingCutoff.toKey ≤ inp.offenceDate.toKey) || (inp.conductType == .falseTdGoods))
+        then some "pre_2013_07_19_commencement" else none).isNone <;>
+      cases hG : (inp.conductType != .falseTdGoods) <;> simp_all
+  refine ⟨h1, ?_⟩
+  cases hReg : (evalTdo inp).regulator
+  · simp [← h1, hReg]
+  · simp [← h1, hReg]
 
 /-- Under s. 19, when `discoveryDate? = some disc`, the prosecution deadline is exactly the earlier
     of `offenceDate + 3 years` and `disc + 1 year`. -/
@@ -579,12 +593,15 @@ theorem s18_indictment_strictly_dominates_summary (inp : TdoInput)
   simp only [evalTdo, hNone, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   decide
 
-/-- Under s. 30L/30M/30N, an accepted SJ-consented written undertaking (not withdrawn under s. 30N)
-    bars prosecution under s. 30M iff the conduct is in TDO scope. -/
+/-- Under Part IIIB (in force from `2013-07-19`), an accepted SJ-consented `s. 30L` written
+    undertaking (not withdrawn under `s. 30N`) bars prosecution under `s. 30M` iff `fairTradingRegimeInForce`
+    and `inTdoScope` are both true. -/
 theorem s30l_undertaking_precludes_iff_in_scope (inp : TdoInput) :
     (evalTdo inp).s30lPrecludesProsecution = true ↔
-      (evalTdo inp).inTdoScope = true ∧ inp.undertakingAcceptedS30l = true := by
-  simp [evalTdo]
+      (evalTdo inp).fairTradingRegimeInForce = true ∧
+        (evalTdo inp).inTdoScope = true ∧
+        inp.undertakingAcceptedS30l = true := by
+  simp only [evalTdo, Bool.and_eq_true, and_assoc]
 
 /-- Whenever s. 36 applies, contracting out is void, limitation is 6 years from accrual,
     and monetary forum hints follow the 2018-12-03 Judiciary cutoff (Cap. 338/336):
@@ -618,34 +635,34 @@ theorem s36_contracting_out_void_and_forum_tiers (inp : TdoInput) (loss : Nat)
     have hRf : routeCivilForum loss (inp.civilFilingDate?.getD (inp.civilAccrualDate?.getD inp.offenceDate)) =
         if loss ≤ pre2018SctMaxCents then .sct else if loss ≤ pre2018DcMaxCents then .dc else .cfi := by
       unfold routeCivilForum
-      rw [if_pos hPre]
+      rw [ite_eq_left hPre]
     refine ⟨?_, ?_, ?_⟩
     · intro h
-      rw [hRf, if_pos h]
+      rw [hRf, ite_eq_left h]
     · rintro ⟨h1, h2⟩
       have hNot1 : ¬ loss ≤ pre2018SctMaxCents := by unfold pre2018SctMaxCents pre2018DcMaxCents at *; omega
-      rw [hRf, if_neg hNot1, if_pos h2]
+      rw [hRf, ite_eq_right hNot1, ite_eq_left h2]
     · intro h
       have hNot1 : ¬ loss ≤ pre2018SctMaxCents := by unfold pre2018SctMaxCents pre2018DcMaxCents at *; omega
       have hNot2 : ¬ loss ≤ pre2018DcMaxCents := by unfold pre2018SctMaxCents pre2018DcMaxCents at *; omega
-      rw [hRf, if_neg hNot1, if_neg hNot2]
+      rw [hRf, ite_eq_right hNot1, ite_eq_right hNot2]
   · intro hPost
     have hNotPre : ¬ (inp.civilFilingDate?.getD (inp.civilAccrualDate?.getD inp.offenceDate)).toKey <
         civilForum2018Cutoff.toKey := by omega
     have hRf : routeCivilForum loss (inp.civilFilingDate?.getD (inp.civilAccrualDate?.getD inp.offenceDate)) =
         if loss ≤ sctMaxCents then .sct else if loss ≤ dcMaxCents then .dc else .cfi := by
       unfold routeCivilForum
-      rw [if_neg hNotPre]
+      rw [ite_eq_right hNotPre]
     refine ⟨?_, ?_, ?_⟩
     · intro h
-      rw [hRf, if_pos h]
+      rw [hRf, ite_eq_left h]
     · rintro ⟨h1, h2⟩
       have hNot1 : ¬ loss ≤ sctMaxCents := by unfold sctMaxCents dcMaxCents at *; omega
-      rw [hRf, if_neg hNot1, if_pos h2]
+      rw [hRf, ite_eq_right hNot1, ite_eq_left h2]
     · intro h
       have hNot1 : ¬ loss ≤ sctMaxCents := by unfold sctMaxCents dcMaxCents at *; omega
       have hNot2 : ¬ loss ≤ dcMaxCents := by unfold sctMaxCents dcMaxCents at *; omega
-      rw [hRf, if_neg hNot1, if_neg hNot2]
+      rw [hRf, ite_eq_right hNot1, ite_eq_right hNot2]
 
 /-! ## Strict CLI Parser & Entry Point -/
 
