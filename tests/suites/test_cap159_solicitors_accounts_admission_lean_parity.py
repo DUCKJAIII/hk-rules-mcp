@@ -89,6 +89,7 @@ def _payload_to_cli_args(payload: dict[str, Any]) -> list[str]:
                 "cap159-solicitors",
                 "admission_and_practice",
                 stage,
+                payload.get("application_date", "-"),
                 str(payload.get("post_admission_hk_employment_months", 0)),
                 _b(payload.get("qualifying_gap_over_30_days", False)),
                 _b(payload.get("practice_management_course_done", False)),
@@ -156,7 +157,7 @@ def _assert_parity(lean_bin: Path, payload: dict[str, Any], label: str) -> None:
 
 def test_theorem_kinds_registered() -> None:
     all_theorems = set(ACCOUNTANTS_REPORT_LEAN_THEOREMS) | set(ADMISSION_LEAN_THEOREMS) | set(CPD_LEAN_THEOREMS)
-    assert len(all_theorems) == 14
+    assert len(all_theorems) == 19
     const_fq = "HKRules.Rules.Professions.SolicitorsGates.cap159_statutory_constants_exact"
     for fq in all_theorems:
         want = KERNEL_CHECKED_EXAMPLE if fq == const_fq else GENERAL_PROPERTY
@@ -165,7 +166,7 @@ def test_theorem_kinds_registered() -> None:
 
 def test_all_suite_vectors_parity(lean_bin: Path) -> None:
     vectors = json.loads(VECTORS_PATH.read_text(encoding="utf-8"))["vectors"]
-    assert len(vectors) >= 8
+    assert len(vectors) >= 18
     for vec in vectors:
         _assert_parity(lean_bin, vec["input"], vec["id"])
 
@@ -186,9 +187,23 @@ def test_boundary_sweeps_parity(lean_bin: Path) -> None:
                 "prior_relevant_years": yrs,
                 "completed_contract_months": 20,
                 "secondment_months": 12 if yrs % 2 == 0 else 13,
+                "excess_leave_working_days": 0 if yrs % 2 == 0 else 3,
             },
             f"trainee-yrs-{yrs}",
         )
+    for app_date in ("2023-07-02", "2023-07-03"):
+        for pmc in (False, True):
+            _assert_parity(
+                lean_bin,
+                {
+                    "mode": "admission_and_practice",
+                    "stage": "unconditional_pc",
+                    "application_date": app_date,
+                    "post_admission_hk_employment_months": 24,
+                    "practice_management_course_done": pmc,
+                },
+                f"uncond-{app_date}-{pmc}",
+            )
     for m in (1, 3, 6):
         _assert_parity(
             lean_bin,
@@ -208,8 +223,15 @@ def test_boundary_sweeps_parity(lean_bin: Path) -> None:
     [
         ["cap159-solicitors", "unknown"],
         ["cap159-solicitors", "accountants_report", "2026-01-01", "2025-12-31", "2026-02-01", "false", "-", "-", "6", "false"],
+        ["cap159-solicitors", "accountants_report", "2025-11-01", "2026-10-31", "2026-11-01", "true", "2026-12-01", "-", "6", "false"],
+        ["cap159-solicitors", "accountants_report", " 2025-11-01 ", "2026-10-31", "2027-04-30", "false", "-", "-", "6", "false"],
+        ["cap159-solicitors", "accountants_report", "\u00a02025-11-01", "2026-10-31", "2027-04-30", "false", "-", "-", "6", "false"],
+        ["cap159-solicitors", "accountants_report", "2025-11-01", "2026-10-31", "2026-11-01", "false", "-", "-", "06", "false"],
         ["cap159-solicitors", "accountants_report", "2025-11-01", "2026-10-31", "2026-11-01", "false", "-", "-", "7", "false"],
         ["cap159-solicitors", "admission_and_practice", "trainee_contract", "5", "true", "24", "0", "7", "0"],
+        ["cap159-solicitors", "admission_and_practice", "trainee_contract", "5", "true", "24", "0", "00", "000"],
+        ["cap159-solicitors", "admission_and_practice", "unconditional_pc", "\u20032023-07-03", "24", "false", "true", "0", "2"],
+        ["cap159-solicitors", "cpd", "solicitor", "012", "15", "-"],
         ["cap159-solicitors", "cpd", "solicitor", "13", "15", "-"],
         ["cap159-solicitors", "cpd", "barrister", "12", "15", "-"],
     ],

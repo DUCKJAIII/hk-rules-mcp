@@ -96,7 +96,7 @@
     },
     {
       "id": "cap159-trainee-r9a-reduction-cap",
-      "description": "Trainee solicitor with 10 years prior relevant HK experience within 10 years: Cap. 159J r. 9A(3) caps reduction at 6 months (18-month contract).",
+      "description": "Trainee solicitor with 10 years prior relevant HK experience and explicit 6-month approved reduction (Cap. 159J r. 9A(3) cap).",
       "source_type": "clean_room_synthetic",
       "tool": "hk_cap159_solicitors_gates_eval",
       "input": {
@@ -104,6 +104,7 @@
         "stage": "trainee_contract",
         "prior_relevant_years": 10,
         "prior_experience_within_10_years": true,
+        "approved_reduction_months": 6,
         "completed_contract_months": 18,
         "secondment_months": 12
       },
@@ -111,10 +112,74 @@
         "ok": true,
         "eligible_reduction_months": 6,
         "applied_reduction_months": 6,
+        "reduction_exceeds_guideline_formula": false,
         "required_contract_months": 18,
         "secondment_within_limit": true,
+        "excess_leave_extension_required": false,
         "compliant": true,
         "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap159-trainee-r9a-defaults-to-zero",
+      "description": "Discretionary r. 9A(3) reduction defaults to 0 when approved_reduction_months is omitted even if eligible_reduction_months is 6.",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap159_solicitors_gates_eval",
+      "input": {
+        "mode": "admission_and_practice",
+        "stage": "trainee_contract",
+        "prior_relevant_years": 10,
+        "prior_experience_within_10_years": true,
+        "completed_contract_months": 18
+      },
+      "expect": {
+        "ok": true,
+        "eligible_reduction_months": 6,
+        "applied_reduction_months": 0,
+        "required_contract_months": 24,
+        "compliant": false,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap159-trainee-r9a-override-exceeds-formula-stepdown",
+      "description": "approved_reduction_months exceeding the guideline r. 9A(3) formula steps verification_tier down to tier1_official_vectors.",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap159_solicitors_gates_eval",
+      "input": {
+        "mode": "admission_and_practice",
+        "stage": "trainee_contract",
+        "prior_relevant_years": 3,
+        "approved_reduction_months": 4,
+        "completed_contract_months": 20
+      },
+      "expect": {
+        "ok": true,
+        "eligible_reduction_months": 1,
+        "applied_reduction_months": 4,
+        "reduction_exceeds_guideline_formula": true,
+        "required_contract_months": 20,
+        "compliant": true,
+        "verification_tier": "tier1_official_vectors"
+      }
+    },
+    {
+      "id": "cap159-trainee-excess-leave-stepdown",
+      "description": "Excess leave above 44 working days requires contract extension, blocks compliant=true, and steps down to tier1_official_vectors.",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap159_solicitors_gates_eval",
+      "input": {
+        "mode": "admission_and_practice",
+        "stage": "trainee_contract",
+        "completed_contract_months": 24,
+        "excess_leave_working_days": 5
+      },
+      "expect": {
+        "ok": true,
+        "excess_leave_extension_working_days": 5,
+        "excess_leave_extension_required": true,
+        "compliant": false,
+        "verification_tier": "tier1_official_vectors"
       }
     },
     {
@@ -152,7 +217,9 @@
       },
       "expect": {
         "ok": true,
+        "prior_experience_window_years": 10,
         "eligible_reduction_months": 0,
+        "applied_reduction_months": 0,
         "required_contract_months": 24,
         "compliant": false,
         "verification_tier": "tier3_lean4_proved"
@@ -160,12 +227,13 @@
     },
     {
       "id": "cap159-unconditional-pc-eligible",
-      "description": "Solicitor with 24 continuous post-admission HK months and completed PMC obtains unconditional PC (Cap. 159 s. 6(6) & 6(6B)).",
+      "description": "Solicitor with 24 continuous post-admission HK months and completed PMC obtains unconditional PC on/after 2023-07-03.",
       "source_type": "clean_room_synthetic",
       "tool": "hk_cap159_solicitors_gates_eval",
       "input": {
         "mode": "admission_and_practice",
         "stage": "unconditional_pc",
+        "application_date": "2023-07-03",
         "post_admission_hk_employment_months": 24,
         "qualifying_gap_over_30_days": false,
         "practice_management_course_done": true,
@@ -173,6 +241,9 @@
       },
       "expect": {
         "ok": true,
+        "pmc_required": true,
+        "effective_regime": "post_2023_07_03_pmc_required",
+        "max_continuity_gap_days": 30,
         "effective_required_months": 24,
         "employment_satisfied": true,
         "unconditional_pc_eligible": true,
@@ -183,8 +254,30 @@
       }
     },
     {
+      "id": "cap159-unconditional-pc-pre-2023-no-pmc",
+      "description": "First unconditional PC application dated 2023-07-02 precedes s. 6(6B) commencement and does not require PMC.",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap159_solicitors_gates_eval",
+      "input": {
+        "mode": "admission_and_practice",
+        "stage": "unconditional_pc",
+        "application_date": "2023-07-02",
+        "post_admission_hk_employment_months": 24,
+        "practice_management_course_done": false
+      },
+      "expect": {
+        "ok": true,
+        "pmc_required": false,
+        "effective_regime": "pre_2023_07_03_no_pmc",
+        "employment_satisfied": true,
+        "unconditional_pc_eligible": true,
+        "compliant": true,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
       "id": "cap159-unconditional-pc-missing-pmc",
-      "description": "Solicitor with 24 months continuous HK employment but missing s. 6(6B) PMC is ineligible for an unconditional PC.",
+      "description": "Solicitor with 24 months continuous HK employment on/after 2023-07-03 (or omitted application_date) missing PMC is ineligible.",
       "source_type": "clean_room_synthetic",
       "tool": "hk_cap159_solicitors_gates_eval",
       "input": {
@@ -195,6 +288,7 @@
       },
       "expect": {
         "ok": true,
+        "pmc_required": true,
         "employment_satisfied": true,
         "unconditional_pc_eligible": false,
         "compliant": false,
@@ -288,7 +382,7 @@
     },
     {
       "id": "cap159w-cpd-partial-year-stepdown",
-      "description": "Partial-year trainee CPD (6 active months) uses integer ceiling pro-rata estimate (8 points) and steps down to tier1_official_vectors.",
+      "description": "Part-year trainee CPD (6 active months) uses integer ceiling pro-rata estimate (8 points) and steps down to tier1_official_vectors.",
       "source_type": "clean_room_synthetic",
       "tool": "hk_cap159_solicitors_gates_eval",
       "input": {
