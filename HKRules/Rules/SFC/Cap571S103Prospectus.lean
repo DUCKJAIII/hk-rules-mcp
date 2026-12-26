@@ -189,7 +189,17 @@ structure OffersProspectusResult where
   selectedMaxFineCents? : Option Nat
   selectedMaxImprisonmentMonths? : Option Nat
   statutoryRefs : List String
+  scopeNote : String
   deriving Repr, DecidableEq
+
+def s103AuthScopeNote : String :=
+  "Evaluates Cap. 571 s.103(1) public-offer marketing scope and selected s.103(2)/(3)/s.105 authorization or exemption basis (Cap. 571 s.103(4) ceilings apply if unauthorized)."
+
+def sch17ScopeNote : String :=
+  "Evaluates whether Cap. 32 Sch. 17 bridges Cap. 571 s.103(2)(ga), assuming no separate s.105 or s.103(3)(j)/(k) exemption applies. Differs from hk_pi_private_placement_eval (which omits the 2004-12-03 cutoff, 12m prior aggregation, and 18th Sch. Pt. 3 warning gate)."
+
+def penaltyScopeNote : String :=
+  "Computes statutory maximum fine and imprisonment ceilings under Cap. 571 s.103(4) assuming a proven offence on the selected conviction track."
 
 def s103LeanTheorems : List String := [
   "HKRules.Rules.SFC.Cap571S103Prospectus.s103_outside_hk_public_scope_no_offence",
@@ -202,6 +212,8 @@ def s103LeanTheorems : List String := [
   "HKRules.Rules.SFC.Cap571S103Prospectus.sch17_pi_only_does_not_require_warning",
   "HKRules.Rules.SFC.Cap571S103Prospectus.sch17_capped_harbours_require_18th_sch_warning",
   "HKRules.Rules.SFC.Cap571S103Prospectus.sch17_50_offeree_and_5m_aggregation_exact",
+  "HKRules.Rules.SFC.Cap571S103Prospectus.sch17_bridge_and_offence_iff",
+  "HKRules.Rules.SFC.Cap571S103Prospectus.sch17_threshold_cliffs",
   "HKRules.Rules.SFC.Cap571S103Prospectus.penalty_ceiling_exact_and_monotone",
   "HKRules.Rules.SFC.Cap571S103Prospectus.penalty_indictment_strictly_dominates_summary",
   "HKRules.Rules.SFC.Cap571S103Prospectus.offence_iff_positive_exposure"
@@ -289,6 +301,7 @@ def evalS103Auth (inp : S103AuthInput) : OffersProspectusResult :=
     selectedMaxFineCents? := none
     selectedMaxImprisonmentMonths? := none
     statutoryRefs := refs
+    scopeNote := s103AuthScopeNote
   }
 
 /-- Mode 2 evaluator: Cap. 32 Seventeenth Schedule safe harbours bridged via Cap. 571 s.103(2)(ga). -/
@@ -307,7 +320,7 @@ def evalSch17Harbour (inp : Sch17HarbourInput) : OffersProspectusResult :=
          "Cap. 571 s.103(4)(b)", "Cap. 221 Sch. 8 Level 6"])
     else
       let rawPiOnly := inp.allOffereesArePi && (inp.currentNonPiOfferees == 0)
-      let rawMax50 := decide (aggOfferees ≤ sch17MaxNonPiOfferees12m)
+      let rawMax50 := !inp.allOffereesArePi && decide (0 < aggOfferees ∧ aggOfferees ≤ sch17MaxNonPiOfferees12m)
       let rawMax5m := decide (0 < aggConsideration ∧ aggConsideration ≤ sch17MaxTotalConsideration12mCents)
       let rawMin500k := decide (sch17MinDenominationCents ≤ inp.minDenominationCents)
       let w := inp.hasEighteenthSchPart3Warning
@@ -363,6 +376,7 @@ def evalSch17Harbour (inp : Sch17HarbourInput) : OffersProspectusResult :=
     selectedMaxFineCents? := none
     selectedMaxImprisonmentMonths? := none
     statutoryRefs := refs
+    scopeNote := sch17ScopeNote
   }
 
 /-- Mode 3 evaluator: Cap. 571 s.103(4) criminal penalty ceiling calculation. -/
@@ -407,6 +421,7 @@ def evalPenaltyCalc (inp : PenaltyCalcInput) : OffersProspectusResult :=
     selectedMaxFineCents? := some selFine
     selectedMaxImprisonmentMonths? := some selMonths
     statutoryRefs := refs
+    scopeNote := penaltyScopeNote
   }
 
 /-! ## Universal Kernel-Checked Theorems (`general_property`) -/
@@ -505,6 +520,53 @@ theorem sch17_50_offeree_and_5m_aggregation_exact (inp : Sch17HarbourInput) :
     (evalSch17Harbour inp).aggregatedConsideration12mCents? =
       some (inp.prior12mSameClassConsiderationCents + inp.currentOfferConsiderationCents) := by
   simp [evalSch17Harbour]
+
+theorem sch17_bridge_and_offence_iff (inp : Sch17HarbourInput)
+    (_hOffMin : s103CommencementDate.toKey ≤ inp.offerDate.toKey)
+    (_hChron : inp.offerDate.toKey ≤ inp.assessmentDate.toKey)
+    (_hNoPiContra : (inp.allOffereesArePi && decide (0 < inp.currentNonPiOfferees)) = false) :
+    ((evalSch17Harbour inp).s1032gaBridgeApplies = true ↔
+        (evalSch17Harbour inp).prospectusExempt = true) ∧
+      ((evalSch17Harbour inp).prospectusExempt = true ↔
+        (evalSch17Harbour inp).matchedSch17Harbours.isEmpty = false) ∧
+      ((evalSch17Harbour inp).matchedSch17Harbours.isEmpty = false ↔
+        (evalSch17Harbour inp).offenceCommitted = false) := by
+  have helper : ∀ (m : List String) (c : Bool) (r1 r2 r3 : List String),
+      let t := if !m.isEmpty then (m, true, false, "sch17_safe_harbour_exempt", r1)
+               else if c then ([], false, true, "sch17_warning_statement_missing", r2)
+               else ([], false, true, "sch17_no_harbour_matched", r3)
+      (t.2.1 = true ↔ t.1.isEmpty = false) ∧ (t.1.isEmpty = false ↔ t.2.2.1 = false) := by
+    intro m c r1 r2 r3
+    cases hm : m.isEmpty <;> cases c <;> simp [hm]
+  simp only [evalSch17Harbour]
+  split
+  · simp
+  · split
+    · simp
+    · exact ⟨trivial, helper _ _ _ _ _⟩
+
+theorem sch17_threshold_cliffs (inp : Sch17HarbourInput)
+    (_hOffMin : s103CommencementDate.toKey ≤ inp.offerDate.toKey)
+    (_hChron : inp.offerDate.toKey ≤ inp.assessmentDate.toKey)
+    (hActive : sch17CommencementDate.toKey ≤ inp.offerDate.toKey)
+    (hProd : inp.productType = .sharesOrDebentures)
+    (hNotPi : inp.allOffereesArePi = false)
+    (hWarn : inp.hasEighteenthSchPart3Warning = true) :
+    ("max_50_offerees_s2" ∈ (evalSch17Harbour inp).matchedSch17Harbours ↔
+        0 < inp.prior12mSameClassOfferees + inp.currentNonPiOfferees ∧
+          inp.prior12mSameClassOfferees + inp.currentNonPiOfferees ≤ 50) ∧
+    ("max_5m_consideration_s3" ∈ (evalSch17Harbour inp).matchedSch17Harbours ↔
+        0 < inp.prior12mSameClassConsiderationCents + inp.currentOfferConsiderationCents ∧
+          inp.prior12mSameClassConsiderationCents + inp.currentOfferConsiderationCents ≤ 500000000) ∧
+    ("min_500k_denomination_s4" ∈ (evalSch17Harbour inp).matchedSch17Harbours ↔
+        50000000 ≤ inp.minDenominationCents) := by
+  by_cases h1 : 0 < inp.prior12mSameClassOfferees + inp.currentNonPiOfferees ∧
+      inp.prior12mSameClassOfferees + inp.currentNonPiOfferees ≤ 50 <;>
+  by_cases h2 : 0 < inp.prior12mSameClassConsiderationCents + inp.currentOfferConsiderationCents ∧
+      inp.prior12mSameClassConsiderationCents + inp.currentOfferConsiderationCents ≤ 500000000 <;>
+  by_cases h3 : 50000000 ≤ inp.minDenominationCents <;>
+  simp [evalSch17Harbour, sch17MaxNonPiOfferees12m, sch17MaxTotalConsideration12mCents,
+    sch17MinDenominationCents, hActive, hProd, hNotPi, hWarn, h1, h2, h3]
 
 theorem penalty_ceiling_exact_and_monotone (d1 d2 : Nat) (h : d1 ≤ d2) :
     computeIndictmentMaxFine d1 = indictmentBaseFineCents + d1 * indictmentDailyFineCents ∧
@@ -619,7 +681,8 @@ def renderOffersProspectusJson (r : OffersProspectusResult) : String :=
     ("summary_max_imprisonment_months", jNat r.summaryMaxImprisonmentMonths),
     ("selected_max_fine_cents", jOptNat r.selectedMaxFineCents?),
     ("selected_max_imprisonment_months", jOptNat r.selectedMaxImprisonmentMonths?),
-    ("statutory_refs", jArr (r.statutoryRefs.map jStr))
+    ("statutory_refs", jArr (r.statutoryRefs.map jStr)),
+    ("scope_note", jStr r.scopeNote)
   ]
 
 private def validateAssessmentDate (d : YMD) : Except String Unit :=

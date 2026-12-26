@@ -50,6 +50,7 @@ PARITY_FIELDS: tuple[str, ...] = (
     "selected_max_fine_cents",
     "selected_max_imprisonment_months",
     "statutory_refs",
+    "scope_note",
 )
 
 

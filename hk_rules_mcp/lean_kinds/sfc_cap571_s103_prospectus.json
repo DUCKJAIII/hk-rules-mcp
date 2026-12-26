@@ -9,7 +9,9 @@
   "HKRules.Rules.SFC.Cap571S103Prospectus.s103_unauthorized_public_offer_is_offence": "general_property",
   "HKRules.Rules.SFC.Cap571S103Prospectus.sch17_50_offeree_and_5m_aggregation_exact": "general_property",
   "HKRules.Rules.SFC.Cap571S103Prospectus.sch17_before_cutoff_has_no_harbours": "general_property",
+  "HKRules.Rules.SFC.Cap571S103Prospectus.sch17_bridge_and_offence_iff": "general_property",
   "HKRules.Rules.SFC.Cap571S103Prospectus.sch17_capped_harbours_require_18th_sch_warning": "general_property",
   "HKRules.Rules.SFC.Cap571S103Prospectus.sch17_non_corporate_products_excluded": "general_property",
-  "HKRules.Rules.SFC.Cap571S103Prospectus.sch17_pi_only_does_not_require_warning": "general_property"
+  "HKRules.Rules.SFC.Cap571S103Prospectus.sch17_pi_only_does_not_require_warning": "general_property",
+  "HKRules.Rules.SFC.Cap571S103Prospectus.sch17_threshold_cliffs": "general_property"
 }

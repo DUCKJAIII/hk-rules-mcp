@@ -91,6 +91,8 @@ LEAN_THEOREMS = [
     "HKRules.Rules.SFC.Cap571S103Prospectus.sch17_pi_only_does_not_require_warning",
     "HKRules.Rules.SFC.Cap571S103Prospectus.sch17_capped_harbours_require_18th_sch_warning",
     "HKRules.Rules.SFC.Cap571S103Prospectus.sch17_50_offeree_and_5m_aggregation_exact",
+    "HKRules.Rules.SFC.Cap571S103Prospectus.sch17_bridge_and_offence_iff",
+    "HKRules.Rules.SFC.Cap571S103Prospectus.sch17_threshold_cliffs",
     "HKRules.Rules.SFC.Cap571S103Prospectus.penalty_ceiling_exact_and_monotone",
     "HKRules.Rules.SFC.Cap571S103Prospectus.penalty_indictment_strictly_dominates_summary",
     "HKRules.Rules.SFC.Cap571S103Prospectus.offence_iff_positive_exposure",
@@ -319,8 +321,13 @@ def eval_cap571_s103_offers_prospectus(
     selected_max_fine_cents: int | None = None
     selected_max_imprisonment_months: int | None = None
     statutory_refs: list[str] = []
+    scope_note = ""
 
     if evaluation_mode == "s103_authorization_check":
+        scope_note = (
+            "Evaluates Cap. 571 s.103(1) public-offer marketing scope and selected s.103(2)/(3)/s.105 "
+            "authorization or exemption basis (Cap. 571 s.103(4) ceilings apply if unauthorized)."
+        )
         if product_type not in PRODUCT_TYPES:
             raise ValueError(f"Unsupported product_type: {product_type!r}")
         if exemption_basis not in EXEMPTION_BASES:
@@ -427,6 +434,11 @@ def eval_cap571_s103_offers_prospectus(
             prior_12m_same_class_consideration_cents + current_offer_consideration_cents
         )
         warning_satisfied = has_eighteenth_sch_part3_warning
+        scope_note = (
+            "Evaluates whether Cap. 32 Sch. 17 bridges Cap. 571 s.103(2)(ga), assuming no separate "
+            "s.105 or s.103(3)(j)/(k) exemption applies. Differs from hk_pi_private_placement_eval "
+            "(which omits the 2004-12-03 cutoff, 12m prior aggregation, and 18th Sch. Pt. 3 warning gate)."
+        )
         statutory_refs.extend(["Cap. 571 s.103(1)", "Cap. 571 s.103(2)(ga)"])
 
         if not sch17_regime_active:
@@ -452,7 +464,7 @@ def eval_cap571_s103_offers_prospectus(
         else:
             statutory_refs.append("Cap. 32 Sch. 17 Pt. 1 ss.1-4")
             raw_pi_only = all_offerees_are_pi and current_non_pi_offerees == 0
-            raw_max_50 = agg_offerees <= max_offerees
+            raw_max_50 = (not all_offerees_are_pi) and (0 < agg_offerees <= max_offerees)
             raw_max_5m = 0 < agg_consideration <= max_total_consideration
             raw_min_500k = min_denomination_cents >= min_denom_threshold
 
@@ -507,6 +519,10 @@ def eval_cap571_s103_offers_prospectus(
         out_conviction_track = conviction_track
         s103_triggered = True
         offence_committed = True
+        scope_note = (
+            "Computes statutory maximum fine and imprisonment ceilings under Cap. 571 s.103(4) "
+            "assuming a proven offence on the selected conviction track."
+        )
         penalties = _penalty_figures(
             facts,
             continuing_offence_days=continuing_offence_days,
@@ -555,6 +571,7 @@ def eval_cap571_s103_offers_prospectus(
         "selected_max_fine_cents": selected_max_fine_cents,
         "selected_max_imprisonment_months": selected_max_imprisonment_months,
         "statutory_refs": statutory_refs,
+        "scope_note": scope_note,
         "fact_provenance": [fact_pin_for(FACT_FILE)],
     }
 

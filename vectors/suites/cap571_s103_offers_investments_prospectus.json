@@ -372,6 +372,64 @@
         "selected_max_fine_cents": 20000000,
         "selected_max_imprisonment_months": 6
       }
+    },
+    {
+      "id": "cap571_s103_17_sch17_zero_offerees_non_pi_not_matched",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap571_s103_offers_prospectus_eval",
+      "input": {
+        "evaluation_mode": "sch17_safe_harbour_check",
+        "assessment_date": "2026-06-01",
+        "offer_date": "2026-06-01",
+        "product_type": "shares_or_debentures",
+        "prior_12m_same_class_offerees": 0,
+        "current_non_pi_offerees": 0,
+        "all_offerees_are_pi": false,
+        "min_denomination_cents": 0,
+        "prior_12m_same_class_consideration_cents": 0,
+        "current_offer_consideration_cents": 0,
+        "has_eighteenth_sch_part3_warning": true,
+        "continuing_offence_days": 0
+      },
+      "expect": {
+        "aggregated_non_pi_offerees_12m": 0,
+        "aggregated_consideration_12m_cents": 0,
+        "matched_sch17_harbours": [],
+        "prospectus_exempt": false,
+        "s103_2_ga_bridge_applies": false,
+        "offence_committed": true,
+        "outcome_code": "sch17_no_harbour_matched"
+      }
+    },
+    {
+      "id": "cap571_s103_18_sch17_pi_only_with_warning_only_pi_s1",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap571_s103_offers_prospectus_eval",
+      "input": {
+        "evaluation_mode": "sch17_safe_harbour_check",
+        "assessment_date": "2026-06-01",
+        "offer_date": "2026-06-01",
+        "product_type": "shares_or_debentures",
+        "prior_12m_same_class_offerees": 10,
+        "current_non_pi_offerees": 0,
+        "all_offerees_are_pi": true,
+        "min_denomination_cents": 10000000,
+        "prior_12m_same_class_consideration_cents": 600000000,
+        "current_offer_consideration_cents": 100000000,
+        "has_eighteenth_sch_part3_warning": true,
+        "continuing_offence_days": 0
+      },
+      "expect": {
+        "aggregated_non_pi_offerees_12m": 10,
+        "eighteenth_sch_warning_satisfied": true,
+        "matched_sch17_harbours": [
+          "pi_only_s1"
+        ],
+        "prospectus_exempt": true,
+        "s103_2_ga_bridge_applies": true,
+        "offence_committed": false,
+        "outcome_code": "sch17_safe_harbour_exempt"
+      }
     }
   ]
 }
