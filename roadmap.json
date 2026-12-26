@@ -2727,6 +2727,33 @@
       "trap_en": "LLMs route YA-effective amendments by basis period start date instead of Year of Assessment, apply 20% IA to pre-1965/66 IBA (it was 10%), base second-hand allowances on original cost instead of residue after sale, keep enforcing repealed 25y/50y limits in YA 2024/25+, or erase unutilised losses under s. 61B.",
       "trap_zh": "大模型常以評稅基期開始日而非課稅年度路由修訂、對 1965/66 前工業建築物誤用 20% 初期免稅額（實為 10%）、以原建造成本而非售後餘額計算二手物業免稅額、於 2024/25 起仍套用 25 年／50 年上限，或於第 61B 條下誤刪未動用虧損餘額。",
       "source_hint": "https://www.elegislation.gov.hk/hk/cap112"
+    },
+    {
+      "id": "cap639_mainland_matrimonial_enforcement",
+      "pillar": "public_gates",
+      "cap": "Cap. 639 & Cap. 639A",
+      "effective": "2022-02-15",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "mcp_tool": "hk_cap639_mainland_matrimonial_eval",
+      "candidate_slugs": [
+        "hk_cap639_eval",
+        "hk_mainland_divorce_recognition_eval"
+      ],
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "title_en": "Cap. 639 Mainland Judgments in Matrimonial and Family Cases Reciprocal Recognition & Enforcement",
+      "title_zh": "第 639 章《內地婚姻家庭案件判決（相互承認及強制執行）條例》承認及強制執行門檻",
+      "summary_en": "Evaluates Cap. 639 (eff. 2022-02-15) District Court registration/recognition gates (distinct from CFI under Cap. 645): care-related (Sch. 2 Part 1), status-related (Sch. 2 Part 2), maintenance-related (Sch. 2 Part 3) orders and Mainland divorce certificates (Part 3 ss. 29-34), 2-year non-compliance window (s. 9), 14-day default setting-aside window (ss. 14-16 / 31-33), s. 16(2) child best-interests flag, s. 27 parallel-proceedings bar (Cap. 192 Part IIA carve-out), s. 28 common-law bar, and s. 34 re-application bar.",
+      "summary_zh": "評估第 639 章（2022-02-15 生效）區域法院登記／承認門檻（有別於第 645 章原訟法庭）：看顧相關（附表 2 第 1 部）、狀況相關（第 2 部）、贍養相關（第 3 部）命令及內地離婚證（第 3 部第 29–34 條）、兩年不遵從限期（第 9 條）、預設 14 日撤銷期限（第 14–16／31–33 條）、第 16(2) 條未成年人最佳利益考慮、第 27 條平行訴訟限制（豁免第 192 章第 IIA 部）、第 28 條普通法追討限制及第 34 條禁止重複申請。",
+      "trap_en": "LLMs route Cap. 639 family judgments to the Court of First Instance (confusing it with Cap. 645), apply a 2-year limit to status-related orders or divorce certificates, treat day 14 of the setting-aside window as already expired, or forget the Cap. 192 Part IIA carve-out from s. 27.",
+      "trap_zh": "大模型常誤將第 639 章家事判決送往原訟法庭（與第 645 章混淆）、誤對狀況相關命令或離婚證套用兩年限期、誤將撤銷期第 14 日視為已屆滿，或忽略第 27 條對第 192 章第 IIA 部申請之豁免。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap639"
     }
   ]
 }

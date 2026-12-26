@@ -1,0 +1,9 @@
+{
+  "file": "facts/cap639_mainland_matrimonial_enforcement.json",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap639",
+  "authority_class": "hksar_statute",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2026-12-26",
+  "sha256": "bdc736677473e2bbdcf777c836f5bf3dabb6a9fb802105f632706d50a7576644",
+  "bytes": 1740
+}
