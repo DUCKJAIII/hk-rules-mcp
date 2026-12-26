@@ -330,6 +330,16 @@ def evalIcf (inp : IcfInput) : Except String IcfOutput := do
     throw "Field 'notice_date' cannot be provided when 'notice_published' is false."
   if !inp.noticePublished && inp.noticeClosingDate.isSome then
     throw "Field 'notice_closing_date' cannot be provided when 'notice_published' is false."
+  match inp.noticeDate with
+  | some nd =>
+    if nd.toKey < inp.defaultDate.toKey then
+      throw "Field 'notice_date' must be on or after 'default_date'."
+  | none => pure ()
+  match inp.awarenessDate with
+  | some ad =>
+    if ad.toKey < inp.defaultDate.toKey then
+      throw "Field 'awareness_date' must be on or after 'default_date'."
+  | none => pure ()
   match inp.noticeDate, inp.noticeClosingDate with
   | some nd, some cd =>
     if cd.toKey < nd.toKey then
@@ -339,6 +349,11 @@ def evalIcf (inp : IcfInput) : Except String IcfOutput := do
   | some ld =>
     if ld.toKey < inp.defaultDate.toKey then
       throw "Field 'claim_lodged_date' must be on or after 'default_date'."
+    match inp.awarenessDate with
+    | some ad =>
+      if ld.toKey < ad.toKey then
+        throw "Field 'claim_lodged_date' must be on or after 'awareness_date'."
+    | none => pure ()
     if inp.noticePublished then
       match inp.noticeDate with
       | some nd =>

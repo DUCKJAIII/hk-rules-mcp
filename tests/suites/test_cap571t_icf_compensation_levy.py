@@ -195,6 +195,8 @@ def test_omitted_nav_skips_levy_trigger() -> None:
     res_null = execute_tool(TOOL, payload)
     assert res_null["levy_nav_checked"] is False
     assert res_null["levy_trigger_action"] == "not_evaluated"
+    assert res_null["s25_exemption_min_lead_months"] == 1
+    assert res_null["s26_termination_min_lead_months"] == 2
 
 
 def test_levy_2005_exemption_cutoff_and_rounding_cliffs() -> None:
@@ -311,41 +313,66 @@ def test_claim_window_boundaries_and_monotonicity() -> None:
 
 
 def test_http_422_bad_inputs() -> None:
-    bad_payloads = [
-        _base(default_date=" 2026-06-01"),
-        _base(default_date="2026-06-01 "),
-        _base(default_date="2026-6-1"),
-        _base(default_date="1899-12-31"),
-        _base(default_date="2101-01-01"),
-        _base(product_channel="crypto_exchange"),
-        _base(claimant_status="unknown"),
-        _base(securities_loss_cents=-1),
-        _base(securities_loss_cents=MAX_AMOUNT_CENTS + 1),
-        _base(securities_loss_cents=True),
-        _base(icf_nav_cents=-1),
-        _base(icf_nav_cents=MAX_AMOUNT_CENTS + 1),
-        _base(icf_nav_cents=True),
-        _base(standard_futures_contracts=MAX_CONTRACTS + 1),
-        _base(notice_published=True),
-        _base(notice_published=False, notice_date="2026-06-01"),
-        _base(notice_published=False, notice_closing_date="2026-09-01"),
-        _base(notice_published=True, notice_date=" 2026-06-01"),
-        _base(notice_published=True, notice_date="2026-6-1"),
-        _base(notice_published=True, notice_date="2025-02-29"),
-        _base(notice_published=True, notice_date="2026-06-01", notice_closing_date="2026-05-31"),
-        _base(notice_published=False, awareness_date=" 2026-06-01"),
-        _base(notice_published=False, awareness_date="2101-01-01"),
-        _base(notice_published=False, claim_lodged_date=" 2026-06-01"),
-        _base(notice_published=False, claim_lodged_date="2025-02-29"),
-        _base(default_date="2026-06-01", claim_lodged_date="2026-05-31"),
-        _base(default_date="2026-06-01", notice_published=True, notice_date="2026-06-10", claim_lodged_date="2026-06-09"),
-        _base(notice_published=True, notice_date="2026-06-01", unexpected_field=1),
+    bad_cases: list[tuple[dict[str, Any], str]] = [
+        (_base(default_date=" 2026-06-01"), "default_date"),
+        (_base(default_date="2026-06-01 "), "default_date"),
+        (_base(default_date="2026-6-1"), "2026-6-1"),
+        (_base(default_date="1899-12-31"), "1899-12-31"),
+        (_base(default_date="2101-01-01"), "2101-01-01"),
+        (_base(product_channel="crypto_exchange"), "product_channel"),
+        (_base(claimant_status="unknown"), "claimant_status"),
+        (_base(securities_loss_cents=-1), "securities_loss_cents"),
+        (_base(securities_loss_cents=MAX_AMOUNT_CENTS + 1), "securities_loss_cents"),
+        (_base(securities_loss_cents=True), "securities_loss_cents"),
+        (_base(futures_loss_cents=-1), "futures_loss_cents"),
+        (_base(icf_nav_cents=-1), "icf_nav_cents"),
+        (_base(icf_nav_cents=MAX_AMOUNT_CENTS + 1), "icf_nav_cents"),
+        (_base(icf_nav_cents=True), "icf_nav_cents"),
+        (_base(securities_consideration_cents=-1), "securities_consideration_cents"),
+        (_base(standard_futures_contracts=MAX_CONTRACTS + 1), "standard_futures_contracts"),
+        (_base(mini_futures_contracts=-1), "mini_futures_contracts"),
+        (_base(stock_futures_contracts=-1), "stock_futures_contracts"),
+        (_base(notice_published=True), "notice_date"),
+        (_base(notice_published=False, notice_date="2026-06-01"), "notice_date"),
+        (_base(notice_published=False, notice_closing_date="2026-09-01"), "notice_closing_date"),
+        (_base(notice_published=True, notice_date=" 2026-06-01"), "notice_date"),
+        (_base(notice_published=True, notice_date="2026-6-1"), "2026-6-1"),
+        (_base(notice_published=True, notice_date="2025-02-29"), "day 29"),
+        (_base(default_date="2026-06-01", notice_published=True, notice_date="2026-05-31"), "notice_date"),
+        (_base(notice_published=True, notice_date="2026-06-01", notice_closing_date="2026-05-31"), "notice_closing_date"),
+        (_base(notice_published=False, awareness_date=" 2026-06-01"), "awareness_date"),
+        (_base(notice_published=False, awareness_date="2101-01-01"), "2101-01-01"),
+        (_base(default_date="2026-06-01", notice_published=False, awareness_date="2026-05-31"), "awareness_date"),
+        (_base(notice_published=False, claim_lodged_date=" 2026-06-01"), "claim_lodged_date"),
+        (_base(notice_published=False, claim_lodged_date="2025-02-29"), "day 29"),
+        (_base(default_date="2026-06-01", claim_lodged_date="2026-05-31"), "claim_lodged_date"),
+        (
+            _base(
+                default_date="2026-06-01",
+                notice_published=False,
+                awareness_date="2026-06-15",
+                claim_lodged_date="2026-06-14",
+            ),
+            "claim_lodged_date",
+        ),
+        (
+            _base(
+                default_date="2026-06-01",
+                notice_published=True,
+                notice_date="2026-06-10",
+                claim_lodged_date="2026-06-09",
+            ),
+            "claim_lodged_date",
+        ),
+        (_base(notice_published=True, notice_date="2026-06-01", unexpected_field=1), "unexpected_field"),
     ]
     RATE_LIMITER.configure(limit_rpm=None)
     try:
         client = TestClient(app)
-        for bad in bad_payloads:
-            resp = client.post(f"/v1/eval/{TOOL}", json={"arguments": bad})
+        for bad, expected_substr in bad_cases:
+            resp = client.post(f"/v1/eval/{TOOL}", json=bad)
             assert resp.status_code == 422, (bad, resp.status_code, resp.text)
+            detail = str(resp.json().get("detail", ""))
+            assert expected_substr in detail, (bad, expected_substr, detail)
     finally:
         RATE_LIMITER.configure(limit_rpm=None)
