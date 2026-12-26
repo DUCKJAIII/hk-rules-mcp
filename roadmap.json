@@ -2699,6 +2699,34 @@
         "hk_cap553_exclusions_eval"
       ],
       "mcp_tool": "hk_cap553_eto_esignature_eval"
+    },
+    {
+      "id": "cap112_iba_cba_losses_donations",
+      "pillar": "tax",
+      "cap": "Cap. 112 ss. 33A-36, 16D, 26C, 19C & 61B",
+      "effective": "2024-04-01",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "mcp_tool": "hk_cap112_iba_cba_losses_eval",
+      "candidate_slugs": [
+        "hk_iba_cba_eval",
+        "hk_charitable_donations_eval",
+        "hk_tax_loss_s19c_eval"
+      ],
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "title_en": "Cap. 112 IBA/CBA Building Allowances (2024/25 Limit Removal), Charitable Donations & s. 19C Tax Losses",
+      "title_zh": "第 112 章工業及商業建築物免稅額（2024/25 取消申索年期上限）、認可慈善捐款及第 19C 條稅務虧損",
+      "summary_en": "Evaluates Cap. 112 ss. 33A-36 Industrial and Commercial Building Allowances (IBA 20% initial + 4% annual or legacy 2% pre-1965/66; CBA 4% annual; YA 2024/25 abolition of 25y/50y claiming limits effective 2024-04-01; s. 35 balancing allowance/charge capped at allowances granted), ss. 16D/26C approved charitable donations (HK$100 aggregate floor, 10%/25%/35% historical cap routing, no carry-forward), and ss. 19C/61B indefinite tax loss carry-forward (no group loss relief; change-in-shareholding anti-avoidance flag).",
+      "summary_zh": "評估第 112 章第 33A 至 36 條工業及商業建築物免稅額（工業建築物 20% 初期免稅額加 4% 年免稅額或 1965/66 前舊制 2%；商業建築物 4% 年免稅額；2024/25 課稅年度即 2024-04-01 起取消 25 年／50 年申索年期上限；第 35 條結餘免稅額／結餘課稅並以已獲免稅額為上限）、第 16D/26C 條認可慈善捐款（HK$100 下限、10%/25%/35% 歷史上限及不可結轉），以及第 19C/61B 條無限期虧損結轉（無集團虧損寬免及股權變動反避稅標記）。",
+      "trap_en": "LLMs keep enforcing the repealed 25-year/50-year annual allowance cutoff after 2024-04-01, grant initial allowance on commercial buildings (CBA has 0%), leave balancing charges uncapped above prior allowances, allow excess donations to carry forward, or permit group loss relief.",
+      "trap_zh": "大模型常於 2024-04-01 後仍套用已取消的 25 年／50 年年免稅額期限、誤向商業建築物批出初期免稅額（實為 0%）、未將結餘課稅封頂於已獲免稅額、誤允超額捐款結轉，或誤稱香港容許集團虧損寬免。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap112"
     }
   ]
 }
