@@ -71,7 +71,7 @@ MAX_DEFAULT_DATES = 50
 MAX_DEBTS_CENTS = 10**14
 MAX_RETURN_MONTHS = 120
 
-_CANONICAL_ISO_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+_CANONICAL_ISO_RE = re.compile(r"\A[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
 
 STATUTORY_CUTOFFS: dict[str, str] = {
     "cap32_cwumpo_cap622_part9_commencement": "2014-03-03",
@@ -200,7 +200,7 @@ TOOLS: list[dict[str, Any]] = [
 def _parse_strict_iso(raw: Any, field: str) -> dt.date:
     if not isinstance(raw, str):
         raise ValueError(f"{field} must be a canonical YYYY-MM-DD string")
-    if not _CANONICAL_ISO_RE.match(raw):
+    if len(raw) != 10 or not _CANONICAL_ISO_RE.fullmatch(raw):
         raise ValueError(f"{field} must match canonical YYYY-MM-DD without whitespace")
     d = req_iso_date(raw, field)
     if isinstance(d, str):
@@ -382,11 +382,16 @@ def _eval_disqualification_ceiling(
     leave_out: bool | None = None
     may_proceed: bool | None = None
     if wu_date is not None:
+        if wu_date > governing_date:
+            raise ValueError("winding_up_commencement_date cannot be after governing_date")
         limit_years = int(dq["s168i_application_limit_years"])
-        deadline_date = _add_years_clamped(wu_date, limit_years)
+        # Cap. 32 s. 168I(2)(a): "4 years beginning ... with the day" is inclusive of the starting day.
+        deadline_date = _add_years_clamped(wu_date, limit_years) - dt.timedelta(days=1)
         if app_date is not None:
             if app_date < wu_date:
                 raise ValueError("application_date cannot precede winding_up_commencement_date")
+            if app_date > governing_date:
+                raise ValueError("application_date cannot be after governing_date")
             within_time = app_date <= deadline_date
             leave_out = False if leave_opt is None else leave_opt
             may_proceed = within_time or leave_out

@@ -85,12 +85,14 @@ def test_s168e_and_all_grounds_threshold_sweeps() -> None:
 
 
 def test_s168i_four_year_window_boundary_and_leap_year() -> None:
-    # Exact boundary: 4 years from 2021-06-01 -> 2025-06-01
+    # Cap. 32 s. 168I(2)(a): "4 years beginning ... with the day" (inclusive of start day).
+    # 2021-06-01 -> expires at end of 2025-05-31.
     for app_dt, leave, exp_within, exp_proceed in (
+        ("2025-05-30", False, True, True),
         ("2025-05-31", False, True, True),
-        ("2025-06-01", False, True, True),
+        ("2025-06-01", False, False, False),
+        ("2025-06-01", True, False, True),
         ("2025-06-02", False, False, False),
-        ("2025-06-02", True, False, True),
     ):
         res = _run(
             {
@@ -102,11 +104,12 @@ def test_s168i_four_year_window_boundary_and_leap_year() -> None:
                 "court_leave_granted": leave,
             }
         )
-        assert res["application_deadline_date"] == "2025-06-01"
+        assert res["application_deadline_date"] == "2025-05-31"
         assert res["application_within_time"] is exp_within
         assert res["application_may_proceed"] is exp_proceed
 
     # Omitting application_date returns deadline only and keeps inactive booleans null
+    # 2020-02-29 + 4y = 2024-02-29, minus 1 day (inclusive start) = 2024-02-28
     dl_only = _run(
         {
             "mode": "disqualification_ceiling",
@@ -115,7 +118,7 @@ def test_s168i_four_year_window_boundary_and_leap_year() -> None:
             "winding_up_commencement_date": "2020-02-29",
         }
     )
-    assert dl_only["application_deadline_date"] == "2024-02-29"
+    assert dl_only["application_deadline_date"] == "2024-02-28"
     assert dl_only["application_within_time"] is None
     assert dl_only["court_leave_granted"] is None
     assert dl_only["application_may_proceed"] is None
@@ -306,6 +309,36 @@ def test_http_422_validation_and_cross_mode_rejection() -> None:
                 "disqualification_ground": "s168g_fraud_winding_up",
             },
             "precedes commencement",
+        ),
+        # Trailing newline in ISO date (Python '$' bypass regression test)
+        (
+            {
+                "mode": "disqualification_ceiling",
+                "governing_date": "2026-06-01\n",
+                "disqualification_ground": "s168g_fraud_winding_up",
+            },
+            "canonical YYYY-MM-DD",
+        ),
+        # Chronological violation: winding_up_commencement_date after governing_date
+        (
+            {
+                "mode": "disqualification_ceiling",
+                "governing_date": "2026-06-01",
+                "disqualification_ground": "s168h_unfit_insolvent",
+                "winding_up_commencement_date": "2026-06-02",
+            },
+            "cannot be after governing_date",
+        ),
+        # Chronological violation: application_date after governing_date
+        (
+            {
+                "mode": "disqualification_ceiling",
+                "governing_date": "2026-06-01",
+                "disqualification_ground": "s168h_unfit_insolvent",
+                "winding_up_commencement_date": "2024-06-01",
+                "application_date": "2026-06-02",
+            },
+            "cannot be after governing_date",
         ),
         # Whitespace ISO date
         (

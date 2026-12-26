@@ -115,7 +115,15 @@ def test_lean_parity_boundary_cliffs() -> None:
             "disqualification_ground": "s168h_unfit_insolvent",
             "proposed_period_months": 181,
         },
-        # s. 168I exact 4-year boundary
+        # s. 168I(2)(a) exact inclusive 4-year boundary (2021-06-01 -> 2025-05-31)
+        {
+            "mode": "disqualification_ceiling",
+            "governing_date": "2026-06-01",
+            "disqualification_ground": "s168h_unfit_insolvent",
+            "winding_up_commencement_date": "2021-06-01",
+            "application_date": "2025-05-31",
+            "court_leave_granted": False,
+        },
         {
             "mode": "disqualification_ceiling",
             "governing_date": "2026-06-01",
@@ -191,6 +199,27 @@ def test_lean_cli_rejects_bad_inputs() -> None:
             "mode": "disqualification_ceiling",
             "governing_date": " 2026-06-01",
             "disqualification_ground": "s168g_fraud_winding_up",
+        },
+        # Trailing newline in ISO date
+        {
+            "mode": "disqualification_ceiling",
+            "governing_date": "2026-06-01\n",
+            "disqualification_ground": "s168g_fraud_winding_up",
+        },
+        # winding_up_commencement_date after governing_date
+        {
+            "mode": "disqualification_ceiling",
+            "governing_date": "2026-06-01",
+            "disqualification_ground": "s168h_unfit_insolvent",
+            "winding_up_commencement_date": "2026-06-02",
+        },
+        # application_date after governing_date
+        {
+            "mode": "disqualification_ceiling",
+            "governing_date": "2026-06-01",
+            "disqualification_ground": "s168h_unfit_insolvent",
+            "winding_up_commencement_date": "2024-06-01",
+            "application_date": "2026-06-02",
         },
         # Trailing whitespace in ISO date
         {

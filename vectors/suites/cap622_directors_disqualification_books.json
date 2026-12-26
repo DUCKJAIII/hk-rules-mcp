@@ -2,6 +2,7 @@
   "vectors": [
     {
       "id": "cap622_dqb_s168e_cfi_within",
+      "tool": "hk_cap622_directors_dq_books_eval",
       "source_type": "clean_room_synthetic",
       "input": {
         "mode": "disqualification_ceiling",
@@ -23,6 +24,7 @@
     },
     {
       "id": "cap622_dqb_s168e_dc_exceeds",
+      "tool": "hk_cap622_directors_dq_books_eval",
       "source_type": "clean_room_synthetic",
       "input": {
         "mode": "disqualification_ceiling",
@@ -43,6 +45,7 @@
     },
     {
       "id": "cap622_dqb_s168e_magistrate_exact",
+      "tool": "hk_cap622_directors_dq_books_eval",
       "source_type": "clean_room_synthetic",
       "input": {
         "mode": "disqualification_ceiling",
@@ -61,6 +64,7 @@
     },
     {
       "id": "cap622_dqb_s168h_below_1y_floor",
+      "tool": "hk_cap622_directors_dq_books_eval",
       "source_type": "clean_room_synthetic",
       "input": {
         "mode": "disqualification_ceiling",
@@ -79,6 +83,7 @@
     },
     {
       "id": "cap622_dqb_s168h_s168i_time_barred_no_leave",
+      "tool": "hk_cap622_directors_dq_books_eval",
       "source_type": "clean_room_synthetic",
       "input": {
         "mode": "disqualification_ceiling",
@@ -92,7 +97,7 @@
       "expect": {
         "ok": true,
         "period_within_statutory_range": true,
-        "application_deadline_date": "2025-06-01",
+        "application_deadline_date": "2025-05-31",
         "application_within_time": false,
         "court_leave_granted": false,
         "application_may_proceed": false
@@ -100,6 +105,7 @@
     },
     {
       "id": "cap622_dqb_s168h_s168i_late_with_leave",
+      "tool": "hk_cap622_directors_dq_books_eval",
       "source_type": "clean_room_synthetic",
       "input": {
         "mode": "disqualification_ceiling",
@@ -111,7 +117,7 @@
       },
       "expect": {
         "ok": true,
-        "application_deadline_date": "2024-02-29",
+        "application_deadline_date": "2024-02-28",
         "application_within_time": false,
         "court_leave_granted": true,
         "application_may_proceed": true
@@ -119,6 +125,7 @@
     },
     {
       "id": "cap622_dqb_s168g_fraud_winding_up",
+      "tool": "hk_cap622_directors_dq_books_eval",
       "source_type": "clean_room_synthetic",
       "input": {
         "mode": "disqualification_ceiling",
@@ -136,6 +143,7 @@
     },
     {
       "id": "cap622_dqb_s168f_two_in_window_not_triggered",
+      "tool": "hk_cap622_directors_dq_books_eval",
       "source_type": "clean_room_synthetic",
       "input": {
         "mode": "persistent_default_trigger",
@@ -157,6 +165,7 @@
     },
     {
       "id": "cap622_dqb_s168f_three_in_window_triggered",
+      "tool": "hk_cap622_directors_dq_books_eval",
       "source_type": "clean_room_synthetic",
       "input": {
         "mode": "persistent_default_trigger",
@@ -179,6 +188,7 @@
     },
     {
       "id": "cap622_dqb_s168m_indictment_without_leave",
+      "tool": "hk_cap622_directors_dq_books_eval",
       "source_type": "clean_room_synthetic",
       "input": {
         "mode": "dq_contravention_penalty",
@@ -198,6 +208,7 @@
     },
     {
       "id": "cap622_dqb_s168m_summary_with_leave",
+      "tool": "hk_cap622_directors_dq_books_eval",
       "source_type": "clean_room_synthetic",
       "input": {
         "mode": "dq_contravention_penalty",
@@ -219,6 +230,7 @@
     },
     {
       "id": "cap622_dqb_s377_early_disposal_wilful",
+      "tool": "hk_cap622_directors_dq_books_eval",
       "source_type": "clean_room_synthetic",
       "input": {
         "mode": "accounting_records",
@@ -244,6 +256,7 @@
     },
     {
       "id": "cap622_dqb_s377_lawful_disposal_after_7y",
+      "tool": "hk_cap622_directors_dq_books_eval",
       "source_type": "clean_room_synthetic",
       "input": {
         "mode": "accounting_records",
@@ -264,6 +277,7 @@
     },
     {
       "id": "cap622_dqb_s374_overseas_7m_nonwilful_defence",
+      "tool": "hk_cap622_directors_dq_books_eval",
       "source_type": "clean_room_synthetic",
       "input": {
         "mode": "accounting_records",

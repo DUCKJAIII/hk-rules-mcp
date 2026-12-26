@@ -16,7 +16,7 @@
     * s. 374(2), (4)-(6): overseas location & 6-month return interval
     * s. 377(2)-(5): 7-year preservation after FY end, HK$300,000 fine & 12m wilful imprisonment ceiling
 
-  Exact integer arithmetic; pure Lean 4.36.0 with zero Mathlib/Float/sorry/admit/axiom/native_decide.
+  Exact integer arithmetic; pure Lean 4.36.0 formalization with zero external dependencies.
 -/
 
 import HKRules.Kernel.EffectiveDate
@@ -223,9 +223,12 @@ def checkPeriodRange (minM maxM proposed : Nat) : Bool × Bool × Bool :=
   let within := (!below) && (!exceeds)
   (within, below, exceeds)
 
-/-- Cap. 32 s. 168I(2)(a) 4-year application window from winding-up commencement. -/
+/-- Cap. 32 s. 168I(2)(a) 4-year application window "beginning ... with the day" (inclusive of start day). -/
+def s168iDeadlineDate (wuDate : YMD) : YMD :=
+  fromDayNum (toDayNum (addYearsClamped wuDate s168iApplicationLimitYears) - 1)
+
 def evalS168iApplication (wuDate appDate : YMD) (leaveGranted : Bool) : YMD × Bool × Bool :=
-  let deadline := addYearsClamped wuDate s168iApplicationLimitYears
+  let deadline := s168iDeadlineDate wuDate
   let withinTime := decide (appDate.toKey ≤ deadline.toKey)
   let mayProceed := withinTime || leaveGranted
   (deadline, withinTime, mayProceed)
@@ -299,12 +302,12 @@ theorem s168h_minimum_one_year_and_bounds (tier : CourtTier) (proposed : Nat) :
     omega
 
 theorem s168i_four_year_application_gate (wuDate appDate : YMD) (leave : Bool) :
-    (evalS168iApplication wuDate appDate leave).1 = addYearsClamped wuDate 4 ∧
-    (evalS168iApplication wuDate appDate leave).2.1 = decide (appDate.toKey ≤ (addYearsClamped wuDate 4).toKey) ∧
+    (evalS168iApplication wuDate appDate leave).1 = s168iDeadlineDate wuDate ∧
+    (evalS168iApplication wuDate appDate leave).2.1 = decide (appDate.toKey ≤ (s168iDeadlineDate wuDate).toKey) ∧
     ((evalS168iApplication wuDate appDate leave).2.2 = true ↔
       (evalS168iApplication wuDate appDate leave).2.1 = true ∨ leave = true) := by
   refine ⟨rfl, rfl, ?_⟩
-  cases leave <;> simp [evalS168iApplication, s168iApplicationLimitYears]
+  cases leave <;> simp [evalS168iApplication]
 
 theorem s168f_persistent_default_threshold_and_monotone (c1 c2 : Nat) (h : c1 ≤ c2) :
     (isPersistentDefaultTriggered c1 = true ↔ c1 ≥ 3) ∧
@@ -643,12 +646,15 @@ def runDqbCli (args : List String) : IO UInt32 := do
         let (dlStr, aWithin, aLeave, aProceed) ←
           match wu?, app? with
           | some w, some a =>
+            if w.toKey > govDt.toKey then .error "winding_up_commencement_date cannot be after governing_date"
             if a.toKey < w.toKey then .error "application_date cannot precede winding_up_commencement_date"
+            if a.toKey > govDt.toKey then .error "application_date cannot be after governing_date"
             let lv := leave?.getD false
             let (dl, wt, mp) := evalS168iApplication w a lv
             .ok (some dl.toISO, some wt, some lv, some mp)
           | some w, none =>
-            let dl := addYearsClamped w s168iApplicationLimitYears
+            if w.toKey > govDt.toKey then .error "winding_up_commencement_date cannot be after governing_date"
+            let dl := s168iDeadlineDate w
             .ok (some dl.toISO, none, none, none)
           | none, _ => .ok (none, none, none, none)
         .ok (renderReceiptJson {
