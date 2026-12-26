@@ -1,0 +1,252 @@
+{
+  "vectors": [
+    {
+      "id": "cap362_pre_2013_goods_covered",
+      "tool": "hk_cap362_tdo_eval",
+      "source_type": "clean_room_synthetic",
+      "summary": "Pre-2013-07-19 false trade description on goods (s. 7) is in scope without s. 36 civil remedy.",
+      "input": {
+        "offence_date": "2013-07-18",
+        "conduct_type": "false_td_goods",
+        "conviction_mode": "summary"
+      },
+      "expect": {
+        "fair_trading_regime_in_force": false,
+        "conduct_in_force": true,
+        "in_tdo_scope": true,
+        "exclusion_reason": null,
+        "regulator": "CED",
+        "s19_prosecution_deadline": "2016-07-18",
+        "s18_max_fine_cents": 10000000,
+        "s18_max_imprisonment_months": 24,
+        "s36_available": false,
+        "contracting_out_void": false
+      }
+    },
+    {
+      "id": "cap362_pre_2013_services_excluded",
+      "tool": "hk_cap362_tdo_eval",
+      "source_type": "clean_room_synthetic",
+      "summary": "Pre-2013-07-19 false trade description on services (s. 7A) falls outside TDO commencement.",
+      "input": {
+        "offence_date": "2013-07-18",
+        "conduct_type": "false_td_services",
+        "conviction_mode": "indictment"
+      },
+      "expect": {
+        "fair_trading_regime_in_force": false,
+        "conduct_in_force": false,
+        "in_tdo_scope": false,
+        "exclusion_reason": "pre_2013_07_19_commencement",
+        "s18_max_fine_cents": 0,
+        "s18_max_imprisonment_months": 0,
+        "s36_available": false
+      }
+    },
+    {
+      "id": "cap362_2013_commencement_misleading_omission_indictment",
+      "tool": "hk_cap362_tdo_eval",
+      "source_type": "clean_room_synthetic",
+      "summary": "On 2013-07-19, s. 13E carries HK$500k/60m ceiling; HK$75k claim pre-2018-12-03 routes to DC.",
+      "input": {
+        "offence_date": "2013-07-19",
+        "conduct_type": "misleading_omission",
+        "conviction_mode": "indictment",
+        "civil_claim_loss_cents": 7500000
+      },
+      "expect": {
+        "section_cite": "s. 13E",
+        "fair_trading_regime_in_force": true,
+        "in_tdo_scope": true,
+        "s18_max_fine_cents": 50000000,
+        "s18_max_imprisonment_months": 60,
+        "s36_available": true,
+        "contracting_out_void": true,
+        "s36_civil_limitation_deadline": "2019-07-19",
+        "civil_forum_hint": "DC"
+      }
+    },
+    {
+      "id": "cap362_sch3_cpa_s7_goods_not_exempt",
+      "tool": "hk_cap362_tdo_eval",
+      "source_type": "clean_room_synthetic",
+      "summary": "Schedule 3 does not exempt s. 7 false trade descriptions on physical goods.",
+      "input": {
+        "offence_date": "2025-05-01",
+        "conduct_type": "false_td_goods",
+        "exempt_person_category": "cpa",
+        "conviction_mode": "summary",
+        "civil_claim_loss_cents": 7500000
+      },
+      "expect": {
+        "in_tdo_scope": true,
+        "exclusion_reason": null,
+        "s18_max_fine_cents": 10000000,
+        "s18_max_imprisonment_months": 24,
+        "s36_available": true,
+        "civil_forum_hint": "SCT"
+      }
+    },
+    {
+      "id": "cap362_sch3_exempt_cpa",
+      "tool": "hk_cap362_tdo_eval",
+      "source_type": "clean_room_synthetic",
+      "summary": "Schedule 3 exempt CPA is out of TDO fair-trading scope with zeroed s. 18 penalties and no s. 36 right.",
+      "input": {
+        "offence_date": "2025-05-01",
+        "conduct_type": "aggressive_practice",
+        "exempt_person_category": "cpa",
+        "conviction_mode": "indictment",
+        "undertaking_accepted_s30l": true,
+        "civil_claim_loss_cents": 10000000
+      },
+      "expect": {
+        "in_tdo_scope": false,
+        "exclusion_reason": "sch3_exempt_person:cpa",
+        "s18_max_fine_cents": 0,
+        "s18_max_imprisonment_months": 0,
+        "s30l_precludes_prosecution": false,
+        "s36_available": false,
+        "civil_forum_hint": null
+      }
+    },
+    {
+      "id": "cap362_sch4_excluded_insurance_product",
+      "tool": "hk_cap362_tdo_eval",
+      "source_type": "clean_room_synthetic",
+      "summary": "Schedule 4 excluded insurance product (Cap. 41) falls outside TDO scope.",
+      "input": {
+        "offence_date": "2025-06-10",
+        "conduct_type": "bait_advertising",
+        "excluded_product_category": "insurance_cap41",
+        "conviction_mode": "summary"
+      },
+      "expect": {
+        "in_tdo_scope": false,
+        "exclusion_reason": "sch4_excluded_product:insurance_cap41",
+        "s18_max_fine_cents": 0,
+        "s18_max_imprisonment_months": 0,
+        "s36_available": false
+      }
+    },
+    {
+      "id": "cap362_s2_4_immovable_property",
+      "tool": "hk_cap362_tdo_eval",
+      "source_type": "clean_room_synthetic",
+      "summary": "Under s. 2(4) immovable property is not a product (separate from Schedule 4).",
+      "input": {
+        "offence_date": "2025-08-01",
+        "conduct_type": "bait_and_switch",
+        "excluded_product_category": "immovable_property_s2_4"
+      },
+      "expect": {
+        "in_tdo_scope": false,
+        "exclusion_reason": "s2_4_immovable_property",
+        "s36_available": false
+      }
+    },
+    {
+      "id": "cap362_pre_2018_civil_forum_cap336_cfi",
+      "tool": "hk_cap362_tdo_eval",
+      "source_type": "clean_room_synthetic",
+      "summary": "Filing before 2018-12-03 over HK$1M routes to CFI under pre-revision Cap. 336 limits.",
+      "input": {
+        "offence_date": "2017-03-01",
+        "conduct_type": "misleading_omission",
+        "civil_claim_loss_cents": 100000001,
+        "civil_filing_date": "2018-12-02"
+      },
+      "expect": {
+        "s36_available": true,
+        "civil_forum_hint": "CFI",
+        "civil_time_barred": false
+      }
+    },
+    {
+      "id": "cap362_ofca_ca_routing_and_s19_discovery_binds",
+      "tool": "hk_cap362_tdo_eval",
+      "source_type": "clean_room_synthetic",
+      "summary": "Telecom licensee routes to OFCA_CA; s. 19 discovery + 1y binds earlier than offence + 3y.",
+      "input": {
+        "offence_date": "2024-03-01",
+        "conduct_type": "wrongly_accepting_payment",
+        "is_telecom_or_broadcasting_licensee": true,
+        "discovery_date": "2024-06-15",
+        "prosecution_date": "2025-06-16",
+        "conviction_mode": "indictment",
+        "undertaking_accepted_s30l": true
+      },
+      "expect": {
+        "regulator": "OFCA_CA",
+        "s19_offence_arm_deadline": "2027-03-01",
+        "s19_discovery_arm_deadline": "2025-06-15",
+        "s19_prosecution_deadline": "2025-06-15",
+        "s19_binding_limitation_arm": "discovery_1yr",
+        "prosecution_time_barred": true,
+        "s30l_civil_undertaking_accepted": true,
+        "s30l_precludes_prosecution": true
+      }
+    },
+    {
+      "id": "cap362_s19_leap_year_feb29_clamp_in_time",
+      "tool": "hk_cap362_tdo_eval",
+      "source_type": "clean_room_synthetic",
+      "summary": "Leap-day offence clamps +3y to 2027-02-28; prosecution on exact deadline day is in time.",
+      "input": {
+        "offence_date": "2024-02-29",
+        "conduct_type": "false_td_services",
+        "discovery_date": "2026-08-01",
+        "prosecution_date": "2027-02-28",
+        "civil_claim_loss_cents": 300000000
+      },
+      "expect": {
+        "s19_offence_arm_deadline": "2027-02-28",
+        "s19_discovery_arm_deadline": "2027-08-01",
+        "s19_prosecution_deadline": "2027-02-28",
+        "s19_binding_limitation_arm": "offence_3yr",
+        "prosecution_time_barred": false,
+        "civil_forum_hint": "DC"
+      }
+    },
+    {
+      "id": "cap362_s36_cfi_forum_and_6yr_limitation_barred",
+      "tool": "hk_cap362_tdo_eval",
+      "source_type": "clean_room_synthetic",
+      "summary": "Claim over HK$3M routes to CFI; filing 1 day past 6-year accrual limit is time-barred.",
+      "input": {
+        "offence_date": "2020-01-10",
+        "conduct_type": "misleading_omission",
+        "civil_claim_loss_cents": 300000001,
+        "civil_accrual_date": "2020-02-01",
+        "civil_filing_date": "2026-02-02"
+      },
+      "expect": {
+        "s36_available": true,
+        "contracting_out_void": true,
+        "civil_accrual_date": "2020-02-01",
+        "s36_civil_limitation_deadline": "2026-02-01",
+        "civil_time_barred": true,
+        "civil_forum_hint": "CFI"
+      }
+    },
+    {
+      "id": "cap362_s19_exact_tie_arms",
+      "tool": "hk_cap362_tdo_eval",
+      "source_type": "clean_room_synthetic",
+      "summary": "Discovery exactly 2 years after offence creates an exact tie between s. 19 arms.",
+      "input": {
+        "offence_date": "2022-05-10",
+        "conduct_type": "bait_advertising",
+        "discovery_date": "2024-05-10",
+        "prosecution_date": "2025-05-10"
+      },
+      "expect": {
+        "s19_offence_arm_deadline": "2025-05-10",
+        "s19_discovery_arm_deadline": "2025-05-10",
+        "s19_prosecution_deadline": "2025-05-10",
+        "s19_binding_limitation_arm": "tie",
+        "prosecution_time_barred": false
+      }
+    }
+  ]
+}

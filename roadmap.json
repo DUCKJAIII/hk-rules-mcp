@@ -2375,6 +2375,33 @@
       "trap_en": "LLMs confuse the 3-month s. 81 set-aside period with 90 days, treat HK O. 22 r. 24(1) as >= (matching UK CPR Part 36) instead of strict >, miss Saturday court-office closure rollover under O. 3 r. 4 / Cap. 1 s. 71(1A), forget Schedule 2 can apply automatically under ss. 100/101 or s. 5(3)(b), or treat plaintiff and defendant O. 22 enhanced-interest entitlements identically (r. 23 defendants receive enhanced interest on costs only, not judgment sums).",
       "trap_zh": "大模型常將第 81 條撤銷裁決的 3 個曆月誤作 90 日、將香港第 22 號命令第 24(1) 條誤作大於或等於（>=，而非須嚴格大於 >）、遺漏第 3 號命令第 4 條／第 1 章第 71(1A) 條法庭星期六閉館順延、忘記附表 2 可依第 100/101 條或第 5(3)(b) 條自動適用，或錯將第 22 號命令第 23 條被告加重利息套用於判項本金（被告僅可就訟費申索加重利息）。",
       "source_hint": "https://www.elegislation.gov.hk/hk/cap609"
+    },
+    {
+      "id": "cap362_tdo_penalties_enforcement",
+      "pillar": "public_gates",
+      "cap": "Cap. 362",
+      "effective": "2013-07-19",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "mcp_tool": "hk_cap362_tdo_eval",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "title_en": "Cap. 362 Trade Descriptions Ordinance: Unfair Trade Practices, Carve-Outs, s. 18/s. 19 Limits & s. 36 Civil Damages",
+      "title_zh": "第 362 章《商品說明條例》：不良營商手法、豁免範圍、第 18/19 條刑罰與檢控時限及第 36 條民事申索",
+      "summary_en": "Evaluates Cap. 362 Trade Descriptions Ordinance scope across the 2013-07-19 fair trading commencement (s. 7 goods vs s. 7A services and ss. 13E-13I unfair trade practices), Sch. 3 exempt persons (acting in professional capacity: exempt from s. 7A and ss. 13E-13I only, not s. 7 goods), s. 2(4) immovable property and Sch. 4 excluded financial products (Cap. 41/155/485/571), s. 16E concurrent jurisdiction routing (OFCA_CA for Cap. 106/562 licensees directly providing telecom/broadcasting services vs CED), s. 19 dual prosecution time-bar min(offence + 3y, discovery + 1y) with Feb 29 clamping, s. 18 penalty ceilings (HK$500k/60m indictment vs HK$100k/24m summary), s. 30L/30M/30N undertaking bar flag (SJ-consented, not withdrawn), and s. 36 civil damages (contracting-out void, 6-year limitation, SCT/DC/CFI forum hint routed by 2018-12-03 Cap. 338/336 limits).",
+      "summary_zh": "評估第 362 章《商品說明條例》在 2013-07-19 公平營商修訂生效前後的適用範圍（第 7 條貨品與第 7A 條服務及第 13E–13I 條不良營商手法）、附表 3 豁免人士（限專業身份行事且僅豁免第 7A 及 13E–13I 條，不豁免第 7 條貨品）、第 2(4) 條不動產及附表 4 豁除金融產品（第 41／155／485／571 章）、第 16E 條共同管轄權分流（第 106／562 章持牌人直接提供電訊／廣播服務由通訊辦處理，其餘由海關處理）、第 19 條雙軌檢控時限（犯案後 3 年與發現後 1 年取較早者，閏日自動調整）、第 18 條最高刑罰（公訴 HK$50 萬／監禁 60 個月；簡易 HK$10 萬／24 個月）、第 30L／30M／30N 條書面承諾阻卻檢控標記（須律政司司長書面同意且未撤回）及第 36 條民事損害賠償（不得藉合約排除、6 年時限及按 2018-12-03 第 338／336 章限額分流審裁處／區院／原訟庭）。",
+      "trap_en": "LLMs miss the 2013-07-19 boundary separating pre-amendment s. 7 goods from s. 7A services and ss. 13E-13I unfair practices, drop the 1-year-from-discovery arm under s. 19, forget OFCA_CA concurrent jurisdiction over Cap. 106/562 licensees, or overlook s. 36(3) voidness of contracting-out clauses.",
+      "trap_zh": "大模型常忽略 2013-07-19 前僅涵蓋第 7 條貨品而不涵蓋第 7A 條服務及第 13E–13I 條不良營商手法的分界、漏計第 19 條自發現日起計 1 年的較短檢控時限、忘記通訊事務管理局對第 106／562 章持牌人的共同管轄權，或忽略第 36(3) 條禁止合約排除民事申索權。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap362",
+      "candidate_slugs": [
+        "hk_tdo_unfair_trade_eval",
+        "hk_cap362_prosecution_limit_eval"
+      ]
     }
   ]
 }

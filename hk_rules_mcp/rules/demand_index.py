@@ -94,6 +94,7 @@ CANDIDATE_SLUGS_BY_CHAPTER: dict[str, tuple[str, ...]] = {
     "cap645_mainland_judgments_enforcement": ("hk_mainland_judgment_enforcement_eval", "hk_cap645_reciprocal_eval"),
     "cap622_nonhk_charges_deadlines": ("hk_charge_registration_nm1_eval", "hk_nonhk_annual_return_nn3_eval"),
     "cap609_arbitration_o22_costs": ("hk_cap609_deadlines_eval", "hk_o22_sanctioned_offer_eval"),
+    "cap362_tdo_penalties_enforcement": ("hk_tdo_unfair_trade_eval", "hk_cap362_prosecution_limit_eval"),
 }
 
 _ROADMAP_CACHE_LOCK = threading.Lock()

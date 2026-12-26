@@ -1,0 +1,65 @@
+{
+  "dataset_id": "hksar-cap362-tdo-penalties-and-enforcement",
+  "ordinance": "Cap. 362 ss. 2(4), 7, 7A, 13E-13I, 16E, 18, 19, 30L-30N, 36 & Schedules 3-4",
+  "source_provider": "Department of Justice (Hong Kong e-Legislation)",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap362",
+  "secondary_urls": [
+    "https://www.elegislation.gov.hk/hk/cap338",
+    "https://www.elegislation.gov.hk/hk/cap336"
+  ],
+  "references": [
+    "Cap. 362 (Trade Descriptions Ordinance)",
+    "Cap. 338 (Small Claims Tribunal Ordinance - pre/post 2018-12-03 limits)",
+    "Cap. 336 (District Court Ordinance - pre/post 2018-12-03 limits)"
+  ],
+  "retrieved_date": "2026-12-26",
+  "ordinance_commencement_date": "1981-04-01",
+  "fair_trading_amendment_commencement_date": "2013-07-19",
+  "civil_forum_2018_revision_date": "2018-12-03",
+  "s18_indictment_max_fine_cents": 50000000,
+  "s18_indictment_max_imprisonment_months": 60,
+  "s18_summary_max_fine_cents": 10000000,
+  "s18_summary_max_imprisonment_months": 24,
+  "s19_prosecution_limit_from_offence_years": 3,
+  "s19_prosecution_limit_from_discovery_years": 1,
+  "s36_civil_limitation_years": 6,
+  "civil_forum_pre_2018_sct_max_cents": 5000000,
+  "civil_forum_pre_2018_dc_max_cents": 100000000,
+  "civil_forum_sct_max_cents": 7500000,
+  "civil_forum_dc_max_cents": 300000000,
+  "conduct_types": [
+    "false_td_goods",
+    "false_td_services",
+    "misleading_omission",
+    "aggressive_practice",
+    "bait_advertising",
+    "bait_and_switch",
+    "wrongly_accepting_payment"
+  ],
+  "sch3_exempt_person_categories": [
+    "cpa",
+    "solicitor",
+    "barrister",
+    "doctor",
+    "dentist",
+    "estate_agent",
+    "other_sch3_exempt"
+  ],
+  "sch3_scope_note": "Sch. 3 exempts listed persons acting in professional capacity from s. 7A and ss. 13E-13I only, not s. 7 goods.",
+  "s2_4_excluded_immovable_property": [
+    "immovable_property_s2_4"
+  ],
+  "s2_4_scope_note": "Under s. 2(4) immovable property is not a product; estate agent services fall under Sch. 3/Cap. 511 and first-hand sales under Cap. 621.",
+  "sch4_excluded_product_categories": [
+    "banking_cap155",
+    "sfc_cap571",
+    "insurance_cap41",
+    "mpf_cap485"
+  ],
+  "s16e_jurisdiction_note": "s. 16E grants OFCA_CA concurrent jurisdiction over Cap. 106/562 licensees directly providing telecom/broadcasting services; standalone goods go to CED.",
+  "s30l_30n_note": "Prosecution bar arises under s. 30M for an SJ-consented s. 30L written undertaking not withdrawn under s. 30N.",
+  "enforcement_regulators": [
+    "CED",
+    "OFCA_CA"
+  ]
+}
