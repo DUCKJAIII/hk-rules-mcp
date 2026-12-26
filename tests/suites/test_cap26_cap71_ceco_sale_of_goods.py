@@ -394,28 +394,66 @@ def test_cap71_review_v2_edges_and_zero_inspection_window() -> None:
     assert r_sch1_notice["schedule1_applies_to_section"] is False
     assert r_sch1_notice["exemption_outcome"] == "void_unreasonable"
 
-    # 6. reasonable_inspection_days=0 boundary (0 days retained immediately meets 0-day window iff examined).
-    r_zero_exam = execute_tool(
-        TOOL,
-        _base(
-            days_retained_after_delivery=0,
-            reasonable_inspection_days=0,
-            had_reasonable_opportunity_to_examine=True,
-        ),
-    )
-    assert r_zero_exam["s37_lapse_of_time_met"] is True
-    assert r_zero_exam["s37_deemed_accepted"] is True
+    # 6. s. 11(4): private_non_business + non-business seller routes s. 15/17 through s. 11(3).
+    for reas, want in [(False, "void_unreasonable"), (True, "enforceable_reasonable")]:
+        r_priv_nb = execute_tool(
+            TOOL,
+            _base(
+                liability_category="sogo_s17_sample",
+                party_role="private_non_business",
+                seller_in_course_of_business=False,
+                reasonableness_test_satisfied=reas,
+            ),
+        )
+        assert r_priv_nb["exemption_outcome"] == want
+        assert r_priv_nb["reasonableness_required"] is True
+        assert r_priv_nb["controlling_section"] == "Cap. 71 s. 11(3) / Cap. 26 s. 17"
 
-    r_zero_no_exam = execute_tool(
+    # 7. Effective total exclusion (capped_liability_cents=0) blocks rejection coherently; partial cap keeps rejection.
+    r_tot_excl = execute_tool(
         TOOL,
         _base(
-            days_retained_after_delivery=0,
-            reasonable_inspection_days=0,
-            had_reasonable_opportunity_to_examine=False,
+            liability_category="sogo_s15_description",
+            party_role="b2b_non_consumer",
+            reasonableness_test_satisfied=True,
+            claim_amount_cents=15_000_000,
+            proposed_liability_cap_cents=0,
         ),
     )
-    assert r_zero_no_exam["s37_lapse_of_time_met"] is False
-    assert r_zero_no_exam["s37_deemed_accepted"] is False
+    assert r_tot_excl["exemption_effective"] is True
+    assert r_tot_excl["capped_liability_cents"] == 0
+    assert r_tot_excl["buyer_may_reject_goods"] is False
+    assert r_tot_excl["remedy_mode"] == "excluded_by_effective_term"
+
+    r_part_cap = execute_tool(
+        TOOL,
+        _base(
+            liability_category="sogo_s15_description",
+            party_role="b2b_non_consumer",
+            reasonableness_test_satisfied=True,
+            claim_amount_cents=15_000_000,
+            proposed_liability_cap_cents=5_000_000,
+        ),
+    )
+    assert r_part_cap["exemption_effective"] is True
+    assert r_part_cap["capped_liability_cents"] == 5_000_000
+    assert r_part_cap["buyer_may_reject_goods"] is True
+    assert r_part_cap["remedy_mode"] == "reject_with_capped_damages"
+
+    # 8. s. 17(2) anti-evasion does not trigger on non-contractual notices.
+    r_evasion_notice = execute_tool(
+        TOOL,
+        _base(
+            liability_category="other_negligence_loss",
+            party_role="consumer",
+            foreign_law_clause_selected=True,
+            foreign_law_evasion_or_hk_consumer=True,
+            is_non_contractual_notice=True,
+        ),
+    )
+    assert r_evasion_notice["s17_anti_evasion_triggered"] is False
+    assert r_evasion_notice["s17_2_foreign_law_exempt"] is False
+    assert r_evasion_notice["exemption_outcome"] == "void_unreasonable"
 
 
 def test_cap71_claim_cap_boundary_and_monotonicity() -> None:
@@ -453,6 +491,7 @@ def test_cap71_claim_cap_boundary_and_monotonicity() -> None:
         _base(sch2_factors_met_count=-1),
         _base(sch2_factors_met_count=MAX_SCH2_FACTORS + 1),
         _base(days_retained_after_delivery=MAX_DAYS + 1),
+        _base(reasonable_inspection_days=0),
         _base(reasonable_inspection_days=-1),
         _base(claim_amount_cents=-1),
         _base(claim_amount_cents=MAX_AMOUNT_CENTS + 1),

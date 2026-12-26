@@ -196,10 +196,10 @@ _PROPERTIES: dict[str, Any] = {
     },
     "reasonable_inspection_days": {
         "type": "integer",
-        "minimum": 0,
+        "minimum": 1,
         "maximum": MAX_DAYS,
         "default": DEFAULT_REASONABLE_INSPECTION_DAYS,
-        "description": "Caller-supplied factual 'reasonable time' window in integer days (Cap. 26 s. 59: question of fact; non-statutory default 14).",
+        "description": "Caller-supplied factual 'reasonable time' window in integer days (>= 1; Cap. 26 s. 59: question of fact; non-statutory default 14).",
     },
     "had_reasonable_opportunity_to_examine": {
         "type": "boolean",
@@ -333,10 +333,9 @@ def _route_controlled_clause(
         }[liability_category]
         if party_role == "consumer":
             return ("void_consumer", f"Cap. 71 s. 11(2) / {cap26_sec}", False)
-        if party_role == "b2b_non_consumer" or seller_in_course_of_business:
-            outcome = "enforceable_reasonable" if reasonableness_test_satisfied else "void_unreasonable"
-            return (outcome, f"Cap. 71 s. 11(3) / {cap26_sec}", True)
-        return ("enforceable_not_controlled", f"Cap. 71 s. 11 / {cap26_sec}", False)
+        # Under Cap. 71 s. 11(4), s. 11(1)-(3) apply to any sale of goods regardless of seller business status.
+        outcome = "enforceable_reasonable" if reasonableness_test_satisfied else "void_unreasonable"
+        return (outcome, f"Cap. 71 s. 11(3) / {cap26_sec}", True)
 
     if liability_category == "consumer_arbitration_predispute":
         if party_role == "consumer" and not post_dispute_written_consent:
@@ -396,7 +395,7 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
         arguments,
         "reasonable_inspection_days",
         default=DEFAULT_REASONABLE_INSPECTION_DAYS,
-        min_val=0,
+        min_val=1,
         max_val=MAX_DAYS,
     )
     had_reasonable_opportunity_to_examine = req_bool(
@@ -433,9 +432,12 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
         and (liability_category != "consumer_arbitration_predispute")
         and (liability_category != "death_personal_injury_negligence")
     )
-    # Cap. 71 s. 17(2) anti-evasion only applies where a foreign governing-law term is chosen.
+    # Cap. 71 s. 17(2) anti-evasion only applies where a foreign governing-law contract term is chosen.
     s17_anti_evasion_triggered = (
-        cap71_in_force and foreign_law_clause_selected and foreign_law_evasion_or_hk_consumer
+        cap71_in_force
+        and foreign_law_clause_selected
+        and foreign_law_evasion_or_hk_consumer
+        and (not is_non_contractual_notice)
     )
     # Non-evasive foreign governing-law clause on a contract (not a non-contractual notice) displaces Cap. 71.
     s17_2_foreign_law_exempt = (
@@ -527,11 +529,20 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
         and had_reasonable_opportunity_to_examine
         and (buyer_intimated_acceptance or buyer_inconsistent_act or s37_lapse_of_time_met)
     )
-    buyer_may_reject_goods = sogo_implied_term_applies and (not s37_deemed_accepted)
+    totally_excluded_by_effective_term = (
+        sogo_implied_term_applies and exemption_effective and (capped_liability_cents == 0)
+    )
+    buyer_may_reject_goods = (
+        sogo_implied_term_applies
+        and (not totally_excluded_by_effective_term)
+        and (not s37_deemed_accepted)
+    )
     if not sogo_implied_term_applies:
         remedy_mode = "not_sogo_goods_term"
+    elif totally_excluded_by_effective_term:
+        remedy_mode = "excluded_by_effective_term"
     elif buyer_may_reject_goods:
-        remedy_mode = "reject_and_damages"
+        remedy_mode = "reject_with_capped_damages" if exemption_effective else "reject_and_damages"
     else:
         remedy_mode = "damages_only_warranty"
 

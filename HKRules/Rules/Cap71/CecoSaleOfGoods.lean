@@ -230,22 +230,19 @@ def routeControlledClause
       ("void_absolute", "Cap. 71 s. 11(1) / Cap. 26 s. 14", false)
     | .sogoS15Description =>
       if role == .consumer then ("void_consumer", "Cap. 71 s. 11(2) / Cap. 26 s. 15", false)
-      else if role == .b2bNonConsumer || sellerBiz then
+      else
         let outcome := if reasonablenessSatisfied then "enforceable_reasonable" else "void_unreasonable"
         (outcome, "Cap. 71 s. 11(3) / Cap. 26 s. 15", true)
-      else ("enforceable_not_controlled", "Cap. 71 s. 11 / Cap. 26 s. 15", false)
     | .sogoS16QualityFitness =>
       if role == .consumer then ("void_consumer", "Cap. 71 s. 11(2) / Cap. 26 s. 16", false)
-      else if role == .b2bNonConsumer || sellerBiz then
+      else
         let outcome := if reasonablenessSatisfied then "enforceable_reasonable" else "void_unreasonable"
         (outcome, "Cap. 71 s. 11(3) / Cap. 26 s. 16", true)
-      else ("enforceable_not_controlled", "Cap. 71 s. 11 / Cap. 26 s. 16", false)
     | .sogoS17Sample =>
       if role == .consumer then ("void_consumer", "Cap. 71 s. 11(2) / Cap. 26 s. 17", false)
-      else if role == .b2bNonConsumer || sellerBiz then
+      else
         let outcome := if reasonablenessSatisfied then "enforceable_reasonable" else "void_unreasonable"
         (outcome, "Cap. 71 s. 11(3) / Cap. 26 s. 17", true)
-      else ("enforceable_not_controlled", "Cap. 71 s. 11 / Cap. 26 s. 17", false)
     | .consumerArbitrationPredispute =>
       if role == .consumer && !postDisputeConsent then ("void_consumer", "Cap. 71 s. 15", false)
       else ("enforceable_not_controlled", "Cap. 71 s. 15", false)
@@ -265,9 +262,12 @@ def s16ExemptOf (inp : CecoInput) : Bool :=
   inp.liabilityCategory != .consumerArbitrationPredispute &&
   inp.liabilityCategory != .deathPersonalInjuryNegligence
 
-/-- Cap. 71 s. 17(2) anti-evasion only triggers where a foreign governing-law term is chosen. -/
+/-- Cap. 71 s. 17(2) anti-evasion only triggers where a foreign governing-law contract term is chosen. -/
 def s17AntiEvasionOf (inp : CecoInput) : Bool :=
-  cap71InForceOf inp && inp.foreignLawClauseSelected && inp.foreignLawEvasionOrHkConsumer
+  cap71InForceOf inp &&
+  inp.foreignLawClauseSelected &&
+  inp.foreignLawEvasionOrHkConsumer &&
+  !inp.isNonContractualNotice
 
 /-- Non-evasive foreign governing-law clause on a contract (not a non-contractual notice) displaces Cap. 71. -/
 def s17_2ForeignLawExemptOf (inp : CecoInput) : Bool :=
@@ -344,10 +344,13 @@ def computeCecoResult (inp : CecoInput) : CecoResult :=
     inp.isGoodsSupplyContract &&
     inp.hadReasonableOpportunityToExamine &&
     (inp.buyerIntimatedAcceptance || inp.buyerInconsistentAct || lapseMet)
-  let mayReject := sogoApplies && !deemedAccepted
+  let totallyExcluded := sogoApplies && effective && (cappedLiability == 0)
+  let mayReject := sogoApplies && !totallyExcluded && !deemedAccepted
   let remedy :=
     if !sogoApplies then "not_sogo_goods_term"
-    else if mayReject then "reject_and_damages"
+    else if totallyExcluded then "excluded_by_effective_term"
+    else if mayReject then
+      if effective then "reject_with_capped_damages" else "reject_and_damages"
     else "damages_only_warranty"
   {
     contractDate := inp.contractDate
@@ -386,8 +389,8 @@ def evalCecoSaleOfGoods (inp : CecoInput) : Except String CecoResult := do
     throw s!"sch2_factors_met_count out of range (0..{maxSch2Factors})."
   if inp.daysRetainedAfterDelivery > maxDays then
     throw s!"days_retained_after_delivery out of range (0..{maxDays})."
-  if inp.reasonableInspectionDays > maxDays then
-    throw s!"reasonable_inspection_days out of range (0..{maxDays})."
+  if inp.reasonableInspectionDays < 1 || inp.reasonableInspectionDays > maxDays then
+    throw s!"reasonable_inspection_days out of range (1..{maxDays})."
   if inp.claimAmountCents > maxAmountCents then
     throw s!"claim_amount_cents out of range (0..{maxAmountCents})."
   if inp.proposedLiabilityCapCents > maxAmountCents then
@@ -474,7 +477,7 @@ theorem cap71_s11_1_title_never_excludable
   simp [computeCecoResult, decideExemptionOf, hF, hS17, hS17_2, hSch, hS16,
         hSogo, routeControlledClause, hCat, isVoidOutcome]
 
-/-- Theorem 4 (end-to-end on `computeCecoResult`): For active Cap. 26 ss. 15-17 terms under Cap. 71, consumers get `void_consumer`, while B2B and non-consumer buyers from a business seller track `reasonablenessTestSatisfied`. -/
+/-- Theorem 4 (end-to-end on `computeCecoResult`): For active Cap. 26 ss. 15-17 terms under Cap. 71 (s. 11(4)), consumers get `void_consumer`, while all non-consumer buyers (regardless of seller business status) track `reasonablenessTestSatisfied`. -/
 theorem cap71_s11_consumer_vs_b2b_goods_terms
     (inp : CecoInput)
     (hForce : inp.contractDate.toKey ≥ cap71CommencementDate.toKey)
@@ -488,8 +491,8 @@ theorem cap71_s11_consumer_vs_b2b_goods_terms
     (computeCecoResult { inp with partyRole := .consumer }).exemptionOutcome = "void_consumer" ∧
     (computeCecoResult { inp with partyRole := .b2bNonConsumer, reasonablenessTestSatisfied := true }).exemptionOutcome = "enforceable_reasonable" ∧
     (computeCecoResult { inp with partyRole := .b2bNonConsumer, reasonablenessTestSatisfied := false }).exemptionOutcome = "void_unreasonable" ∧
-    (computeCecoResult { inp with partyRole := .privateNonBusiness, sellerInCourseOfBusiness := true, reasonablenessTestSatisfied := true }).exemptionOutcome = "enforceable_reasonable" ∧
-    (computeCecoResult { inp with partyRole := .privateNonBusiness, sellerInCourseOfBusiness := true, reasonablenessTestSatisfied := false }).exemptionOutcome = "void_unreasonable" := by
+    (computeCecoResult { inp with partyRole := .privateNonBusiness, reasonablenessTestSatisfied := true }).exemptionOutcome = "enforceable_reasonable" ∧
+    (computeCecoResult { inp with partyRole := .privateNonBusiness, reasonablenessTestSatisfied := false }).exemptionOutcome = "void_unreasonable" := by
   have hF : ymdGe inp.contractDate cap71CommencementDate = true := by simp [ymdGe, hForce]
   rcases hGoodsCat with h | h | h <;>
     simp [computeCecoResult, decideExemptionOf, cap71InForceOf, s17_1HkChoiceOf, s17_2ForeignLawExemptOf,
@@ -524,7 +527,7 @@ theorem cap71_s15_consumer_arbitration_gate
   cases h3 : inp.isNonContractualNotice <;>
   simp_all
 
-/-- Theorem 6: s. 17(2) anti-evasion requires a foreign governing-law clause and disables s. 17(1); non-contractual notices are never exempted by s. 16, s. 17(1), s. 17(2), or Schedule 1. -/
+/-- Theorem 6: s. 17(2) anti-evasion requires a foreign governing-law contract term and disables s. 17(1); non-contractual notices are never exempted by s. 16, s. 17(1), s. 17(2), or Schedule 1 and never trigger s. 17(2) anti-evasion. -/
 theorem cap71_s16_s17_scope_exemption_and_evasion (inp : CecoInput) :
     (inp.foreignLawClauseSelected = false →
       (computeCecoResult inp).s17AntiEvasionTriggered = false ∧
@@ -536,6 +539,7 @@ theorem cap71_s16_s17_scope_exemption_and_evasion (inp : CecoInput) :
       (computeCecoResult inp).s16ExemptApplies = false ∧
       (computeCecoResult inp).s17_1HkChoiceDisappliesSs7To12 = false ∧
       (computeCecoResult inp).s17_2ForeignLawExempt = false ∧
+      (computeCecoResult inp).s17AntiEvasionTriggered = false ∧
       (computeCecoResult inp).schedule1AppliesToSection = false) := by
   refine ⟨?_, ?_, ?_⟩
   · intro h
@@ -543,7 +547,7 @@ theorem cap71_s16_s17_scope_exemption_and_evasion (inp : CecoInput) :
   · intro h
     simp [computeCecoResult, s17_1HkChoiceOf, s17_2ForeignLawExemptOf, h]
   · intro h
-    simp [computeCecoResult, s16ExemptOf, s17_1HkChoiceOf, s17_2ForeignLawExemptOf, sch1AppliesOf, h]
+    simp [computeCecoResult, s16ExemptOf, s17_1HkChoiceOf, s17_2ForeignLawExemptOf, s17AntiEvasionOf, sch1AppliesOf, h]
 
 /-- Theorem 7: Schedule 1 never exempts s. 11 sale of goods or s. 15 arbitration, and marine salvage/charterparty never exempts consumers. -/
 theorem cap71_schedule1_scope_excludes_ss7_8_9_only (inp : CecoInput) :
@@ -580,7 +584,7 @@ theorem cap26_no_sogo_implied_term_coherent
   simp [computeCecoResult, decideExemptionOf, hForce, hNotS17, hNotS17_2, hNotSch1, hNotS16,
         routeControlledClause, hCat, hNoTerm, isVoidOutcome]
 
-/-- Theorem 9: Under Cap. 26 s. 37(2), no deemed acceptance occurs on non-goods contracts or without a reasonable opportunity to examine, and active goods terms without deemed acceptance allow rejection. -/
+/-- Theorem 9: Under Cap. 26 s. 37(2), no deemed acceptance occurs on non-goods contracts or without a reasonable opportunity to examine; an effective total exclusion (capped liability = 0) blocks rejection coherently; otherwise active unaccepted goods terms allow rejection. -/
 theorem cap26_s37_examination_gate_and_rejection (inp : CecoInput) :
     (inp.isGoodsSupplyContract = false →
       (computeCecoResult inp).s37DeemedAccepted = false ∧
@@ -589,19 +593,29 @@ theorem cap26_s37_examination_gate_and_rejection (inp : CecoInput) :
       (computeCecoResult inp).s37DeemedAccepted = false ∧
       (computeCecoResult inp).s37LapseOfTimeMet = false) ∧
     (((computeCecoResult inp).sogoImpliedTermApplies = true ∧
+      (computeCecoResult inp).exemptionEffective = true ∧
+      (computeCecoResult inp).cappedLiabilityCents = 0) →
+      (computeCecoResult inp).buyerMayRejectGoods = false ∧
+      (computeCecoResult inp).remedyMode = "excluded_by_effective_term") ∧
+    (((computeCecoResult inp).sogoImpliedTermApplies = true ∧
+      (computeCecoResult inp).exemptionEffective = false ∧
       (computeCecoResult inp).s37DeemedAccepted = false) →
       (computeCecoResult inp).buyerMayRejectGoods = true ∧
       (computeCecoResult inp).remedyMode = "reject_and_damages") := by
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
   · intro h
     simp [computeCecoResult, h]
   · intro h
     simp [computeCecoResult, h]
-  · rintro ⟨hSogo, hAcc⟩
-    unfold computeCecoResult at hSogo hAcc ⊢
-    dsimp only at hSogo hAcc ⊢
-    rw [hSogo, hAcc]
-    decide
+  · rintro ⟨hSogo, hEff, hCap0⟩
+    unfold computeCecoResult at hSogo hEff hCap0 ⊢
+    dsimp only at hSogo hEff hCap0 ⊢
+    rw [hEff] at hCap0
+    simp [hSogo, hEff, hCap0]
+  · rintro ⟨hSogo, hNotEff, hAcc⟩
+    unfold computeCecoResult at hSogo hNotEff hAcc ⊢
+    dsimp only at hSogo hNotEff hAcc ⊢
+    simp [hSogo, hNotEff, hAcc]
 
 /-- Theorem 10: Exact integer-cent liability conservation and bounds across all inputs. -/
 theorem cap71_liability_conservation_and_bounds (inp : CecoInput) :

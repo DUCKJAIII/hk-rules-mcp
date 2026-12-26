@@ -107,7 +107,7 @@ def test_cap26_cap71_boundary_and_fuzz_parity(lean_bin: Path) -> None:
             "party_role": "consumer",
             "sch2_factors_met_count": 0,
             "days_retained_after_delivery": 0,
-            "reasonable_inspection_days": 0,
+            "reasonable_inspection_days": 1,
             "claim_amount_cents": 0,
             "proposed_liability_cap_cents": 0,
         },
@@ -130,6 +130,7 @@ def test_cap26_cap71_boundary_and_fuzz_parity(lean_bin: Path) -> None:
     dates = ["1990-11-30", "1990-12-01", "1994-10-21", "2026-06-01", "2026-12-26"]
     cents = [0, 1, 99, 1_000_000, 10_000_000, 50_000_000]
     days = [0, 1, 13, 14, 15, 365]
+    inspection_days = [1, 2, 13, 14, 15, 365]
     for _ in range(48):
         cases.append(
             {
@@ -153,7 +154,7 @@ def test_cap26_cap71_boundary_and_fuzz_parity(lean_bin: Path) -> None:
                 "buyer_intimated_acceptance": rng.choice([False, True]),
                 "buyer_inconsistent_act": rng.choice([False, True]),
                 "days_retained_after_delivery": rng.choice(days),
-                "reasonable_inspection_days": rng.choice(days),
+                "reasonable_inspection_days": rng.choice(inspection_days),
                 "had_reasonable_opportunity_to_examine": rng.choice([False, True]),
                 "claim_amount_cents": rng.choice(cents),
                 "proposed_liability_cap_cents": rng.choice(cents),
@@ -191,4 +192,18 @@ def test_cap26_cap71_lean_bad_cli_rejected(lean_bin: Path) -> None:
     )
     assert code2 == 1
     assert err2["ok"] is False
+
+    code3, err3 = _run_lean(
+        lean_bin,
+        _to_cli_args(
+            {
+                "contract_date": "2026-06-01",
+                "liability_category": "sogo_s14_title",
+                "party_role": "consumer",
+                "reasonable_inspection_days": 0,
+            }
+        ),
+    )
+    assert code3 == 1
+    assert err3["ok"] is False
     assert LEAN_THEOREMS

@@ -514,6 +514,66 @@
         "exemption_outcome": "void_unreasonable",
         "controlling_section": "Cap. 71 s. 7(2)"
       }
+    },
+    {
+      "id": "cap26-cap71-24-s11-4-private-non-business-seller",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "2026-06-01",
+        "liability_category": "sogo_s17_sample",
+        "party_role": "private_non_business",
+        "seller_in_course_of_business": false,
+        "reasonableness_test_satisfied": false,
+        "claim_amount_cents": 9000000,
+        "proposed_liability_cap_cents": 0
+      },
+      "expect": {
+        "exemption_outcome": "void_unreasonable",
+        "exemption_held_void": true,
+        "reasonableness_required": true,
+        "controlling_section": "Cap. 71 s. 11(3) / Cap. 26 s. 17",
+        "capped_liability_cents": 9000000
+      }
+    },
+    {
+      "id": "cap26-cap71-25-effective-total-exclusion-blocks-reject",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "2026-06-01",
+        "liability_category": "sogo_s15_description",
+        "party_role": "b2b_non_consumer",
+        "reasonableness_test_satisfied": true,
+        "claim_amount_cents": 15000000,
+        "proposed_liability_cap_cents": 0
+      },
+      "expect": {
+        "exemption_outcome": "enforceable_reasonable",
+        "exemption_effective": true,
+        "capped_liability_cents": 0,
+        "buyer_may_reject_goods": false,
+        "remedy_mode": "excluded_by_effective_term"
+      }
+    },
+    {
+      "id": "cap26-cap71-26-s17-2-notice-no-anti-evasion-trigger",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "2026-06-01",
+        "liability_category": "other_negligence_loss",
+        "party_role": "consumer",
+        "foreign_law_clause_selected": true,
+        "foreign_law_evasion_or_hk_consumer": true,
+        "is_non_contractual_notice": true
+      },
+      "expect": {
+        "s17_anti_evasion_triggered": false,
+        "s17_2_foreign_law_exempt": false,
+        "cap71_applies": true,
+        "exemption_outcome": "void_unreasonable"
+      }
     }
   ]
 }
