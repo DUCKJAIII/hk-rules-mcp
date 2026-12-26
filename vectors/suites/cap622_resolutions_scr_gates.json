@@ -156,7 +156,7 @@
     {
       "id": "cap622_res_scr_08_special_notice_blocks_written_res",
       "source_type": "clean_room_synthetic",
-      "summary": "Cap. 622 s. 548(2) bars written resolution where special notice applies (e.g., Part 9 auditor removal).",
+      "summary": "Cap. 622 s. 548(6) bars written resolution where special notice applies (e.g., Part 9 auditor removal).",
       "tool": "hk_cap622_resolutions_scr_eval",
       "input": {
         "mode": "written_resolution",
@@ -218,6 +218,67 @@
         "scr_default_days": 2,
         "scr_max_fine_cents": 2640000,
         "all_gates_passed": false
+      }
+    },
+    {
+      "id": "cap622_res_scr_11_s578_2_simultaneous_notice_pass",
+      "source_type": "clean_room_synthetic",
+      "summary": "Cap. 622 s. 578(2) passes when 28d notice was given to company and special notice was sent simultaneously with a 7d unlimited GM notice.",
+      "tool": "hk_cap622_resolutions_scr_eval",
+      "input": {
+        "mode": "meeting_notice",
+        "governing_date": "2026-05-01",
+        "meeting_type": "gm_unlimited",
+        "notice_days_given": 7,
+        "requires_special_notice": true,
+        "special_notice_with_meeting_notice": true,
+        "special_notice_to_company_days": 28,
+        "special_notice_to_members_days": 0
+      },
+      "expect": {
+        "required_notice_days": 7,
+        "special_notice_ok": true,
+        "all_gates_passed": true
+      }
+    },
+    {
+      "id": "cap622_res_scr_12_s578_3_non_simultaneous_fails_without_14d",
+      "source_type": "clean_room_synthetic",
+      "summary": "Cap. 622 s. 578(3) fails when special notice is not sent with the meeting notice and fewer than 14 days' separate notice is given.",
+      "tool": "hk_cap622_resolutions_scr_eval",
+      "input": {
+        "mode": "meeting_notice",
+        "governing_date": "2026-05-01",
+        "meeting_type": "gm_limited",
+        "notice_days_given": 14,
+        "requires_special_notice": true,
+        "special_notice_with_meeting_notice": false,
+        "special_notice_to_company_days": 28,
+        "special_notice_to_members_days": 13
+      },
+      "expect": {
+        "special_notice_ok": false,
+        "all_gates_passed": false
+      }
+    },
+    {
+      "id": "cap622_res_scr_13_addressee_s653za_compliant",
+      "source_type": "clean_room_synthetic",
+      "summary": "Cap. 622 s. 653ZA addressee complying within 1 month passes with HK$0 fine exposure.",
+      "tool": "hk_cap622_resolutions_scr_eval",
+      "input": {
+        "mode": "scr_gate",
+        "governing_date": "2026-02-28",
+        "scr_notice_date": "2026-01-31",
+        "scr_response_date": "2026-02-28",
+        "scr_notice_type": "addressee_s653za"
+      },
+      "expect": {
+        "scr_response_deadline": "2026-02-28",
+        "scr_response_ok": true,
+        "scr_default_days": 0,
+        "scr_max_fine_cents": 0,
+        "all_gates_passed": true
       }
     }
   ]

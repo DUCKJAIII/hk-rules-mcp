@@ -105,6 +105,7 @@ def _to_cli_args(inp: dict[str, Any]) -> list[str]:
         str(inp.get("votes_against", 0)),
         _bool_str(inp, "special_resolution_notice_specified", True),
         _bool_str(inp, "requires_special_notice", False),
+        _bool_str(inp, "special_notice_with_meeting_notice", False),
         str(inp.get("special_notice_to_company_days", 0)),
         str(inp.get("special_notice_to_members_days", 0)),
         _opt_str(inp, "circulation_date"),
@@ -226,6 +227,47 @@ def test_lean_parity_edge_cases(lean_bin: Path) -> None:
             "scr_response_date": "2026-03-11",
             "scr_notice_type": "company_scr_register",
         },
+        {
+            "mode": "scr_gate",
+            "governing_date": "2026-04-01",
+            "scr_notice_type": "addressee_s653za",
+            "scr_default_days": 5,
+        },
+        {
+            "mode": "scr_gate",
+            "governing_date": "2026-03-10",
+            "scr_trigger_date": "2026-03-10",
+            "scr_entry_date": "2026-03-09",
+            "scr_notice_date": "2026-03-08",
+            "scr_response_date": "2026-03-07",
+        },
+        {
+            "mode": "written_resolution",
+            "governing_date": "2026-06-10",
+            "circulation_date": "2026-06-10",
+            "passed_date": "2026-06-09",
+            "post_passage_notice_date": "2026-06-08",
+            "eligible_members_total": 2,
+            "eligible_members_agreed": 2,
+        },
     ]
     for case in cases:
         _assert_parity(lean_bin, case)
+
+
+def test_lean_cli_rejects_noncanonical_whitespace_dates(lean_bin: Path) -> None:
+    bad_inputs = [
+        {"mode": "scr_gate", "governing_date": " 2026-04-01"},
+        {"mode": "scr_gate", "governing_date": "2026-04-01 "},
+        {"mode": "scr_gate", "governing_date": "2026-4-1"},
+        {"mode": "written_resolution", "governing_date": "2026-04-01", "circulation_date": " 2026-03-20"},
+    ]
+    for inp in bad_inputs:
+        proc = subprocess.run(
+            [str(lean_bin), *_to_cli_args(inp)],
+            check=False,
+            text=True,
+            capture_output=True,
+            timeout=10,
+        )
+        assert proc.returncode != 0, f"Lean CLI accepted non-canonical date {inp!r}: {proc.stdout!r}"

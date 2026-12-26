@@ -2,13 +2,14 @@
 
 Covers:
 - Ordinary resolutions (s. 563: strictly > 50% of votes cast)
-- Special resolutions (s. 564: >= 75% of votes cast + notice intent; s. 622: 15-day filing + Level 3 / HK$300 daily fine)
-- Written resolutions (ss. 548, 556, 558, 559: unanimity of eligible members, 28-day inclusive lapse,
+- Special resolutions (s. 564: >= 75% of votes cast + s. 564(4) notice intent; s. 622: 15-day filing + Level 3 / HK$300 daily fine)
+- Written resolutions (ss. 548(6), 556, 558, 559: unanimity of eligible members, 28-day inclusive lapse,
   15-day post-passage notice, bar on resolutions requiring special notice)
 - General meeting notice & short-notice consent (s. 571(1)-(3): 21d AGM / 14d limited GM / 7d unlimited GM,
-  100% AGM vs. majority-in-number & >= 95% voting rights GM; s. 578 special notice 28d company / 14d members)
+  100% AGM vs. majority-in-number & >= 95% voting rights GM; s. 578(1)-(3) special notice: 28d company,
+  simultaneous with meeting notice under s. 578(2) or >= 14d notice/advertisement under s. 578(3))
 - Significant Controllers Register (Part 12 Div. 2A ss. 653A-653ZC, Sch. 5A; eff. 2018-03-01):
-  listed-company exemption, > 25% control test, 7-day entry/notice windows, 1-month response window,
+  listed-company exemption (s. 653A), > 25% control test, 7-day entry/notice windows, 1-month response window,
   6-year retention floor, Level 4 HK$25,000 + HK$700/day continuing default fine ceiling.
 """
 
@@ -81,6 +82,7 @@ _ALLOWED_KEYS = frozenset(
         "votes_against",
         "special_resolution_notice_specified",
         "requires_special_notice",
+        "special_notice_with_meeting_notice",
         "special_notice_to_company_days",
         "special_notice_to_members_days",
         "circulation_date",
@@ -114,11 +116,12 @@ TOOLS: list[dict[str, Any]] = [
             "Evaluates Hong Kong Companies Ordinance (Cap. 622) Parts 9 & 12 gates using exact integer "
             "arithmetic (0 floats): ordinary (>50%, s. 563) and special (>=75%, s. 564) resolutions, "
             "AGM (21d) / GM limited (14d) / GM unlimited (7d) notice & short-notice consent (100% AGM "
-            "vs. majority-in-number & >=95% votes GM, s. 571(3)), s. 578 special notice (28d company / "
-            "14d members), written resolution unanimity & 28-day inclusive lapse (ss. 548, 556, 558, 559), "
-            "15-day special-resolution filing with Level 3 + HK$300/day ceiling (s. 622), and Significant "
-            "Controllers Register (SCR, Div. 2A ss. 653A-653ZC, Sch. 5A): >25% control, 7d entry/notice "
-            "windows, 1m response window, 6y retention, and Level 4 HK$25,000 + HK$700/day ceiling."
+            "vs. majority-in-number & >=95% votes GM, s. 571(3)), s. 578(1)-(3) special notice (28d company, "
+            "simultaneous under s. 578(2) or >=14d under s. 578(3)), written resolution unanimity & 28-day "
+            "inclusive lapse (ss. 548(6), 556, 558, 559), 15-day special-resolution filing with Level 3 + "
+            "HK$300/day ceiling (s. 622), and Significant Controllers Register (SCR, Div. 2A ss. 653A-653ZC, "
+            "Sch. 5A): >25% control, 7d entry/notice windows, 1m response window, 6y retention, and Level 4 "
+            "HK$25,000 + HK$700/day ceiling."
         ),
         "inputSchema": {
             "type": "object",
@@ -133,7 +136,7 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "governing_date": {
                     "type": "string",
-                    "description": "Governing / event date (YYYY-MM-DD, >= 2014-03-03).",
+                    "description": "Governing / event date (canonical YYYY-MM-DD, >= 2014-03-03).",
                 },
                 "meeting_type": {
                     "type": "string",
@@ -200,30 +203,35 @@ TOOLS: list[dict[str, Any]] = [
                 "special_resolution_notice_specified": {
                     "type": "boolean",
                     "default": True,
-                    "description": "True if notice specified intention to propose as special resolution (s. 564(2)).",
+                    "description": "True if notice specified intention to propose as special resolution (s. 564(4)).",
                 },
                 "requires_special_notice": {
                     "type": "boolean",
                     "default": False,
                     "description": "True if statutory special notice applies (e.g., Part 9 auditor / s. 462 director removal).",
                 },
+                "special_notice_with_meeting_notice": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "True if company gave special notice with meeting notice (s. 578(2)); false applies s. 578(3) >= 14d.",
+                },
                 "special_notice_to_company_days": {
                     "type": "integer",
                     "minimum": 0,
                     "maximum": MAX_DAYS,
                     "default": 0,
-                    "description": "Days before meeting that s. 578 special notice was given to company (>= 28).",
+                    "description": "Days before meeting that s. 578(1) special notice was given to company (>= 28).",
                 },
                 "special_notice_to_members_days": {
                     "type": "integer",
                     "minimum": 0,
                     "maximum": MAX_DAYS,
                     "default": 0,
-                    "description": "Days before meeting that company gave special notice to members (>= 14 if separate).",
+                    "description": "Days before meeting that company gave special notice to members under s. 578(3) (>= 14).",
                 },
                 "circulation_date": {
                     "type": "string",
-                    "description": "Written resolution circulation date (YYYY-MM-DD; Day 1 under s. 558).",
+                    "description": "Written resolution circulation date (canonical YYYY-MM-DD; Day 1 under s. 558).",
                 },
                 "articles_written_period_days": {
                     "type": "integer",
@@ -248,7 +256,7 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "passed_date": {
                     "type": "string",
-                    "description": "Date resolution was passed (YYYY-MM-DD).",
+                    "description": "Date resolution was passed (canonical YYYY-MM-DD).",
                 },
                 "post_passage_notice_date": {
                     "type": "string",
@@ -266,7 +274,7 @@ TOOLS: list[dict[str, Any]] = [
                 "is_listed_company": {
                     "type": "boolean",
                     "default": False,
-                    "description": "True if listed on a recognized stock market (exempt from SCR under s. 653C).",
+                    "description": "True if listed on a recognized stock market (excluded from applicable company under s. 653A).",
                 },
                 "shares_held": {
                     "type": "integer",
@@ -364,10 +372,19 @@ def _iso_or_none(d: dt.date | None) -> str | None:
     return d.isoformat() if d is not None else None
 
 
+def _strict_iso_date(raw: Any, field: str) -> dt.date:
+    if not isinstance(raw, str):
+        raise ValueError(f"{field} must be a canonical YYYY-MM-DD string.")
+    parsed = req_iso_date(raw, field)
+    if raw != parsed.isoformat():
+        raise ValueError(f"{field} must be a canonical YYYY-MM-DD string without surrounding whitespace.")
+    return parsed
+
+
 def _opt_date(arguments: dict[str, Any], key: str) -> dt.date | None:
     if key not in arguments or arguments[key] is None:
         return None
-    return req_iso_date(arguments.get(key), key)
+    return _strict_iso_date(arguments.get(key), key)
 
 
 def handle_hk_cap622_resolutions_scr_eval(arguments: dict[str, Any]) -> dict[str, Any]:
@@ -382,11 +399,11 @@ def handle_hk_cap622_resolutions_scr_eval(arguments: dict[str, Any]) -> dict[str
     notice_cfg = facts["meeting_notice"]
     scr_cfg = facts["scr"]
 
-    part12_comm = req_iso_date(facts["cutoffs"]["cap622_part12_commencement"], "cap622_part12_commencement")
-    scr_comm = req_iso_date(facts["cutoffs"]["cap622_scr_commencement"], "cap622_scr_commencement")
+    part12_comm = _strict_iso_date(facts["cutoffs"]["cap622_part12_commencement"], "cap622_part12_commencement")
+    scr_comm = _strict_iso_date(facts["cutoffs"]["cap622_scr_commencement"], "cap622_scr_commencement")
 
     mode = req_enum(arguments, "mode", MODES)
-    gov_date = req_iso_date(arguments.get("governing_date"), "governing_date")
+    gov_date = _strict_iso_date(arguments.get("governing_date"), "governing_date")
     if gov_date < part12_comm:
         raise ValueError(f"governing_date precedes Cap. 622 commencement ({part12_comm.isoformat()}).")
 
@@ -406,6 +423,7 @@ def handle_hk_cap622_resolutions_scr_eval(arguments: dict[str, Any]) -> dict[str
     votes_against = req_int(arguments, "votes_against", default=0, min_val=0, max_val=MAX_COUNT)
     sr_notice_specified = req_bool(arguments, "special_resolution_notice_specified", default=True)
     requires_special_notice = req_bool(arguments, "requires_special_notice", default=False)
+    sn_with_meeting_notice = req_bool(arguments, "special_notice_with_meeting_notice", default=False)
     sn_to_company_days = req_int(arguments, "special_notice_to_company_days", default=0, min_val=0, max_val=MAX_DAYS)
     sn_to_members_days = req_int(arguments, "special_notice_to_members_days", default=0, min_val=0, max_val=MAX_DAYS)
 
@@ -446,7 +464,11 @@ def handle_hk_cap622_resolutions_scr_eval(arguments: dict[str, Any]) -> dict[str
     scr_notice_type = req_enum(arguments, "scr_notice_type", SCR_NOTICE_TYPES, default="company_scr_register")
     scr_default_days_in = req_int(arguments, "scr_default_days", default=0, min_val=0, max_val=MAX_DAYS)
 
-    # Statutory constants from pinned JSON
+    # Statutory constants from pinned JSON (every parameter actively wired)
+    ord_gt_num = int(res_cfg["ordinary_s563_gt_num"])
+    ord_gt_denom = int(res_cfg["ordinary_s563_gt_denom"])
+    spec_gte_num = int(res_cfg["special_s564_gte_num"])
+    spec_gte_denom = int(res_cfg["special_s564_gte_denom"])
     sr_file_max_days = int(res_cfg["sr_s622_filing_max_days"])
     sr_fine_base = int(res_cfg["sr_s622_level3_fine_cents"])
     sr_fine_daily = int(res_cfg["sr_s622_daily_default_fine_cents"])
@@ -455,9 +477,13 @@ def handle_hk_cap622_resolutions_scr_eval(arguments: dict[str, Any]) -> dict[str
     agm_min_notice = int(notice_cfg["agm_min_notice_days"])
     gm_lim_min_notice = int(notice_cfg["gm_limited_min_notice_days"])
     gm_unl_min_notice = int(notice_cfg["gm_unlimited_min_notice_days"])
+    gm_sn_num = int(notice_cfg["gm_short_notice_votes_gte_num"])
+    gm_sn_denom = int(notice_cfg["gm_short_notice_votes_gte_denom"])
     sn_company_min = int(notice_cfg["special_notice_s578_company_min_days"])
     sn_members_min = int(notice_cfg["special_notice_s578_members_min_days"])
 
+    scr_ctrl_num = int(scr_cfg["control_gt_num"])
+    scr_ctrl_denom = int(scr_cfg["control_gt_denom"])
     scr_entry_max_days = int(scr_cfg["entry_window_max_days"])
     scr_notice_max_days = int(scr_cfg["notice_issuance_max_days"])
     scr_resp_months = int(scr_cfg["notice_response_max_months"])
@@ -467,7 +493,6 @@ def handle_hk_cap622_resolutions_scr_eval(arguments: dict[str, Any]) -> dict[str
 
     warnings: list[str] = []
 
-    # Shared output fields
     regime_applied = "cap622_part12_commenced_2014_03_03"
     required_notice_days: int | None = None
     is_short_notice: bool | None = None
@@ -521,13 +546,14 @@ def handle_hk_cap622_resolutions_scr_eval(arguments: dict[str, Any]) -> dict[str
                 and consenting_voting_rights == total_voting_rights
             )
         else:
-            maj_num = total_members > 0 and (2 * consenting_members > total_members)
-            votes_95 = total_voting_rights > 0 and (20 * consenting_voting_rights >= 19 * total_voting_rights)
+            maj_num = total_members > 0 and (ord_gt_denom * consenting_members > ord_gt_num * total_members)
+            votes_95 = total_voting_rights > 0 and (gm_sn_denom * consenting_voting_rights >= gm_sn_num * total_voting_rights)
             consent_ok = maj_num and votes_95
         n_ok = (not short) or consent_ok
         sn_ok: bool | None = None
         if requires_special_notice:
-            sn_ok = (sn_to_company_days >= sn_company_min) and (sn_to_members_days >= sn_members_min)
+            member_notice_ok = sn_with_meeting_notice or (sn_to_members_days >= sn_members_min)
+            sn_ok = (sn_to_company_days >= sn_company_min) and member_notice_ok
         return req_days, short, consent_ok, n_ok, sn_ok
 
     def _eval_sr_filing(anchor: dt.date) -> tuple[dt.date, bool | None, int, int, str | None]:
@@ -557,7 +583,7 @@ def handle_hk_cap622_resolutions_scr_eval(arguments: dict[str, Any]) -> dict[str
             )
         if requires_special_notice and special_notice_ok is False:
             warnings.append(
-                "Cap. 622 s. 578 special notice requires >=28 days to company and >=14 days to members (where separate notice)."
+                "Cap. 622 s. 578(1)-(3) special notice requires >=28 days to company and either simultaneous notice (s. 578(2)) or >=14 days notice (s. 578(3))."
             )
         all_gates_passed = bool(notice_ok) and (special_notice_ok is not False)
 
@@ -567,13 +593,13 @@ def handle_hk_cap622_resolutions_scr_eval(arguments: dict[str, Any]) -> dict[str
         )
         total_votes_cast = votes_for + votes_against
         votes_for_bps = (votes_for * 10_000) // total_votes_cast if total_votes_cast > 0 else 0
-        resolution_passed = total_votes_cast > 0 and (2 * votes_for > total_votes_cast)
+        resolution_passed = total_votes_cast > 0 and (ord_gt_denom * votes_for > ord_gt_num * total_votes_cast)
         if not resolution_passed:
             warnings.append("Cap. 622 s. 563 ordinary resolution requires strictly >50% of votes cast.")
         if is_short_notice and not short_notice_consent_ok:
             warnings.append("Cap. 622 s. 571(3) short-notice consent not met.")
         if requires_special_notice and special_notice_ok is False:
-            warnings.append("Cap. 622 s. 578 special notice requirement not met.")
+            warnings.append("Cap. 622 s. 578(1)-(3) special notice requirement not met.")
         all_gates_passed = bool(notice_ok) and (special_notice_ok is not False) and bool(resolution_passed)
 
     elif mode == "special_resolution":
@@ -582,12 +608,12 @@ def handle_hk_cap622_resolutions_scr_eval(arguments: dict[str, Any]) -> dict[str
         )
         total_votes_cast = votes_for + votes_against
         votes_for_bps = (votes_for * 10_000) // total_votes_cast if total_votes_cast > 0 else 0
-        majority_ok = total_votes_cast > 0 and (4 * votes_for >= 3 * total_votes_cast)
+        majority_ok = total_votes_cast > 0 and (spec_gte_denom * votes_for >= spec_gte_num * total_votes_cast)
         resolution_passed = majority_ok and sr_notice_specified
         sr_anchor = passed_date if passed_date is not None else gov_date
         sr_filing_deadline, sr_filing_ok, sr_overdue_days, sr_max_fine_cents, sr_warn = _eval_sr_filing(sr_anchor)
         if not sr_notice_specified:
-            warnings.append("Cap. 622 s. 564(2) notice must specify intention to propose resolution as a special resolution.")
+            warnings.append("Cap. 622 s. 564(4) notice must specify intention to propose resolution as a special resolution.")
         if not majority_ok:
             warnings.append("Cap. 622 s. 564 special resolution requires >=75% of votes cast.")
         if sr_warn is not None:
@@ -595,7 +621,7 @@ def handle_hk_cap622_resolutions_scr_eval(arguments: dict[str, Any]) -> dict[str
         if is_short_notice and not short_notice_consent_ok:
             warnings.append("Cap. 622 s. 571(3) short-notice consent not met.")
         if requires_special_notice and special_notice_ok is False:
-            warnings.append("Cap. 622 s. 578 special notice requirement not met.")
+            warnings.append("Cap. 622 s. 578(1)-(3) special notice requirement not met.")
         all_gates_passed = (
             bool(notice_ok)
             and (special_notice_ok is not False)
@@ -609,13 +635,16 @@ def handle_hk_cap622_resolutions_scr_eval(arguments: dict[str, Any]) -> dict[str
         eff_passed = passed_date if passed_date is not None else gov_date
         # s. 558(1)(b): "within 28 days beginning on the circulation date" -> Day 1 = circulation_date
         written_resolution_lapse_date = circ_date + dt.timedelta(days=articles_wr_days - 1)
+        passed_before_circ = eff_passed < circ_date
         written_resolution_within_period = circ_date <= eff_passed <= written_resolution_lapse_date
         unanimous_ok = elig_total > 0 and (elig_agreed == elig_total)
         special_notice_bar_ok = not requires_special_notice
         resolution_passed = unanimous_ok and written_resolution_within_period and special_notice_bar_ok
 
         post_passage_notice_deadline = eff_passed + dt.timedelta(days=wr_post_notice_max_days)
+        post_reversed = False
         if post_notice_date is not None:
+            post_reversed = post_notice_date < eff_passed
             post_passage_notice_ok = eff_passed <= post_notice_date <= post_passage_notice_deadline
 
         sr_warn: str | None = None
@@ -623,12 +652,16 @@ def handle_hk_cap622_resolutions_scr_eval(arguments: dict[str, Any]) -> dict[str
             sr_filing_deadline, sr_filing_ok, sr_overdue_days, sr_max_fine_cents, sr_warn = _eval_sr_filing(eff_passed)
 
         if requires_special_notice:
-            warnings.append("Cap. 622 s. 548(2) bars written resolutions where special notice is required.")
+            warnings.append("Cap. 622 s. 548(6) bars written resolutions where special notice is required.")
         if not unanimous_ok:
             warnings.append("Cap. 622 s. 556 statutory written resolution requires agreement by all eligible members.")
-        if not written_resolution_within_period:
+        if passed_before_circ:
+            warnings.append("passed_date precedes circulation_date.")
+        elif not written_resolution_within_period:
             warnings.append("Cap. 622 s. 558 written resolution lapsed outside the agreement period (Day 1 = circulation_date).")
-        if post_passage_notice_ok is False:
+        if post_reversed:
+            warnings.append("post_passage_notice_date precedes passed_date.")
+        elif post_passage_notice_ok is False:
             warnings.append("Cap. 622 s. 559 notice to members and auditor due within 15 days after passing.")
         if sr_warn is not None:
             warnings.append(sr_warn)
@@ -646,8 +679,8 @@ def handle_hk_cap622_resolutions_scr_eval(arguments: dict[str, Any]) -> dict[str
 
         shares_bps = (shares_held * 10_000) // total_shares if total_shares > 0 else 0
         voting_rights_bps = (vr_held * 10_000) // total_voting_rights if total_voting_rights > 0 else 0
-        shares_gt_25 = total_shares > 0 and (4 * shares_held > total_shares)
-        vr_gt_25 = total_voting_rights > 0 and (4 * vr_held > total_voting_rights)
+        shares_gt_25 = total_shares > 0 and (scr_ctrl_denom * shares_held > scr_ctrl_num * total_shares)
+        vr_gt_25 = total_voting_rights > 0 and (scr_ctrl_denom * vr_held > scr_ctrl_num * total_voting_rights)
         is_significant_controller = shares_gt_25 or vr_gt_25 or has_board_right or has_sig_influence
 
         if not scr_regime_active:
@@ -656,6 +689,9 @@ def handle_hk_cap622_resolutions_scr_eval(arguments: dict[str, Any]) -> dict[str
         elif is_listed:
             all_gates_passed = True
         else:
+            entry_reversed = False
+            notice_reversed = False
+            resp_reversed = False
             entry_days_late = 0
             notice_days_late = 0
             resp_days_late = 0
@@ -663,10 +699,12 @@ def handle_hk_cap622_resolutions_scr_eval(arguments: dict[str, Any]) -> dict[str
                 scr_entry_deadline = scr_trigger_date + dt.timedelta(days=scr_entry_max_days)
                 scr_notice_deadline = scr_trigger_date + dt.timedelta(days=scr_notice_max_days)
                 if scr_entry_date is not None:
+                    entry_reversed = scr_entry_date < scr_trigger_date
                     scr_entry_ok = scr_trigger_date <= scr_entry_date <= scr_entry_deadline
                     if scr_entry_date > scr_entry_deadline:
                         entry_days_late = (scr_entry_date - scr_entry_deadline).days
                 if scr_notice_date is not None:
+                    notice_reversed = scr_notice_date < scr_trigger_date
                     scr_notice_ok = scr_trigger_date <= scr_notice_date <= scr_notice_deadline
                     if scr_notice_date > scr_notice_deadline:
                         notice_days_late = (scr_notice_date - scr_notice_deadline).days
@@ -674,6 +712,7 @@ def handle_hk_cap622_resolutions_scr_eval(arguments: dict[str, Any]) -> dict[str
             if scr_notice_date is not None:
                 scr_response_deadline = _add_calendar_months_clamped(scr_notice_date, scr_resp_months)
                 if scr_response_date is not None:
+                    resp_reversed = scr_response_date < scr_notice_date
                     scr_response_ok = scr_notice_date <= scr_response_date <= scr_response_deadline
                     if scr_response_date > scr_response_deadline:
                         resp_days_late = (scr_response_date - scr_response_deadline).days
@@ -683,36 +722,49 @@ def handle_hk_cap622_resolutions_scr_eval(arguments: dict[str, Any]) -> dict[str
 
             derived_late_days = max(entry_days_late, notice_days_late)
             if scr_notice_type == "addressee_s653za":
-                breach = (scr_response_ok is False) or (scr_default_days_in > 0)
+                breach = (resp_days_late > 0) or (scr_default_days_in > 0)
                 scr_default_days_eff = 0
                 scr_max_fine_cents = scr_fine_base if breach else 0
+                all_gates_passed = (
+                    (not breach)
+                    and (not resp_reversed)
+                    and (scr_entry_ok is not False)
+                    and (scr_notice_ok is not False)
+                )
             elif scr_notice_type == "none":
                 scr_default_days_eff = 0
                 scr_max_fine_cents = 0
+                all_gates_passed = (
+                    (scr_entry_ok is not False)
+                    and (scr_notice_ok is not False)
+                    and (scr_response_ok is not False)
+                    and (scr_default_days_in == 0)
+                )
             else:
                 scr_default_days_eff = max(scr_default_days_in, derived_late_days)
-                breach = (
-                    (scr_entry_ok is False)
-                    or (scr_notice_ok is False)
-                    or (scr_default_days_eff > 0)
-                )
+                breach = scr_default_days_eff > 0
                 scr_max_fine_cents = (scr_fine_base + scr_default_days_eff * scr_fine_daily) if breach else 0
+                all_gates_passed = (
+                    (scr_entry_ok is not False)
+                    and (scr_notice_ok is not False)
+                    and (scr_response_ok is not False)
+                    and (scr_default_days_eff == 0)
+                )
 
-            if scr_entry_ok is False:
+            if entry_reversed:
+                warnings.append("scr_entry_date precedes scr_trigger_date.")
+            elif entry_days_late > 0:
                 warnings.append("Cap. 622 ss. 653J/653K SCR entry exceeds 7-day window.")
-            if scr_notice_ok is False:
+            if notice_reversed:
+                warnings.append("scr_notice_date precedes scr_trigger_date.")
+            elif notice_days_late > 0:
                 warnings.append("Cap. 622 ss. 653P/653T SCR notice issuance exceeds 7-day window.")
-            if scr_response_ok is False:
+            if resp_reversed:
+                warnings.append("scr_response_date precedes scr_notice_date.")
+            elif resp_days_late > 0:
                 warnings.append("Cap. 622 ss. 653Q/653R/653U SCR notice response exceeds 1-month window (s. 653ZA Level 4).")
             if resp_days_late > 0 and scr_notice_type == "company_scr_register":
                 warnings.append("Addressee response overdue (>1 month): separate s. 653ZA Level 4 fine applies to addressee.")
-
-            all_gates_passed = (
-                (scr_entry_ok is not False)
-                and (scr_notice_ok is not False)
-                and (scr_response_ok is not False)
-                and (scr_default_days_eff == 0)
-            )
 
     res: dict[str, Any] = {
         "ok": True,

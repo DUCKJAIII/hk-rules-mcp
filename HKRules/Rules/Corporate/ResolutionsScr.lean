@@ -2,13 +2,14 @@
   HKRules.Rules.Corporate.ResolutionsScr
   Clean-room formalization of Hong Kong Companies Ordinance (Cap. 622) Parts 9 & 12:
   - Ordinary resolutions (s. 563: strictly > 50% of votes cast)
-  - Special resolutions (s. 564: >= 75% of votes cast + notice intent; s. 622: 15-day filing + Level 3 / HK$300 daily fine)
-  - Written resolutions (ss. 548, 556, 558, 559: all eligible members, 28-day inclusive lapse,
+  - Special resolutions (s. 564: >= 75% of votes cast + s. 564(4) notice intent; s. 622: 15-day filing + Level 3 / HK$300 daily fine)
+  - Written resolutions (ss. 548(6), 556, 558, 559: all eligible members, 28-day inclusive lapse,
     15-day post-passage notice, bar on resolutions requiring special notice)
   - General meeting notice & short-notice consent (s. 571(1)-(3): 21d AGM / 14d limited GM / 7d unlimited GM,
-    100% AGM vs. majority-in-number & >= 95% voting rights GM; s. 578 special notice 28d company / 14d members)
+    100% AGM vs. majority-in-number & >= 95% voting rights GM; s. 578(1)-(3) special notice: 28d company,
+    simultaneous with meeting notice under s. 578(2) or >= 14d notice/advertisement under s. 578(3))
   - Significant Controllers Register (Part 12 Div. 2A ss. 653A-653ZC, Sch. 5A; eff. 2018-03-01):
-    listed exemption, > 25% control test, 7-day entry/notice windows, 1-month response window,
+    listed exemption (s. 653A), > 25% control test, 7-day entry/notice windows, 1-month response window,
     6-year retention floor, Level 4 HK$25,000 + HK$700/day continuing default fine ceiling.
 
   Exact integer arithmetic; pure Lean 4.36.0 formalization with zero external dependencies.
@@ -23,7 +24,7 @@ namespace HKRules.Rules.Corporate.ResolutionsScr
 
 open HKRules.Kernel.EffectiveDate
 open HKRules.Kernel.Json
-open HKRules.Rules.Cap117.StampingRollover (toDayNum fromDayNum addDays)
+open HKRules.Rules.Cap117.StampingRollover (toDayNum fromDayNum)
 open HKRules.Rules.Cap622.AgmDeadline (addCalendarMonthsClamped)
 
 def resScrRuleId : String :=
@@ -86,7 +87,7 @@ def Mode.toSlug : Mode → String
   | .scrGate => "scr_gate"
 
 def parseMode (s : String) : Option Mode :=
-  match s.trimAscii.toString with
+  match s with
   | "ordinary_resolution" => some .ordinaryResolution
   | "special_resolution" => some .specialResolution
   | "written_resolution" => some .writtenResolution
@@ -106,7 +107,7 @@ def MeetingType.toSlug : MeetingType → String
   | .gmUnlimited => "gm_unlimited"
 
 def parseMeetingType (s : String) : Option MeetingType :=
-  match s.trimAscii.toString with
+  match s with
   | "agm" => some .agm
   | "gm_limited" => some .gmLimited
   | "gm_unlimited" => some .gmUnlimited
@@ -120,7 +121,7 @@ inductive ScrNoticeType where
   deriving Repr, DecidableEq
 
 def parseScrNoticeType (s : String) : Option ScrNoticeType :=
-  match s.trimAscii.toString with
+  match s with
   | "none" => some .none
   | "company_scr_register" => some .companyRegister
   | "company_scr_investigation" => some .companyInvestigation
@@ -157,9 +158,12 @@ def shortNoticeConsentOk
     decide (0 < totalMembers ∧ 2 * consentingMembers > totalMembers ∧
       0 < totalVotes ∧ 20 * consentingVotes ≥ 19 * totalVotes)
 
-/-- Cap. 622 s. 578 special notice check (>= 28d to company, >= 14d to members). -/
-def specialNoticeCheck (toCompanyDays toMembersDays : Nat) : Bool :=
-  decide (toCompanyDays ≥ specialNoticeCompanyMinDays ∧ toMembersDays ≥ specialNoticeMembersMinDays)
+/-- Cap. 622 s. 578(1)-(3) special notice check:
+    `toCompanyDays ≥ 28`, plus either simultaneous notice with meeting notice (`s. 578(2)`)
+    or `≥ 14` days' separate notice/advertisement (`s. 578(3)`). -/
+def specialNoticeCheck (toCompanyDays toMembersDays : Nat) (withMeetingNotice : Bool := false) : Bool :=
+  decide (toCompanyDays ≥ specialNoticeCompanyMinDays ∧
+    (withMeetingNotice = true ∨ toMembersDays ≥ specialNoticeMembersMinDays))
 
 /-- Cap. 622 s. 558 inclusive written-resolution window: Day 1 = `circDay`, period `periodDays ≥ 1`. -/
 def writtenResWithinPeriod (circDay passedDay periodDays : Nat) : Bool :=
@@ -239,8 +243,11 @@ theorem sr_filing_15day_and_level3_penalty (passedDay filingDay d1 d2 : Nat) :
     omega
 
 theorem special_notice_28d_company_14d_member (toCo toMem : Nat) :
-    specialNoticeCheck toCo toMem = true ↔ (28 ≤ toCo ∧ 14 ≤ toMem) := by
-  simp [specialNoticeCheck, specialNoticeCompanyMinDays, specialNoticeMembersMinDays]
+    (specialNoticeCheck toCo toMem false = true ↔ (28 ≤ toCo ∧ 14 ≤ toMem)) ∧
+    (specialNoticeCheck toCo toMem true = true ↔ 28 ≤ toCo) := by
+  constructor
+  · simp [specialNoticeCheck, specialNoticeCompanyMinDays, specialNoticeMembersMinDays]
+  · simp [specialNoticeCheck, specialNoticeCompanyMinDays]
 
 theorem scr_25pct_strict_boundary (held total : Nat) :
     (controlGt25Pct held total = true ↔ (0 < total ∧ 4 * held > total)) ∧
@@ -254,11 +261,18 @@ theorem scr_25pct_strict_boundary (held total : Nat) :
 theorem scr_7day_and_1month_windows (anchor actual year : Nat) :
     (withinDays anchor actual scrEntryMaxDays = true ↔
       (anchor ≤ actual ∧ actual ≤ anchor + 7)) ∧
-    (addCalendarMonthsClamped { year := year, month := 1, day := 31 } 1).month = 2 := by
-  constructor
+    (addCalendarMonthsClamped { year := year, month := 1, day := 31 } 1).month = 2 ∧
+    (addCalendarMonthsClamped { year := year, month := 1, day := 31 } 1).day =
+      daysInMonth year 2 := by
+  refine ⟨?_, ?_, ?_⟩
   · simp only [withinDays, scrEntryMaxDays]
     exact ⟨fun h => of_decide_eq_true h, fun h => decide_eq_true h⟩
   · simp [addCalendarMonthsClamped]
+  · simp only [addCalendarMonthsClamped]
+    have h2 : daysInMonth year 2 ≤ 29 := by
+      simp only [daysInMonth]
+      split <;> omega
+    exact Nat.min_eq_right (Nat.le_trans h2 (by decide))
 
 theorem scr_level4_penalty_monotone (d1 d2 : Nat) :
     scrCompanyFineCents false 0 = 0 ∧
@@ -294,28 +308,31 @@ private def jOptYmd : Option YMD → String
   | none => "null"
 
 private def parseNatCli (field s : String) : Except String Nat :=
-  match s.trimAscii.toString.toNat? with
+  match s.toNat? with
   | some n => .ok n
   | none => .error s!"Invalid integer for {field}: {s}"
 
 private def parseBoolCli (field s : String) : Except String Bool :=
-  match s.trimAscii.toString with
+  match s with
   | "true" => .ok true
   | "false" => .ok false
   | _ => .error s!"Invalid boolean for {field}: {s}"
 
 private def parseIsoReq (field s : String) : Except String YMD :=
-  match parseISO s.trimAscii.toString with
-  | some d => .ok d
+  match parseISO s with
+  | some d =>
+    if d.toISO == s then .ok d
+    else .error s!"Invalid canonical ISO date for {field}: {s}"
   | none => .error s!"Invalid ISO date for {field}: {s}"
 
 private def parseIsoOpt (field s : String) : Except String (Option YMD) :=
-  let t := s.trimAscii.toString
-  if t == "-" || t == "null" || t == "" then
+  if s == "-" || s == "null" || s == "" then
     .ok none
   else
-    match parseISO t with
-    | some d => .ok (some d)
+    match parseISO s with
+    | some d =>
+      if d.toISO == s then .ok (some d)
+      else .error s!"Invalid canonical ISO date for {field}: {s}"
     | none => .error s!"Invalid optional ISO date for {field}: {s}"
 
 structure EvalInput where
@@ -332,6 +349,7 @@ structure EvalInput where
   votesAgainst : Nat
   srNoticeSpecified : Bool
   requiresSpecialNotice : Bool
+  snWithMeetingNotice : Bool
   snToCompanyDays : Nat
   snToMembersDays : Nat
   circulationDate? : Option YMD
@@ -404,7 +422,7 @@ private def evalMeetingNotice (inp : EvalInput) : Nat × Bool × Bool × Bool ×
   let nOk := (!short) || consentOk
   let snOk :=
     if inp.requiresSpecialNotice then
-      some (specialNoticeCheck inp.snToCompanyDays inp.snToMembersDays)
+      some (specialNoticeCheck inp.snToCompanyDays inp.snToMembersDays inp.snWithMeetingNotice)
     else none
   (reqDays, short, consentOk, nOk, snOk)
 
@@ -477,7 +495,7 @@ def evalResScr (inp : EvalInput) : EvalOutput :=
         ["Cap. 622 s. 571(3) short-notice consent not met (100% for AGM; majority in number and >=95% voting rights for GM)."]
        else []) ++
       (if inp.requiresSpecialNotice && snOk == some false then
-        ["Cap. 622 s. 578 special notice requires >=28 days to company and >=14 days to members (where separate notice)."]
+        ["Cap. 622 s. 578(1)-(3) special notice requires >=28 days to company and either simultaneous notice (s. 578(2)) or >=14 days notice (s. 578(3))."]
        else [])
     { base with
       requiredNoticeDays? := some reqDays
@@ -496,7 +514,7 @@ def evalResScr (inp : EvalInput) : EvalOutput :=
     let ws :=
       (if !passed then ["Cap. 622 s. 563 ordinary resolution requires strictly >50% of votes cast."] else []) ++
       (if short && !consentOk then ["Cap. 622 s. 571(3) short-notice consent not met."] else []) ++
-      (if inp.requiresSpecialNotice && snOk == some false then ["Cap. 622 s. 578 special notice requirement not met."] else [])
+      (if inp.requiresSpecialNotice && snOk == some false then ["Cap. 622 s. 578(1)-(3) special notice requirement not met."] else [])
     { base with
       requiredNoticeDays? := some reqDays
       isShortNotice? := some short
@@ -519,11 +537,11 @@ def evalResScr (inp : EvalInput) : EvalOutput :=
     let (srDeadline, srOk, srOverdue, srFine, srWarn?) := evalSrFiling anchor inp.srFilingDate?
     let ws :=
       (if !inp.srNoticeSpecified then
-        ["Cap. 622 s. 564(2) notice must specify intention to propose resolution as a special resolution."] else []) ++
+        ["Cap. 622 s. 564(4) notice must specify intention to propose resolution as a special resolution."] else []) ++
       (if !majOk then ["Cap. 622 s. 564 special resolution requires >=75% of votes cast."] else []) ++
       (match srWarn? with | some w => [w] | none => []) ++
       (if short && !consentOk then ["Cap. 622 s. 571(3) short-notice consent not met."] else []) ++
-      (if inp.requiresSpecialNotice && snOk == some false then ["Cap. 622 s. 578 special notice requirement not met."] else [])
+      (if inp.requiresSpecialNotice && snOk == some false then ["Cap. 622 s. 578(1)-(3) special notice requirement not met."] else [])
     { base with
       requiredNoticeDays? := some reqDays
       isShortNotice? := some short
@@ -546,15 +564,18 @@ def evalResScr (inp : EvalInput) : EvalOutput :=
     let circDay := toDayNum circDt
     let passDay := toDayNum effPassed
     let lapseDt := fromDayNum (circDay + (inp.articlesWrittenPeriodDays - 1))
+    let passedBeforeCirc := decide (passDay < circDay)
     let withinPeriod := writtenResWithinPeriod circDay passDay inp.articlesWrittenPeriodDays
     let unanOk := decide (inp.eligibleMembersTotal > 0 ∧ inp.eligibleMembersAgreed = inp.eligibleMembersTotal)
     let snBarOk := !inp.requiresSpecialNotice
     let passed := unanOk && withinPeriod && snBarOk
     let postDeadline := fromDayNum (passDay + wrPostNoticeMaxDays)
-    let postOk :=
+    let (postOk, postReversed) :=
       match inp.postPassageNoticeDate? with
-      | none => none
-      | some nd => some (withinDays passDay (toDayNum nd) wrPostNoticeMaxDays)
+      | none => (none, false)
+      | some nd =>
+        let nDay := toDayNum nd
+        (some (withinDays passDay nDay wrPostNoticeMaxDays), decide (nDay < passDay))
     let (srDeadline?, srOk, srOverdue, srFine, srWarn?) :=
       if inp.isSpecialResType then
         let (dl, ok, ov, fn, wn) := evalSrFiling effPassed inp.srFilingDate?
@@ -562,10 +583,14 @@ def evalResScr (inp : EvalInput) : EvalOutput :=
       else
         (none, none, 0, 0, none)
     let ws :=
-      (if inp.requiresSpecialNotice then ["Cap. 622 s. 548(2) bars written resolutions where special notice is required."] else []) ++
+      (if inp.requiresSpecialNotice then ["Cap. 622 s. 548(6) bars written resolutions where special notice is required."] else []) ++
       (if !unanOk then ["Cap. 622 s. 556 statutory written resolution requires agreement by all eligible members."] else []) ++
-      (if !withinPeriod then ["Cap. 622 s. 558 written resolution lapsed outside the agreement period (Day 1 = circulation_date)."] else []) ++
-      (if postOk == some false then ["Cap. 622 s. 559 notice to members and auditor due within 15 days after passing."] else []) ++
+      (if passedBeforeCirc then ["passed_date precedes circulation_date."]
+       else if !withinPeriod then ["Cap. 622 s. 558 written resolution lapsed outside the agreement period (Day 1 = circulation_date)."]
+       else []) ++
+      (if postReversed then ["post_passage_notice_date precedes passed_date."]
+       else if postOk == some false then ["Cap. 622 s. 559 notice to members and auditor due within 15 days after passing."]
+       else []) ++
       (match srWarn? with | some w => [w] | none => [])
     { base with
       resolutionPassed? := some passed
@@ -608,65 +633,74 @@ def evalResScr (inp : EvalInput) : EvalOutput :=
         isSignificantController? := some isSc
         allGatesPassed := true }
     else
-      let (entryDl?, entryOk, entryLate) :=
+      let (entryDl?, entryOk, entryLate, entryReversed) :=
         match inp.scrTriggerDate? with
-        | none => (none, none, 0)
+        | none => (none, none, 0, false)
         | some td =>
           let tDay := toDayNum td
           let dl := fromDayNum (tDay + scrEntryMaxDays)
           match inp.scrEntryDate? with
-          | none => (some dl, none, 0)
+          | none => (some dl, none, 0, false)
           | some ed =>
             let eDay := toDayNum ed
             let ok := withinDays tDay eDay scrEntryMaxDays
             let late := if eDay > tDay + scrEntryMaxDays then eDay - (tDay + scrEntryMaxDays) else 0
-            (some dl, some ok, late)
-      let (noticeDl?, noticeOk, noticeLate) :=
+            (some dl, some ok, late, decide (eDay < tDay))
+      let (noticeDl?, noticeOk, noticeLate, noticeReversed) :=
         match inp.scrTriggerDate? with
-        | none => (none, none, 0)
+        | none => (none, none, 0, false)
         | some td =>
           let tDay := toDayNum td
           let dl := fromDayNum (tDay + scrNoticeMaxDays)
           match inp.scrNoticeDate? with
-          | none => (some dl, none, 0)
+          | none => (some dl, none, 0, false)
           | some nd =>
             let nDay := toDayNum nd
             let ok := withinDays tDay nDay scrNoticeMaxDays
             let late := if nDay > tDay + scrNoticeMaxDays then nDay - (tDay + scrNoticeMaxDays) else 0
-            (some dl, some ok, late)
-      let (respDl?, respOk, respLate) :=
+            (some dl, some ok, late, decide (nDay < tDay))
+      let (respDl?, respOk, respLate, respReversed) :=
         match inp.scrNoticeDate? with
-        | none => (none, none, 0)
+        | none => (none, none, 0, false)
         | some nd =>
           let dl := addCalendarMonthsClamped nd scrResponseMaxMonths
           let nDay := toDayNum nd
           let dlDay := toDayNum dl
           match inp.scrResponseDate? with
-          | none => (some dl, none, 0)
+          | none => (some dl, none, 0, false)
           | some rd =>
             let rDay := toDayNum rd
             let ok := decide (nDay ≤ rDay ∧ rDay ≤ dlDay)
             let late := if rDay > dlDay then rDay - dlDay else 0
-            (some dl, some ok, late)
+            (some dl, some ok, late, decide (rDay < nDay))
       let destrDl? :=
         match inp.scrCeasedDate? with
         | none => none
         | some cd => some (addCalendarMonthsClamped cd scrRetentionMonths)
       let derivedLate := Nat.max entryLate noticeLate
-      let (effDefaultDays, maxFine) :=
+      let (effDefaultDays, maxFine, allPassed) :=
         match inp.scrNoticeType with
         | .addresseeS653za =>
-          let breach := (respOk == some false) || (inp.scrDefaultDays > 0)
-          (0, if breach then scrLevel4FineCents else 0)
-        | .none => (0, 0)
+          let breach := (respLate > 0) || (inp.scrDefaultDays > 0)
+          (0, if breach then scrLevel4FineCents else 0,
+            !breach && !respReversed && (entryOk != some false) && (noticeOk != some false))
+        | .none =>
+          (0, 0, (entryOk != some false) && (noticeOk != some false) && (respOk != some false) && (inp.scrDefaultDays == 0))
         | .companyRegister | .companyInvestigation =>
           let eff := Nat.max inp.scrDefaultDays derivedLate
-          let breach := (entryOk == some false) || (noticeOk == some false) || (eff > 0)
-          (eff, scrCompanyFineCents breach eff)
+          let breach := eff > 0
+          (eff, scrCompanyFineCents breach eff,
+            (entryOk != some false) && (noticeOk != some false) && (respOk != some false) && (eff == 0))
       let ws :=
-        (if entryOk == some false then ["Cap. 622 ss. 653J/653K SCR entry exceeds 7-day window."] else []) ++
-        (if noticeOk == some false then ["Cap. 622 ss. 653P/653T SCR notice issuance exceeds 7-day window."] else []) ++
-        (if respOk == some false then ["Cap. 622 ss. 653Q/653R/653U SCR notice response exceeds 1-month window (s. 653ZA Level 4)."] else []) ++
+        (if entryReversed then ["scr_entry_date precedes scr_trigger_date."]
+         else if entryLate > 0 then ["Cap. 622 ss. 653J/653K SCR entry exceeds 7-day window."]
+         else []) ++
+        (if noticeReversed then ["scr_notice_date precedes scr_trigger_date."]
+         else if noticeLate > 0 then ["Cap. 622 ss. 653P/653T SCR notice issuance exceeds 7-day window."]
+         else []) ++
+        (if respReversed then ["scr_response_date precedes scr_notice_date."]
+         else if respLate > 0 then ["Cap. 622 ss. 653Q/653R/653U SCR notice response exceeds 1-month window (s. 653ZA Level 4)."]
+         else []) ++
         (if respLate > 0 && inp.scrNoticeType == .companyRegister then
           ["Addressee response overdue (>1 month): separate s. 653ZA Level 4 fine applies to addressee."] else [])
       { base with
@@ -685,7 +719,7 @@ def evalResScr (inp : EvalInput) : EvalOutput :=
         scrEarliestDestructionDate? := destrDl?
         scrDefaultDays := effDefaultDays
         scrMaxFineCents := maxFine
-        allGatesPassed := (entryOk != some false) && (noticeOk != some false) && (respOk != some false) && (effDefaultDays == 0)
+        allGatesPassed := allPassed
         staleWeightWarning? := joinWarnings ws }
 
 private def renderResScrJson (r : EvalOutput) : String :=
@@ -736,7 +770,7 @@ private def renderResScrJson (r : EvalOutput) : String :=
 
 private def runResScrCli (args : List String) : IO UInt32 := do
   let arr := args.toArray
-  if h : arr.size = 36 then
+  if h : arr.size = 37 then
     let modeStr := arr[0]'(by omega)
     let govStr := arr[1]'(by omega)
     let mtStr := arr[2]'(by omega)
@@ -750,29 +784,30 @@ private def runResScrCli (args : List String) : IO UInt32 := do
     let vAgStr := arr[10]'(by omega)
     let srSpecStr := arr[11]'(by omega)
     let reqSnStr := arr[12]'(by omega)
-    let snCoStr := arr[13]'(by omega)
-    let snMemStr := arr[14]'(by omega)
-    let circStr := arr[15]'(by omega)
-    let artWrStr := arr[16]'(by omega)
-    let eligTotStr := arr[17]'(by omega)
-    let eligAgrStr := arr[18]'(by omega)
-    let passStr := arr[19]'(by omega)
-    let postNotStr := arr[20]'(by omega)
-    let isSrStr := arr[21]'(by omega)
-    let srFileStr := arr[22]'(by omega)
-    let listedStr := arr[23]'(by omega)
-    let shHeldStr := arr[24]'(by omega)
-    let totShStr := arr[25]'(by omega)
-    let vrHeldStr := arr[26]'(by omega)
-    let boardStr := arr[27]'(by omega)
-    let sigInfStr := arr[28]'(by omega)
-    let trigStr := arr[29]'(by omega)
-    let entryStr := arr[30]'(by omega)
-    let scrNotStr := arr[31]'(by omega)
-    let scrRespStr := arr[32]'(by omega)
-    let ceasedStr := arr[33]'(by omega)
-    let scrNtStr := arr[34]'(by omega)
-    let scrDefStr := arr[35]'(by omega)
+    let snWithMtStr := arr[13]'(by omega)
+    let snCoStr := arr[14]'(by omega)
+    let snMemStr := arr[15]'(by omega)
+    let circStr := arr[16]'(by omega)
+    let artWrStr := arr[17]'(by omega)
+    let eligTotStr := arr[18]'(by omega)
+    let eligAgrStr := arr[19]'(by omega)
+    let passStr := arr[20]'(by omega)
+    let postNotStr := arr[21]'(by omega)
+    let isSrStr := arr[22]'(by omega)
+    let srFileStr := arr[23]'(by omega)
+    let listedStr := arr[24]'(by omega)
+    let shHeldStr := arr[25]'(by omega)
+    let totShStr := arr[26]'(by omega)
+    let vrHeldStr := arr[27]'(by omega)
+    let boardStr := arr[28]'(by omega)
+    let sigInfStr := arr[29]'(by omega)
+    let trigStr := arr[30]'(by omega)
+    let entryStr := arr[31]'(by omega)
+    let scrNotStr := arr[32]'(by omega)
+    let scrRespStr := arr[33]'(by omega)
+    let ceasedStr := arr[34]'(by omega)
+    let scrNtStr := arr[35]'(by omega)
+    let scrDefStr := arr[36]'(by omega)
     let res : Except String String := do
       let mode ← match parseMode modeStr with
         | some m => .ok m
@@ -797,6 +832,7 @@ private def runResScrCli (args : List String) : IO UInt32 := do
       if vFor > maxCountBound || vAg > maxCountBound then .error "votes out of range"
       let srSpec ← parseBoolCli "special_resolution_notice_specified" srSpecStr
       let reqSn ← parseBoolCli "requires_special_notice" reqSnStr
+      let snWithMt ← parseBoolCli "special_notice_with_meeting_notice" snWithMtStr
       let snCo ← parseNatCli "special_notice_to_company_days" snCoStr
       let snMem ← parseNatCli "special_notice_to_members_days" snMemStr
       if snCo > maxDaysBound || snMem > maxDaysBound then .error "special notice days out of range"
@@ -844,6 +880,7 @@ private def runResScrCli (args : List String) : IO UInt32 := do
         votesAgainst := vAg
         srNoticeSpecified := srSpec
         requiresSpecialNotice := reqSn
+        snWithMeetingNotice := snWithMt
         snToCompanyDays := snCo
         snToMembersDays := snMem
         circulationDate? := circDt?
@@ -876,7 +913,7 @@ private def runResScrCli (args : List String) : IO UInt32 := do
       IO.println (jObj [("ok", jBool false), ("error", jStr err)])
       return 1
   else
-    IO.eprintln "Usage: hk-rules cap622-res-scr <36 positional args>"
+    IO.eprintln "Usage: hk-rules cap622-res-scr <37 positional args>"
     return 1
 
 /-- Drop-in CLI command table auto-registered by `HKRulesRegistry`. -/

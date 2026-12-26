@@ -52,7 +52,7 @@ def test_ordinary_and_special_majority_boundary_sweeps() -> None:
         )
         assert res["resolution_passed"] is exp_pass
 
-    # Special resolution: >= 75% + s. 564(2) notice intent
+    # Special resolution: >= 75% + s. 564(4) notice intent
     for vf, va, spec, exp_pass in (
         (7499, 2501, True, False),
         (7500, 2500, True, True),
@@ -140,8 +140,8 @@ def test_notice_short_notice_and_special_notice_sweeps() -> None:
         )
         assert r["short_notice_consent_ok"] is exp
 
-    # s. 578 special notice: 28d company / 14d members
-    for co_d, mem_d, exp in ((27, 14, False), (28, 13, False), (28, 14, True), (29, 15, True)):
+    # s. 578(1)-(3) special notice: 28d company + simultaneous (s. 578(2)) or >=14d separate (s. 578(3))
+    for co_d, mem_d, exp in ((27, 14, False), (28, 0, False), (28, 13, False), (28, 14, True), (29, 15, True)):
         r = _run(
             {
                 "mode": "meeting_notice",
@@ -149,11 +149,28 @@ def test_notice_short_notice_and_special_notice_sweeps() -> None:
                 "meeting_type": "gm_limited",
                 "notice_days_given": 14,
                 "requires_special_notice": True,
+                "special_notice_with_meeting_notice": False,
                 "special_notice_to_company_days": co_d,
                 "special_notice_to_members_days": mem_d,
             }
         )
         assert r["special_notice_ok"] is exp
+
+    for co_d, exp in ((27, False), (28, True)):
+        r_sim = _run(
+            {
+                "mode": "meeting_notice",
+                "governing_date": "2026-05-01",
+                "meeting_type": "gm_unlimited",
+                "notice_days_given": 7,
+                "requires_special_notice": True,
+                "special_notice_with_meeting_notice": True,
+                "special_notice_to_company_days": co_d,
+                "special_notice_to_members_days": 0,
+            }
+        )
+        assert r_sim["special_notice_ok"] is exp
+        assert r_sim["all_gates_passed"] is exp
 
 
 def test_written_resolution_and_s622_filing_sweeps() -> None:
@@ -265,6 +282,67 @@ def test_scr_commencement_exemption_25pct_and_windows() -> None:
     assert r_addr["scr_response_ok"] is False
     assert r_addr["scr_default_days"] == 0
     assert r_addr["scr_max_fine_cents"] == 2_500_000
+    assert r_addr["all_gates_passed"] is False
+
+    # Addressee s. 653ZA explicit default_days > 0 must fail all_gates_passed and report HK$25,000 Level 4
+    r_addr_def = _run(
+        {
+            "mode": "scr_gate",
+            "governing_date": "2026-04-01",
+            "scr_notice_type": "addressee_s653za",
+            "scr_default_days": 5,
+        }
+    )
+    assert r_addr_def["all_gates_passed"] is False
+    assert r_addr_def["scr_default_days"] == 0
+    assert r_addr_def["scr_max_fine_cents"] == 2_500_000
+
+    # Addressee s. 653ZA compliant -> all_gates_passed True, fine 0
+    r_addr_ok = _run(
+        {
+            "mode": "scr_gate",
+            "governing_date": "2026-02-28",
+            "scr_notice_date": "2026-01-31",
+            "scr_response_date": "2026-02-28",
+            "scr_notice_type": "addressee_s653za",
+        }
+    )
+    assert r_addr_ok["all_gates_passed"] is True
+    assert r_addr_ok["scr_max_fine_cents"] == 0
+
+    # Reversed SCR dates emit explicit chronology warnings without bogus overdue fines
+    r_rev = _run(
+        {
+            "mode": "scr_gate",
+            "governing_date": "2026-03-10",
+            "scr_trigger_date": "2026-03-10",
+            "scr_entry_date": "2026-03-09",
+            "scr_notice_date": "2026-03-08",
+            "scr_response_date": "2026-03-07",
+        }
+    )
+    assert r_rev["all_gates_passed"] is False
+    assert r_rev["scr_default_days"] == 0
+    assert r_rev["scr_max_fine_cents"] == 0
+    assert "scr_entry_date precedes scr_trigger_date." in r_rev["stale_weight_warning"]
+    assert "scr_notice_date precedes scr_trigger_date." in r_rev["stale_weight_warning"]
+    assert "scr_response_date precedes scr_notice_date." in r_rev["stale_weight_warning"]
+
+    # Reversed written resolution dates emit explicit chronology warnings
+    r_wr_rev = _run(
+        {
+            "mode": "written_resolution",
+            "governing_date": "2026-06-10",
+            "circulation_date": "2026-06-10",
+            "passed_date": "2026-06-09",
+            "post_passage_notice_date": "2026-06-08",
+            "eligible_members_total": 2,
+            "eligible_members_agreed": 2,
+        }
+    )
+    assert r_wr_rev["all_gates_passed"] is False
+    assert "passed_date precedes circulation_date." in r_wr_rev["stale_weight_warning"]
+    assert "post_passage_notice_date precedes passed_date." in r_wr_rev["stale_weight_warning"]
 
     # Leap-year month-end clamping: 2024-01-31 + 1m = 2024-02-29
     r_leap = _run(
@@ -300,6 +378,10 @@ def test_http_422_bad_inputs() -> None:
                 "total_shares": 100,
             },
             {"mode": "scr_gate", "governing_date": "2026-04-01", "unknown_field": 1},
+            {"mode": "scr_gate", "governing_date": " 2026-04-01"},
+            {"mode": "scr_gate", "governing_date": "2026-04-01 "},
+            {"mode": "scr_gate", "governing_date": "2026-4-1"},
+            {"mode": "written_resolution", "governing_date": "2026-04-01", "circulation_date": " 2026-03-20"},
         ]
         for payload in bad_payloads:
             resp = client.post("/v1/eval/hk_cap622_resolutions_scr_eval", json=payload)
