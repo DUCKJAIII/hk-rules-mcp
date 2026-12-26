@@ -24,15 +24,11 @@ STATUTORY_CUTOFFS = {
     "fund_redomiciliation_commencement": "2021-11-01",
 }
 
-LPF_COMMENCEMENT_DATE = dt.date(2020, 8, 31)
-OFC_COMMENCEMENT_DATE = dt.date(2018, 7, 30)
-REDOMICILIATION_COMMENCEMENT_DATE = dt.date(2021, 11, 1)
-
 VEHICLE_TYPES = ("lpf", "ofc")
 LEAN_THEOREMS = [
     "HKRules.Rules.Funds.LpfOfcGates.lpf_no_separate_legal_personality_and_ofc_has_personality",
     "HKRules.Rules.Funds.LpfOfcGates.lpf_requires_gp_and_lp_at_least_two_partners",
-    "HKRules.Rules.Funds.LpfOfcGates.lpf_all_core_roles_and_7yr_retention_required",
+    "HKRules.Rules.Funds.LpfOfcGates.lpf_all_core_roles_and_6yr_retention_required",
     "HKRules.Rules.Funds.LpfOfcGates.lpf_filing_deadlines_exact_15_42_15",
     "HKRules.Rules.Funds.LpfOfcGates.ofc_requires_two_individual_one_independent_no_corporate",
     "HKRules.Rules.Funds.LpfOfcGates.ofc_requires_type9_and_independent_qualified_custodian",
@@ -48,13 +44,18 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Deterministic Hong Kong Cap. 637 Limited Partnership Fund (LPF, commenced 2020-08-31) "
             "and Cap. 571 Part IVA / Cap. 571AQ Open-ended Fund Company (OFC, commenced 2018-07-30; "
-            "inward re-domiciliation 2021-11-01) structural governance and filing-deadline evaluator. "
-            "Checks LPF >=2 partners (1 GP + 1 LP), no separate legal personality, HK registered office, "
-            "investment manager, AML responsible person, HK auditor, 7-year record retention, 15d LPF4A/4B "
-            "change notice, 42d LPF5 annual return, and 15d LPF8 dissolution notice; checks OFC separate "
-            "legal personality, >=2 individual directors (>=1 independent, no corporate director), SFC Type 9 "
-            "manager, independent qualified custodian, 4m audited annual report, and 2m interim report; "
-            "checks 2021-11-01 re-domiciliation commencement and 60d foreign deregistration clock."
+            "inward re-domiciliation 2021-11-01 under Cap. 637 s.82E and Cap. 571 s.112ZJB) evaluator. "
+            "Checks LPF >=2 partners (1 GP + 1 LP, s.7), no separate legal personality (s.15), HK "
+            "registered office (s.18), investment manager (s.20), AML responsible person (s.33), HK "
+            "auditor (s.21), 6-year post-dissolution retention of s.29(1) records under s.72 (advisory "
+            "only: Cap. 112 s.51C 7y tax & Cap. 615 5y AML), 15d LPF4A/4B change notice (ss.25/31), "
+            "42d LPF5 annual return (s.24), and 15d LPF8 dissolution notice (ss.70-71; 15d notice under "
+            "s.70(6)). Checks OFC separate legal personality / SFC one-stop incorporation (s.112C), >=2 "
+            "individual directors (s.112U; min age 18 s.112W; corporate director prohibited s.112V), SFC "
+            "Type 9 manager (s.112Z), qualified custodian (s.112ZA), plus non-statutory SFC OFC Code "
+            "gates (independent director, independent custodian, 4m annual report, 2m interim report "
+            "optional for private OFCs). Checks 2021-11-01 re-domiciliation cutoff and required 60d "
+            "foreign deregistration clock."
         ),
         "inputSchema": {
             "type": "object",
@@ -66,16 +67,16 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "assessment_date": {
                     "type": "string",
-                    "description": "Assessment date in YYYY-MM-DD format (>= 2020-08-31 for LPF, >= 2018-07-30 for OFC).",
+                    "description": "Exact YYYY-MM-DD date with no whitespace (>= 2020-08-31 for LPF, >= 2018-07-30 for OFC).",
                 },
                 "is_redomiciliation": {
                     "type": "boolean",
-                    "description": "True if inward re-domiciliation of a non-HK fund (effective 2021-11-01; default False).",
+                    "description": "True if inward re-domiciliation of a non-HK fund (effective 2021-11-01; requires foreign_deregistration_days_after_reg).",
                 },
                 "foreign_deregistration_days_after_reg": {
                     "type": "integer",
                     "minimum": 0,
-                    "description": "Calendar days from HK registration to foreign deregistration (<= 60 required when supplied).",
+                    "description": "Calendar days from HK registration to foreign deregistration (required and <= 60 when is_redomiciliation=True).",
                 },
                 "general_partner_count": {
                     "type": "integer",
@@ -89,24 +90,24 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "has_hk_registered_office": {
                     "type": "boolean",
-                    "description": "LPF maintains a Hong Kong registered office (default False).",
+                    "description": "LPF maintains a Hong Kong registered office under Cap. 637 s.18 (default False).",
                 },
                 "has_investment_manager": {
                     "type": "boolean",
-                    "description": "LPF has appointed an eligible investment manager (default False).",
+                    "description": "LPF has appointed an eligible investment manager under Cap. 637 s.20 (default False).",
                 },
                 "has_aml_responsible_person": {
                     "type": "boolean",
-                    "description": "LPF has appointed an AML/CFT responsible person (default False).",
+                    "description": "LPF has appointed an AML/CFT responsible person under Cap. 637 s.33 (default False).",
                 },
                 "has_hk_auditor": {
                     "type": "boolean",
-                    "description": "LPF has appointed an independent Hong Kong practising CPA auditor (default False).",
+                    "description": "LPF has appointed an independent HK practising CPA auditor under Cap. 637 s.21 (default False).",
                 },
                 "record_retention_years": {
                     "type": "integer",
                     "minimum": 0,
-                    "description": "LPF statutory record-retention period in years (>= 7 required under s.29; default 0).",
+                    "description": "LPF post-dissolution record-retention period in years (>= 6 required under Cap. 637 s.72; default 0).",
                 },
                 "change_notice_days": {
                     "type": "integer",
@@ -121,47 +122,47 @@ TOOLS: list[dict[str, Any]] = [
                 "dissolution_notice_days": {
                     "type": "integer",
                     "minimum": 0,
-                    "description": "LPF Form LPF8 dissolution notice lag in calendar days (<= 15 when supplied).",
+                    "description": "LPF Form LPF8 dissolution notice lag in calendar days (<= 15 under s.70(6) when supplied).",
                 },
                 "individual_director_count": {
                     "type": "integer",
                     "minimum": 0,
-                    "description": "OFC natural-person director count (>= 2 required; default 0).",
+                    "description": "OFC natural-person director count (>= 2 required under s.112U; default 0).",
                 },
                 "independent_director_count": {
                     "type": "integer",
                     "minimum": 0,
-                    "description": "OFC independent individual director count (>= 1 and <= individual_director_count; default 0).",
+                    "description": "OFC director independent of the custodian under SFC OFC Code (>= 1 and <= individual_director_count; default 0).",
                 },
                 "has_corporate_director": {
                     "type": "boolean",
-                    "description": "True if OFC has a corporate director (prohibited; default False).",
+                    "description": "True if OFC has a body corporate director (prohibited under Cap. 571 s.112V; default False).",
                 },
                 "has_sfc_type9_manager": {
                     "type": "boolean",
-                    "description": "OFC has appointed an SFC Type 9 licensed/registered investment manager (default False).",
+                    "description": "OFC has appointed an SFC Type 9 licensed/registered investment manager under s.112Z (default False).",
                 },
                 "has_qualified_custodian": {
                     "type": "boolean",
-                    "description": "OFC scheme property is entrusted to an eligible custodian (default False).",
+                    "description": "OFC scheme property is entrusted to an eligible custodian under s.112ZA (default False).",
                 },
                 "custodian_independent_from_manager": {
                     "type": "boolean",
-                    "description": "OFC custodian is independent from the investment manager (default False).",
+                    "description": "OFC custodian is functionally independent from the investment manager under SFC OFC Code (default False).",
                 },
                 "is_public_ofc": {
                     "type": "boolean",
-                    "description": "True if OFC is SFC-authorized for public offering (default False).",
+                    "description": "True if OFC is SFC-authorized for public offering (interim report optional for private OFCs; default False).",
                 },
                 "annual_report_months": {
                     "type": "integer",
                     "minimum": 0,
-                    "description": "Months after financial year end to publish audited OFC annual report (<= 4 when supplied).",
+                    "description": "Months after financial year end to publish audited OFC annual report under SFC OFC Code (<= 4 when supplied).",
                 },
                 "interim_report_months": {
                     "type": "integer",
                     "minimum": 0,
-                    "description": "Months after half-year end to publish OFC interim report (<= 2 when supplied).",
+                    "description": "Months after half-year end to publish OFC interim report under SFC OFC Code (<= 2 when supplied; optional for private OFCs).",
                 },
             },
             "required": ["vehicle_type", "assessment_date"],
@@ -205,10 +206,19 @@ def eval_cap637_lpf_ofc(
     if vehicle_type not in VEHICLE_TYPES:
         raise ValueError(f"Unsupported vehicle_type: {vehicle_type!r}")
 
-    if vehicle_type == "lpf" and assessment_date < LPF_COMMENCEMENT_DATE:
-        raise ValueError("assessment_date must be >= 2020-08-31 (Cap. 637 LPF commencement).")
-    if vehicle_type == "ofc" and assessment_date < OFC_COMMENCEMENT_DATE:
-        raise ValueError("assessment_date must be >= 2018-07-30 (Cap. 571 Pt. IVA OFC commencement).")
+    facts = load_fact_json(FACT_FILE)
+    lpf_commencement = dt.date.fromisoformat(str(facts["lpf_commencement_date"]))
+    ofc_commencement = dt.date.fromisoformat(str(facts["ofc_commencement_date"]))
+    redom_commencement = dt.date.fromisoformat(str(facts["redomiciliation_commencement_date"]))
+
+    if vehicle_type == "lpf" and assessment_date < lpf_commencement:
+        raise ValueError(
+            f"assessment_date must be >= {lpf_commencement.isoformat()} (Cap. 637 LPF commencement)."
+        )
+    if vehicle_type == "ofc" and assessment_date < ofc_commencement:
+        raise ValueError(
+            f"assessment_date must be >= {ofc_commencement.isoformat()} (Cap. 571 Pt. IVA OFC commencement)."
+        )
 
     for field_name, val in (
         ("general_partner_count", general_partner_count),
@@ -234,7 +244,6 @@ def eval_cap637_lpf_ofc(
     if independent_director_count > individual_director_count:
         raise ValueError("independent_director_count cannot exceed individual_director_count.")
 
-    facts = load_fact_json(FACT_FILE)
     redom_dereg_max = int(facts["redomiciliation_deregistration_days"])
     lpf_min_gp = int(facts["lpf_min_general_partners"])
     lpf_min_lp = int(facts["lpf_min_limited_partners"])
@@ -245,18 +254,18 @@ def eval_cap637_lpf_ofc(
     lpf_retention_min = int(facts["lpf_record_retention_years"])
     ofc_min_dir = int(facts["ofc_min_individual_directors"])
     ofc_min_indep = int(facts["ofc_min_independent_directors"])
+    ofc_corp_dir_allowed = bool(facts["ofc_corporate_director_allowed"])
     ofc_annual_max_m = int(facts["ofc_annual_report_months"])
     ofc_interim_max_m = int(facts["ofc_interim_report_months"])
 
-    redomiciliation_regime_active = assessment_date >= REDOMICILIATION_COMMENCEMENT_DATE
+    redomiciliation_regime_active = assessment_date >= redom_commencement
     redomiciliation_deficiencies: list[str] = []
     if is_redomiciliation:
         if not redomiciliation_regime_active:
             redomiciliation_deficiencies.append("redomiciliation_before_2021_11_01")
-        if (
-            foreign_deregistration_days_after_reg is not None
-            and foreign_deregistration_days_after_reg > redom_dereg_max
-        ):
+        if foreign_deregistration_days_after_reg is None:
+            redomiciliation_deficiencies.append("redomiciliation_deregistration_days_missing")
+        elif foreign_deregistration_days_after_reg > redom_dereg_max:
             redomiciliation_deficiencies.append("redomiciliation_deregistration_late")
     redomiciliation_ok = len(redomiciliation_deficiencies) == 0
 
@@ -265,7 +274,7 @@ def eval_cap637_lpf_ofc(
 
     if vehicle_type == "lpf":
         separate_legal_personality = bool(facts["lpf_separate_legal_personality"])
-        regime_commencement_date = LPF_COMMENCEMENT_DATE.isoformat()
+        regime_commencement_date = lpf_commencement.isoformat()
         total_partner_count = general_partner_count + limited_partner_count
         primary_form_refs = list(facts["lpf_primary_form_refs"])
         applicable_change_notice_days: int | None = lpf_change_max
@@ -274,6 +283,7 @@ def eval_cap637_lpf_ofc(
         applicable_record_retention_years: int | None = lpf_retention_min
         applicable_annual_report_months: int | None = None
         applicable_interim_report_months: int | None = None
+        authority_note = str(facts["lpf_retention_advisory"])
 
         if general_partner_count < lpf_min_gp:
             structure_deficiencies.append("lpf_missing_general_partner")
@@ -290,7 +300,7 @@ def eval_cap637_lpf_ofc(
         if not has_hk_auditor:
             structure_deficiencies.append("lpf_missing_hk_auditor")
         if record_retention_years < lpf_retention_min:
-            structure_deficiencies.append("lpf_record_retention_below_7y")
+            structure_deficiencies.append("lpf_record_retention_below_6y")
 
         if change_notice_days is not None and change_notice_days > lpf_change_max:
             filing_deficiencies.append("lpf_change_notice_late")
@@ -300,7 +310,7 @@ def eval_cap637_lpf_ofc(
             filing_deficiencies.append("lpf_dissolution_notice_late")
     else:
         separate_legal_personality = bool(facts["ofc_separate_legal_personality"])
-        regime_commencement_date = OFC_COMMENCEMENT_DATE.isoformat()
+        regime_commencement_date = ofc_commencement.isoformat()
         total_partner_count = 0
         primary_form_refs = list(facts["ofc_primary_form_refs"])
         applicable_change_notice_days = None
@@ -309,12 +319,13 @@ def eval_cap637_lpf_ofc(
         applicable_record_retention_years = None
         applicable_annual_report_months = ofc_annual_max_m
         applicable_interim_report_months = ofc_interim_max_m
+        authority_note = str(facts["ofc_code_authority_note"])
 
         if individual_director_count < ofc_min_dir:
             structure_deficiencies.append("ofc_below_min_two_directors")
         if independent_director_count < ofc_min_indep:
             structure_deficiencies.append("ofc_missing_independent_director")
-        if has_corporate_director:
+        if has_corporate_director and not ofc_corp_dir_allowed:
             structure_deficiencies.append("ofc_corporate_director_prohibited")
         if not has_sfc_type9_manager:
             structure_deficiencies.append("ofc_missing_sfc_type9_manager")
@@ -358,6 +369,7 @@ def eval_cap637_lpf_ofc(
         "redomiciliation_ok": redomiciliation_ok,
         "all_gates_passed": all_gates_passed,
         "primary_form_refs": primary_form_refs,
+        "authority_note": authority_note,
         "deficiencies": deficiencies,
         "fact_provenance": [fact_pin_for(FACT_FILE)],
     }
@@ -365,7 +377,13 @@ def eval_cap637_lpf_ofc(
 
 def handle_hk_cap637_lpf_ofc_eval(arguments: dict[str, Any]) -> dict[str, Any]:
     vehicle_type = req_enum(arguments, "vehicle_type", VEHICLE_TYPES)
-    assessment_date = req_iso_date(arguments.get("assessment_date"), "assessment_date")
+    raw_assessment_date = arguments.get("assessment_date")
+    if isinstance(raw_assessment_date, str) and (
+        raw_assessment_date != raw_assessment_date.strip()
+        or any(ch.isspace() for ch in raw_assessment_date)
+    ):
+        raise ValueError("assessment_date must not contain whitespace.")
+    assessment_date = req_iso_date(raw_assessment_date, "assessment_date")
     is_redomiciliation = req_bool(arguments, "is_redomiciliation", default=False)
     foreign_deregistration_days_after_reg = _req_opt_int(
         arguments, "foreign_deregistration_days_after_reg", min_val=0

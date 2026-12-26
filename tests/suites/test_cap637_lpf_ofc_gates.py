@@ -23,7 +23,7 @@ def _valid_lpf_base(**overrides: object) -> dict[str, object]:
         "has_investment_manager": True,
         "has_aml_responsible_person": True,
         "has_hk_auditor": True,
-        "record_retention_years": 7,
+        "record_retention_years": 6,
     }
     base.update(overrides)
     return base
@@ -87,11 +87,14 @@ def test_cap637_lpf_boundary_sweeps() -> None:
         assert r["all_gates_passed"] is ok
         assert ("lpf_missing_limited_partner" in r["deficiencies"]) is (not ok)
 
-    # Record retention years: 6 / 7 / 8
-    for years, ok in ((6, False), (7, True), (8, True)):
+    # Cap. 637 s.72 post-dissolution record retention years: 5 / 6 / 7
+    for years, ok in ((5, False), (6, True), (7, True)):
         r = execute_tool("hk_cap637_lpf_ofc_eval", _valid_lpf_base(record_retention_years=years))
         assert r["all_gates_passed"] is ok
-        assert ("lpf_record_retention_below_7y" in r["deficiencies"]) is (not ok)
+        assert ("lpf_record_retention_below_6y" in r["deficiencies"]) is (not ok)
+        assert "Cap. 637 s.72" in r["authority_note"]
+        assert "Cap. 112 s.51C" in r["authority_note"]
+        assert "Cap. 615" in r["authority_note"]
 
     # Filing lag sweeps: threshold - 1 / threshold / threshold + 1
     for days, ok in ((14, True), (15, True), (16, False)):
@@ -104,7 +107,16 @@ def test_cap637_lpf_boundary_sweeps() -> None:
         r_ann = execute_tool("hk_cap637_lpf_ofc_eval", _valid_lpf_base(annual_return_days=days))
         assert r_ann["filing_deadlines_ok"] is ok
 
-    # Re-domiciliation date & 60-day deregistration sweeps
+    # Re-domiciliation date & 60-day deregistration sweeps (including missing days)
+    r_missing = execute_tool(
+        "hk_cap637_lpf_ofc_eval",
+        _valid_lpf_base(assessment_date="2021-11-01", is_redomiciliation=True),
+    )
+    assert r_missing["redomiciliation_regime_active"] is True
+    assert r_missing["redomiciliation_ok"] is False
+    assert r_missing["all_gates_passed"] is False
+    assert "redomiciliation_deregistration_days_missing" in r_missing["deficiencies"]
+
     for dt_str, dereg_days, active, ok in (
         ("2021-10-31", 60, False, False),
         ("2021-11-01", 59, True, True),
@@ -130,6 +142,8 @@ def test_cap571_ofc_boundary_sweeps() -> None:
         r = execute_tool("hk_cap637_lpf_ofc_eval", _valid_ofc_base(individual_director_count=dirs))
         assert r["all_gates_passed"] is ok
         assert ("ofc_below_min_two_directors" in r["deficiencies"]) is (not ok)
+        assert "SFC OFC Code" in r["authority_note"]
+        assert "OFCNC1" in r["primary_form_refs"]
 
     # Independent directors: 0 / 1 / 2 (with individual=2)
     for indep, ok in ((0, False), (1, True), (2, True)):
@@ -137,7 +151,7 @@ def test_cap571_ofc_boundary_sweeps() -> None:
         assert r["all_gates_passed"] is ok
         assert ("ofc_missing_independent_director" in r["deficiencies"]) is (not ok)
 
-    # Corporate director prohibited
+    # Corporate director prohibited (Cap. 571 s.112V)
     r_corp = execute_tool("hk_cap637_lpf_ofc_eval", _valid_ofc_base(has_corporate_director=True))
     assert r_corp["all_gates_passed"] is False
     assert "ofc_corporate_director_prohibited" in r_corp["deficiencies"]
@@ -173,8 +187,15 @@ def test_cap637_lpf_ofc_rest_422_validation() -> None:
             _valid_lpf_base(assessment_date="2020-08-30"),
             # Pre-commencement OFC (day before 2018-07-30)
             _valid_ofc_base(assessment_date="2018-07-29"),
-            # Invalid vehicle_type
+            # Invalid vehicle_type & whitespace-padded enum
             {"vehicle_type": "spv", "assessment_date": "2026-06-01"},
+            _valid_lpf_base(vehicle_type=" lpf"),
+            _valid_lpf_base(vehicle_type="lpf "),
+            # Whitespace-padded dates (ASCII and Unicode NBSP)
+            _valid_lpf_base(assessment_date=" 2026-06-01"),
+            _valid_lpf_base(assessment_date="2026-06-01 "),
+            _valid_lpf_base(assessment_date="\u00a02026-06-01"),
+            _valid_lpf_base(assessment_date="2026-06-01\t"),
             # Independent directors > individual directors
             _valid_ofc_base(individual_director_count=2, independent_director_count=3),
             # Negative integer

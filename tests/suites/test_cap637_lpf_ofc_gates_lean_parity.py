@@ -41,6 +41,7 @@ PARITY_FIELDS: tuple[str, ...] = (
     "redomiciliation_ok",
     "all_gates_passed",
     "primary_form_refs",
+    "authority_note",
     "deficiencies",
 )
 
@@ -132,13 +133,13 @@ def test_cap637_lpf_ofc_lean_parity_all_vectors(lean_bin: Path) -> None:
 
 def test_cap637_lpf_ofc_lean_parity_boundary_sweeps(lean_bin: Path) -> None:
     cases: list[dict[str, Any]] = [
-        # LPF partner & retention cliffs
+        # LPF partner & s.72 6y retention cliffs
         {
             "vehicle_type": "lpf",
             "assessment_date": "2020-08-31",
             "general_partner_count": 0,
             "limited_partner_count": 0,
-            "record_retention_years": 6,
+            "record_retention_years": 5,
         },
         {
             "vehicle_type": "lpf",
@@ -151,7 +152,7 @@ def test_cap637_lpf_ofc_lean_parity_boundary_sweeps(lean_bin: Path) -> None:
             "has_investment_manager": True,
             "has_aml_responsible_person": True,
             "has_hk_auditor": True,
-            "record_retention_years": 7,
+            "record_retention_years": 6,
             "change_notice_days": 15,
             "annual_return_days": 42,
             "dissolution_notice_days": 15,
@@ -171,6 +172,18 @@ def test_cap637_lpf_ofc_lean_parity_boundary_sweeps(lean_bin: Path) -> None:
             "change_notice_days": 16,
             "annual_return_days": 43,
             "dissolution_notice_days": 16,
+        },
+        {
+            "vehicle_type": "lpf",
+            "assessment_date": "2026-01-01",
+            "is_redomiciliation": True,
+            "general_partner_count": 1,
+            "limited_partner_count": 1,
+            "has_hk_registered_office": True,
+            "has_investment_manager": True,
+            "has_aml_responsible_person": True,
+            "has_hk_auditor": True,
+            "record_retention_years": 6,
         },
         # OFC director, corporate ban, report & re-domiciliation cliffs
         {
@@ -210,8 +223,15 @@ def test_cap637_lpf_ofc_lean_parity_boundary_sweeps(lean_bin: Path) -> None:
             )
 
 
-def test_cap637_lpf_ofc_lean_rejects_invalid_inputs(lean_bin: Path) -> None:
-    bad_cases = [
+def test_cap637_lpf_ofc_lean_rejects_invalid_and_whitespace_inputs(lean_bin: Path) -> None:
+    base_args = _to_cli_args({"vehicle_type": "lpf", "assessment_date": "2026-06-01"})
+
+    def _mut(idx: int, val: str) -> list[str]:
+        out = list(base_args)
+        out[idx] = val
+        return out
+
+    bad_json_cases = [
         _to_cli_args({"vehicle_type": "lpf", "assessment_date": "2020-08-30"}),
         _to_cli_args({"vehicle_type": "ofc", "assessment_date": "2018-07-29"}),
         _to_cli_args(
@@ -222,8 +242,19 @@ def test_cap637_lpf_ofc_lean_rejects_invalid_inputs(lean_bin: Path) -> None:
                 "independent_director_count": 2,
             }
         ),
+        # Whitespace-padded tokens rejected strictly without trimming
+        _mut(1, " lpf"),
+        _mut(1, "lpf "),
+        _mut(1, "\tlpf"),
+        _mut(2, " 2026-06-01"),
+        _mut(2, "2026-06-01 "),
+        _mut(2, "\u00a02026-06-01"),
+        _mut(3, "false "),
+        _mut(4, " -"),
+        _mut(5, " 1"),
+        _mut(5, "1 "),
     ]
-    for args in bad_cases:
+    for args in bad_json_cases:
         proc = subprocess.run(
             [str(lean_bin), *args],
             capture_output=True,
@@ -231,6 +262,17 @@ def test_cap637_lpf_ofc_lean_rejects_invalid_inputs(lean_bin: Path) -> None:
             encoding="utf-8",
             check=False,
         )
-        assert proc.returncode == 1
+        assert proc.returncode == 1, f"Expected exit 1 for {args!r}, got {proc.returncode}: {proc.stdout}"
         err_doc = json.loads(proc.stdout)
         assert err_doc["ok"] is False
+
+    # Bad arity (22 and 24 positional args) rejected
+    for bad_arity in (base_args[:-1], base_args + ["extra"]):
+        proc = subprocess.run(
+            [str(lean_bin), *bad_arity],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        assert proc.returncode == 1, f"Expected exit 1 for arity {len(bad_arity) - 1}"

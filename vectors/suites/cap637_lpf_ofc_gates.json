@@ -13,7 +13,7 @@
         "has_investment_manager": true,
         "has_aml_responsible_person": true,
         "has_hk_auditor": true,
-        "record_retention_years": 7,
+        "record_retention_years": 6,
         "change_notice_days": 15,
         "annual_return_days": 42,
         "dissolution_notice_days": 15
@@ -29,7 +29,7 @@
         "applicable_change_notice_days": 15,
         "applicable_annual_return_days": 42,
         "applicable_dissolution_notice_days": 15,
-        "applicable_record_retention_years": 7,
+        "applicable_record_retention_years": 6,
         "structure_gates_ok": true,
         "filing_deadlines_ok": true,
         "redomiciliation_ok": true,
@@ -50,7 +50,7 @@
         "has_investment_manager": true,
         "has_aml_responsible_person": true,
         "has_hk_auditor": true,
-        "record_retention_years": 7
+        "record_retention_years": 6
       },
       "expect": {
         "total_partner_count": 1,
@@ -65,7 +65,7 @@
       }
     },
     {
-      "id": "cap637_lpf_03_missing_roles_and_6yr_retention",
+      "id": "cap637_lpf_03_missing_roles_and_5yr_retention",
       "source_type": "clean_room_synthetic",
       "tool": "hk_cap637_lpf_ofc_eval",
       "input": {
@@ -77,7 +77,7 @@
         "has_investment_manager": false,
         "has_aml_responsible_person": false,
         "has_hk_auditor": false,
-        "record_retention_years": 6
+        "record_retention_years": 5
       },
       "expect": {
         "total_partner_count": 4,
@@ -88,7 +88,7 @@
           "lpf_missing_investment_manager",
           "lpf_missing_aml_responsible_person",
           "lpf_missing_hk_auditor",
-          "lpf_record_retention_below_7y"
+          "lpf_record_retention_below_6y"
         ]
       }
     },
@@ -105,7 +105,7 @@
         "has_investment_manager": true,
         "has_aml_responsible_person": true,
         "has_hk_auditor": true,
-        "record_retention_years": 7,
+        "record_retention_years": 6,
         "change_notice_days": 16,
         "annual_return_days": 43,
         "dissolution_notice_days": 16
@@ -137,7 +137,7 @@
         "has_investment_manager": true,
         "has_aml_responsible_person": true,
         "has_hk_auditor": true,
-        "record_retention_years": 7
+        "record_retention_years": 6
       },
       "expect": {
         "is_redomiciliation": true,
@@ -163,7 +163,7 @@
         "has_investment_manager": true,
         "has_aml_responsible_person": true,
         "has_hk_auditor": true,
-        "record_retention_years": 7
+        "record_retention_years": 6
       },
       "expect": {
         "redomiciliation_regime_active": false,
@@ -200,6 +200,12 @@
         "applicable_annual_report_months": 4,
         "applicable_interim_report_months": 2,
         "applicable_record_retention_years": null,
+        "primary_form_refs": [
+          "OFCNC1",
+          "OFCR1",
+          "Cap. 571AQ",
+          "SFC OFC Code"
+        ],
         "structure_gates_ok": true,
         "filing_deadlines_ok": true,
         "redomiciliation_ok": true,
@@ -331,6 +337,32 @@
         "all_gates_passed": false,
         "deficiencies": [
           "redomiciliation_deregistration_late"
+        ]
+      }
+    },
+    {
+      "id": "cap637_lpf_13_redomiciliation_missing_deregistration_days_fails",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap637_lpf_ofc_eval",
+      "input": {
+        "vehicle_type": "lpf",
+        "assessment_date": "2026-09-01",
+        "is_redomiciliation": true,
+        "general_partner_count": 1,
+        "limited_partner_count": 2,
+        "has_hk_registered_office": true,
+        "has_investment_manager": true,
+        "has_aml_responsible_person": true,
+        "has_hk_auditor": true,
+        "record_retention_years": 6
+      },
+      "expect": {
+        "structure_gates_ok": true,
+        "filing_deadlines_ok": true,
+        "redomiciliation_ok": false,
+        "all_gates_passed": false,
+        "deficiencies": [
+          "redomiciliation_deregistration_days_missing"
         ]
       }
     }

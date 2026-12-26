@@ -3,16 +3,21 @@
   Clean-room formalization of Hong Kong fund vehicle governance and filing-deadline gates:
   - Limited Partnership Fund Ordinance (Cap. 637, commenced 2020-08-31):
       no separate legal personality (s.15), >= 2 partners (1 GP + 1 LP, s.7),
-      HK registered office, investment manager (s.20), AML/CFT responsible person (s.33),
-      independent HK CPA auditor (s.21), >= 7-year record retention (s.29),
+      HK registered office (s.18), investment manager (s.20), AML/CFT responsible person (s.33),
+      independent HK CPA auditor (s.21), s.29(1) record-keeping location/scope,
+      >= 6-year post-dissolution record retention by former GP/IM (s.72),
       15-day Form LPF4A/LPF4B change notice (ss.25/31), 42-day Form LPF5 annual return (s.24),
-      and 15-day Form LPF8 dissolution notice (ss.69-70).
+      15-day Form LPF8 dissolution notice (s.70(6); court dissolution s.71),
+      and 60-day foreign deregistration after inward re-domiciliation (s.82E).
+      Advisory note (separate statutes): Cap. 112 s.51C (7y tax) & Cap. 615 (5y AML).
   - Securities and Futures Ordinance (Cap. 571) Part IVA & Cap. 571AQ Open-ended Fund Company
-      (commenced 2018-07-30): separate legal personality (s.112C), >= 2 individual directors
-      with >= 1 independent director and no corporate director (ss.112U, 112W),
-      SFC Type 9 investment manager (s.112Z), independent qualified custodian (s.112ZA),
-      4-month audited annual report, and 2-month interim report.
-  - Inward re-domiciliation mechanism (commenced 2021-11-01): 60-day foreign deregistration clock.
+      (commenced 2018-07-30): SFC one-stop incorporation & separate legal personality (s.112C),
+      >= 2 individual directors (s.112U; min age 18 s.112W), corporate director ban (s.112V),
+      SFC Type 9 investment manager (s.112Z), qualified custodian (s.112ZA), and inward
+      re-domiciliation (s.112ZJB, commenced 2021-11-01).
+  - Non-statutory SFC Code on Open-ended Fund Companies:
+      independent-director rule (independent of custodian), functionally independent custodian,
+      4-month audited annual report, and 2-month interim report (optional for private OFCs).
 -/
 
 import HKRules.Kernel.EffectiveDate
@@ -35,7 +40,7 @@ def ofcCommencementDate : YMD := { year := 2018, month := 7, day := 30 }
 /-- Inward re-domiciliation commencement date for LPF and OFC regimes: 1 November 2021. -/
 def redomiciliationCutoff : YMD := { year := 2021, month := 11, day := 1 }
 
-/-- Foreign deregistration window after HK inward re-domiciliation (calendar days). -/
+/-- Foreign deregistration window after HK inward re-domiciliation (calendar days; Cap. 637 s.82E). -/
 def redomiciliationDeregMaxDays : Nat := 60
 
 def lpfMinGp : Nat := 1
@@ -44,7 +49,8 @@ def lpfMinTotalPartners : Nat := 2
 def lpfChangeNoticeMaxDays : Nat := 15
 def lpfAnnualReturnMaxDays : Nat := 42
 def lpfDissolutionNoticeMaxDays : Nat := 15
-def lpfMinRecordRetentionYears : Nat := 7
+/-- Cap. 637 s.72: 6-year post-dissolution retention of s.29(1) records by former GP/IM. -/
+def lpfMinRecordRetentionYears : Nat := 6
 
 def ofcMinIndividualDirectors : Nat := 2
 def ofcMinIndependentDirectors : Nat := 1
@@ -52,7 +58,13 @@ def ofcAnnualReportMaxMonths : Nat := 4
 def ofcInterimReportMaxMonths : Nat := 2
 
 def lpfPrimaryFormRefs : List String := ["LPF4A", "LPF4B", "LPF5", "LPF8"]
-def ofcPrimaryFormRefs : List String := ["Cap. 571 Pt. IVA", "Cap. 571AQ"]
+def ofcPrimaryFormRefs : List String := ["OFCNC1", "OFCR1", "Cap. 571AQ", "SFC OFC Code"]
+
+def lpfRetentionAdvisory : String :=
+  "Cap. 637 s.72 mandates 6y post-dissolution retention (former GP/IM) of s.29(1) records; Cap. 112 s.51C (7y tax) and Cap. 615 (5y AML) apply separately."
+
+def ofcCodeAuthorityNote : String :=
+  "Non-statutory SFC OFC Code sets the independent-director rule (independent of custodian), independent custodian rule, 4m annual report, and 2m interim report (optional for private OFCs)."
 
 /-- Hong Kong fund vehicle type. -/
 inductive VehicleType where
@@ -65,7 +77,7 @@ def VehicleType.toSlug : VehicleType → String
   | .ofc => "ofc"
 
 def parseVehicleType (s : String) : Option VehicleType :=
-  match s.trimAscii.toString with
+  match s with
   | "lpf" => some .lpf
   | "ofc" => some .ofc
   | _ => none
@@ -119,6 +131,7 @@ structure LpfOfcResult where
   redomiciliationOk : Bool
   allGatesPassed : Bool
   primaryFormRefs : List String
+  authorityNote : String
   deficiencies : List String
   deriving Repr, DecidableEq
 
@@ -140,7 +153,7 @@ def validateLpfOfcInput (inp : LpfOfcInput) : Except String Unit :=
     else
       .ok ()
 
-/-- Re-domiciliation deficiencies (2021-11-01 commencement & 60-day foreign deregistration clock). -/
+/-- Re-domiciliation deficiencies (2021-11-01 commencement & required 60-day foreign deregistration clock). -/
 def evalRedomDeficiencies (inp : LpfOfcInput) : List String :=
   if !inp.isRedomiciliation then
     []
@@ -153,10 +166,10 @@ def evalRedomDeficiencies (inp : LpfOfcInput) : List String :=
     let d2 :=
       match inp.foreignDeregistrationDays? with
       | some d => if d > redomiciliationDeregMaxDays then ["redomiciliation_deregistration_late"] else []
-      | none => []
+      | none => ["redomiciliation_deregistration_days_missing"]
     d1 ++ d2
 
-/-- LPF structural governance and record-retention deficiencies (Cap. 637). -/
+/-- LPF structural governance and s.72 6-year post-dissolution record-retention deficiencies (Cap. 637). -/
 def evalLpfStructureDeficiencies (inp : LpfOfcInput) : List String :=
   (if inp.generalPartnerCount < lpfMinGp then ["lpf_missing_general_partner"] else []) ++
   (if inp.limitedPartnerCount < lpfMinLp then ["lpf_missing_limited_partner"] else []) ++
@@ -165,7 +178,7 @@ def evalLpfStructureDeficiencies (inp : LpfOfcInput) : List String :=
   (if !inp.hasInvestmentManager then ["lpf_missing_investment_manager"] else []) ++
   (if !inp.hasAmlResponsiblePerson then ["lpf_missing_aml_responsible_person"] else []) ++
   (if !inp.hasHkAuditor then ["lpf_missing_hk_auditor"] else []) ++
-  (if inp.recordRetentionYears < lpfMinRecordRetentionYears then ["lpf_record_retention_below_7y"] else [])
+  (if inp.recordRetentionYears < lpfMinRecordRetentionYears then ["lpf_record_retention_below_6y"] else [])
 
 /-- LPF filing-deadline deficiencies (Form LPF4A/4B 15d, LPF5 42d, LPF8 15d). -/
 def evalLpfFilingDeficiencies (inp : LpfOfcInput) : List String :=
@@ -183,7 +196,7 @@ def evalLpfFilingDeficiencies (inp : LpfOfcInput) : List String :=
     | none => []
   d1 ++ d2 ++ d3
 
-/-- OFC structural governance deficiencies (Cap. 571 Pt. IVA). -/
+/-- OFC structural governance deficiencies (Cap. 571 ss.112U, 112V, 112Z, 112ZA & SFC OFC Code). -/
 def evalOfcStructureDeficiencies (inp : LpfOfcInput) : List String :=
   (if inp.individualDirectorCount < ofcMinIndividualDirectors then ["ofc_below_min_two_directors"] else []) ++
   (if inp.independentDirectorCount < ofcMinIndependentDirectors then ["ofc_missing_independent_director"] else []) ++
@@ -192,7 +205,7 @@ def evalOfcStructureDeficiencies (inp : LpfOfcInput) : List String :=
   (if !inp.hasQualifiedCustodian then ["ofc_missing_qualified_custodian"] else []) ++
   (if !inp.custodianIndependentFromManager then ["ofc_custodian_not_independent"] else [])
 
-/-- OFC financial reporting deadline deficiencies (4m audited annual, 2m interim). -/
+/-- OFC financial reporting deadline deficiencies (SFC OFC Code: 4m audited annual, 2m interim). -/
 def evalOfcFilingDeficiencies (inp : LpfOfcInput) : List String :=
   let d1 :=
     match inp.annualReportMonths? with
@@ -236,6 +249,7 @@ def evalLpfOfc (inp : LpfOfcInput) : LpfOfcResult :=
       redomiciliationOk := redomOk
       allGatesPassed := structOk && fileOk && redomOk
       primaryFormRefs := lpfPrimaryFormRefs
+      authorityNote := lpfRetentionAdvisory
       deficiencies := structDefs ++ fileDefs ++ redomDefs
     }
   | .ofc =>
@@ -264,6 +278,7 @@ def evalLpfOfc (inp : LpfOfcInput) : LpfOfcResult :=
       redomiciliationOk := redomOk
       allGatesPassed := structOk && fileOk && redomOk
       primaryFormRefs := ofcPrimaryFormRefs
+      authorityNote := ofcCodeAuthorityNote
       deficiencies := structDefs ++ fileDefs ++ redomDefs
     }
 
@@ -300,8 +315,8 @@ theorem lpf_requires_gp_and_lp_at_least_two_partners
     simp [hlt] at this
   omega
 
-/-- Theorem 3: Any passing LPF satisfies all 4 core statutory appointments and >= 7-year record retention. -/
-theorem lpf_all_core_roles_and_7yr_retention_required
+/-- Theorem 3: Any passing LPF satisfies all 4 core statutory appointments and >= 6-year post-dissolution retention (s.72). -/
+theorem lpf_all_core_roles_and_6yr_retention_required
     (inp : LpfOfcInput)
     (hVeh : inp.vehicleType = .lpf)
     (hPass : (evalLpfOfc inp).allGatesPassed = true) :
@@ -309,7 +324,7 @@ theorem lpf_all_core_roles_and_7yr_retention_required
       inp.hasInvestmentManager = true ∧
       inp.hasAmlResponsiblePerson = true ∧
       inp.hasHkAuditor = true ∧
-      inp.recordRetentionYears ≥ 7 := by
+      inp.recordRetentionYears ≥ 6 := by
   simp only [evalLpfOfc, hVeh, Bool.and_eq_true] at hPass
   have hStruct : (evalLpfStructureDeficiencies inp).isEmpty = true := hPass.1.1
   unfold evalLpfStructureDeficiencies lpfMinRecordRetentionYears at hStruct
@@ -326,45 +341,67 @@ theorem lpf_all_core_roles_and_7yr_retention_required
   have hAud : inp.hasHkAuditor = true := by
     have := hStruct.1.2
     cases hb : inp.hasHkAuditor <;> simp [hb] at this ⊢
-  have hRet : inp.recordRetentionYears ≥ 7 := by
+  have hRet : inp.recordRetentionYears ≥ 6 := by
     have := hStruct.2
-    by_cases hlt : inp.recordRetentionYears < 7
+    by_cases hlt : inp.recordRetentionYears < 6
     · simp [hlt] at this
     · omega
   exact ⟨hOff, hIm, hAml, hAud, hRet⟩
 
-/-- Theorem 4: Passing LPF filing checks enforce exact 15d LPF4, 42d LPF5, and 15d LPF8 ceilings. -/
+/-- Theorem 4: LPF filing checks pass iff lags satisfy exact 15d LPF4, 42d LPF5, and 15d LPF8 ceilings. -/
 theorem lpf_filing_deadlines_exact_15_42_15
     (inp : LpfOfcInput)
-    (hVeh : inp.vehicleType = .lpf)
-    (hOk : (evalLpfOfc inp).filingDeadlinesOk = true) :
-    (∀ d, inp.changeNoticeDays? = some d → d ≤ 15) ∧
-      (∀ d, inp.annualReturnDays? = some d → d ≤ 42) ∧
-      (∀ d, inp.dissolutionNoticeDays? = some d → d ≤ 15) := by
-  simp only [evalLpfOfc, hVeh] at hOk
-  unfold evalLpfFilingDeficiencies lpfChangeNoticeMaxDays lpfAnnualReturnMaxDays lpfDissolutionNoticeMaxDays at hOk
-  simp only [append_isEmpty_eq, Bool.and_eq_true] at hOk
-  refine ⟨?_, ?_, ?_⟩
-  · intro d hd
-    have h1 := hOk.1.1
-    simp only [hd] at h1
-    by_cases hgt : d > 15
-    · simp [hgt] at h1
-    · omega
-  · intro d hd
-    have h2 := hOk.1.2
-    simp only [hd] at h2
-    by_cases hgt : d > 42
-    · simp [hgt] at h2
-    · omega
-  · intro d hd
-    have h3 := hOk.2
-    simp only [hd] at h3
-    by_cases hgt : d > 15
-    · simp [hgt] at h3
-    · omega
+    (hVeh : inp.vehicleType = .lpf) :
+    (evalLpfOfc inp).filingDeadlinesOk = true ↔
+      ((∀ d, inp.changeNoticeDays? = some d → d ≤ 15) ∧
+        (∀ d, inp.annualReturnDays? = some d → d ≤ 42) ∧
+        (∀ d, inp.dissolutionNoticeDays? = some d → d ≤ 15)) := by
+  simp only [evalLpfOfc, hVeh]
+  unfold evalLpfFilingDeficiencies lpfChangeNoticeMaxDays lpfAnnualReturnMaxDays lpfDissolutionNoticeMaxDays
+  simp only [append_isEmpty_eq, Bool.and_eq_true]
+  constructor
+  · intro hOk
+    refine ⟨?_, ?_, ?_⟩
+    · intro d hd
+      have h1 := hOk.1.1
+      simp only [hd] at h1
+      by_cases hgt : d > 15
+      · simp [hgt] at h1
+      · omega
+    · intro d hd
+      have h2 := hOk.1.2
+      simp only [hd] at h2
+      by_cases hgt : d > 42
+      · simp [hgt] at h2
+      · omega
+    · intro d hd
+      have h3 := hOk.2
+      simp only [hd] at h3
+      by_cases hgt : d > 15
+      · simp [hgt] at h3
+      · omega
+  · rintro ⟨h1, h2, h3⟩
+    refine ⟨⟨?_, ?_⟩, ?_⟩
+    · cases hc : inp.changeNoticeDays? with
+      | none => simp
+      | some d =>
+        have hle := h1 d hc
+        have hng : ¬(d > 15) := by omega
+        simp [hng]
+    · cases ha : inp.annualReturnDays? with
+      | none => simp
+      | some d =>
+        have hle := h2 d ha
+        have hng : ¬(d > 42) := by omega
+        simp [hng]
+    · cases hd : inp.dissolutionNoticeDays? with
+      | none => simp
+      | some d =>
+        have hle := h3 d hd
+        have hng : ¬(d > 15) := by omega
+        simp [hng]
 
-/-- Theorem 5: Any passing OFC has >= 2 individual directors, >= 1 independent director, and no corporate director. -/
+/-- Theorem 5: Any passing OFC has >= 2 individual directors (s.112U), >= 1 independent (SFC OFC Code), and no corporate director (s.112V). -/
 theorem ofc_requires_two_individual_one_independent_no_corporate
     (inp : LpfOfcInput)
     (hVeh : inp.vehicleType = .ofc)
@@ -391,7 +428,7 @@ theorem ofc_requires_two_individual_one_independent_no_corporate
     cases hb : inp.hasCorporateDirector <;> simp [hb] at this ⊢
   exact ⟨hDir, hIndep, hNoCorp⟩
 
-/-- Theorem 6: Any passing OFC has an SFC Type 9 manager and an independent qualified custodian. -/
+/-- Theorem 6: Any passing OFC has an SFC Type 9 manager (s.112Z) and an independent qualified custodian (s.112ZA / SFC OFC Code). -/
 theorem ofc_requires_type9_and_independent_qualified_custodian
     (inp : LpfOfcInput)
     (hVeh : inp.vehicleType = .ofc)
@@ -414,37 +451,53 @@ theorem ofc_requires_type9_and_independent_qualified_custodian
     cases hb : inp.custodianIndependentFromManager <;> simp [hb] at this ⊢
   exact ⟨hT9, hCust, hInd⟩
 
-/-- Theorem 7: Passing OFC report checks enforce exact 4-month annual and 2-month interim ceilings. -/
+/-- Theorem 7: OFC report checks pass iff lags satisfy exact 4-month annual and 2-month interim ceilings (SFC OFC Code). -/
 theorem ofc_report_deadlines_exact_4m_and_2m
     (inp : LpfOfcInput)
-    (hVeh : inp.vehicleType = .ofc)
-    (hOk : (evalLpfOfc inp).filingDeadlinesOk = true) :
-    (∀ m, inp.annualReportMonths? = some m → m ≤ 4) ∧
-      (∀ m, inp.interimReportMonths? = some m → m ≤ 2) := by
-  simp only [evalLpfOfc, hVeh] at hOk
-  unfold evalOfcFilingDeficiencies ofcAnnualReportMaxMonths ofcInterimReportMaxMonths at hOk
-  simp only [append_isEmpty_eq, Bool.and_eq_true] at hOk
-  refine ⟨?_, ?_⟩
-  · intro m hm
-    have h1 := hOk.1
-    simp only [hm] at h1
-    by_cases hgt : m > 4
-    · simp [hgt] at h1
-    · omega
-  · intro m hm
-    have h2 := hOk.2
-    simp only [hm] at h2
-    by_cases hgt : m > 2
-    · simp [hgt] at h2
-    · omega
+    (hVeh : inp.vehicleType = .ofc) :
+    (evalLpfOfc inp).filingDeadlinesOk = true ↔
+      ((∀ m, inp.annualReportMonths? = some m → m ≤ 4) ∧
+        (∀ m, inp.interimReportMonths? = some m → m ≤ 2)) := by
+  simp only [evalLpfOfc, hVeh]
+  unfold evalOfcFilingDeficiencies ofcAnnualReportMaxMonths ofcInterimReportMaxMonths
+  simp only [append_isEmpty_eq, Bool.and_eq_true]
+  constructor
+  · intro hOk
+    refine ⟨?_, ?_⟩
+    · intro m hm
+      have h1 := hOk.1
+      simp only [hm] at h1
+      by_cases hgt : m > 4
+      · simp [hgt] at h1
+      · omega
+    · intro m hm
+      have h2 := hOk.2
+      simp only [hm] at h2
+      by_cases hgt : m > 2
+      · simp [hgt] at h2
+      · omega
+  · rintro ⟨h1, h2⟩
+    refine ⟨?_, ?_⟩
+    · cases ha : inp.annualReportMonths? with
+      | none => simp
+      | some m =>
+        have hle := h1 m ha
+        have hng : ¬(m > 4) := by omega
+        simp [hng]
+    · cases hi : inp.interimReportMonths? with
+      | none => simp
+      | some m =>
+        have hle := h2 m hi
+        have hng : ¬(m > 2) := by omega
+        simp [hng]
 
-/-- Theorem 8: Any passing inward re-domiciliation is on/after 2021-11-01 with foreign deregistration <= 60 days. -/
+/-- Theorem 8: Any passing inward re-domiciliation is on/after 2021-11-01 and provides foreign deregistration <= 60 days. -/
 theorem redomiciliation_requires_2021_11_01_and_60d_dereg
     (inp : LpfOfcInput)
     (hRedom : inp.isRedomiciliation = true)
     (hPass : (evalLpfOfc inp).allGatesPassed = true) :
     redomiciliationCutoff.toKey ≤ inp.assessmentDate.toKey ∧
-      (∀ d, inp.foreignDeregistrationDays? = some d → d ≤ 60) := by
+      (∃ d, inp.foreignDeregistrationDays? = some d ∧ d ≤ 60) := by
   have hRedomOk : (evalRedomDeficiencies inp).isEmpty = true := by
     cases hVeh : inp.vehicleType <;> simp only [evalLpfOfc, hVeh, Bool.and_eq_true] at hPass
     · exact hPass.2
@@ -456,19 +509,21 @@ theorem redomiciliation_requires_2021_11_01_and_60d_dereg
     by_cases hle : redomiciliationCutoff.toKey ≤ inp.assessmentDate.toKey
     · exact hle
     · simp [hle] at h1
-  · intro d hd
-    have h2 := hRedomOk.2
-    simp only [hd] at h2
-    by_cases hgt : d > 60
-    · simp [hgt] at h2
-    · omega
+  · have h2 := hRedomOk.2
+    cases hd : inp.foreignDeregistrationDays? with
+    | none => simp [hd] at h2
+    | some d =>
+      simp only [hd] at h2
+      by_cases hgt : d > 60
+      · simp [hgt] at h2
+      · exact ⟨d, rfl, by omega⟩
 
 /-- Theorem 9: `allGatesPassed` holds iff the deficiencies list is empty across all inputs. -/
 theorem all_gates_passed_iff_empty_deficiencies (inp : LpfOfcInput) :
     (evalLpfOfc inp).allGatesPassed = (evalLpfOfc inp).deficiencies.isEmpty := by
   cases hVeh : inp.vehicleType <;> simp [evalLpfOfc, hVeh, append_isEmpty_eq, Bool.and_assoc]
 
-/-- Theorem 10: Increasing LPF partner counts and record-retention years preserves a passing `structureGatesOk`. -/
+/-- Theorem 10: Increasing LPF partner counts and s.72 record-retention years preserves a passing `structureGatesOk`. -/
 theorem lpf_role_and_retention_monotonicity
     (inp : LpfOfcInput)
     (gp' lp' ret' : Nat)
@@ -502,8 +557,8 @@ theorem lpf_role_and_retention_monotonicity
       simp [this] at h
     · simp [h1]
   · have h := hOk.2
-    by_cases h1 : ret' < 7
-    · have : inp.recordRetentionYears < 7 := by omega
+    by_cases h1 : ret' < 6
+    · have : inp.recordRetentionYears < 6 := by omega
       simp [this] at h
     · simp [h1]
 
@@ -512,7 +567,7 @@ theorem lpf_role_and_retention_monotonicity
 def lpfOfcLeanTheorems : List String := [
   "HKRules.Rules.Funds.LpfOfcGates.lpf_no_separate_legal_personality_and_ofc_has_personality",
   "HKRules.Rules.Funds.LpfOfcGates.lpf_requires_gp_and_lp_at_least_two_partners",
-  "HKRules.Rules.Funds.LpfOfcGates.lpf_all_core_roles_and_7yr_retention_required",
+  "HKRules.Rules.Funds.LpfOfcGates.lpf_all_core_roles_and_6yr_retention_required",
   "HKRules.Rules.Funds.LpfOfcGates.lpf_filing_deadlines_exact_15_42_15",
   "HKRules.Rules.Funds.LpfOfcGates.ofc_requires_two_individual_one_independent_no_corporate",
   "HKRules.Rules.Funds.LpfOfcGates.ofc_requires_type9_and_independent_qualified_custodian",
@@ -522,29 +577,40 @@ def lpfOfcLeanTheorems : List String := [
   "HKRules.Rules.Funds.LpfOfcGates.lpf_role_and_retention_monotonicity"
 ]
 
+private def hasWhitespace (s : String) : Bool :=
+  s.toList.any Char.isWhitespace
+
 private def parseNatStrict (label s : String) : Except String Nat :=
-  match String.toNat? s.trimAscii.toString with
-  | some n => .ok n
-  | none => .error s!"Invalid non-negative integer for {label}: {s}"
+  if hasWhitespace s || s.isEmpty then
+    .error s!"Invalid non-negative integer for {label}: {s}"
+  else
+    match String.toNat? s with
+    | some n => .ok n
+    | none => .error s!"Invalid non-negative integer for {label}: {s}"
 
 private def parseOptNatStrict (label s : String) : Except String (Option Nat) :=
-  let t := s.trimAscii.toString
-  if t == "-" then .ok none
+  if hasWhitespace s || s.isEmpty then
+    .error s!"Invalid optional non-negative integer for {label}: {s}"
+  else if s == "-" then
+    .ok none
   else
-    match String.toNat? t with
+    match String.toNat? s with
     | some n => .ok (some n)
     | none => .error s!"Invalid optional non-negative integer for {label}: {s}"
 
 private def parseBoolStrict (label s : String) : Except String Bool :=
-  match s.trimAscii.toString with
+  match s with
   | "true" => .ok true
   | "false" => .ok false
   | _ => .error s!"Invalid boolean for {label}: {s}"
 
 private def parseIsoStrict (label s : String) : Except String YMD :=
-  match parseISO s with
-  | some d => .ok d
-  | none => .error s!"Invalid YYYY-MM-DD date for {label}: {s}"
+  if hasWhitespace s || s.length != 10 then
+    .error s!"Invalid YYYY-MM-DD date for {label}: {s}"
+  else
+    match parseISO s with
+    | some d => .ok d
+    | none => .error s!"Invalid YYYY-MM-DD date for {label}: {s}"
 
 private def jOptNat : Option Nat → String
   | some n => jNat n
@@ -576,6 +642,7 @@ def renderLpfOfcJson (r : LpfOfcResult) : String :=
     ("redomiciliation_ok", jBool r.redomiciliationOk),
     ("all_gates_passed", jBool r.allGatesPassed),
     ("primary_form_refs", jArr (r.primaryFormRefs.map jStr)),
+    ("authority_note", jStr r.authorityNote),
     ("deficiencies", jArr (r.deficiencies.map jStr))
   ]
 
