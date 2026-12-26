@@ -1612,6 +1612,33 @@
       "mcp_tool": "hk_pdpo_compliance_eval"
     },
     {
+      "id": "corridor_hk_sg_uk_privacy",
+      "pillar": "public_gates",
+      "cap": "Cap. 486 / SG PDPA Pt. 6A & s. 48J / UK GDPR Arts. 12, 33, 34, 83",
+      "effective": "2022-10-01",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "title_en": "HK + SG + UK Cross-Border Data Breach & Privacy Penalty Corridor",
+      "title_zh": "香港、新加坡及英國跨境資料外洩通報與私隱罰款上限走廊",
+      "summary_en": "Delegates the HK leg to Tier 3 Cap. 486 PDPO and reconciles HK voluntary breach notice and 40-day DAR against SG PDPA 3-day mandatory notice (>=500 affected or significant harm), 30-day access, and max(S$1M, 10% SG turnover) cap, plus UK GDPR 72-hour ICO notice, 1-month (+2m complex) DSAR, and max(GBP 17.5M, 4% global turnover) higher / max(GBP 8.7M, 2%) standard fines.",
+      "summary_zh": "串接香港第 486 章《私隱條例》三級驗證引擎，比對香港自願通報及 40 日查閱要求、新加坡 PDPA 3 日強制通報（500 人或嚴重損害）、30 日查閱及 S$1M／當地營業額 10% 罰款上限，以及英國 GDPR 72 小時 ICO 通報、1 個月（可延長 2 個月）查閱及最高 GBP 17.5M／全球營業額 4% 罰款上限。",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "trap_en": "LLMs assume HK Cap. 486 mandates a 72-hour breach notice, conflate SG PDPC scale-only notification (>=500) with mandatory individual notice, apply SG's 10% turnover cap before 2022-10-01, or fabricate FX conversions across HKD/SGD/GBP penalty caps.",
+      "trap_zh": "大模型常誤以為香港第 486 章設強制 72 小時通報、混淆新加坡 500 人門檻與必須通知受影響個人之條件、於 2022 年 10 月前誤套新加坡 10% 營業額罰款上限，或憑空換算港元、坡元及英鎊罰款。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap486",
+      "mcp_tool": "hk_corridor_privacy_breach_eval",
+      "candidate_slugs": [
+        "hk_sg_uk_privacy_corridor_eval",
+        "hk_data_breach_corridor_eval"
+      ]
+    },
+    {
       "id": "cap192_maintenance_enforcement",
       "pillar": "public_gates",
       "cap": "Cap. 192 ss. 10, 12, 28–28AB & Cap. 13A",
