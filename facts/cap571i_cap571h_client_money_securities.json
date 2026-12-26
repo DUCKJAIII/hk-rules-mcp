@@ -18,6 +18,7 @@
   "cap571i_non_client_money_removal_bd": 1,
   "cap571i_non_compliance_notice_bd": 1,
   "cap571h_non_compliance_notice_bd": 1,
+  "cap571h_s5_promptness_review_advisory_bd": 1,
   "cap571h_s8a_cure_deadline_bd": 1,
   "cap571h_s8a_transitional_repledging_cap_pct": 180,
   "cap571h_s8a_permanent_repledging_cap_pct": 140,
@@ -34,5 +35,6 @@
   "fraud_core_summary_fine_hkd": 500000,
   "fraud_core_summary_months": 12,
   "legacy_note": "Pre-SFO 4-BD segregation window ended 2003-04-01; Cap. 571I s.4(4) sets 1 BD, while s.4(3)(a)(ii) exempts 2-BD settlement or margin funds.",
-  "cap571h_deposit_note": "Cap. 571H s.5 requires safe-custody deposit as soon as reasonably practicable (no fixed 1-BD statutory cutoff); s.8A breaches require s.12 notice within 1 BD."
+  "cap571h_deposit_note": "Cap. 571H s.5 requires safe-custody deposit as soon as reasonably practicable (no fixed 1-BD statutory cutoff); s.8A breaches require s.12 notice within 1 BD.",
+  "standing_authority_note": "PI standing authorities are exempt from the 12-month duration cap (Cap. 571I s.8(2) / Cap. 571H s.4(2)); when deemed renewal is invoked, s.8(3)-(4)/s.4(3)-(4) 14d/7d gates still apply."
 }

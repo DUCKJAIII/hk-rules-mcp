@@ -1,5 +1,6 @@
 {
   "HKRules.Rules.SFC.Cap571iCap571hClientAssets.all_gates_passed_iff_empty_deficiencies": "general_property",
+  "HKRules.Rules.SFC.Cap571iCap571hClientAssets.calendar_days_between_self": "general_property",
   "HKRules.Rules.SFC.Cap571iCap571hClientAssets.cap571h_safe_custody_deposit_required": "general_property",
   "HKRules.Rules.SFC.Cap571iCap571hClientAssets.cap571i_non_client_and_notice_deadline_exact_1bd": "general_property",
   "HKRules.Rules.SFC.Cap571iCap571hClientAssets.cap571i_segregation_deadline_exact_1bd_unless_2bd_exempt": "general_property",
