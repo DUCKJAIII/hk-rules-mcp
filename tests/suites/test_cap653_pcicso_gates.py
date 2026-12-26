@@ -76,7 +76,11 @@ def test_cap653_zero_dead_fact_keys_and_all_sectors() -> None:
 
 def test_cap653_boundary_sweeps() -> None:
     # 1. Effective date cutoff: 2025-12-31 / 2026-01-01 / 2026-01-02
-    for d_str, exp_in_force in (("2025-12-31", False), ("2026-01-01", True), ("2026-01-02", True)):
+    for d_str, desig_str, exp_in_force in (
+        ("2025-12-31", "2025-12-31", False),
+        ("2026-01-01", "2026-01-01", True),
+        ("2026-01-02", "2026-01-01", True),
+    ):
         res = execute_tool(
             TOOL,
             {
@@ -84,7 +88,7 @@ def test_cap653_boundary_sweeps() -> None:
                 "assessment_date": d_str,
                 "sector": "energy",
                 "is_designated_operator": True,
-                "designation_date": "2025-12-01",
+                "designation_date": desig_str,
                 "has_hk_office": True,
                 "has_security_management_unit": True,
                 "unit_supervised_by_employee": True,
@@ -339,6 +343,35 @@ def test_cap653_http_422_rejections() -> None:
                 "continuing_default_days": 3651,
             },
             ("continuing_default_days",),
+        ),
+        # Contradictory incident notice booleans (not submitted yet marked in specified form)
+        (
+            {
+                "mode": "incident_reporting",
+                "assessment_date": "2026-05-01",
+                "sector": "energy",
+                "is_designated_operator": True,
+                "core_function_disrupted": False,
+                "hours_since_awareness": 10,
+                "initial_notice_submitted": False,
+                "initial_notice_in_specified_form": True,
+                "written_report_submitted": False,
+            },
+            ("cannot be true when initial_notice_submitted is false",),
+        ),
+        # Pre-commencement designation_date when statute is in force
+        (
+            {
+                "mode": "designation_and_governance",
+                "assessment_date": "2026-01-01",
+                "sector": "energy",
+                "is_designated_operator": True,
+                "designation_date": "2025-12-31",
+                "has_hk_office": True,
+                "has_security_management_unit": True,
+                "unit_supervised_by_employee": True,
+            },
+            ("cannot precede commencement date",),
         ),
     ]
     RATE_LIMITER.configure(limit_rpm=None)

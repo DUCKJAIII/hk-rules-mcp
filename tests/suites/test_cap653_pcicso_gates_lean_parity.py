@@ -189,7 +189,7 @@ def test_cap653_lean_parity_all_vectors() -> None:
 def test_cap653_lean_parity_boundary_sweeps() -> None:
     binary = _require_bin()
     cases: list[tuple[str, dict[str, Any]]] = []
-    for d in ("2025-12-31", "2026-01-01", "2026-01-02"):
+    for d, desig in (("2025-12-31", "2025-12-31"), ("2026-01-01", "2026-01-01"), ("2026-01-02", "2026-01-01")):
         cases.append(
             (
                 f"cutoff_{d}",
@@ -198,7 +198,7 @@ def test_cap653_lean_parity_boundary_sweeps() -> None:
                     "assessment_date": d,
                     "sector": "energy",
                     "is_designated_operator": True,
-                    "designation_date": "2025-12-31",
+                    "designation_date": desig,
                     "has_hk_office": True,
                     "has_security_management_unit": True,
                     "unit_supervised_by_employee": True,
@@ -256,6 +256,10 @@ def test_cap653_lean_rejects_bad_cli_args() -> None:
         ["cap653-pcicso", "designation_and_governance", "2026-03-01", "energy", "true", "2026-04-01", "true", "true", "true"],
         # Cross-field preliminary notice > awareness rejected
         ["cap653-pcicso", "incident_reporting", "2026-05-01", "energy", "true", "false", "10", "true", "false", "11", "false", "false"],
+        # Contradictory initial_notice_submitted=false + initial_notice_in_specified_form=true rejected
+        ["cap653-pcicso", "incident_reporting", "2026-05-01", "energy", "true", "false", "10", "false", "true", "-", "-", "false"],
+        # Pre-commencement designation_date when statute is in force rejected
+        ["cap653-pcicso", "designation_and_governance", "2026-01-01", "energy", "true", "2025-12-31", "true", "true", "true"],
     ]
     for argv in bad_argvs:
         proc = subprocess.run(

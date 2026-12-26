@@ -76,7 +76,7 @@ OFFENCE_CATEGORIES: tuple[str, ...] = (
 PROSECUTION_TRACKS: tuple[str, ...] = ("summary", "indictment")
 
 _OFFENCE_CITATIONS: dict[str, str] = {
-    "s18_info_notice_noncompliance": "Cap. 653 s. 18",
+    "s18_info_notice_noncompliance": "Cap. 653 s. 18(2)(a)",
     "s19_hk_office_noncompliance": "Cap. 653 s. 19",
     "s20_operator_change_notice": "Cap. 653 s. 20",
     "s21_security_unit_noncompliance": "Cap. 653 s. 21",
@@ -89,6 +89,13 @@ _OFFENCE_CITATIONS: dict[str, str] = {
     "s28_incident_notification": "Cap. 653 s. 28",
     "s58_confidentiality_disclosure": "Cap. 653 s. 58",
 }
+
+_NON_OPERATOR_OFFENCES: frozenset[str] = frozenset(
+    {
+        "s18_info_notice_noncompliance",
+        "s58_confidentiality_disclosure",
+    }
+)
 
 _HIGH_TIER_OFFENCES: frozenset[str] = frozenset(
     {
@@ -157,10 +164,12 @@ TOOLS: list[dict[str, Any]] = [
             "Cap. 653 Protection of Critical Infrastructures (Computer Systems) Ordinance (PCICSO, "
             "eff. 2026-01-01; Ord. No. 4 of 2025, L.N. 144 of 2025) deterministic compliance evaluator. "
             "Routes pre-commencement queries cleanly, checks Schedule 1 eight essential sectors and "
-            "designated operator scope, local office & security management unit supervision (ss. 19, 21, 23, 27), "
-            "annual risk assessment & biennial independent audit cadences (ss. 24-25), incident reporting "
-            "deadlines (12h/48h/48h/14d under s. 28 & Sch. 6), and exact integer HK-cent statutory penalty "
-            "ceilings up to HK$5,000,000 plus daily default fines (ss. 18-28, 58)."
+            "designated operator scope (including Category 2 designated infrastructures outside Schedule 1), "
+            "Category 1 local office & security management unit supervision (ss. 19, 21), "
+            "Category 2 security management plan (s. 23), annual risk assessment & biennial independent audit "
+            "cadences anchored to period expiry (ss. 24-25), Category 3 emergency response plan (s. 27) and "
+            "incident reporting deadlines (12h/48h/48h/14d under s. 28 & Sch. 6), and exact integer HK-cent "
+            "statutory penalty ceilings up to HK$5,000,000 plus daily default fines (ss. 18-28, 58)."
         ),
         "inputSchema": {
             "type": "object",
@@ -306,6 +315,15 @@ def _add_calendar_months(d: dt.date, months: int) -> dt.date:
     return dt.date(year, month, min(d.day, max_day))
 
 
+def _period_expiry_for(designation_date: dt.date, completed_date: dt.date, interval_months: int) -> dt.date:
+    """First statutory cycle expiry `designation_date + k * interval_months` (k >= 1) >= completed_date."""
+    for k in range(1, 201):
+        expiry = _add_calendar_months(designation_date, k * interval_months)
+        if expiry >= completed_date:
+            return expiry
+    return _add_calendar_months(designation_date, 200 * interval_months)
+
+
 def _check_no_extra_keys(arguments: dict[str, Any], allowed: frozenset[str], mode: str) -> None:
     extras = sorted(set(arguments.keys()) - allowed)
     if extras:
@@ -395,7 +413,7 @@ def _eval_governance(
     allowed = _COMMON_KEYS | (_GOVERNANCE_KEYS if is_designated_operator else frozenset())
     _check_no_extra_keys(arguments, allowed, "designation_and_governance")
 
-    in_scope = statute_in_force and is_designated_operator and in_schedule1_sector
+    in_scope = statute_in_force and is_designated_operator
     regime = (
         "pre_commencement"
         if not statute_in_force
@@ -419,6 +437,8 @@ def _eval_governance(
     designation_date = _req_strict_iso_date(arguments, "designation_date")
     if designation_date > assessment_date:
         raise ValueError("designation_date must be on or before assessment_date")
+    if statute_in_force and designation_date < commencement_date:
+        raise ValueError("designation_date cannot precede commencement date 2026-01-01 when statute is in force")
     has_hk_office = _req_required_bool(arguments, "has_hk_office")
     has_unit = _req_required_bool(arguments, "has_security_management_unit")
     supervised_by_emp = _req_required_bool(arguments, "unit_supervised_by_employee")
@@ -458,7 +478,7 @@ def _eval_assurance(
     allowed = _COMMON_KEYS | (_ASSURANCE_KEYS if is_designated_operator else frozenset())
     _check_no_extra_keys(arguments, allowed, "periodic_assurance")
 
-    in_scope = statute_in_force and is_designated_operator and in_schedule1_sector
+    in_scope = statute_in_force and is_designated_operator
     regime = (
         "pre_commencement"
         if not statute_in_force
@@ -482,6 +502,8 @@ def _eval_assurance(
     designation_date = _req_strict_iso_date(arguments, "designation_date")
     if designation_date > assessment_date:
         raise ValueError("designation_date must be on or before assessment_date")
+    if statute_in_force and designation_date < commencement_date:
+        raise ValueError("designation_date cannot precede commencement date 2026-01-01 when statute is in force")
 
     last_ra = (
         _req_strict_iso_date(arguments, "last_risk_assessment_date")
@@ -530,28 +552,34 @@ def _eval_assurance(
     audit_interval = cadences["security_audit_interval_months"]
     audit_report_months = cadences["security_audit_report_submit_months"]
 
-    ra_anchor = last_ra if last_ra is not None else designation_date
-    ra_due = _add_calendar_months(ra_anchor, ra_interval)
-    ra_overdue = assessment_date > ra_due
-    ra_report_due = _add_calendar_months(last_ra if last_ra is not None else ra_due, ra_report_months)
     if last_ra is None:
+        ra_due = _add_calendar_months(designation_date, ra_interval)
+        ra_report_due = _add_calendar_months(ra_due, ra_report_months)
         ra_report_overdue = False
-    elif last_ra_report is None:
-        ra_report_overdue = assessment_date > ra_report_due
     else:
-        ra_report_overdue = last_ra_report > ra_report_due
+        ra_completed_expiry = _period_expiry_for(designation_date, last_ra, ra_interval)
+        ra_report_due = _add_calendar_months(ra_completed_expiry, ra_report_months)
+        ra_due = _add_calendar_months(ra_completed_expiry, ra_interval)
+        if last_ra_report is None:
+            ra_report_overdue = assessment_date > ra_report_due
+        else:
+            ra_report_overdue = last_ra_report > ra_report_due
+    ra_overdue = assessment_date > ra_due
     annual_ok = (not ra_overdue) and (not ra_report_overdue)
 
-    audit_anchor = last_audit if last_audit is not None else designation_date
-    audit_due = _add_calendar_months(audit_anchor, audit_interval)
-    audit_overdue = assessment_date > audit_due
-    audit_report_due = _add_calendar_months(last_audit if last_audit is not None else audit_due, audit_report_months)
     if last_audit is None:
+        audit_due = _add_calendar_months(designation_date, audit_interval)
+        audit_report_due = _add_calendar_months(audit_due, audit_report_months)
         audit_report_overdue = False
-    elif last_audit_report is None:
-        audit_report_overdue = assessment_date > audit_report_due
     else:
-        audit_report_overdue = last_audit_report > audit_report_due
+        audit_completed_expiry = _period_expiry_for(designation_date, last_audit, audit_interval)
+        audit_report_due = _add_calendar_months(audit_completed_expiry, audit_report_months)
+        audit_due = _add_calendar_months(audit_completed_expiry, audit_interval)
+        if last_audit_report is None:
+            audit_report_overdue = assessment_date > audit_report_due
+        else:
+            audit_report_overdue = last_audit_report > audit_report_due
+    audit_overdue = assessment_date > audit_due
     biennial_ok = (not audit_overdue) and (not audit_report_overdue)
 
     res["risk_assessment_due_date"] = ra_due.isoformat()
@@ -585,6 +613,8 @@ def _eval_incident(
     hours_since_awareness = req_int(arguments, "hours_since_awareness", min_val=0, max_val=MAX_HOURS)
     initial_submitted = _req_required_bool(arguments, "initial_notice_submitted")
     initial_in_form = _req_required_bool(arguments, "initial_notice_in_specified_form")
+    if (not initial_submitted) and initial_in_form:
+        raise ValueError("initial_notice_in_specified_form cannot be true when initial_notice_submitted is false")
     written_report_submitted = _req_required_bool(arguments, "written_report_submitted")
 
     followup_required = initial_submitted and (not initial_in_form)
@@ -601,7 +631,7 @@ def _eval_incident(
         hours_since_prelim = 0
         followup_submitted = False
 
-    in_scope = statute_in_force and is_designated_operator and in_schedule1_sector
+    in_scope = statute_in_force and is_designated_operator
     regime = (
         "pre_commencement"
         if not statute_in_force
@@ -661,17 +691,20 @@ def _eval_penalty(
     prosecution_track = req_enum(arguments, "prosecution_track", PROSECUTION_TRACKS)
     continuing_days = req_int(arguments, "continuing_default_days", min_val=0, max_val=MAX_DEFAULT_DAYS)
 
-    applies_to_non_operator = offence_category == "s58_confidentiality_disclosure"
-    in_scope = statute_in_force and (
-        applies_to_non_operator or (is_designated_operator and in_schedule1_sector)
-    )
+    applies_to_non_operator = offence_category in _NON_OPERATOR_OFFENCES
+    in_scope = statute_in_force and (applies_to_non_operator or is_designated_operator)
+    is_s18_non_op = offence_category == "s18_info_notice_noncompliance" and (not is_designated_operator)
     regime = (
         "pre_commencement"
         if not statute_in_force
         else (
             "s58_general_confidentiality"
-            if applies_to_non_operator
-            else ("designated_operator_in_scope" if in_scope else "out_of_scope")
+            if offence_category == "s58_confidentiality_disclosure"
+            else (
+                "s18_non_operator_info_notice"
+                if is_s18_non_op
+                else ("designated_operator_in_scope" if in_scope else "out_of_scope")
+            )
         )
     )
     res = _base_receipt(
@@ -701,7 +734,8 @@ def _eval_penalty(
         return res
 
     pen = facts["penalties"]
-    if applies_to_non_operator:
+    citation = _OFFENCE_CITATIONS[offence_category]
+    if offence_category == "s58_confidentiality_disclosure":
         tier = "confidentiality_s58"
         if prosecution_track == "indictment":
             base = pen["confidentiality_indictment_max_fine_cents"]
@@ -711,6 +745,17 @@ def _eval_penalty(
             imprisonment = pen["confidentiality_summary_max_imprisonment_months"]
         daily = 0
         has_daily = False
+    elif is_s18_non_op:
+        tier = "s18_non_operator"
+        citation = "Cap. 653 s. 18(2)(b)"
+        imprisonment = 0
+        if prosecution_track == "indictment":
+            base = pen["standard_tier_indictment_max_fine_cents"]
+            daily = pen["standard_tier_indictment_daily_fine_cents"]
+        else:
+            base = pen["standard_tier_summary_max_fine_cents"]
+            daily = pen["standard_tier_summary_daily_fine_cents"]
+        has_daily = True
     elif offence_category in _HIGH_TIER_OFFENCES:
         tier = "high_tier_operator"
         imprisonment = 0
@@ -734,7 +779,7 @@ def _eval_penalty(
         has_daily = True
 
     res["penalty_tier"] = tier
-    res["statutory_citation"] = _OFFENCE_CITATIONS[offence_category]
+    res["statutory_citation"] = citation
     res["has_daily_default_fine"] = has_daily
     res["base_max_fine_cents"] = base
     res["daily_max_fine_cents"] = daily

@@ -162,7 +162,7 @@ def OffenceCategory.toSlug : OffenceCategory → String
   | .s58Confidentiality => "s58_confidentiality_disclosure"
 
 def OffenceCategory.toCitation : OffenceCategory → String
-  | .s18InfoNotice => "Cap. 653 s. 18"
+  | .s18InfoNotice => "Cap. 653 s. 18(2)(a)"
   | .s19HkOffice => "Cap. 653 s. 19"
   | .s20OperatorChange => "Cap. 653 s. 20"
   | .s21SecurityUnit => "Cap. 653 s. 21"
@@ -184,7 +184,7 @@ def OffenceCategory.hasDailyFine : OffenceCategory → Bool
   | _ => true
 
 def OffenceCategory.appliesToNonOperator : OffenceCategory → Bool
-  | .s58Confidentiality => true
+  | .s18InfoNotice | .s58Confidentiality => true
   | _ => false
 
 def OffenceCategory.toTierSlug : OffenceCategory → String
@@ -196,12 +196,22 @@ def OffenceCategory.toTierSlug : OffenceCategory → String
 def isInForce (assessDate : YMD) : Bool :=
   decide (commencementKey ≤ assessDate.toKey)
 
-def operatorInScope (assessDate : YMD) (sector : Sector) (isDesignated : Bool) : Bool :=
-  isInForce assessDate && isDesignated && sector.inSchedule1
+def operatorInScope (assessDate : YMD) (isDesignated : Bool) : Bool :=
+  isInForce assessDate && isDesignated
 
-def penaltyInScope (assessDate : YMD) (sector : Sector) (isDesignated : Bool)
+def penaltyInScope (assessDate : YMD) (isDesignated : Bool)
     (offence : OffenceCategory) : Bool :=
-  isInForce assessDate && (offence.appliesToNonOperator || (isDesignated && sector.inSchedule1))
+  isInForce assessDate && (offence.appliesToNonOperator || isDesignated)
+
+def s18NonOperatorBaseCents (track : ProsecutionTrack) : Nat :=
+  match track with
+  | .summary => standardSummaryBaseCents
+  | .indictment => standardIndictmentBaseCents
+
+def s18NonOperatorDailyCents (track : ProsecutionTrack) : Nat :=
+  match track with
+  | .summary => standardSummaryDailyCents
+  | .indictment => standardIndictmentDailyCents
 
 def localUnitCompliant (hasUnit supervisedByEmployee : Bool) : Bool :=
   hasUnit && supervisedByEmployee
@@ -215,6 +225,17 @@ def addCalendarMonths (d : YMD) (months : Nat) : YMD :=
   let month := (total % 12) + 1
   let maxDay := daysInMonth year month
   { year := year, month := month, day := min d.day maxDay }
+
+def periodExpiryAux (desig completed : YMD) (interval k fuel : Nat) : YMD :=
+  let expiry := addCalendarMonths desig (k * interval)
+  match fuel with
+  | 0 => expiry
+  | f + 1 =>
+    if completed.toKey ≤ expiry.toKey then expiry
+    else periodExpiryAux desig completed interval (k + 1) f
+
+def periodExpiryFor (desig completed : YMD) (interval : Nat) : YMD :=
+  periodExpiryAux desig completed interval 1 199
 
 def dateOverdue (current due : YMD) : Bool :=
   decide (due.toKey < current.toKey)
@@ -281,15 +302,16 @@ theorem commencement_routing_before_and_on_20260101 (d : YMD) :
     exact decide_eq_false (by omega)
   · decide
 
-/-- Schedule 1 contains 8 essential sectors, and operator scope requires force, designation, and Schedule 1. -/
-theorem schedule1_sector_count_and_scope_iff (d : YMD) (s : Sector) (isDesig : Bool) :
+/-- Schedule 1 contains 8 essential sectors; Cap. 653 scope covers both Category 1 (Schedule 1)
+    and Category 2 (other designated vital infrastructures) when in force and designated. -/
+theorem schedule1_sector_count_and_scope_iff (d : YMD) (isDesig : Bool) :
     schedule1Sectors.length = 8 ∧
-      (operatorInScope d s isDesig = true ↔
-        isInForce d = true ∧ isDesig = true ∧ s.inSchedule1 = true) ∧
-      (operatorInScope d .nonSchedule1Other isDesig = false) := by
-  refine ⟨by decide, ?_, ?_⟩
-  · simp [operatorInScope, Bool.and_eq_true, and_assoc]
-  · simp [operatorInScope, Sector.inSchedule1]
+      (operatorInScope d isDesig = true ↔ isInForce d = true ∧ isDesig = true) ∧
+      (Sector.nonSchedule1Other.inSchedule1 = false) ∧
+      (operatorInScope d true = isInForce d) := by
+  refine ⟨by decide, ?_, rfl, ?_⟩
+  · simp [operatorInScope, Bool.and_eq_true]
+  · simp [operatorInScope]
 
 /-- Category 1 s. 21 unit compliance requires both unit presence and direct employee supervision. -/
 theorem local_unit_requires_unit_and_employee_supervisor
@@ -382,15 +404,22 @@ theorem indictment_dominates_summary_and_high_dominates_standard
     standardSummaryBaseCents, standardSummaryDailyCents, standardIndictmentBaseCents, standardIndictmentDailyCents,
     s58SummaryBaseCents, s58IndictmentBaseCents] <;> omega
 
-/-- Section 58 confidentiality disclosure offence applies even to non-CI operators and outside Schedule 1. -/
+/-- Section 58 confidentiality breach and s. 18(2)(b) non-operator information-notice failure apply
+    even to non-CI operators and outside Schedule 1; s. 18(2)(b) uses the lower fine tier. -/
 theorem s58_confidentiality_applies_to_non_operators
-    (d : YMD) (s : Sector) (isDesig : Bool) :
-    (penaltyInScope d s isDesig .s58Confidentiality = isInForce d) ∧
-      (penaltyInScope d s false .s28IncidentNotification = false) ∧
+    (d : YMD) :
+    (penaltyInScope d false .s58Confidentiality = isInForce d) ∧
+      (penaltyInScope d false .s18InfoNotice = isInForce d) ∧
+      (penaltyInScope d false .s28IncidentNotification = false) ∧
+      (s18NonOperatorBaseCents .summary = 30_000_000) ∧
+      (s18NonOperatorDailyCents .summary = 3_000_000) ∧
+      (s18NonOperatorBaseCents .indictment = 50_000_000) ∧
+      (s18NonOperatorDailyCents .indictment = 5_000_000) ∧
       (maxImprisonmentMonths .s58Confidentiality .summary = 6) ∧
       (maxImprisonmentMonths .s58Confidentiality .indictment = 24) ∧
       (dailyMaxFineCents .s58Confidentiality .indictment = 0) := by
-  refine ⟨?_, ?_, rfl, rfl, rfl⟩
+  refine ⟨?_, ?_, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · simp [penaltyInScope, OffenceCategory.appliesToNonOperator]
   · simp [penaltyInScope, OffenceCategory.appliesToNonOperator]
   · simp [penaltyInScope, OffenceCategory.appliesToNonOperator]
 
@@ -590,7 +619,7 @@ def evalCap653Cli (args : List String) : Except String String :=
     let inForce := isInForce assessDate
     match mode with
     | .designationAndGovernance =>
-      let inScope := operatorInScope assessDate sector isDesig
+      let inScope := operatorInScope assessDate isDesig
       let regime :=
         if !inForce then "pre_commencement"
         else if inScope then "designated_operator_in_scope"
@@ -604,6 +633,8 @@ def evalCap653Cli (args : List String) : Except String String :=
           let desigDate ← parseISOStrict "designation_date" desigStr
           if desigDate.toKey > assessDate.toKey then
             .error "designation_date must be on or before assessment_date"
+          if inForce && desigDate.toKey < commencementKey then
+            .error "designation_date cannot precede commencement date 2026-01-01 when statute is in force"
           let hasOffice ← parseBoolStrict "has_hk_office" hasOfficeStr
           let hasUnit ← parseBoolStrict "has_security_management_unit" hasUnitStr
           let empSup ← parseBoolStrict "unit_supervised_by_employee" empSupStr
@@ -630,7 +661,7 @@ def evalCap653Cli (args : List String) : Except String String :=
               (overall? := some overall)
         | _ => .error "designation_and_governance requires 4 args when is_designated_operator=true"
     | .periodicAssurance =>
-      let inScope := operatorInScope assessDate sector isDesig
+      let inScope := operatorInScope assessDate isDesig
       let regime :=
         if !inForce then "pre_commencement"
         else if inScope then "designated_operator_in_scope"
@@ -644,6 +675,8 @@ def evalCap653Cli (args : List String) : Except String String :=
           let desigDate ← parseISOStrict "designation_date" desigStr
           if desigDate.toKey > assessDate.toKey then
             .error "designation_date must be on or before assessment_date"
+          if inForce && desigDate.toKey < commencementKey then
+            .error "designation_date cannot precede commencement date 2026-01-01 when statute is in force"
           let lastRa? ← parseOptISOStrict "last_risk_assessment_date" lastRaStr
           let lastRaRep? ← parseOptISOStrict "last_risk_assessment_report_date" lastRaRepStr
           let lastAudit? ← parseOptISOStrict "last_security_audit_date" lastAuditStr
@@ -678,17 +711,29 @@ def evalCap653Cli (args : List String) : Except String String :=
             return renderReceipt mode assessDate sector isDesig inForce inScope regime
               (desigDate? := some desigDate)
           else
-            let raAnchor := lastRa?.getD desigDate
-            let raDue := addCalendarMonths raAnchor riskAssessmentIntervalMonths
+            let (raDue, raRepDue, raRepOv) :=
+              match lastRa? with
+              | none =>
+                let due := addCalendarMonths desigDate riskAssessmentIntervalMonths
+                (due, addCalendarMonths due riskAssessmentReportMonths, false)
+              | some completed =>
+                let exp := periodExpiryFor desigDate completed riskAssessmentIntervalMonths
+                let repDue := addCalendarMonths exp riskAssessmentReportMonths
+                let nextDue := addCalendarMonths exp riskAssessmentIntervalMonths
+                (nextDue, repDue, reportOverdue lastRa? lastRaRep? assessDate repDue)
             let raOv := dateOverdue assessDate raDue
-            let raRepDue := addCalendarMonths (lastRa?.getD raDue) riskAssessmentReportMonths
-            let raRepOv := reportOverdue lastRa? lastRaRep? assessDate raRepDue
             let annualOk := (!raOv) && (!raRepOv)
-            let auditAnchor := lastAudit?.getD desigDate
-            let auditDue := addCalendarMonths auditAnchor securityAuditIntervalMonths
+            let (auditDue, auditRepDue, auditRepOv) :=
+              match lastAudit? with
+              | none =>
+                let due := addCalendarMonths desigDate securityAuditIntervalMonths
+                (due, addCalendarMonths due securityAuditReportMonths, false)
+              | some completed =>
+                let exp := periodExpiryFor desigDate completed securityAuditIntervalMonths
+                let repDue := addCalendarMonths exp securityAuditReportMonths
+                let nextDue := addCalendarMonths exp securityAuditIntervalMonths
+                (nextDue, repDue, reportOverdue lastAudit? lastAuditRep? assessDate repDue)
             let auditOv := dateOverdue assessDate auditDue
-            let auditRepDue := addCalendarMonths (lastAudit?.getD auditDue) securityAuditReportMonths
-            let auditRepOv := reportOverdue lastAudit? lastAuditRep? assessDate auditRepDue
             let biennialOk := (!auditOv) && (!auditRepOv)
             return renderReceipt mode assessDate sector isDesig inForce inScope regime
               (desigDate? := some desigDate)
@@ -711,6 +756,8 @@ def evalCap653Cli (args : List String) : Except String String :=
         let hrs ← parseStrictNat "hours_since_awareness" hrsStr 0 maxHours
         let initSub ← parseBoolStrict "initial_notice_submitted" initSubStr
         let inForm ← parseBoolStrict "initial_notice_in_specified_form" inFormStr
+        if (!initSub) && inForm then
+          .error "initial_notice_in_specified_form cannot be true when initial_notice_submitted is false"
         let fReq := followupRequired initSub inForm
         let hPrelim ←
           if fReq then
@@ -726,7 +773,7 @@ def evalCap653Cli (args : List String) : Except String String :=
             if followSubStr != "-" then .error "Unexpected written_followup_submitted"
             pure false
         let repSub ← parseBoolStrict "written_report_submitted" repSubStr
-        let inScope := operatorInScope assessDate sector isDesig
+        let inScope := operatorInScope assessDate isDesig
         let regime :=
           if !inForce then "pre_commencement"
           else if inScope then "designated_operator_in_scope"
@@ -758,10 +805,12 @@ def evalCap653Cli (args : List String) : Except String String :=
         let track ← parseTrackStrict trackStr
         let days ← parseStrictNat "continuing_default_days" daysStr 0 maxDefaultDays
         let nonOp := offence.appliesToNonOperator
-        let inScope := penaltyInScope assessDate sector isDesig offence
+        let isS18NonOp := offence == .s18InfoNotice && (!isDesig)
+        let inScope := penaltyInScope assessDate isDesig offence
         let regime :=
           if !inForce then "pre_commencement"
-          else if nonOp then "s58_general_confidentiality"
+          else if offence == .s58Confidentiality then "s58_general_confidentiality"
+          else if isS18NonOp then "s18_non_operator_info_notice"
           else if inScope then "designated_operator_in_scope"
           else "out_of_scope"
         if !inScope then
@@ -776,6 +825,22 @@ def evalCap653Cli (args : List String) : Except String String :=
             (baseFine? := some 0)
             (dailyFine? := some 0)
             (totalFine? := some 0)
+            (imprisonMonths? := some 0)
+        else if isS18NonOp then
+          let base := s18NonOperatorBaseCents track
+          let daily := s18NonOperatorDailyCents track
+          let total := base + daily * days
+          return renderReceipt mode assessDate sector isDesig inForce inScope regime
+            (offenceSlug? := some offence.toSlug)
+            (trackSlug? := some track.toSlug)
+            (contDays? := some days)
+            (penTier? := some "s18_non_operator")
+            (citation? := some "Cap. 653 s. 18(2)(b)")
+            (appliesNonOp? := some nonOp)
+            (hasDaily? := some true)
+            (baseFine? := some base)
+            (dailyFine? := some daily)
+            (totalFine? := some total)
             (imprisonMonths? := some 0)
         else
           let base := baseMaxFineCents offence track
