@@ -19,6 +19,7 @@ from hk_rules_mcp.rules import (
 from hk_rules_mcp.rules.cap57_notice_layoff_gates import (
     FACT_FILE as _HK_NOTICE_FACT_FILE,
     HOLIDAY_FILE as _HK_HOLIDAY_FILE,
+    _notice_ends as _hk_notice_ends,
     handle_hk_cap57_notice_layoff_eval,
 )
 
@@ -450,7 +451,7 @@ def handle_hk_corridor_employment_termination_eval(arguments: dict[str, Any]) ->
     facts = load_fact_json(FACT_FILE)
 
     # 1. Delegate HK leg directly to existing Cap. 57 notice and SP/LSP rules.
-    free_until = _add_months_clamped(comm_dt, 1) - dt.timedelta(days=1)
+    free_until = _hk_notice_ends(comm_dt, 1, "months")[0]
     hk_notice_args: dict[str, Any] = {
         "mode": "termination_notice",
         "employment_start_date": comm_dt.isoformat(),
@@ -526,6 +527,8 @@ def handle_hk_corridor_employment_termination_eval(arguments: dict[str, Any]) ->
         "earliest_last_day_with_notice": hk_notice.get("earliest_last_day_with_notice"),
         "verification_tier": hk_notice_tier,
     }
+    if hk_notice.get("last_day_if_extended") is not None:
+        hk_notice_summary["last_day_if_extended"] = hk_notice["last_day_if_extended"]
     if hk_by_days:
         hk_notice_summary["holiday_coverage_complete"] = hk_holiday_cov_complete
         if hk_holiday_cov_warning is not None:
@@ -554,6 +557,10 @@ def handle_hk_corridor_employment_termination_eval(arguments: dict[str, Any]) ->
     }
     if hk_sev.get("qualifying_service_note"):
         hk_sev_summary["qualifying_service_note"] = hk_sev["qualifying_service_note"]
+    if hk_sev.get("stale_weight_warning"):
+        hk_sev_summary["stale_weight_warning"] = hk_sev["stale_weight_warning"]
+    if hk_sev.get("verification_scope_note"):
+        hk_sev_summary["verification_scope_note"] = hk_sev["verification_scope_note"]
 
     hk_summary: dict[str, Any] = {
         "statute": "HK Employment Ordinance (Cap. 57)",
@@ -604,10 +611,19 @@ def handle_hk_corridor_employment_termination_eval(arguments: dict[str, Any]) ->
             res["holiday_coverage_warning"] = hk_holiday_cov_warning
 
     if not all_tier3:
+        scope_notes = [
+            note
+            for note in (
+                hk_notice.get("verification_scope_note"),
+                hk_holiday_cov_warning,
+                hk_sev.get("verification_scope_note"),
+            )
+            if note
+        ]
         res["verification_scope_note"] = (
-            hk_notice.get("verification_scope_note")
-            or hk_holiday_cov_warning
-            or "Stepped down because a delegated HK Cap. 57 leg returned below tier3_lean4_proved."
+            " ".join(scope_notes)
+            if scope_notes
+            else "Stepped down because a delegated HK Cap. 57 leg returned below tier3_lean4_proved."
         )
 
     res = apply_schedule_coverage_guard(

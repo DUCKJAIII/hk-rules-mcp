@@ -157,6 +157,62 @@ def test_hk_no_scheme_contributions_steps_down_tier() -> None:
     )
     assert res["verification_tier"] == "tier1_official_vectors"
     assert res["lean_theorems"] == []
+    assert "Schedule 11" in res["hk"]["severance_lsp"]["verification_scope_note"]
+    assert "Schedule 11" in res["verification_scope_note"]
+
+
+def test_hk_month_end_probation_sunday_multimonth_and_mpf_warning() -> None:
+    jan31 = execute_tool(
+        TOOL,
+        _base_payload(
+            commencement_date="2026-01-31",
+            notice_date="2026-02-20",
+            termination_date="2026-02-28",
+            on_probation=True,
+        ),
+    )
+    assert jan31["hk"]["notice"]["required_notice_length"] == 0
+    assert jan31["verification_tier"] == "tier3_lean4_proved"
+
+    sun = execute_tool(
+        TOOL,
+        _base_payload(
+            commencement_date="2025-05-01",
+            notice_date="2026-06-14",
+            termination_date="2026-06-21",
+            agreed_notice_length=7,
+            agreed_notice_unit="days",
+        ),
+    )
+    assert sun["hk"]["notice"]["last_day_if_extended"] == "2026-06-22"
+    assert sun["verification_tier"] == "tier1_official_vectors"
+
+    ext2028 = execute_tool(
+        TOOL,
+        _base_payload(
+            commencement_date="2025-05-01",
+            notice_date="2027-12-24",
+            termination_date="2027-12-31",
+            has_continuous_contract=False,
+            contract_term="fixed_term",
+            agreed_notice_length=6,
+            agreed_notice_unit="days",
+        ),
+    )
+    assert ext2028["hk"]["notice"]["last_day_if_extended"] == "2028-01-03"
+    assert ext2028["holiday_coverage_complete"] is False
+    assert ext2028["verification_tier"] == "tier1_official_vectors"
+
+    mpf_warn = execute_tool(
+        TOOL,
+        _base_payload(
+            commencement_date="2024-07-01",
+            termination_date="2026-06-30",
+            hk_pre_transition_monthly_wage_cents=2250000,
+            hk_employer_mandatory_mpf_cents=3000000,
+        ),
+    )
+    assert "stale_weight_warning" in mpf_warn["hk"]["severance_lsp"]
 
 
 def test_sg_2y_and_5y_threshold_sweeps() -> None:

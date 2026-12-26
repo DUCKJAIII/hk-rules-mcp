@@ -32,7 +32,7 @@ open HKRules.Kernel.Json
 open HKRules.Rules.Cap117.StampingRollover (toDayNum fromDayNum addDays)
 open HKRules.Rules.Cap57.NoticeLayoff
   (ContractTerm NoticeUnit RequiredNotice minimumNoticeDays defaultNoticeMonths
-   probationFreeMonths noticeEnds requiredNotice)
+   probationFreeMonths extendedEnd noticeEnds requiredNotice)
 open HKRules.Rules.Cap57.SeveranceLsp
   (PaymentType SeveranceLspInput SeveranceLspResult anniversaryDate evalSeveranceLsp
    parsePaymentType splitServiceYearsDays validateSeveranceLspInput)
@@ -368,6 +368,7 @@ structure CorridorInput where
   sgContractualNoticeDays? : Option Nat
   ukWeeklyPayPence : Nat
   ukContractualNoticeWeeks? : Option Nat
+  holidays : List Nat := []
   deriving Repr, DecidableEq
 
 def hkHolidayYearCovered (y : Nat) : Bool :=
@@ -387,9 +388,12 @@ structure CorridorResult where
   completeYears : Nat
   hkNotice : RequiredNotice
   hkNoticeEnd? : Option YMD
+  hkExtendedEnd? : Option YMD
   hkByDays : Bool
   hkHolidayCovComplete : Bool
   hkProbCrossBoundary : Bool
+  hkMultiMonthDiff : Bool
+  hkHolidayExtended : Bool
   hkNoticeTier3 : Bool
   hkSev : SeveranceLspResult
   sg : SgResult
@@ -411,14 +415,26 @@ def evalCorridorEnacted (inp : CorridorInput) : CorridorResult :=
   let free := inp.onProbation && decide (inp.terminationDate.toKey ≤ freeUntil.toKey)
   let hkNotice :=
     requiredNotice inp.hasContinuousContract inp.onProbation free inp.agreedNotice? inp.contractTerm
-  let hkNoticeEnd? :=
+  let hkNoticePair? :=
     match hkNotice.length?, hkNotice.unit? with
-    | some len, some unit => some (noticeEnds inp.noticeDate len unit).1
+    | some len, some unit => some (noticeEnds inp.noticeDate len unit)
     | _, _ => none
+  let hkNoticeEnd? := hkNoticePair?.map (·.1)
+  let hkMultiMonthDiff :=
+    match hkNotice.unit?, hkNoticePair? with
+    | some .months, some (seqEnd, togEnd) => decide (seqEnd != togEnd)
+    | _, _ => false
   let hkByDays :=
     match hkNotice.length?, hkNotice.unit? with
     | some len, some unit => decide (len > 0) && (unit != .months)
     | _, _ => false
+  let hkExtendedEnd? :=
+    match hkByDays, hkNoticeEnd? with
+    | true, some e =>
+      let ext := extendedEnd inp.noticeDate e inp.holidays
+      if ext != e then some ext else none
+    | _, _ => none
+  let hkHolidayExtended := hkExtendedEnd?.isSome
   let hkHolidayCovComplete :=
     if !hkByDays then true
     else
@@ -426,12 +442,16 @@ def evalCorridorEnacted (inp : CorridorInput) : CorridorResult :=
         match hkNoticeEnd? with
         | some d => hkHolidayYearCovered d.year
         | none => true
+      let extCovered :=
+        match hkExtendedEnd? with
+        | some d => hkHolidayYearCovered d.year
+        | none => true
       let shortStartCovered :=
         match hkNotice.length?, hkNotice.unit? with
         | some len, some .days =>
           if len ≤ 6 then hkHolidayYearCovered (addDays inp.noticeDate 1).year else true
         | _, _ => true
-      endCovered && shortStartCovered
+      endCovered && extCovered && shortStartCovered
   let hkSevInp : SeveranceLspInput := {
     paymentType := inp.hkPaymentType
     terminationDate := inp.terminationDate
@@ -452,16 +472,20 @@ def evalCorridorEnacted (inp : CorridorInput) : CorridorResult :=
   let hkLspEligible :=
     (inp.hkPaymentType == .lsp) && (inp.dismissalReason != .resignation) && hkSev.qualifyingServiceMet
   let hkPaymentEligible := hkRedundancyEligible || hkLspEligible
-  let hkNoticeTier3 := hkNotice.notes.isEmpty && !hkProbCrossBoundary && hkHolidayCovComplete
+  let hkNoticeTier3 :=
+    hkNotice.notes.isEmpty && !hkProbCrossBoundary && !hkMultiMonthDiff && !hkHolidayExtended && hkHolidayCovComplete
   let tier := corridorVerificationTier hkNoticeTier3 inp.terminationDate
   {
     serviceDays := serviceDays
     completeYears := completeYears
     hkNotice := hkNotice
     hkNoticeEnd? := hkNoticeEnd?
+    hkExtendedEnd? := hkExtendedEnd?
     hkByDays := hkByDays
     hkHolidayCovComplete := hkHolidayCovComplete
     hkProbCrossBoundary := hkProbCrossBoundary
+    hkMultiMonthDiff := hkMultiMonthDiff
+    hkHolidayExtended := hkHolidayExtended
     hkNoticeTier3 := hkNoticeTier3
     hkSev := hkSev
     sg := sg
@@ -537,6 +561,48 @@ theorem uk_redundancy_pay_max_30_weeks_cap (u22 b2240 p41 cappedWeekly : Nat)
     Nat.mul_le_mul_right cappedWeekly hHalf
   have hDiv := Nat.div_le_div_right (c := 2) hMul
   omega
+
+private theorem tallyUkAgeBands_go_sum (dob termEndExcl : YMD) (reckonYears i u22 b2240 p41 : Nat) :
+    let r := tallyUkAgeBands.go dob termEndExcl reckonYears i u22 b2240 p41
+    r.1 + r.2.1 + r.2.2 = u22 + b2240 + p41 + (reckonYears - i) := by
+  unfold tallyUkAgeBands.go
+  split
+  · next h =>
+    dsimp only
+    split
+    · have ih := tallyUkAgeBands_go_sum dob termEndExcl reckonYears (i + 1) u22 b2240 (p41 + 1)
+      dsimp only at ih
+      omega
+    · split
+      · have ih := tallyUkAgeBands_go_sum dob termEndExcl reckonYears (i + 1) u22 (b2240 + 1) p41
+        dsimp only at ih
+        omega
+      · have ih := tallyUkAgeBands_go_sum dob termEndExcl reckonYears (i + 1) (u22 + 1) b2240 p41
+        dsimp only at ih
+        omega
+  · next h =>
+    dsimp only
+    omega
+termination_by reckonYears - i
+
+theorem tallyUkAgeBands_sum (dob termEndExcl : YMD) (reckonYears : Nat) :
+    let r := tallyUkAgeBands dob termEndExcl reckonYears
+    r.1 + r.2.1 + r.2.2 = reckonYears := by
+  unfold tallyUkAgeBands
+  have h := tallyUkAgeBands_go_sum dob termEndExcl reckonYears 0 0 0 0
+  dsimp only at h
+  omega
+
+theorem uk_eval_redundancy_pay_le_30_weeks (dob termEndExcl : YMD) (completeYears cappedWeekly : Nat) :
+    let r := tallyUkAgeBands dob termEndExcl (ukReckonableYears completeYears)
+    ukRedundancyPayPence (ukTotalHalfWeeks r.1 r.2.1 r.2.2) cappedWeekly ≤ 30 * cappedWeekly := by
+  dsimp only
+  have hSumEq := tallyUkAgeBands_sum dob termEndExcl (ukReckonableYears completeYears)
+  dsimp only at hSumEq
+  have hCap : ukReckonableYears completeYears ≤ 20 := by
+    unfold ukReckonableYears ukRedundancyMaxYears
+    omega
+  exact uk_redundancy_pay_max_30_weeks_cap _ _ _ cappedWeekly (by omega)
 
 theorem uk_week_pay_cap_routing_exact :
     (selectUkWeekPayCap 20230405).capPence = 64300 ∧
@@ -645,8 +711,13 @@ private def renderJsonReceipt (inp : CorridorInput) (res : CorridorResult) : Str
     ("earliest_last_day_with_notice", hkNoticeEndJson),
     ("verification_tier", jStr hkNoticeTier)
   ]
+  let hkExtFields :=
+    match res.hkExtendedEnd? with
+    | some d => [("last_day_if_extended", jStr d.toISO)]
+    | none => []
   let hkNoticeFields :=
-    if res.hkByDays then hkNoticeBaseFields ++ [("holiday_coverage_complete", jBool res.hkHolidayCovComplete)]
+    if res.hkByDays then
+      hkNoticeBaseFields ++ hkExtFields ++ [("holiday_coverage_complete", jBool res.hkHolidayCovComplete)]
     else hkNoticeBaseFields
   let hkTotalPayable := if res.hkPaymentEligible then res.hkSev.totalSpLspCents else 0
   let hkNetPayable := if res.hkPaymentEligible then res.hkSev.netEmployerCashPayableCents else 0
@@ -736,10 +807,21 @@ private def renderJsonReceipt (inp : CorridorInput) (res : CorridorResult) : Str
     ("hk_lsp_eligible", jBool res.hkLspEligible)
   ])
 
+private def parseHolidayCsv (s : String) : Except String (List Nat) :=
+  if s == "-" || s.isEmpty then .ok []
+  else
+    let rec go : List String → Except String (List Nat)
+      | [] => .ok []
+      | tok :: rest => do
+        let d ← parseIsoCanonical "holidays" tok
+        let tail ← go rest
+        .ok (toDayNum d :: tail)
+    go (s.splitOn ",")
+
 def evalCorridorCli : List String → Except String String
   | [commStr, noticeStr, termStr, dobStr, partyStr, probStr, contStr, termKindStr,
      agreedLenStr, agreedUnitStr, reasonStr, hkPayTypeStr, hkTermWageStr, hkPreWageStr,
-     hkErmcStr, hkErvcStr, sgContractStr, ukWeeklyStr, ukContractStr] => do
+     hkErmcStr, hkErvcStr, sgContractStr, ukWeeklyStr, ukContractStr, holsStr] => do
     let commDt ← parseIsoCanonical "commencement_date" commStr
     let termDt ← parseIsoCanonical "termination_date" termStr
     let noticeDt ←
@@ -789,6 +871,7 @@ def evalCorridorCli : List String → Except String String
     let sgContract? ← parseOptNatStrict "sg_contractual_notice_days" sgContractStr maxNoticeDays
     let ukWeekly ← parseNatStrict "uk_weekly_pay_pence" ukWeeklyStr maxCents
     let ukContract? ← parseOptNatStrict "uk_contractual_notice_weeks" ukContractStr maxNoticeWeeks
+    let hols ← parseHolidayCsv holsStr
     let inp : CorridorInput := {
       commencementDate := commDt
       noticeDate := noticeDt
@@ -808,6 +891,7 @@ def evalCorridorCli : List String → Except String String
       sgContractualNoticeDays? := sgContract?
       ukWeeklyPayPence := ukWeekly
       ukContractualNoticeWeeks? := ukContract?
+      holidays := hols
     }
     let hkSevInp : SeveranceLspInput := {
       paymentType := hkPayType
@@ -821,7 +905,7 @@ def evalCorridorCli : List String → Except String String
     validateSeveranceLspInput hkSevInp
     .ok (renderJsonReceipt inp (evalCorridorEnacted inp))
   | _ =>
-    .error "Usage: hk-rules corridor-hk-sg-uk-employment-termination <19 args>"
+    .error "Usage: hk-rules corridor-hk-sg-uk-employment-termination <20 args>"
 
 private def runCorridorCli (args : List String) : IO UInt32 := do
   match evalCorridorCli args with

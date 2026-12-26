@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from hk_rules_mcp import mcp_server
 from hk_rules_mcp.mcp_server import execute_tool
 from hk_rules_mcp.rules.corridor_hk_sg_uk_employment_termination import TOOL
 
@@ -20,6 +21,11 @@ if not BIN.exists() and BIN.with_suffix(".exe").exists():
     BIN = BIN.with_suffix(".exe")
 VECTORS_PATH = REPO_ROOT / "vectors" / "suites" / "corridor_hk_sg_uk_employment_termination.json"
 REQUIRE_LEAN = os.environ.get("HK_RULES_REQUIRE_LEAN") == "1"
+
+
+def _holidays_csv() -> str:
+    keys = sorted(mcp_server.load_holidays().keys())
+    return ",".join(keys) if keys else "-"
 
 
 def _cli_args(inp: dict[str, Any]) -> list[str]:
@@ -44,6 +50,7 @@ def _cli_args(inp: dict[str, Any]) -> list[str]:
         str(inp["sg_contractual_notice_days"]) if inp.get("sg_has_contractual_notice", False) else "-",
         str(inp["uk_weekly_pay_pence"]),
         str(inp["uk_contractual_notice_weeks"]) if "uk_contractual_notice_weeks" in inp else "-",
+        _holidays_csv(),
     ]
 
 
@@ -83,6 +90,7 @@ def _assert_parity(inp: dict[str, Any], label: str) -> None:
         "verification_tier",
     ):
         assert py["hk"]["notice"][key] == lean["hk"]["notice"][key], f"{label}: hk.notice.{key}"
+    assert py["hk"]["notice"].get("last_day_if_extended") == lean["hk"]["notice"].get("last_day_if_extended"), f"{label}: hk.notice.last_day_if_extended"
     assert py["hk"]["notice"].get("holiday_coverage_complete") == lean["hk"]["notice"].get("holiday_coverage_complete"), f"{label}: hk.notice.holiday_coverage_complete"
     for key in (
         "payment_type",
@@ -192,6 +200,14 @@ def test_lean_parity_randomized_sweep() -> None:
             payload["sg_contractual_notice_days"] = rng.randint(0, 90)
         if rng.random() < 0.3:
             payload["uk_contractual_notice_weeks"] = rng.randint(0, 16)
+        if rng.random() < 0.3:
+            payload["on_probation"] = True
+        if rng.random() < 0.35:
+            unit = rng.choice(("days", "weeks", "months"))
+            payload["agreed_notice_unit"] = unit
+            payload["agreed_notice_length"] = (
+                rng.randint(0, 30) if unit == "days" else rng.randint(1, 4)
+            )
         _assert_parity(payload, f"rand_{idx}")
 
 
@@ -258,3 +274,27 @@ def test_lean_parity_probation_cross_boundary_and_2024_holidays() -> None:
         },
         "holiday_cov_2024",
     )
+
+
+def test_lean_parity_month_ends_sundays_multimonth_and_ext_2028() -> None:
+    _require_bin()
+    edge_cases = [
+        ("prob_jan31_inside", {"commencement_date": "2026-01-31", "notice_date": "2026-02-20", "termination_date": "2026-02-28", "on_probation": True}),
+        ("prob_jan31_cross", {"commencement_date": "2026-01-31", "notice_date": "2026-02-20", "termination_date": "2026-03-01", "on_probation": True}),
+        ("prob_feb28_inside", {"commencement_date": "2026-02-28", "notice_date": "2026-03-15", "termination_date": "2026-03-31", "on_probation": True}),
+        ("prob_feb28_cross", {"commencement_date": "2026-02-28", "notice_date": "2026-03-15", "termination_date": "2026-04-01", "on_probation": True}),
+        ("prob_apr30_inside", {"commencement_date": "2026-04-30", "notice_date": "2026-05-15", "termination_date": "2026-05-31", "on_probation": True}),
+        ("sunday_2026_06_21", {"commencement_date": "2025-05-01", "notice_date": "2026-06-14", "termination_date": "2026-06-21", "agreed_notice_length": 7, "agreed_notice_unit": "days"}),
+        ("multimonth_2026_01_30", {"commencement_date": "2025-05-01", "notice_date": "2026-01-30", "termination_date": "2026-04-15", "agreed_notice_length": 2, "agreed_notice_unit": "months"}),
+        ("short_ext_into_2028", {"commencement_date": "2025-05-01", "notice_date": "2027-12-24", "termination_date": "2027-12-31", "has_continuous_contract": False, "contract_term": "fixed_term", "agreed_notice_length": 6, "agreed_notice_unit": "days"}),
+    ]
+    for label, overrides in edge_cases:
+        payload: dict[str, Any] = {
+            "employee_dob": "1992-01-01",
+            "terminating_party": "employer",
+            "dismissal_reason": "redundancy",
+            "hk_termination_monthly_wage_cents": 2250000,
+            "uk_weekly_pay_pence": 70000,
+        }
+        payload.update(overrides)
+        _assert_parity(payload, label)
