@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Collection
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -26,7 +27,7 @@ PIN_PATH = REPO_ROOT / "facts" / "pins" / "cap609_arbitration_o22_costs.json"
 VECTORS_PATH = REPO_ROOT / "vectors" / "suites" / "cap609_arbitration_o22_costs.json"
 
 
-def _roll_court(raw: date, is_court: bool, holidays: frozenset[str]) -> tuple[date, int]:
+def _roll_court(raw: date, is_court: bool, holidays: Collection[str]) -> tuple[date, int]:
     if not is_court:
         return raw, 0
     cur = raw
@@ -469,7 +470,7 @@ def test_statutory_boundary_and_default_rate_notes() -> None:
     assert any("Cap. 4 s. 49(1)(b)" in n for n in o22_def["notes"])
     assert any("O. 22 rr. 15-16" in n for n in o22_def["notes"])
     assert any("excluding interest" in n and "latest acceptance date" in n for n in o22_def["notes"])
-    assert any("sanctioned payment" in n and "[2021] HKCFI 3163" in n for n in o22_def["notes"])
+    assert any("sanctioned payment" in n and "O. 22 r. 3(2) and r. 2(4)" in n for n in o22_def["notes"])
 
     o22_explicit = execute_tool(
         TOOL,

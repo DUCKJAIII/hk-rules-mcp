@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from calendar import monthrange
+from collections.abc import Collection
 from datetime import date, timedelta
 from typing import Any
 
@@ -223,7 +224,7 @@ def _add_months(day: date, months: int) -> date:
     return date(year, month, min(day.day, monthrange(year, month)[1]))
 
 
-def _roll_court_day(raw_day: date, is_court_filing: bool, holidays: frozenset[str]) -> tuple[date, int]:
+def _roll_court_day(raw_day: date, is_court_filing: bool, holidays: Collection[str]) -> tuple[date, int]:
     if not is_court_filing:
         return raw_day, 0
     cur = raw_day
@@ -472,12 +473,12 @@ def _eval_sanctioned_offer_o22(arguments: dict[str, Any], facts: dict[str, Any])
     total_interest_ceiling = enhanced_interest_judgment + enhanced_interest_costs
 
     notes = [
-        "Comparison uses judgment_cents + judgment_interest_cents (O. 22 r. 26(1); [2024] HKCFI 2274). Enhanced interest under r. 24(2) applies to judgment_cents excluding interest, on an ACT/365 floor basis up to judgment_rate_bps + 1000 bps, running with indemnity costs from the latest acceptance date.",
+        "Comparison uses judgment_cents + judgment_interest_cents (O. 22 r. 26(1)). Enhanced interest under r. 24(2) applies to judgment_cents excluding interest, on an ACT/365 floor basis up to judgment_rate_bps + 1000 bps, running with indemnity costs from the latest acceptance date.",
         "The court may decline to make an O. 22 costs/interest order if it considers doing so unjust.",
     ]
     if offeror == "defendant_offer":
         notes.append(
-            "Under O. 22 r. 3(2) and r. 2(4), a defendant's money offer must be paid into court as a sanctioned payment unless the Court orders otherwise ([2021] HKCFI 3163)."
+            "Under O. 22 r. 3(2) and r. 2(4), a defendant's money offer must be paid into court as a sanctioned payment unless the Court orders otherwise."
         )
     else:
         notes.append(
