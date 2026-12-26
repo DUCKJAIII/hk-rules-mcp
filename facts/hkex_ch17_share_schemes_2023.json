@@ -15,5 +15,8 @@
   },
   "vesting": {
     "min_months": 12
-  }
+  },
+  "secondary_urls": [
+    "https://www.hkex.com.hk/News/Regulatory-Announcements/2024/240412news?sc_lang=en"
+  ]
 }

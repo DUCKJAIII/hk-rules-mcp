@@ -261,6 +261,8 @@ def evalSchemeMandate (inp : MandateInput) : Except String MandateResult :=
       .error "Service provider sublimit applies on or after 2023-01-01."
     else if inp.isServiceProviderGrant && (inp.serviceProviderSublimitShares > maxShares || inp.serviceProviderSharesUsed > maxShares) then
       .error "service provider share counts out of range."
+    else if inp.isServiceProviderGrant && inp.serviceProviderSharesUsed > inp.existingSchemeSharesUsed then
+      .error "service_provider_shares_used must not exceed existing_scheme_shares_used."
     else if inp.isRefreshment && !inValidRange inp.lastMandateDate then
       .error "last_mandate_date out of range."
     else if inp.isRefreshment && inp.lastMandateDate.toKey > inp.grantDate.toKey then
@@ -368,46 +370,47 @@ def computeConnectedGrant (inp : ConnectedGrantInput) (denom : Nat) : ConnectedG
   let ex01 := decide (total * bpsScale > connected12mBps * denom)
   let ex1 := decide (total * bpsScale > general12mBps * denom)
   let reqIned := inp.granteeRole.isDirectorOrSubstantial
+  let namedDisc := reqIned || ex1 || (ch17 && ex01)
   let aggVal :=
     if !ch17 && inp.instrumentType == .shareOption && inp.granteeRole.isInedOrSubstantial then
       inp.aggregate12mValueCents
     else 0
-  let outcomes : Bool × Bool × String × String × Bool :=
+  let outcomes : Bool × String × String × Bool :=
     if ch17 then
       match inp.granteeRole with
       | .executiveOrNedDirectorOrCeo =>
         if inp.instrumentType == .shareAward && ex01 then
-          (false, true, "mb_lr_17_04_2", "grantee_associates_and_core_connected_persons", false)
+          (true, "mb_lr_17_04_2", "grantee_associates_and_core_connected_persons", false)
         else if ex1 then
-          (false, true, "mb_lr_17_03d", "grantee_and_close_associates", false)
+          (true, "mb_lr_17_03d", "grantee_and_close_associates", false)
         else
-          (false, false, "none", "none", false)
+          (false, "none", "none", false)
       | .ined | .substantialShareholder =>
         if ex01 then
-          (false, true, "mb_lr_17_04_3", "grantee_associates_and_core_connected_persons", false)
+          (true, "mb_lr_17_04_3", "grantee_associates_and_core_connected_persons", false)
         else
-          (false, false, "none", "none", false)
+          (false, "none", "none", false)
       | .relatedEntityParticipant | .serviceProvider =>
         if ex1 then
-          (ex01, true, "mb_lr_17_03d", "grantee_and_close_associates", false)
+          (true, "mb_lr_17_03d", "grantee_and_close_associates", false)
         else
-          (ex01, false, "none", "none", false)
+          (false, "none", "none", false)
     else
       if inp.granteeRole.isInedOrSubstantial then
         if ex01 && decide (aggVal > legacyHk5mCents) then
-          (false, true, "legacy_17_04_1_dual_test", "grantee_associates_and_core_connected_persons", false)
+          (true, "legacy_17_04_1_dual_test", "grantee_associates_and_core_connected_persons", false)
         else if ex1 then
-          (false, true, "mb_lr_17_03d", "grantee_and_close_associates", false)
+          (true, "mb_lr_17_03d", "grantee_and_close_associates", false)
         else if ex01 then
-          (false, false, "none", "none", true)
+          (false, "none", "none", true)
         else
-          (false, false, "none", "none", false)
+          (false, "none", "none", false)
       else
         if ex1 then
-          (false, true, "mb_lr_17_03d", "grantee_and_close_associates", false)
+          (true, "mb_lr_17_03d", "grantee_and_close_associates", false)
         else
-          (false, false, "none", "none", false)
-  let (namedDisc, reqSh, trigger, abstain, legacyExempt) := outcomes
+          (false, "none", "none", false)
+  let (reqSh, trigger, abstain, legacyExempt) := outcomes
   {
     grantDate := inp.grantDate
     ch172023RegimeActive := ch17
@@ -489,6 +492,7 @@ def computeVesting (inp : VestingInput) (denom : Nat) : VestingResult :=
     decide (inp.vestingMonths < minVestingMonths) &&
     (inp.granteeCategory == .employeeParticipant) &&
     (inp.vestingException != .none) &&
+    inp.schemeDocumentPermitsException &&
     inp.isDirectorOrSeniorManagement
   let remcomDisc := if needsRemcom then inp.remunerationCommitteeViewDisclosed else false
   let (minReq, excUsed, compliant, reason) : Nat × Bool × Bool × String :=
@@ -564,6 +568,7 @@ private theorem evalSchemeMandate_ok_eq
   | ok denom =>
     obtain ⟨hDen, hTreasZero, hLt⟩ := validateCommon_ok_denom _ _ _ _ hv
     simp only [hv] at h
+    split at h <;> try cases h
     split at h <;> try cases h
     split at h <;> try cases h
     split at h <;> try cases h
@@ -702,6 +707,29 @@ theorem connected_legacy_hk5m_conjunctive
   have hNotGt : ¬ (inp.aggregate12mValueCents > legacyHk5mCents) := by omega
   rcases hRole with hR | hR <;> simp [hPre, hOpt, hR, hEx01, hNoEx1, hNotGt, GranteeRole.isInedOrSubstantial]
 
+/-- Theorem 8b (MB LR 17.06A(2) / 17.06B(1)): Named individual disclosure in grant announcements
+    is mandatory for all directors/CEO/INEDs/substantial shareholders (regardless of 0.1%),
+    for any grant exceeding the 1% individual cap, and post-2023 for any related-entity or
+    service-provider grant exceeding 0.1%. -/
+theorem connected_named_disclosure_mandatory
+    (inp : ConnectedGrantInput) (denom : Nat) :
+    let r := computeConnectedGrant inp denom
+    (inp.granteeRole.isDirectorOrSubstantial = true → r.requiresNamedDisclosureInAnnouncement = true) ∧
+      (r.exceeds1pctCap = true → r.requiresNamedDisclosureInAnnouncement = true) ∧
+      (isCh17Active inp.grantDate = true → inp.granteeRole.isDirectorOrSubstantial = false →
+        (r.requiresNamedDisclosureInAnnouncement = true ↔
+          r.exceeds01pctCap = true ∨ r.exceeds1pctCap = true)) := by
+  dsimp only
+  unfold computeConnectedGrant
+  refine ⟨?_, ?_, ?_⟩
+  · intro hDir
+    simp [hDir]
+  · intro hEx1
+    simp_all
+  · intro h2023 hNonDir
+    simp only [h2023, hNonDir, Bool.false_or, Bool.true_and, Bool.or_eq_true, decide_eq_true_eq]
+    exact Or.comm
+
 /-- Theorem 9: Post-2023, vesting >= 12 months always complies, and non-employee participants
     can never use a shorter-vesting exception under MB LR 17.03F. -/
 theorem vesting_12m_floor_and_non_employee_no_exception
@@ -754,7 +782,8 @@ private def individualTheorems : List String := [
 
 private def connectedTheorems : List String := [
   "HKRules.Rules.HKEX.Ch17ShareSchemes2023.connected_2023_removes_hk5m_exemption",
-  "HKRules.Rules.HKEX.Ch17ShareSchemes2023.connected_legacy_hk5m_conjunctive"
+  "HKRules.Rules.HKEX.Ch17ShareSchemes2023.connected_legacy_hk5m_conjunctive",
+  "HKRules.Rules.HKEX.Ch17ShareSchemes2023.connected_named_disclosure_mandatory"
 ]
 
 private def vestingTheorems : List String := [

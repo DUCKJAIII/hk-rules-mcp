@@ -227,6 +227,7 @@
         "legacy_hk5m_threshold_removed": true,
         "legacy_hk5m_exemption_applied": false,
         "requires_ined_approval": true,
+        "requires_named_disclosure_in_announcement": true,
         "requires_shareholder_approval": true,
         "approval_trigger": "mb_lr_17_04_3",
         "abstaining_parties": "grantee_associates_and_core_connected_persons"
@@ -252,6 +253,7 @@
         "exceeds_0_1pct_cap": true,
         "legacy_hk5m_threshold_removed": false,
         "legacy_hk5m_exemption_applied": true,
+        "requires_named_disclosure_in_announcement": true,
         "requires_shareholder_approval": false,
         "approval_trigger": "none"
       }
@@ -274,6 +276,7 @@
       "expect": {
         "exceeds_0_1pct_cap": true,
         "legacy_hk5m_exemption_applied": false,
+        "requires_named_disclosure_in_announcement": true,
         "requires_shareholder_approval": true,
         "approval_trigger": "legacy_17_04_1_dual_test"
       }
@@ -296,8 +299,55 @@
         "exceeds_0_1pct_cap": true,
         "exceeds_1pct_cap": false,
         "requires_ined_approval": true,
+        "requires_named_disclosure_in_announcement": true,
         "requires_shareholder_approval": true,
         "approval_trigger": "mb_lr_17_04_2"
+      }
+    },
+    {
+      "id": "hkex_ch17_connected_ed_below_0_1pct_named_disc",
+      "tool": "hk_hkex_ch17_share_schemes_eval",
+      "source_type": "clean_room_synthetic",
+      "input": {
+        "mode": "connected_grant_17_04",
+        "grant_date": "2025-04-01",
+        "issued_shares": 1000000000,
+        "treasury_shares": 0,
+        "grantee_role": "executive_or_ned_director_or_ceo",
+        "instrument_type": "share_option",
+        "trailing_12m_shares_granted": 0,
+        "proposed_grant_shares": 100000
+      },
+      "expect": {
+        "exceeds_0_1pct_cap": false,
+        "exceeds_1pct_cap": false,
+        "requires_ined_approval": true,
+        "requires_named_disclosure_in_announcement": true,
+        "requires_shareholder_approval": false,
+        "approval_trigger": "none"
+      }
+    },
+    {
+      "id": "hkex_ch17_connected_related_entity_over_1pct",
+      "tool": "hk_hkex_ch17_share_schemes_eval",
+      "source_type": "clean_room_synthetic",
+      "input": {
+        "mode": "connected_grant_17_04",
+        "grant_date": "2025-04-01",
+        "issued_shares": 1000000000,
+        "treasury_shares": 0,
+        "grantee_role": "related_entity_participant",
+        "instrument_type": "share_award",
+        "trailing_12m_shares_granted": 5000000,
+        "proposed_grant_shares": 5000001
+      },
+      "expect": {
+        "exceeds_0_1pct_cap": true,
+        "exceeds_1pct_cap": true,
+        "requires_ined_approval": false,
+        "requires_named_disclosure_in_announcement": true,
+        "requires_shareholder_approval": true,
+        "approval_trigger": "mb_lr_17_03d"
       }
     },
     {

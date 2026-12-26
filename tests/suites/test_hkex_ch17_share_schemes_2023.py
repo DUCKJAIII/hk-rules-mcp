@@ -48,14 +48,21 @@ def test_clean_room_pin_and_string_caps() -> None:
     for s in _iter_strings(facts):
         assert len(s) <= 200, f"String exceeds 200-char HKEX cap: {s!r}"
     assert "covered_until" not in facts
+    assert "secondary_urls" in facts
+    assert any("240412news" in u for u in facts["secondary_urls"])
 
 
 def test_all_vectors_pass_and_globally_unique() -> None:
+    seen: dict[str, Path] = {}
+    for suite_file in sorted((ROOT / "vectors" / "suites").glob("*.json")):
+        suite_doc = json.loads(suite_file.read_text(encoding="utf-8"))
+        for v in suite_doc.get("vectors", []):
+            vid = v["id"]
+            assert vid not in seen, f"Duplicate vector id {vid!r} across {suite_file} and {seen[vid]}"
+            seen[vid] = suite_file
     doc = json.loads(VECTOR_PATH.read_text(encoding="utf-8"))
     vectors = doc["vectors"]
     assert len(vectors) >= 12
-    ids = [v["id"] for v in vectors]
-    assert len(ids) == len(set(ids))
     for vec in vectors:
         assert vec["source_type"] == "clean_room_synthetic"
         res = execute_tool(vec["tool"], vec["input"])
@@ -81,7 +88,7 @@ def test_scheme_mandate_boundaries_and_refresh_cycles() -> None:
     # Service provider sublimit threshold sweep (limit = 5,000,000)
     sp_base = {
         **base,
-        "existing_scheme_shares_used": 0,
+        "existing_scheme_shares_used": 4_000_000,
         "is_service_provider_grant": True,
         "service_provider_sublimit_shares": 5_000_000,
         "service_provider_shares_used": 4_000_000,
@@ -177,6 +184,25 @@ def test_connected_17_04_cutoffs_and_role_matrix() -> None:
     assert r_leg_hi["legacy_hk5m_exemption_applied"] is False
     assert r_leg_hi["requires_shareholder_approval"] is True
 
+    # MB LR 17.06A(2)(a): director/CEO, INED, and substantial shareholder ALWAYS require named disclosure even <= 0.1%
+    for role in ("executive_or_ned_director_or_ceo", "ined", "substantial_shareholder"):
+        r_small = execute_tool(
+            TOOL,
+            {**ined, "grantee_role": role, "instrument_type": "share_option", "proposed_grant_shares": 1},
+        )
+        assert r_small["exceeds_0_1pct_cap"] is False
+        assert r_small["requires_ined_approval"] is True
+        assert r_small["requires_named_disclosure_in_announcement"] is True
+
+    # Related entity / service provider <= 0.1% does NOT trigger named disclosure
+    for role in ("related_entity_participant", "service_provider"):
+        r_small_ext = execute_tool(
+            TOOL,
+            {**ined, "grantee_role": role, "instrument_type": "share_award", "proposed_grant_shares": 1_000_000},
+        )
+        assert r_small_ext["exceeds_0_1pct_cap"] is False
+        assert r_small_ext["requires_named_disclosure_in_announcement"] is False
+
     # Pre-2023 > 1% still triggers 17.03D even when value <= HK$5M
     r_leg_1pct = execute_tool(
         TOOL,
@@ -202,7 +228,7 @@ def test_vesting_period_boundaries() -> None:
     assert execute_tool(TOOL, {**base, "vesting_months": 12})["vesting_compliant"] is True
     assert execute_tool(TOOL, {**base, "vesting_months": 13})["vesting_compliant"] is True
 
-    # Missing remcom view disclosure for director
+    # Missing remcom view disclosure for director (when scheme document permits exception)
     r_no_rc = execute_tool(
         TOOL,
         {
@@ -215,7 +241,23 @@ def test_vesting_period_boundaries() -> None:
         },
     )
     assert r_no_rc["vesting_compliant"] is False
+    assert r_no_rc["remuneration_committee_view_required"] is True
     assert r_no_rc["violation_reason"] == "missing_remuneration_committee_view_disclosure"
+
+    # When scheme_document_permits_exception=False, return non-compliant without demanding remcom view
+    r_no_doc = execute_tool(
+        TOOL,
+        {
+            **base,
+            "is_director_or_senior_management": True,
+            "vesting_months": 6,
+            "vesting_exception": "admin_or_compliance_batch",
+            "scheme_document_permits_exception": False,
+        },
+    )
+    assert r_no_doc["vesting_compliant"] is False
+    assert r_no_doc["remuneration_committee_view_required"] is False
+    assert r_no_doc["violation_reason"] == "scheme_document_does_not_permit_exception"
 
     # Pre-2023 vesting floor not applicable
     r_pre = execute_tool(TOOL, {**base, "grant_date": "2022-12-31", "vesting_months": 0})
@@ -273,6 +315,19 @@ def test_http_422_unwrapped_bad_inputs() -> None:
                 "trailing_12m_shares_granted": 0,
                 "proposed_grant_shares": 1,
                 "vesting_months": 12,
+            },
+            # Service provider shares used cannot exceed existing_scheme_shares_used
+            {
+                "mode": "scheme_mandate",
+                "grant_date": "2025-05-01",
+                "issued_shares": 1000,
+                "treasury_shares": 0,
+                "existing_scheme_shares_used": 10,
+                "proposed_grant_shares": 1,
+                "is_service_provider_grant": True,
+                "service_provider_sublimit_shares": 50,
+                "service_provider_shares_used": 11,
+                "is_refreshment": False,
             },
             # Missing active field for service provider grant
             {

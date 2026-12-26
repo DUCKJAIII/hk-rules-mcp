@@ -67,6 +67,7 @@ INDIVIDUAL_THEOREMS: tuple[str, ...] = (
 CONNECTED_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.HKEX.Ch17ShareSchemes2023.connected_2023_removes_hk5m_exemption",
     "HKRules.Rules.HKEX.Ch17ShareSchemes2023.connected_legacy_hk5m_conjunctive",
+    "HKRules.Rules.HKEX.Ch17ShareSchemes2023.connected_named_disclosure_mandatory",
 )
 VESTING_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.HKEX.Ch17ShareSchemes2023.vesting_12m_floor_and_non_employee_no_exception",
@@ -184,7 +185,12 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "integer",
                     "minimum": 0,
                     "maximum": MAX_SHARES,
-                    "description": "Required in individual_cap_12m and connected_grant_17_04.",
+                    "description": (
+                        "Required in individual_cap_12m and connected_grant_17_04. "
+                        "For MB LR 17.04(2) (director/CEO post-2023-01-01 share awards vs 0.1%), supply trailing 12m share awards; "
+                        "for MB LR 17.03D (1% cap) and MB LR 17.04(3) (INED/substantial shareholder 0.1% cap), supply combined "
+                        "trailing 12m options and awards."
+                    ),
                 },
                 "grantee_role": {
                     "type": "string",
@@ -228,7 +234,10 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "remuneration_committee_view_disclosed": {
                     "type": "boolean",
-                    "description": "Required in vesting_period when is_director_or_senior_management=true and vesting_months<12 and employee_participant and exception!=none.",
+                    "description": (
+                        "Required in vesting_period when is_director_or_senior_management=true, vesting_months<12, "
+                        "employee_participant, vesting_exception!=none, and scheme_document_permits_exception=true."
+                    ),
                 },
             },
         },
@@ -328,6 +337,7 @@ def eval_ch17_share_schemes(arguments: dict[str, Any]) -> dict[str, Any]:
         "issued_shares": issued_shares,
         "treasury_shares": treasury_shares,
         "effective_denominator": denominator,
+        "secondary_urls": list(facts["secondary_urls"]),
         "fact_pin": fact_pin_for(FACT_FILE),
     }
 
@@ -364,6 +374,8 @@ def eval_ch17_share_schemes(arguments: dict[str, Any]) -> dict[str, Any]:
         if is_sp:
             sp_sublimit = req_int(arguments, "service_provider_sublimit_shares", min_val=0, max_val=MAX_SHARES)
             sp_used = req_int(arguments, "service_provider_shares_used", min_val=0, max_val=MAX_SHARES)
+            if sp_used > existing_used:
+                raise ValueError("service_provider_shares_used must not exceed existing_scheme_shares_used.")
             sp_total = sp_used + proposed
             sp_sublimit_exceeds_mandate = sp_sublimit * bps_scale > mandate_limit_bps * denominator
             exceeds_sp_sublimit = sp_total > sp_sublimit
@@ -491,7 +503,11 @@ def eval_ch17_share_schemes(arguments: dict[str, Any]) -> dict[str, Any]:
         legacy_hk5m_removed = ch17_2023_active
         legacy_hk5m_exemption = False
         requires_ined = role in ("executive_or_ned_director_or_ceo", "ined", "substantial_shareholder")
-        requires_named_disclosure = False
+        requires_named_disclosure = (
+            requires_ined
+            or exceeds_1pct
+            or (ch17_2023_active and exceeds_01pct)
+        )
         requires_sh_approval = False
         approval_trigger = "none"
         abstaining = "none"
@@ -512,7 +528,6 @@ def eval_ch17_share_schemes(arguments: dict[str, Any]) -> dict[str, Any]:
                     approval_trigger = "mb_lr_17_04_3"
                     abstaining = "grantee_associates_and_core_connected_persons"
             else:
-                requires_named_disclosure = exceeds_01pct
                 if exceeds_1pct:
                     requires_sh_approval = True
                     approval_trigger = "mb_lr_17_03d"
@@ -587,6 +602,7 @@ def eval_ch17_share_schemes(arguments: dict[str, Any]) -> dict[str, Any]:
         and vesting_months < min_vesting_months
         and grantee_cat == "employee_participant"
         and vesting_exc != "none"
+        and doc_permits
         and is_dir_sm
     )
     allowed = base_req | (_VESTING_REMCOM_KEYS if needs_remcom else frozenset())
