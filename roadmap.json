@@ -2527,8 +2527,8 @@
     {
       "id": "cap511_estate_agents_gates",
       "pillar": "property",
-      "cap": "Cap. 511 & Cap. 511A/B/C",
-      "effective": "1997-05-23",
+      "cap": "Cap. 511 & Cap. 511A/B/C/D",
+      "effective": "1999-01-01",
       "status": "live",
       "tier": "Tier 3 · Lean 4",
       "stages": {
@@ -2549,8 +2549,8 @@
     {
       "title_en": "Cap. 511 Estate Agents Licensing, Forms 1-6, 3-Year Retention & Penalty Gates",
       "title_zh": "第 511 章地產代理發牌、表格 1-6、3 年備存紀錄及紀律罰款上限",
-      "summary_en": "Evaluates Cap. 511 and Cap. 511A/B/C gates: E-licence vs. S-licence vs. Cap. 511B non-local exemption (with disclaimer), SPOB display and s. 38 office-manager rules, mandatory HK residential Forms 1-6, 7-working-day vendor/landlord signing limit, dual-agency written commission disclosure, s. 45 commission-action bar, s. 49 HK$300,000 dispute cap, 3-year (36-month) record retention, s. 30 HK$300,000 fine / 24-month suspension ceilings, and s. 31(1) 21-day appeal window.",
-      "summary_zh": "評估第 511 章及第 511A/B/C 章法定門檻：E 牌／S 牌與第 511B 章非本地物業豁免（須附免責聲明）、營業詳情說明書（SPOB）展示及第 38 條經理規則、香港住宅法定表格 1-6、賣方／業主 7 個工作日簽署限期、雙邊代理書面及佣金披露、第 45 條追討佣金限制、第 49 條 HK$300,000 爭議裁定上限、3 年（36 個月）紀錄備存、第 30 條 HK$300,000 罰款／24 個月停牌上限，以及第 31(1) 條 21 日上訴期限。",
+      "summary_en": "Evaluates Cap. 511 and Cap. 511A/B/C/D gates: E-licence vs. S-licence vs. Cap. 511B non-local exemption (with disclaimer), SPOB display and s. 38 office-manager rules, mandatory HK residential Forms 1-6, 7-working-day vendor/landlord signing limit, dual-agency written commission disclosure, s. 45 commission-action bar, s. 49 / Cap. 511D s. 3 HK$300,000 dispute cap, 3-year (36-month) record retention, s. 30 HK$300,000 fine / 24-month suspension ceilings, and s. 31(1) 21-day appeal window.",
+      "summary_zh": "評估第 511 章及第 511A/B/C/D 章法定門檻：E 牌／S 牌與第 511B 章非本地物業豁免（須附免責聲明）、營業詳情說明書（SPOB）展示及第 38 條經理規則、香港住宅法定表格 1-6、賣方／業主 7 個工作日簽署限期、雙邊代理書面及佣金披露、第 45 條追討佣金限制、第 49 條／第 511D 章第 3 條 HK$300,000 爭議裁定上限、3 年（36 個月）紀錄備存、第 30 條 HK$300,000 罰款／24 個月停牌上限，以及第 31(1) 條 21 日上訴期限。",
       "trap_en": "LLMs confuse the s. 30 disciplinary fine ceiling (HK$300,000) with the s. 55 unlicensed criminal fine (HK$500,000), allow S-licence holders to run an independent agency office, skip the Cap. 511B disclaimer requirement for overseas-only property agents, or omit written commission disclosure on dual-agency residential Forms 3-6.",
       "trap_zh": "大模型常將第 30 條紀律罰款上限（HK$300,000）與第 55 條無牌執業刑事罰款（HK$500,000）混淆、誤許 S 牌獨立經營代理行、遺漏第 511B 章境外物業代理須附免責聲明條件，或忽略住宅表格 3-6 雙邊代理佣金書面披露。",
       "source_hint": "https://www.elegislation.gov.hk/hk/cap511",

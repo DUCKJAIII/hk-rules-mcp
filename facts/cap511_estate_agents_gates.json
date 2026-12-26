@@ -6,16 +6,17 @@
     "https://www.elegislation.gov.hk/hk/cap511A",
     "https://www.elegislation.gov.hk/hk/cap511B",
     "https://www.elegislation.gov.hk/hk/cap511C",
+    "https://www.elegislation.gov.hk/hk/cap511D",
     "https://www.eaa.org.hk/en-us/Compliance/Prescribed-forms"
   ],
   "references": [
     "Cap. 511 ss. 15-17, 19-21, 30, 31(1), 38, 39, 45, 49, 55",
     "Cap. 511A s. 10 (Statement of Particulars of Business)",
     "Cap. 511B (Exemption for properties exclusively outside Hong Kong)",
-    "Cap. 511C ss. 3, 6, 8, 12(4) and Schedule (Forms 1-6)"
+    "Cap. 511C ss. 3, 6, 8, 12(4) and Schedule (Forms 1-6)",
+    "Cap. 511D s. 3 (Determination of Commission Disputes up to HK$300,000)"
   ],
   "retrieved_date": "2026-12-26",
-  "licence_validity_months_options": [12, 24],
   "s30_max_disciplinary_fine_cents": 30000000,
   "s30_max_suspension_months": 24,
   "s31_appeal_window_days": 21,

@@ -1,4 +1,4 @@
-"""Estate Agents Ordinance (Cap. 511) & Cap. 511A/B/C licensing, forms, retention, and penalty gates."""
+"""Estate Agents Ordinance (Cap. 511) & Cap. 511A/B/C/D licensing, forms, retention, and penalty gates."""
 
 from __future__ import annotations
 
@@ -49,10 +49,10 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": TOOL,
         "description": (
-            "Evaluates Estate Agents Ordinance (Cap. 511) and Cap. 511A/B/C gates: "
+            "Evaluates Estate Agents Ordinance (Cap. 511) and Cap. 511A/B/C/D gates: "
             "E-licence vs. S-licence vs. Cap. 511B non-local exemption and SPOB rules, "
             "mandatory residential Forms 1-6 and dual-agency commission disclosure, "
-            "s. 45 commission-action bar, s. 49 HK$300,000 dispute cap, 3-year record retention, "
+            "s. 45 commission-action bar, s. 49 / Cap. 511D s. 3 HK$300,000 dispute cap, 3-year record retention, "
             "s. 30 HK$300,000 fine / 24-month suspension ceilings, and s. 31(1) 21-day appeal window."
         ),
         "inputSchema": {
@@ -126,6 +126,8 @@ def eval_cap511_estate_agents(arguments: dict[str, Any]) -> dict[str, Any]:
     has_corporate_bankrupt_director = req_bool(arguments, "has_corporate_bankrupt_director", default=False)
 
     property_type = req_enum(arguments, "property_type", PROPERTY_TYPES, default="hk_residential")
+    if activity_scope == "non_local_only" and property_type != "outside_hk":
+        raise ValueError("activity_scope='non_local_only' is incompatible with Hong Kong property_type.")
     role = req_enum(arguments, "role", CLIENT_ROLES, default="vendor")
     is_dual_agency = req_bool(arguments, "is_dual_agency", default=False)
     info_form_provided = req_bool(arguments, "info_form_provided", default=True)

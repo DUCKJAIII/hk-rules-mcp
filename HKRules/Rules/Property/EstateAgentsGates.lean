@@ -6,7 +6,7 @@
     (Cap. 511 ss. 15-17, 19-21, 38-39, 55; Cap. 511A s. 10; Cap. 511B)
   - Prescribed Hong Kong residential Forms 1-6, vendor/landlord 7-working-day
     signing limit, and dual-agency written commission disclosure (Cap. 511C ss. 3, 6 & Sch.)
-  - s. 45 commission-action bar and s. 49 HK$300,000 dispute-determination cap
+  - s. 45 commission-action bar and s. 49 / Cap. 511D s. 3 HK$300,000 dispute-determination cap
   - 3-year (36-month) statutory record retention (Cap. 511C ss. 8, 12(4))
   - s. 30 disciplinary fine ceiling (HK$300,000) & 24-month suspension cap
   - s. 31(1) 21-day appeal filing window
@@ -405,6 +405,8 @@ private def jOptBool : Option Bool → String
 def evalCap511 (inp : Cap511Input) : Except String String := do
   if inp.validSpobCount > inp.placesOfBusinessCount then
     throw "valid_spob_count cannot exceed places_of_business_count."
+  if inp.activityScope == .nonLocalOnly && inp.propertyType != .outsideHk then
+    throw "activity_scope='non_local_only' is incompatible with Hong Kong property_type."
   let (deadlineOpt, elapsedOpt, timelyOpt) ←
     match inp.noticeDate, inp.appealFiledDate with
     | none, some _ =>

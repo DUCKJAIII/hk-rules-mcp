@@ -134,6 +134,9 @@ def test_cap511_http_422_bad_inputs() -> None:
             {"activity_scope": "local_hk", "licence_type": "estate_agent_individual_e", "appeal_filed_date": "2026-06-10"},
             {"activity_scope": "local_hk", "licence_type": "estate_agent_individual_e", "notice_date": "2026-06-10", "appeal_filed_date": "2026-06-09"},
             {"activity_scope": "local_hk", "licence_type": "estate_agent_individual_e", "notice_date": "1996-12-31"},
+            {"activity_scope": "local_hk", "licence_type": "estate_agent_individual_e", "notice_date": " 2026-06-01"},
+            {"activity_scope": "non_local_only", "licence_type": "none", "property_type": "hk_residential"},
+            {"activity_scope": "non_local_only", "licence_type": "none", "property_type": "hk_non_residential"},
             {"activity_scope": "local_hk", "licence_type": "estate_agent_individual_e", "extra_field": 1},
         ]
         for payload in bad_payloads:

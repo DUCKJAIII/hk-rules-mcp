@@ -123,8 +123,10 @@ def test_cap511_randomized_differential_sweep(lean_bin: Path) -> None:
             notice = nd.isoformat()
             if rng.random() < 0.7:
                 appeal = (nd + timedelta(days=rng.randint(0, 45))).isoformat()
+        activity_scope = rng.choice(ACTIVITY_SCOPES)
+        property_type = "outside_hk" if activity_scope == "non_local_only" else rng.choice(PROPERTY_TYPES)
         payload: dict[str, Any] = {
-            "activity_scope": rng.choice(ACTIVITY_SCOPES),
+            "activity_scope": activity_scope,
             "licence_type": rng.choice(LICENCE_TYPES),
             "is_independent_principal": rng.choice([True, False]),
             "has_licensed_supervisor": rng.choice([True, False]),
@@ -135,7 +137,7 @@ def test_cap511_randomized_differential_sweep(lean_bin: Path) -> None:
             "has_office_manager_per_place": rng.choice([True, False]),
             "is_undischarged_bankrupt": rng.choice([True, False]),
             "has_corporate_bankrupt_director": rng.choice([True, False]),
-            "property_type": rng.choice(PROPERTY_TYPES),
+            "property_type": property_type,
             "role": rng.choice(CLIENT_ROLES),
             "is_dual_agency": rng.choice([True, False]),
             "info_form_provided": rng.choice([True, False]),
@@ -164,6 +166,9 @@ def test_cap511_lean_cli_rejects_invalid_inputs(lean_bin: Path) -> None:
         ("spob_exceeds_offices", [*base[:6], "1", "2", *base[8:]]),
         ("appeal_without_notice", [*base[:-2], "-", "2026-06-10"]),
         ("appeal_before_notice", [*base[:-2], "2026-06-10", "2026-06-09"]),
+        ("padded_iso_date", [*base[:-2], " 2026-06-10", "-"]),
+        ("non_local_with_hk_res", [base[0], "non_local_only", "none", *base[3:12], "hk_residential", *base[13:]]),
+        ("non_local_with_hk_non_res", [base[0], "non_local_only", "none", *base[3:12], "hk_non_residential", *base[13:]]),
     ]
     for label, args in cases:
         proc = _run_lean(lean_bin, args)
