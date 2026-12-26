@@ -139,10 +139,57 @@ def test_cap615_tcsp_validity_renewal_change_and_disciplinary_sweeps() -> None:
     assert late["change_notification_compliant"] is False
     # Non-leap year clamp: 2025-01-31 + 1 month = 2025-02-28
     non_leap_late = execute_tool(
-        TOOL, _base_tcsp(change_occurred=True, change_date="2025-01-31", notification_date="2025-03-01")
+        TOOL,
+        _base_tcsp(
+            assessment_date="2025-03-01",
+            change_occurred=True,
+            change_date="2025-01-31",
+            notification_date="2025-03-01",
+        ),
     )
     assert non_leap_late["change_deadline_date"] == "2025-02-28"
     assert non_leap_late["change_notification_compliant"] is False
+    # Inapplicable change_notification clears change_deadline_date to None (JSON null).
+    pre_comm = execute_tool(
+        TOOL,
+        _base_tcsp(
+            assessment_date="2018-02-28",
+            registration_status="tcsp_licensed",
+            change_occurred=True,
+            change_date="2018-01-31",
+            notification_date="2018-02-28",
+        ),
+    )
+    assert pre_comm["change_notification_applicable"] is False
+    assert pre_comm["change_deadline_date"] is None
+    unlic = execute_tool(
+        TOOL,
+        _base_tcsp(
+            assessment_date="2024-06-15",
+            registration_status="none",
+            change_occurred=True,
+            change_date="2024-05-01",
+            notification_date="2024-06-01",
+        ),
+    )
+    assert unlic["change_notification_applicable"] is False
+    assert unlic["change_deadline_date"] is None
+    deemed = execute_tool(
+        TOOL,
+        _base_dpms(
+            assessment_date="2023-12-31",
+            registration_status="dpms_deemed_transitional",
+            existing_dealer_pre_commencement=True,
+            change_occurred=True,
+            change_date="2023-11-30",
+            notification_date="2023-12-31",
+        ),
+    )
+    assert deemed["change_notification_applicable"] is False
+    assert deemed["change_deadline_date"] is None
+    no_chg = execute_tool(TOOL, _base_tcsp(change_occurred=False))
+    assert no_chg["change_notification_applicable"] is False
+    assert no_chg["change_deadline_date"] is None
     # s. 53Z disciplinary cap + daily remedial order penalty
     disc = execute_tool(TOOL, _base_tcsp(disciplinary_breach=True, remedial_non_compliance_days=7))
     assert disc["disciplinary_power_applies"] is True
@@ -252,12 +299,15 @@ def test_cap615_tcsp_dpms_http_422_validation() -> None:
     RATE_LIMITER.configure(limit_rpm=200)
     client = TestClient(app)
     try:
-        bad_cases: list[tuple[dict[str, Any], str]] = [
+        bad_cases: list[tuple[dict[str, Any], str | tuple[str, ...]]] = [
             ({}, "assessment_date"),
             (_base_tcsp(assessment_date=" 2024-06-15"), "assessment_date"),
             (_base_tcsp(assessment_date="2024-06-15 "), "assessment_date"),
             (_base_tcsp(assessment_date="2024-6-15"), "Invalid ISO date"),
-            (_base_tcsp(assessment_date="2024-02-30"), "day is out of range"),
+            (
+                _base_tcsp(assessment_date="2024-02-30"),
+                ("day is out of range", "day 30 must be in range 1..29 for month 2 in year 2024"),
+            ),
             (_base_tcsp(assessment_date="1899-12-31"), "1900..2100"),
             (_base_tcsp(assessment_date="2101-01-01"), "1900..2100"),
             (_base_tcsp(regime="invalid"), "regime"),
@@ -279,6 +329,24 @@ def test_cap615_tcsp_dpms_http_422_validation() -> None:
                 "precede",
             ),
             (
+                _base_tcsp(
+                    assessment_date="2024-06-15",
+                    change_occurred=True,
+                    change_date="2024-06-16",
+                    notification_date="2024-06-16",
+                ),
+                "change_date cannot be after assessment_date",
+            ),
+            (
+                _base_tcsp(
+                    assessment_date="2024-06-15",
+                    change_occurred=True,
+                    change_date="2024-06-15",
+                    notification_date="2024-06-16",
+                ),
+                "notification_date cannot be after assessment_date",
+            ),
+            (
                 _base_tcsp(change_occurred=True, change_date=" 2024-05-01", notification_date="2024-05-02"),
                 "change_date",
             ),
@@ -298,6 +366,9 @@ def test_cap615_tcsp_dpms_http_422_validation() -> None:
             resp = client.post(f"/v1/eval/{TOOL}", json=payload)
             assert resp.status_code == 422, (payload, resp.status_code, resp.text)
             detail = str(resp.json().get("detail", ""))
-            assert expected_substr in detail, (payload, expected_substr, detail)
+            if isinstance(expected_substr, tuple):
+                assert any(s in detail for s in expected_substr), (payload, expected_substr, detail)
+            else:
+                assert expected_substr in detail, (payload, expected_substr, detail)
     finally:
         RATE_LIMITER.configure(limit_rpm=None)

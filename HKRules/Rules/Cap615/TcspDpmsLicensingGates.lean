@@ -149,7 +149,7 @@ structure TcspDpmsResult where
   renewalWindowApplicable : Bool
   renewalWindowCompliant : Bool
   changeNotificationApplicable : Bool
-  changeDeadlineDate : String
+  changeDeadlineDate : Option String
   changeNotificationCompliant : Bool
   disciplinaryPowerApplies : Bool
   disciplinaryPecuniaryAvailable : Bool
@@ -166,10 +166,6 @@ def evalTcspDpmsCore (inp : TcspDpmsInput) : TcspDpmsResult :=
     match inp.changeOccurred, inp.changeDate with
     | true, some cd => some (addCalendarMonthsClamped cd changeNotificationMaxMonths)
     | _, _ => none
-  let changeDeadlineDate : String :=
-    match changeDeadlineDt with
-    | some dd => dd.toISO
-    | none => ""
   let onTimeChangeNotice : Bool :=
     match changeDeadlineDt, inp.notificationDate with
     | some dd, some nd => decide (nd.toKey ≤ dd.toKey)
@@ -276,6 +272,8 @@ def evalTcspDpmsCore (inp : TcspDpmsInput) : TcspDpmsResult :=
   let renApplicable : Bool := expiringLicenceHeld && inp.renewalApplicationLodged
   let renCompliant : Bool :=
     if renApplicable then decide (renewalMinAdvanceDays ≤ inp.renewalDaysBeforeExpiry) else true
+  let changeDeadlineDate : Option String :=
+    if changeNotificationApplicable then changeDeadlineDt.map YMD.toISO else none
   let chgCompliant : Bool :=
     if changeNotificationApplicable then onTimeChangeNotice else true
 
@@ -344,6 +342,8 @@ def evalTcspDpms (inp : TcspDpmsInput) : Except String TcspDpmsResult := do
     if !isValidDate cd then .error "change_date must be between 1900-01-01 and 2100-12-31."
     if !isValidDate nd then .error "notification_date must be between 1900-01-01 and 2100-12-31."
     if nd.toKey < cd.toKey then .error "notification_date cannot precede change_date."
+    if cd.toKey > inp.assessmentDate.toKey then .error "change_date cannot be after assessment_date."
+    if nd.toKey > inp.assessmentDate.toKey then .error "notification_date cannot be after assessment_date."
   | true, _, _ => .error "change_date and notification_date are required when change_occurred is true."
   | false, none, none => pure ()
   | false, _, _ => .error "change_date and notification_date must be omitted when change_occurred is false."
@@ -551,8 +551,10 @@ theorem cap615_change_notification_one_month_deadline (inp : TcspDpmsInput) (cd 
       deadline.month ≤ 12 ∧
       deadline.day ≤ daysInMonth deadline.year deadline.month ∧
       (r.changeNotificationApplicable = true →
-        r.changeDeadlineDate = deadline.toISO ∧
-          r.changeNotificationCompliant = decide (nd.toKey ≤ deadline.toKey)) := by
+        r.changeDeadlineDate = some deadline.toISO ∧
+          r.changeNotificationCompliant = decide (nd.toKey ≤ deadline.toKey)) ∧
+      (r.changeNotificationApplicable = false →
+        r.changeDeadlineDate = none) := by
   intro r deadline
   have hD : deadline = addCalendarMonthsClamped cd 1 := rfl
   have hm1 : 1 ≤ deadline.month := by
@@ -563,13 +565,19 @@ theorem cap615_change_notification_one_month_deadline (inp : TcspDpmsInput) (cd 
     rw [hD]; unfold addCalendarMonthsClamped
     dsimp only
     split <;> omega
-  refine ⟨hm1, hm2, hdLe, ?_⟩
-  intro hApp
-  have hR : r = evalTcspDpmsCore inp := rfl
-  rw [hR] at hApp ⊢
-  unfold evalTcspDpmsCore at hApp ⊢
-  simp [hChg, hCd, hNd, changeNotificationMaxMonths] at hApp ⊢
-  simp [hApp, hD]
+  refine ⟨hm1, hm2, hdLe, ?_, ?_⟩
+  · intro hApp
+    have hR : r = evalTcspDpmsCore inp := rfl
+    rw [hR] at hApp ⊢
+    unfold evalTcspDpmsCore at hApp ⊢
+    simp [hChg, hCd, hNd, changeNotificationMaxMonths] at hApp ⊢
+    simp [hApp, hD]
+  · intro hNotApp
+    have hR : r = evalTcspDpmsCore inp := rfl
+    rw [hR] at hNotApp ⊢
+    unfold evalTcspDpmsCore at hNotApp ⊢
+    dsimp only at hNotApp ⊢
+    simp only [hNotApp, Bool.false_eq_true, ↓reduceIte]
 
 theorem cap615_dpms_transaction_amount_monotonic
     (inp : TcspDpmsInput)
@@ -725,7 +733,7 @@ def evalTcspDpmsCli (args : List String) : Except String String := do
       ("renewal_window_applicable", jBool r.renewalWindowApplicable),
       ("renewal_window_compliant", jBool r.renewalWindowCompliant),
       ("change_notification_applicable", jBool r.changeNotificationApplicable),
-      ("change_deadline_date", jStr r.changeDeadlineDate),
+      ("change_deadline_date", match r.changeDeadlineDate with | some s => jStr s | none => "null"),
       ("change_notification_compliant", jBool r.changeNotificationCompliant),
       ("disciplinary_power_applies", jBool r.disciplinaryPowerApplies),
       ("disciplinary_pecuniary_available", jBool r.disciplinaryPecuniaryAvailable),
