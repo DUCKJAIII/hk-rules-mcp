@@ -1,0 +1,9 @@
+{
+  "file": "facts/hkex_ch13_results_blackout_deadlines.json",
+  "upstream_url": "https://en-rules.hkex.com.hk/",
+  "authority_class": "hk_regulator_nonstatutory",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2026-12-27",
+  "sha256": "003787c3d5b2b4a683b3895f12ade5d5371c8230aedd27319595de53d1c94d9e",
+  "bytes": 1435
+}
