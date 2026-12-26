@@ -82,10 +82,10 @@
       }
     },
     {
-      "id": "cap653_governance_non_schedule1_out_of_scope",
+      "id": "cap653_governance_cat2_non_schedule1_in_scope",
       "tool": "hk_cap653_pcicso_eval",
       "source_type": "clean_room_synthetic",
-      "description": "Non-Schedule 1 sector operator is out of scope even if is_designated_operator is true.",
+      "description": "Category 2 designated operator outside Schedule 1 eight sectors is still in scope under Cap. 653.",
       "input": {
         "mode": "designation_and_governance",
         "assessment_date": "2026-06-01",
@@ -100,10 +100,12 @@
         "ok": true,
         "statute_in_force": true,
         "in_schedule1_sector": false,
-        "in_scope": false,
-        "regime_applied": "out_of_scope",
-        "local_unit_compliant": null,
-        "overall_compliant": null
+        "in_scope": true,
+        "regime_applied": "designated_operator_in_scope",
+        "office_address_notify_due_date": "2026-03-01",
+        "security_plan_due_date": "2026-05-01",
+        "local_unit_compliant": false,
+        "overall_compliant": false
       }
     },
     {
@@ -181,27 +183,54 @@
       "id": "cap653_assurance_ra_report_late_and_audit_overdue",
       "tool": "hk_cap653_pcicso_eval",
       "source_type": "clean_room_synthetic",
-      "description": "Risk assessment report filed 1 day after 3-month window and biennial security audit overdue.",
+      "description": "Cycle 1 risk assessment report filed 1 day after period expiry + 3m (2027-04-01), next RA and biennial audit overdue on 2028-01-02.",
       "input": {
         "mode": "periodic_assurance",
         "assessment_date": "2028-01-02",
         "sector": "maritime_transport",
         "is_designated_operator": true,
         "designation_date": "2026-01-01",
-        "last_risk_assessment_date": "2027-02-01",
-        "last_risk_assessment_report_date": "2027-05-02"
+        "last_risk_assessment_date": "2026-11-15",
+        "last_risk_assessment_report_date": "2027-04-02"
       },
       "expect": {
         "ok": true,
-        "risk_assessment_due_date": "2028-02-01",
-        "risk_assessment_overdue": false,
-        "risk_assessment_report_due_date": "2027-05-01",
+        "risk_assessment_due_date": "2028-01-01",
+        "risk_assessment_overdue": true,
+        "risk_assessment_report_due_date": "2027-04-01",
         "risk_assessment_report_overdue": true,
         "annual_cadence_compliant": false,
         "security_audit_due_date": "2028-01-01",
         "security_audit_overdue": true,
         "biennial_cadence_compliant": false,
         "overall_compliant": false
+      }
+    },
+    {
+      "id": "cap653_assurance_early_ra_report_on_time_period_expiry",
+      "tool": "hk_cap653_pcicso_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "s. 24(1)(b)(i): early risk assessment completed 2026-11-15 with report filed 2027-03-01 (>3m after completion) is ON TIME because period expiry + 3m is 2027-04-01.",
+      "input": {
+        "mode": "periodic_assurance",
+        "assessment_date": "2027-05-01",
+        "sector": "energy",
+        "is_designated_operator": true,
+        "designation_date": "2026-01-01",
+        "last_risk_assessment_date": "2026-11-15",
+        "last_risk_assessment_report_date": "2027-03-01"
+      },
+      "expect": {
+        "ok": true,
+        "risk_assessment_due_date": "2028-01-01",
+        "risk_assessment_overdue": false,
+        "risk_assessment_report_due_date": "2027-04-01",
+        "risk_assessment_report_overdue": false,
+        "annual_cadence_compliant": true,
+        "security_audit_due_date": "2028-01-01",
+        "security_audit_overdue": false,
+        "biennial_cadence_compliant": true,
+        "overall_compliant": true
       }
     },
     {
@@ -332,12 +361,40 @@
         "ok": true,
         "in_scope": true,
         "penalty_tier": "high_tier_operator",
-        "statutory_citation": "Cap. 653 s. 18",
-        "applies_to_non_operator": false,
+        "statutory_citation": "Cap. 653 s. 18(2)(a)",
+        "applies_to_non_operator": true,
         "has_daily_default_fine": true,
         "base_max_fine_cents": 500000000,
         "daily_max_fine_cents": 10000000,
         "total_max_fine_cents": 550000000,
+        "max_imprisonment_months": 0
+      }
+    },
+    {
+      "id": "cap653_penalty_s18_non_operator_indictment",
+      "tool": "hk_cap653_pcicso_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Cap. 653 s. 18(2)(b) non-CI operator failing information notice on indictment with 2 default days: HK$500,000 + 2 * HK$50,000 = HK$600,000.",
+      "input": {
+        "mode": "penalty_ceiling",
+        "assessment_date": "2026-06-01",
+        "sector": "non_schedule1_other",
+        "is_designated_operator": false,
+        "offence_category": "s18_info_notice_noncompliance",
+        "prosecution_track": "indictment",
+        "continuing_default_days": 2
+      },
+      "expect": {
+        "ok": true,
+        "in_scope": true,
+        "regime_applied": "s18_non_operator_info_notice",
+        "penalty_tier": "s18_non_operator",
+        "statutory_citation": "Cap. 653 s. 18(2)(b)",
+        "applies_to_non_operator": true,
+        "has_daily_default_fine": true,
+        "base_max_fine_cents": 50000000,
+        "daily_max_fine_cents": 5000000,
+        "total_max_fine_cents": 60000000,
         "max_imprisonment_months": 0
       }
     },
