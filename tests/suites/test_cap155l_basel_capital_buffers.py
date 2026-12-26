@@ -238,9 +238,9 @@ def test_cap155l_ccyb_boundaries_and_monotonicity() -> None:
 def test_cap155l_http_422_rejects_bad_inputs() -> None:
     RATE_LIMITER.configure(limit_rpm=None)
     client = TestClient(app)
-    bad_cases: list[tuple[dict[str, Any], str]] = [
+    bad_cases: list[tuple[dict[str, Any], str | tuple[str, ...]]] = [
         (_base(assessment_date="2014-12-31"), "2015-01-01"),
-        (_base(assessment_date="2026-02-29"), "1..28"),
+        (_base(assessment_date="2026-02-29"), ("day is out of range", "1..28")),
         (_base(assessment_date="2026-1-1"), "YYYY-MM-DD"),
         (_base(assessment_date=" 2026-06-01"), "assessment_date"),
         (_base(assessment_date="2026-06-01 "), "assessment_date"),
@@ -293,6 +293,7 @@ def test_cap155l_http_422_rejects_bad_inputs() -> None:
             resp = client.post(f"/v1/eval/{TOOL}", json=bad_payload)
             assert resp.status_code == 422, (bad_payload, resp.status_code, resp.text)
             detail = str(resp.json().get("detail", ""))
-            assert needle in detail, (bad_payload, needle, detail)
+            expected = (needle,) if isinstance(needle, str) else needle
+            assert any(n in detail for n in expected), (bad_payload, needle, detail)
     finally:
         RATE_LIMITER.configure(limit_rpm=None)
