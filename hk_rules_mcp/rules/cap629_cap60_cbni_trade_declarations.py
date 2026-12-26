@@ -430,7 +430,7 @@ def _eval_trade(arguments: dict[str, Any], facts: dict[str, Any]) -> dict[str, A
             extra_units = (excess_cents + extra_step_cents - 1) // extra_step_cents
             raw_mills = base_charge_mills + extra_units * extra_step_mills
         rounded_units = (raw_mills + rounding_mills - 1) // rounding_mills
-        uncapped_charge_cents = rounded_units * 10
+        uncapped_charge_cents = rounded_units * (rounding_mills // 10)
         if cap_in_force and uncapped_charge_cents > ad_val_cap_cents:
             trade_charge_cents = ad_val_cap_cents
             cap_applied = True
