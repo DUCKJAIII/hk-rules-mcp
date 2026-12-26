@@ -1,0 +1,238 @@
+{
+  "vectors": [
+    {
+      "id": "ip_synth_01_tm_renewal_on_time_2_classes",
+      "source_type": "clean_room_synthetic",
+      "summary": "2-class trade mark filed 2016-03-15 renewed on exact expiry date 2026-03-15 (cycle 1): HK$2,670 + HK$1,340 = HK$4,010.",
+      "tool": "hk_cap559_cap514_ip_eval",
+      "input": {
+        "mode": "trademark_renewal",
+        "filing_date": "2016-03-15",
+        "action_date": "2026-03-15",
+        "class_count": 2,
+        "renewal_cycle": 1
+      },
+      "expect": {
+        "status": "on_time",
+        "expiry_date": "2026-03-15",
+        "total_fee_cents": 401000,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "ip_synth_02_tm_renewal_late_grace_boundary",
+      "source_type": "clean_room_synthetic",
+      "summary": "1-class trade mark filed 2016-03-15 renewed on last day of 6-month grace period (2026-09-15): HK$2,670 + HK$500 surcharge.",
+      "tool": "hk_cap559_cap514_ip_eval",
+      "input": {
+        "mode": "trademark_renewal",
+        "filing_date": "2016-03-15",
+        "action_date": "2026-09-15"
+      },
+      "expect": {
+        "status": "late_grace",
+        "grace_deadline": "2026-09-15",
+        "base_fee_cents": 267000,
+        "surcharge_cents": 50000,
+        "total_fee_cents": 317000,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "ip_synth_03_tm_restoration_window_r35",
+      "source_type": "clean_room_synthetic",
+      "summary": "1-class trade mark filed 2016-03-15 restored 1 day after grace ends (2026-09-16) within 6 months of removal (Cap. 559A r. 35): HK$4,000.",
+      "tool": "hk_cap559_cap514_ip_eval",
+      "input": {
+        "mode": "trademark_renewal",
+        "filing_date": "2016-03-15",
+        "action_date": "2026-09-16"
+      },
+      "expect": {
+        "status": "restoration_window",
+        "restoration_deadline": "2027-03-15",
+        "requires_just_circumstances": true,
+        "total_fee_cents": 400000,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "ip_synth_04_tm_removed_irrecoverable",
+      "source_type": "clean_room_synthetic",
+      "summary": "Trade mark filed 2016-03-15 attempting restoration on 2027-03-16 (1 day after 12m post-expiry deadline) is irrecoverably removed.",
+      "tool": "hk_cap559_cap514_ip_eval",
+      "input": {
+        "mode": "trademark_renewal",
+        "filing_date": "2016-03-15",
+        "action_date": "2027-03-16"
+      },
+      "expect": {
+        "status": "removed_irrecoverable",
+        "total_fee_cents": 0,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "ip_synth_05_tm_opposition_extended_timely",
+      "source_type": "clean_room_synthetic",
+      "summary": "Opposition published 2026-01-10 filed 2026-06-10 with once-only 2-month extension (Cap. 559A r. 16(4)) is timely.",
+      "tool": "hk_cap559_cap514_ip_eval",
+      "input": {
+        "mode": "trademark_deadlines",
+        "deadline_kind": "opposition",
+        "anchor_date": "2026-01-10",
+        "action_date": "2026-06-10",
+        "extension_granted": true
+      },
+      "expect": {
+        "status": "timely",
+        "base_deadline": "2026-04-10",
+        "extended_deadline": "2026-06-10",
+        "effective_deadline": "2026-06-10",
+        "within_window": true,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "ip_synth_06_tm_non_use_revocation_s52",
+      "source_type": "clean_room_synthetic",
+      "summary": "Trade mark actually registered 2023-05-01 becomes eligible for s. 52(2)(a) non-use revocation on 2026-05-02 (day after 3 years).",
+      "tool": "hk_cap559_cap514_ip_eval",
+      "input": {
+        "mode": "trademark_deadlines",
+        "deadline_kind": "non_use_revocation",
+        "anchor_date": "2023-05-01",
+        "action_date": "2026-05-02"
+      },
+      "expect": {
+        "status": "revocation_eligible",
+        "effective_deadline": "2026-05-01",
+        "within_window": false,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "ip_synth_07_tm_paris_priority_lost",
+      "source_type": "clean_room_synthetic",
+      "summary": "Convention trade mark filing on 2026-01-31 claiming priority in HK on 2026-08-01 loses priority (month-end clamped 6m deadline 2026-07-31).",
+      "tool": "hk_cap559_cap514_ip_eval",
+      "input": {
+        "mode": "trademark_deadlines",
+        "deadline_kind": "paris_priority",
+        "anchor_date": "2026-01-31",
+        "action_date": "2026-08-01"
+      },
+      "expect": {
+        "status": "priority_lost",
+        "effective_deadline": "2026-07-31",
+        "within_window": false,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "ip_synth_08_patent_std_year11_on_time",
+      "source_type": "clean_room_synthetic",
+      "summary": "Standard patent filed 2016-04-01 renewed for year 11 on due date 2026-04-01: HK$620 band (Cap. 514 s. 39, Cap. 514C Sch. 2).",
+      "tool": "hk_cap559_cap514_ip_eval",
+      "input": {
+        "mode": "patent_renewal",
+        "patent_kind": "standard",
+        "filing_date": "2016-04-01",
+        "action_date": "2026-04-01",
+        "renewal_year": 11
+      },
+      "expect": {
+        "status": "on_time",
+        "due_date": "2026-04-01",
+        "max_term_date": "2036-04-01",
+        "base_fee_cents": 62000,
+        "surcharge_cents": 0,
+        "total_fee_cents": 62000,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "ip_synth_09_patent_std_year20_restoration",
+      "source_type": "clean_room_synthetic",
+      "summary": "Standard patent filed 2007-02-01 missed year-20 due date 2026-02-01 and grace 2026-08-01; Form P12 filed 2027-08-01 (exact 18m from due date).",
+      "tool": "hk_cap559_cap514_ip_eval",
+      "input": {
+        "mode": "patent_renewal",
+        "patent_kind": "standard",
+        "filing_date": "2007-02-01",
+        "action_date": "2027-08-01",
+        "renewal_year": 20
+      },
+      "expect": {
+        "status": "restoration_window",
+        "restoration_deadline": "2027-08-01",
+        "requires_all_reasonable_care": true,
+        "base_fee_cents": 85000,
+        "surcharge_cents": 27000,
+        "restoration_app_fee_cents": 40500,
+        "total_fee_cents": 152500,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "ip_synth_10_patent_short_term_late_grace",
+      "source_type": "clean_room_synthetic",
+      "summary": "Short-term patent filed 2022-05-10 renewed for years 5-8 during 6-month grace period on 2026-08-15: HK$1,080 + HK$270 = HK$1,350.",
+      "tool": "hk_cap559_cap514_ip_eval",
+      "input": {
+        "mode": "patent_renewal",
+        "patent_kind": "short_term",
+        "filing_date": "2022-05-10",
+        "action_date": "2026-08-15"
+      },
+      "expect": {
+        "status": "late_grace",
+        "due_date": "2026-05-10",
+        "grace_deadline": "2026-11-10",
+        "max_term_date": "2030-05-10",
+        "base_fee_cents": 108000,
+        "surcharge_cents": 27000,
+        "total_fee_cents": 135000,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "ip_synth_11_patent_grant_uses_later_anchor",
+      "source_type": "clean_room_synthetic",
+      "summary": "Standard patent stage 2 (s. 23(1)) uses later of designated grant (2026-01-10) and HK publication of request to record (2026-03-10).",
+      "tool": "hk_cap559_cap514_ip_eval",
+      "input": {
+        "mode": "patent_deadlines",
+        "deadline_kind": "request_for_registration_grant",
+        "anchor_date": "2026-01-10",
+        "secondary_anchor_date": "2026-03-10",
+        "action_date": "2026-09-10"
+      },
+      "expect": {
+        "status": "timely",
+        "effective_anchor_date": "2026-03-10",
+        "deadline": "2026-09-10",
+        "within_window": true,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "ip_synth_12_patent_paris_priority_12m",
+      "source_type": "clean_room_synthetic",
+      "summary": "Paris Convention patent priority (Cap. 514 ss. 98, 110) filed 2024-02-29 (leap day) gives HK deadline 2025-02-28 (clamped).",
+      "tool": "hk_cap559_cap514_ip_eval",
+      "input": {
+        "mode": "patent_deadlines",
+        "deadline_kind": "paris_priority",
+        "anchor_date": "2024-02-29",
+        "action_date": "2025-02-28"
+      },
+      "expect": {
+        "status": "priority_valid",
+        "deadline": "2025-02-28",
+        "within_window": true,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    }
+  ]
+}
