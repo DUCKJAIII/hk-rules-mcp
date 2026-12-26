@@ -25,7 +25,7 @@ from hk_rules_mcp.rules.cap571_market_misconduct_inside_info import (
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 VECTORS_PATH = REPO_ROOT / "vectors" / "suites" / "cap571_market_misconduct_inside_info.json"
-PYTHON_ONLY_KEYS = {"fact_provenance", "lean_theorem_kinds"}
+PYTHON_ONLY_KEYS = {"fact_provenance", "lean_theorem_kinds", "notes"}
 
 
 def _default_lean_bin() -> Path:
@@ -116,20 +116,20 @@ def _assert_lean_reject(lean_bin: Path, args: list[str], label: str) -> None:
 
 
 def test_theorem_kinds_registered() -> None:
-    assert len(CAP571_MM_LEAN_THEOREMS) == 16
+    assert len(CAP571_MM_LEAN_THEOREMS) == 17
     for fq in CAP571_MM_LEAN_THEOREMS:
         assert LEAN_THEOREM_KINDS.get(fq) == GENERAL_PROPERTY, f"Expected {GENERAL_PROPERTY} for {fq}"
 
 
 def test_all_suite_vectors_parity(lean_bin: Path) -> None:
     vectors = json.loads(VECTORS_PATH.read_text(encoding="utf-8"))["vectors"]
-    assert len(vectors) == 16
+    assert len(vectors) == 20
     for vec in vectors:
         _assert_parity(lean_bin, vec["input"], vec["id"])
 
 
 def test_dual_track_matrix_parity(lean_bin: Path) -> None:
-    for d in ("2003-03-31", "2003-04-01"):
+    for d in ("2003-03-31", "2003-04-01", "2015-07-09", "2015-07-10"):
         for off in OFFENCE_TYPES:
             for prior in PRIOR_PROCEEDINGS:
                 for conv in CONVICTION_MODES:
@@ -159,11 +159,28 @@ def test_part_xiva_matrix_parity(lean_bin: Path) -> None:
                         "is_inside_information": True,
                         "safe_harbour_claim": sh,
                         "reasonable_precautions_taken": True,
-                        "confidentiality_preserved": (sh != "trade_secret_s307d_2c_ii"),
+                        "confidentiality_preserved": (sh not in ("trade_secret_s307d_2c_ii", "sfc_waiver_s307e")),
                         "sfc_waiver_granted": (role == "director"),
                         "respondent_role": role,
                     },
                     f"xiva-{d}-{sh}-{role}",
+                )
+    for prec in (False, True):
+        for conf in (False, True):
+            for grant in (False, True):
+                _assert_parity(
+                    lean_bin,
+                    {
+                        "mode": "inside_info_part_xiva",
+                        "event_date": "2026-06-20",
+                        "is_inside_information": True,
+                        "safe_harbour_claim": "sfc_waiver_s307e",
+                        "reasonable_precautions_taken": prec,
+                        "confidentiality_preserved": conf,
+                        "sfc_waiver_granted": grant,
+                        "respondent_role": "listed_corporation",
+                    },
+                    f"xiva-waiver-{prec}-{conf}-{grant}",
                 )
 
 
