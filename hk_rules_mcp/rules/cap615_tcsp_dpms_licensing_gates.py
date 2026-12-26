@@ -264,13 +264,17 @@ def handle_hk_cap615_tcsp_dpms_eval(arguments: dict[str, Any]) -> dict[str, Any]
         notif_dt = _strict_date(arguments, "notification_date")
         if notif_dt < change_dt:
             raise ValueError("notification_date cannot precede change_date.")
+        if change_dt > assessment_dt:
+            raise ValueError("change_date cannot be after assessment_date.")
+        if notif_dt > assessment_dt:
+            raise ValueError("notification_date cannot be after assessment_date.")
         change_deadline_dt = _add_calendar_months_clamped(change_dt, change_max_months)
-        change_deadline_date = change_deadline_dt.isoformat()
+        computed_change_deadline_date: str | None = change_deadline_dt.isoformat()
         on_time_change_notice = notif_dt <= change_deadline_dt
     else:
         if "change_date" in arguments or "notification_date" in arguments:
             raise ValueError("change_date and notification_date must be omitted when change_occurred is false.")
-        change_deadline_date = ""
+        computed_change_deadline_date = None
         on_time_change_notice = True
 
     if regime == "tcsp":
@@ -357,6 +361,7 @@ def handle_hk_cap615_tcsp_dpms_eval(arguments: dict[str, Any]) -> dict[str, Any]
         renewal_window_applicable = False
         renewal_window_compliant = True
 
+    change_deadline_date = computed_change_deadline_date if change_notification_applicable else None
     change_notification_compliant = on_time_change_notice if change_notification_applicable else True
 
     if unlicensed_offence:

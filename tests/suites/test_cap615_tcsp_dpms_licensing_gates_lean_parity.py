@@ -36,7 +36,7 @@ def lean_bin() -> Path:
         binary = base if base.is_file() else base.with_suffix(".exe")
     if not binary.is_file():
         if os.environ.get("HK_RULES_REQUIRE_LEAN") == "1":
-            raise FileNotFoundError(f"Lean binary required by HK_RULES_REQUIRE_LEAN=1 but missing at {base}")
+            raise FileNotFoundError(f"Lean binary required by HK_RULES_REQUIRE_LEAN=1 but missing at {binary}")
         pytest.skip("Lean binary not built (--fast mode)")
     return binary
 
@@ -120,7 +120,7 @@ def test_cap615_tcsp_dpms_boundary_and_fuzz_parity(lean_bin: Path) -> None:
             "remedial_non_compliance_days": MAX_DAYS,
         },
         {
-            "assessment_date": "2023-04-01",
+            "assessment_date": "2023-12-31",
             "regime": "dpms",
             "registration_status": "dpms_deemed_transitional",
             "payment_channel": "cash",
@@ -130,8 +130,8 @@ def test_cap615_tcsp_dpms_boundary_and_fuzz_parity(lean_bin: Path) -> None:
             "renewal_application_lodged": False,
             "renewal_days_before_expiry": 0,
             "change_occurred": True,
-            "change_date": "2023-12-31",
-            "notification_date": "2024-01-31",
+            "change_date": "2023-11-30",
+            "notification_date": "2023-12-31",
             "disciplinary_breach": False,
             "remedial_non_compliance_days": 0,
         },
@@ -146,13 +146,27 @@ def test_cap615_tcsp_dpms_boundary_and_fuzz_parity(lean_bin: Path) -> None:
         "2024-01-01",
         "2025-07-15",
     ]
+    change_pairs = (
+        ("2018-01-31", "2018-02-28"),
+        ("2023-02-28", "2023-03-31"),
+        ("2023-11-30", "2023-12-31"),
+        ("2024-01-31", "2024-02-29"),
+        ("2024-01-31", "2024-03-01"),
+        ("2025-01-31", "2025-02-28"),
+        ("2025-01-31", "2025-03-01"),
+        ("2025-06-15", "2025-07-15"),
+    )
     for _ in range(40):
         regime = rng.choice(REGIMES)
         payment = "not_applicable" if regime == "tcsp" else rng.choice(("cash", "non_cash"))
+        assessment_date = rng.choice(sample_dates)
         chg = rng.choice((True, False))
         disc = rng.choice((True, False))
+        valid_pairs = [(cd, nd) for (cd, nd) in change_pairs if nd <= assessment_date]
+        if chg and not valid_pairs:
+            chg = False
         case: dict[str, Any] = {
-            "assessment_date": rng.choice(sample_dates),
+            "assessment_date": assessment_date,
             "regime": regime,
             "registration_status": rng.choice(REGISTRATION_STATUSES),
             "payment_channel": payment,
@@ -166,16 +180,7 @@ def test_cap615_tcsp_dpms_boundary_and_fuzz_parity(lean_bin: Path) -> None:
             "remedial_non_compliance_days": rng.choice((0, 1, 10, 30)) if disc else 0,
         }
         if chg:
-            cd, nd = rng.choice(
-                (
-                    ("2024-01-31", "2024-02-29"),
-                    ("2024-01-31", "2024-03-01"),
-                    ("2025-01-31", "2025-02-28"),
-                    ("2025-01-31", "2025-03-01"),
-                    ("2025-06-15", "2025-07-15"),
-                    ("2025-06-15", "2025-07-16"),
-                )
-            )
+            cd, nd = rng.choice(valid_pairs)
             case["change_date"] = cd
             case["notification_date"] = nd
         cases.append(case)
@@ -226,3 +231,19 @@ def test_cap615_tcsp_dpms_cli_strict_rejection(lean_bin: Path) -> None:
     bad_chron[11] = "2024-06-09"
     code, body = _run_lean(lean_bin, bad_chron)
     assert code == 1 and body["ok"] is False
+
+    # change_date after assessment_date
+    bad_chg_future = list(base)
+    bad_chg_future[9] = "true"
+    bad_chg_future[10] = "2024-06-16"
+    bad_chg_future[11] = "2024-06-16"
+    code, body = _run_lean(lean_bin, bad_chg_future)
+    assert code == 1 and body["ok"] is False and "change_date cannot be after assessment_date" in body["error"]
+
+    # notification_date after assessment_date
+    bad_notif_future = list(base)
+    bad_notif_future[9] = "true"
+    bad_notif_future[10] = "2024-06-15"
+    bad_notif_future[11] = "2024-06-16"
+    code, body = _run_lean(lean_bin, bad_notif_future)
+    assert code == 1 and body["ok"] is False and "notification_date cannot be after assessment_date" in body["error"]
