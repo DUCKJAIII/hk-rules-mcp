@@ -190,10 +190,57 @@ def test_cap155l_table_1aa_quartile_cliffs_exact() -> None:
         assert res["buffer_compliant"] is (want_pct == 100)
 
 
+def test_cap155l_output_floor_binding_cliff() -> None:
+    # In 2026 floor is 55% (5500 bps); standardized RWA 100M -> floored RWA = 55_000_000.
+    for delta, want_binding, want_eff in [(-1, True, 55_000_000), (0, False, 55_000_000), (1, False, 55_000_001)]:
+        res = execute_tool(
+            TOOL,
+            _base(
+                assessment_date="2026-06-01",
+                use_internal_models=True,
+                actual_rwa_cents=55_000_000 + delta,
+                standardized_rwa_cents=100_000_000,
+            ),
+        )
+        assert res["floored_rwa_cents"] == 55_000_000
+        assert res["output_floor_binding"] is want_binding
+        assert res["effective_rwa_cents"] == want_eff
+
+
+def test_cap155l_ccyb_boundaries_and_monotonicity() -> None:
+    # CCyB 0 and 250 succeed; buffer_level rises by exactly 2500 tenth-bps.
+    r0 = execute_tool(TOOL, _base(ccyb_bps=0))
+    r250 = execute_tool(TOOL, _base(ccyb_bps=250))
+    assert r0["effective_ccyb_bps"] == 0
+    assert r250["effective_ccyb_bps"] == 250
+    assert r250["buffer_level_tenth_bps"] - r0["buffer_level_tenth_bps"] == 2500
+
+    # Raising CET1 weakly increases max_distribution_pct and preserves compliance.
+    prev_pct = 0
+    prev_ok = False
+    for cet1 in [4_000_000, 4_500_000, 5_500_000, 6_500_000, 7_500_000, 8_500_000]:
+        res = execute_tool(
+            TOOL,
+            _base(cet1_capital_cents=cet1, at1_capital_cents=1_500_000, tier2_capital_cents=2_000_000, ccyb_bps=50),
+        )
+        assert res["max_distribution_pct"] >= prev_pct
+        if prev_ok:
+            assert res["overall_compliant"] is True
+        prev_pct = res["max_distribution_pct"]
+        prev_ok = res["overall_compliant"]
+
+    # Raising distributable_profit_cents weakly increases max_distributable_amount_cents.
+    low_p = execute_tool(TOOL, _base(cet1_capital_cents=6_000_000, distributable_profit_cents=1_000_000))
+    high_p = execute_tool(TOOL, _base(cet1_capital_cents=6_000_000, distributable_profit_cents=2_000_000))
+    assert high_p["max_distributable_amount_cents"] >= low_p["max_distributable_amount_cents"]
+
+
 def test_cap155l_http_422_rejects_bad_inputs() -> None:
     RATE_LIMITER.configure(limit_rpm=None)
     client = TestClient(app)
     bad_cases: list[tuple[dict[str, Any], str]] = [
+        (_base(assessment_date="2014-12-31"), "2015-01-01"),
+        (_base(assessment_date="2026-02-29"), "1..28"),
         (_base(assessment_date="2026-1-1"), "YYYY-MM-DD"),
         (_base(assessment_date=" 2026-06-01"), "assessment_date"),
         (_base(assessment_date="2026-06-01 "), "assessment_date"),
@@ -201,9 +248,24 @@ def test_cap155l_http_422_rejects_bad_inputs() -> None:
         (_base(assessment_date="2101-01-01"), "1900..2100"),
         (_base(actual_rwa_cents=0), "actual_rwa_cents"),
         (_base(actual_rwa_cents=MAX_AMOUNT_CENTS + 1), "actual_rwa_cents"),
+        (_base(cet1_capital_cents=-1), "cet1_capital_cents"),
+        (_base(cet1_capital_cents=MAX_AMOUNT_CENTS + 1), "cet1_capital_cents"),
+        (_base(at1_capital_cents=-1), "at1_capital_cents"),
+        (_base(at1_capital_cents=MAX_AMOUNT_CENTS + 1), "at1_capital_cents"),
+        (_base(tier2_capital_cents=-1), "tier2_capital_cents"),
+        (_base(tier2_capital_cents=MAX_AMOUNT_CENTS + 1), "tier2_capital_cents"),
+        (_base(standardized_rwa_cents=-1), "standardized_rwa_cents"),
+        (_base(standardized_rwa_cents=MAX_AMOUNT_CENTS + 1), "standardized_rwa_cents"),
+        (_base(distributable_profit_cents=-1), "distributable_profit_cents"),
+        (_base(distributable_profit_cents=MAX_AMOUNT_CENTS + 1), "distributable_profit_cents"),
         (_base(use_internal_models=True, standardized_rwa_cents=0), "standardized_rwa_cents"),
         (_base(ccyb_bps=MAX_CCYB_BPS + 1), "ccyb_bps"),
         (_base(ccyb_bps=-1), "ccyb_bps"),
+        (_base(cet1_capital_cents=True), "cet1_capital_cents"),
+        (_base(cet1_capital_cents=1.5), "cet1_capital_cents"),
+        (_base(cet1_capital_cents="100"), "cet1_capital_cents"),
+        (_base(use_internal_models=1), "use_internal_models"),
+        (_base(use_internal_models="true"), "use_internal_models"),
         (_base(gsib_hla_bucket="bucket_6"), "gsib_hla_bucket"),
         (_base(dsib_hla_bucket="invalid"), "dsib_hla_bucket"),
         (_base(unexpected_key=1), "Unknown argument"),

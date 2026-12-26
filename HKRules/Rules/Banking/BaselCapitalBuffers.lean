@@ -141,6 +141,12 @@ def bandFor (p1Ok : Bool) (bufTenth netNum bufThresh : Nat) : String :=
   else if bufThresh < 4 * netNum then "quartile_2"
   else "quartile_1"
 
+def netCet1NumFor (cet1 at1 tier2 effRwa : Nat) : Nat :=
+  let availCet1 := cet1 * tenthBpsScale - minCet1ConstBps * 10 * effRwa
+  let availTier1 := (cet1 + at1) * tenthBpsScale - minTier1ConstBps * 10 * effRwa
+  let availTotal := (cet1 + at1 + tier2) * tenthBpsScale - minTotalConstBps * 10 * effRwa
+  Nat.min availCet1 (Nat.min availTier1 availTotal)
+
 def table1aaPctFor : String → Nat
   | "pillar1_breach" => 0
   | "quartile_1" => 0
@@ -150,8 +156,10 @@ def table1aaPctFor : String → Nat
   | _ => 100
 
 def BaselCapitalInput.firstError (inp : BaselCapitalInput) : Option String :=
-  if inp.assessmentDate.year < minYear || maxYear < inp.assessmentDate.year then
-    some s!"assessment_date must be between {minYear}-01-01 and {maxYear}-12-31."
+  if inp.assessmentDate.year < 2015 then
+    some "assessment_date must be on or after 2015-01-01 (Cap. 155L s. 3B commencement; pre-2015 regimes are not modeled)."
+  else if maxYear < inp.assessmentDate.year then
+    some s!"assessment_date must be between 2015-01-01 and {maxYear}-12-31."
   else if maxAmountCents < inp.cet1CapitalCents then
     some s!"Field 'cet1_capital_cents' out of range (0..{maxAmountCents})."
   else if maxAmountCents < inp.at1CapitalCents then
@@ -173,13 +181,12 @@ def BaselCapitalInput.firstError (inp : BaselCapitalInput) : Option String :=
     none
 
 def BaselCapitalInput.receipt (inp : BaselCapitalInput) : BaselCapitalResult :=
-  let s3bInForce := decide (2015 ≤ inp.assessmentDate.year)
+  let s3bInForce := true
   let ccobInForce := decide (2016 ≤ inp.assessmentDate.year)
   let ccobFull := decide (2019 ≤ inp.assessmentDate.year)
   let floorInForce := decide (2025 ≤ inp.assessmentDate.year)
   let regime :=
-    if !s3bInForce then "pre_s3b_2015"
-    else if !ccobInForce then "basel3_s3b_minimums_only"
+    if !ccobInForce then "basel3_s3b_minimums_only"
     else if !ccobFull then "basel3_ccob_phase_in"
     else if !floorInForce then "basel3_full_buffers"
     else "basel3_final_output_floor"
@@ -188,17 +195,17 @@ def BaselCapitalInput.receipt (inp : BaselCapitalInput) : BaselCapitalResult :=
   let flooredRwa := if floorApplied then (inp.standardizedRwaCents * floorBps) / bpsDenom else 0
   let effRwa := if floorApplied then Nat.max inp.actualRwaCents flooredRwa else inp.actualRwaCents
   let floorBinding := floorApplied && decide (inp.actualRwaCents < flooredRwa)
-  let minCet1 := if s3bInForce then minCet1ConstBps else 0
-  let minTier1 := if s3bInForce then minTier1ConstBps else 0
-  let minTotal := if s3bInForce then minTotalConstBps else 0
+  let minCet1 := minCet1ConstBps
+  let minTier1 := minTier1ConstBps
+  let minTotal := minTotalConstBps
   let tier1Cents := inp.cet1CapitalCents + inp.at1CapitalCents
   let totalCents := tier1Cents + inp.tier2CapitalCents
   let cet1Ratio := (inp.cet1CapitalCents * bpsDenom) / effRwa
   let tier1Ratio := (tier1Cents * bpsDenom) / effRwa
   let totalRatio := (totalCents * bpsDenom) / effRwa
-  let cet1Ok := !s3bInForce || decide (minCet1 * effRwa ≤ inp.cet1CapitalCents * bpsDenom)
-  let tier1Ok := !s3bInForce || decide (minTier1 * effRwa ≤ tier1Cents * bpsDenom)
-  let totalOk := !s3bInForce || decide (minTotal * effRwa ≤ totalCents * bpsDenom)
+  let cet1Ok := decide (minCet1 * effRwa ≤ inp.cet1CapitalCents * bpsDenom)
+  let tier1Ok := decide (minTier1 * effRwa ≤ tier1Cents * bpsDenom)
+  let totalOk := decide (minTotal * effRwa ≤ totalCents * bpsDenom)
   let p1Ok := cet1Ok && tier1Ok && totalOk
   let ccobTenth := ccobTenthBpsFor inp.assessmentDate
   let effCcyb := if ccobInForce then inp.ccybBps else 0
@@ -212,10 +219,7 @@ def BaselCapitalInput.receipt (inp : BaselCapitalInput) : BaselCapitalResult :=
   let bufTenth := ccobTenth + effCcyb * 10 + effHla * 10
   let bufBps := bufTenth / 10
   let targetTenth := minCet1 * 10 + bufTenth
-  let availCet1 := inp.cet1CapitalCents * tenthBpsScale - minCet1 * 10 * effRwa
-  let availTier1 := tier1Cents * tenthBpsScale - minTier1 * 10 * effRwa
-  let availTotal := totalCents * tenthBpsScale - minTotal * 10 * effRwa
-  let netNum := Nat.min availCet1 (Nat.min availTier1 availTotal)
+  let netNum := netCet1NumFor inp.cet1CapitalCents inp.at1CapitalCents inp.tier2CapitalCents effRwa
   let netTenth := netNum / effRwa
   let netBps := netTenth / 10
   let bufThresh := bufTenth * effRwa
@@ -295,70 +299,62 @@ private theorem band_rank (s : String) :
 
 /-! ## Exported General-Property Theorems -/
 
-/-- Effective-date routing across all five Cap. 155L regimes (pre-2015, s. 3B only, CCoB phase-in,
-    full Basel III buffers, and Basel III Final Reform output floor from 2025-01-01). -/
+/-- Effective-date routing across all four supported Cap. 155L regimes (s. 3B only, CCoB phase-in,
+    full Basel III buffers, and Basel III Final Reform output floor from 2025-01-01). Pre-2015 dates are rejected. -/
 theorem cap155l_regime_cutoff_routing
     (inp : BaselCapitalInput) (r : BaselCapitalResult) (h : evalBaselCapital inp = .ok r) :
-    r.s3bInForce = decide (2015 ≤ inp.assessmentDate.year) ∧
+    2015 ≤ inp.assessmentDate.year ∧
+      r.s3bInForce = true ∧
       r.ccobInForce = decide (2016 ≤ inp.assessmentDate.year) ∧
       r.outputFloorInForce = decide (2025 ≤ inp.assessmentDate.year) ∧
-      (r.s3bInForce = false → r.regime = "pre_s3b_2015" ∧ r.pillar1Compliant = true ∧ r.bufferCompliant = true) ∧
-      (r.s3bInForce = true → r.ccobInForce = false → r.regime = "basel3_s3b_minimums_only" ∧ r.ccobTenthBps = 0) ∧
+      (r.ccobInForce = false → r.regime = "basel3_s3b_minimums_only" ∧ r.ccobTenthBps = 0) ∧
       (r.ccobInForce = true → inp.assessmentDate.year < 2019 → r.regime = "basel3_ccob_phase_in") ∧
       (2019 ≤ inp.assessmentDate.year → r.outputFloorInForce = false → r.regime = "basel3_full_buffers") ∧
       (r.outputFloorInForce = true → r.regime = "basel3_final_output_floor") := by
-  obtain ⟨-, rfl⟩ := (eval_ok_iff inp r).mp h
+  obtain ⟨hErr, rfl⟩ := (eval_ok_iff inp r).mp h
+  have hGe2015 : 2015 ≤ inp.assessmentDate.year := by
+    unfold BaselCapitalInput.firstError at hErr
+    by_cases hLt : inp.assessmentDate.year < 2015
+    · simp [hLt] at hErr
+    · omega
   unfold BaselCapitalInput.receipt
   dsimp only
-  refine ⟨rfl, rfl, rfl, ?_, ?_, ?_, ?_, ?_⟩
-  · intro hS3
-    simp only [decide_eq_false_iff_not, Nat.not_le] at hS3
-    have h1 : ¬ 2015 ≤ inp.assessmentDate.year := by omega
-    have h2 : ¬ 2016 ≤ inp.assessmentDate.year := by omega
-    have h3 : inp.assessmentDate.year < 2016 := by omega
-    simp [ccobTenthBpsFor, h1, h2, h3]
-  · intro hS3 hC
-    simp only [decide_eq_true_eq] at hS3
+  refine ⟨hGe2015, rfl, rfl, rfl, ?_, ?_, ?_, ?_⟩
+  · intro hC
     simp only [decide_eq_false_iff_not, Nat.not_le] at hC
     have h2 : ¬ 2016 ≤ inp.assessmentDate.year := by omega
-    simp [hS3, h2, ccobTenthBpsFor, hC]
+    simp [h2, ccobTenthBpsFor, hC]
   · intro hC hLtF
     simp only [decide_eq_true_eq] at hC
-    have hS3 : 2015 ≤ inp.assessmentDate.year := by omega
     have hNotF : ¬ 2019 ≤ inp.assessmentDate.year := by omega
-    simp [hS3, hC, hNotF]
+    simp [hC, hNotF]
   · intro hGeF hNoO
     simp only [decide_eq_false_iff_not, Nat.not_le] at hNoO
-    have hS3 : 2015 ≤ inp.assessmentDate.year := by omega
     have hC : 2016 ≤ inp.assessmentDate.year := by omega
     have hNotO : ¬ 2025 ≤ inp.assessmentDate.year := by omega
-    simp [hS3, hC, hGeF, hNotO]
+    simp [hC, hGeF, hNotO]
   · intro hO
     simp only [decide_eq_true_eq] at hO
-    have hS3 : 2015 ≤ inp.assessmentDate.year := by omega
     have hC : 2016 ≤ inp.assessmentDate.year := by omega
     have hF : 2019 ≤ inp.assessmentDate.year := by omega
-    simp [hS3, hC, hF, hO]
+    simp [hC, hF, hO]
 
 /-- Cap. 155L s. 3B / Table 1 Pillar 1 minimums (4.5% CET1, 6.0% Tier 1, 8.0% Total) and exact
     cross-multiplied compliance checks against `effectiveRwaCents`. -/
 theorem cap155l_pillar1_minimums_exact
     (inp : BaselCapitalInput) (r : BaselCapitalResult) (h : evalBaselCapital inp = .ok r) :
-    (r.s3bInForce = true →
-      r.minCet1Bps = 450 ∧ r.minTier1Bps = 600 ∧ r.minTotalBps = 800 ∧
+    r.minCet1Bps = 450 ∧ r.minTier1Bps = 600 ∧ r.minTotalBps = 800 ∧
       (r.cet1MinCompliant = true ↔ 450 * r.effectiveRwaCents ≤ inp.cet1CapitalCents * bpsDenom) ∧
       (r.tier1MinCompliant = true ↔ 600 * r.effectiveRwaCents ≤ r.tier1CapitalCents * bpsDenom) ∧
-      (r.totalMinCompliant = true ↔ 800 * r.effectiveRwaCents ≤ r.totalCapitalCents * bpsDenom)) ∧
-    (r.overallCompliant = true → r.pillar1Compliant = true ∧ r.bufferCompliant = true) := by
+      (r.totalMinCompliant = true ↔ 800 * r.effectiveRwaCents ≤ r.totalCapitalCents * bpsDenom) ∧
+      (r.overallCompliant = true → r.pillar1Compliant = true ∧ r.bufferCompliant = true) := by
   obtain ⟨-, rfl⟩ := (eval_ok_iff inp r).mp h
   unfold BaselCapitalInput.receipt
   dsimp only
-  constructor
-  · intro hS3
-    simp [hS3, minCet1ConstBps, minTier1ConstBps, minTotalConstBps]
-  · intro hOv
-    rw [Bool.and_eq_true] at hOv
-    exact hOv
+  refine ⟨rfl, rfl, rfl, by simp [minCet1ConstBps], by simp [minTier1ConstBps], by simp [minTotalConstBps], ?_⟩
+  intro hOv
+  rw [Bool.and_eq_true] at hOv
+  exact hOv
 
 /-- Cap. 155L s. 3M CCoB phase-in schedule in exact tenth-bps (`625` / `1250` / `1875` / `2500`). -/
 theorem cap155l_ccob_phase_in_schedule
@@ -403,21 +399,23 @@ theorem cap155l_hla_takes_max_not_sum
 theorem cap155l_output_floor_phase_in_and_binding
     (inp : BaselCapitalInput) (r : BaselCapitalResult) (h : evalBaselCapital inp = .ok r) :
     (inp.assessmentDate.year < 2025 →
-      r.outputFloorBps = 0 ∧ r.outputFloorApplied = false ∧ r.effectiveRwaCents = inp.actualRwaCents) ∧
+      r.outputFloorBps = 0 ∧ r.outputFloorApplied = false ∧ r.flooredRwaCents = 0 ∧ r.effectiveRwaCents = inp.actualRwaCents) ∧
     (inp.assessmentDate.year = 2025 → r.outputFloorBps = 5000) ∧
     (inp.assessmentDate.year = 2026 → r.outputFloorBps = 5500) ∧
     (inp.assessmentDate.year = 2027 → r.outputFloorBps = 6000) ∧
     (inp.assessmentDate.year = 2028 → r.outputFloorBps = 6500) ∧
     (inp.assessmentDate.year = 2029 → r.outputFloorBps = 7000) ∧
     (2030 ≤ inp.assessmentDate.year → r.outputFloorBps = 7250) ∧
+    (r.outputFloorApplied = false → r.flooredRwaCents = 0 ∧ r.effectiveRwaCents = inp.actualRwaCents) ∧
     (r.outputFloorApplied = true →
+      r.flooredRwaCents = (inp.standardizedRwaCents * r.outputFloorBps) / bpsDenom ∧
       r.effectiveRwaCents = Nat.max inp.actualRwaCents r.flooredRwaCents ∧
       inp.actualRwaCents ≤ r.effectiveRwaCents ∧
       (r.outputFloorBinding = true ↔ inp.actualRwaCents < r.flooredRwaCents)) := by
   obtain ⟨-, rfl⟩ := (eval_ok_iff inp r).mp h
   unfold BaselCapitalInput.receipt outputFloorBpsFor
   dsimp only
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro hLt
     have hNot : ¬ 2025 ≤ inp.assessmentDate.year := by omega
     simp [hLt, hNot]
@@ -429,33 +427,74 @@ theorem cap155l_output_floor_phase_in_and_binding
   · intro hFull
     have hNotLt : ¬ inp.assessmentDate.year < 2025 := by omega
     simp [hNotLt, hFull]
+  · intro hNoApp
+    simp [hNoApp]
   · intro hApp
     simp only [hApp, ↓reduceIte, Bool.true_and, decide_eq_true_eq]
-    exact ⟨trivial, Nat.le_max_left _ _, trivial⟩
+    exact ⟨trivial, trivial, Nat.le_max_left _ _, trivial⟩
 
-/-- Cap. 155L s. 3G / s. 3J Table 1AA distribution bands map deterministically to 0/20/40/60/100%. -/
+private theorem bandFor_spec (p1 : Bool) (bt n b : Nat) :
+    (p1 = false → bandFor p1 bt n (bt * b) = "pillar1_breach" ∧ table1aaPctFor (bandFor p1 bt n (bt * b)) = 0) ∧
+    (p1 = true → (bt = 0 ∨ bt * b < n) →
+      bandFor p1 bt n (bt * b) = "above_buffer_level" ∧ table1aaPctFor (bandFor p1 bt n (bt * b)) = 100) ∧
+    (p1 = true → bt ≠ 0 → n ≤ bt * b → 3 * (bt * b) < 4 * n →
+      bandFor p1 bt n (bt * b) = "quartile_4" ∧ table1aaPctFor (bandFor p1 bt n (bt * b)) = 60) ∧
+    (p1 = true → bt ≠ 0 → 4 * n ≤ 3 * (bt * b) → 2 * (bt * b) < 4 * n →
+      bandFor p1 bt n (bt * b) = "quartile_3" ∧ table1aaPctFor (bandFor p1 bt n (bt * b)) = 40) ∧
+    (p1 = true → bt ≠ 0 → 4 * n ≤ 2 * (bt * b) → bt * b < 4 * n →
+      bandFor p1 bt n (bt * b) = "quartile_2" ∧ table1aaPctFor (bandFor p1 bt n (bt * b)) = 20) ∧
+    (p1 = true → bt ≠ 0 → 4 * n ≤ bt * b →
+      bandFor p1 bt n (bt * b) = "quartile_1" ∧ table1aaPctFor (bandFor p1 bt n (bt * b)) = 0) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro h; simp [bandFor, h, table1aaPctFor]
+  · intro h hA
+    rcases hA with rfl | hGt <;> simp [bandFor, table1aaPctFor, *]
+  · intro h hNz hLe hQ4
+    have hNotLt : ¬ bt * b < n := Nat.not_lt.mpr hLe
+    simp [bandFor, h, hNz, hNotLt, hQ4, table1aaPctFor]
+  · intro h hNz hLe3 hQ3
+    have hNotLt : ¬ bt * b < n := by omega
+    have hNotQ4 : ¬ 3 * (bt * b) < 4 * n := Nat.not_lt.mpr hLe3
+    simp [bandFor, h, hNz, hNotLt, hNotQ4, hQ3, table1aaPctFor]
+  · intro h hNz hLe2 hQ2
+    have hNotLt : ¬ bt * b < n := by omega
+    have hNotQ4 : ¬ 3 * (bt * b) < 4 * n := by omega
+    have hNotQ3 : ¬ 2 * (bt * b) < 4 * n := Nat.not_lt.mpr hLe2
+    simp [bandFor, h, hNz, hNotLt, hNotQ4, hNotQ3, hQ2, table1aaPctFor]
+  · intro h hNz hLe1
+    have hNotLt : ¬ bt * b < n := by omega
+    have hNotQ4 : ¬ 3 * (bt * b) < 4 * n := by omega
+    have hNotQ3 : ¬ 2 * (bt * b) < 4 * n := by omega
+    have hNotQ2 : ¬ bt * b < 4 * n := Nat.not_lt.mpr hLe1
+    simp [bandFor, h, hNz, hNotLt, hNotQ4, hNotQ3, hNotQ2, table1aaPctFor]
+
+/-- Cap. 155L s. 3G / s. 3J Table 1AA distribution bands derived by exact cross-multiplication
+    between `netCet1NumFor` and `bufferLevelTenthBps * effectiveRwaCents`. -/
 theorem cap155l_table_1aa_distribution_bands
     (inp : BaselCapitalInput) (r : BaselCapitalResult) (h : evalBaselCapital inp = .ok r) :
+    let n := netCet1NumFor inp.cet1CapitalCents inp.at1CapitalCents inp.tier2CapitalCents r.effectiveRwaCents
+    let b := r.bufferLevelTenthBps * r.effectiveRwaCents
     (r.pillar1Compliant = false → r.distributionBand = "pillar1_breach" ∧ r.maxDistributionPct = 0) ∧
-    (r.distributionBand = "quartile_1" → r.maxDistributionPct = 0) ∧
-    (r.distributionBand = "quartile_2" → r.maxDistributionPct = 20) ∧
-    (r.distributionBand = "quartile_3" → r.maxDistributionPct = 40) ∧
-    (r.distributionBand = "quartile_4" → r.maxDistributionPct = 60) ∧
-    (r.distributionBand = "above_buffer_level" → r.maxDistributionPct = 100 ∧ r.distributionRestricted = false) ∧
+    (r.pillar1Compliant = true → (r.bufferLevelTenthBps = 0 ∨ b < n) →
+      r.distributionBand = "above_buffer_level" ∧ r.maxDistributionPct = 100 ∧ r.distributionRestricted = false) ∧
+    (r.pillar1Compliant = true → r.bufferLevelTenthBps ≠ 0 → n ≤ b → 3 * b < 4 * n →
+      r.distributionBand = "quartile_4" ∧ r.maxDistributionPct = 60) ∧
+    (r.pillar1Compliant = true → r.bufferLevelTenthBps ≠ 0 → 4 * n ≤ 3 * b → 2 * b < 4 * n →
+      r.distributionBand = "quartile_3" ∧ r.maxDistributionPct = 40) ∧
+    (r.pillar1Compliant = true → r.bufferLevelTenthBps ≠ 0 → 4 * n ≤ 2 * b → b < 4 * n →
+      r.distributionBand = "quartile_2" ∧ r.maxDistributionPct = 20) ∧
+    (r.pillar1Compliant = true → r.bufferLevelTenthBps ≠ 0 → 4 * n ≤ b →
+      r.distributionBand = "quartile_1" ∧ r.maxDistributionPct = 0) ∧
     (r.distributionRestricted = true ↔ r.maxDistributionPct < 100) := by
   obtain ⟨-, rfl⟩ := (eval_ok_iff inp r).mp h
   unfold BaselCapitalInput.receipt
   dsimp only
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro hNoP1
-    simp only [bandFor, hNoP1, Bool.not_false, ↓reduceIte, table1aaPctFor]
-    exact ⟨trivial, trivial⟩
-  · intro hB; rw [hB]; rfl
-  · intro hB; rw [hB]; rfl
-  · intro hB; rw [hB]; rfl
-  · intro hB; rw [hB]; rfl
-  · intro hB; rw [hB]; exact ⟨rfl, by decide⟩
-  · simp [decide_eq_true_eq]
+  refine ⟨(bandFor_spec _ _ _ _).1, ?_, (bandFor_spec _ _ _ _).2.2.1,
+    (bandFor_spec _ _ _ _).2.2.2.1, (bandFor_spec _ _ _ _).2.2.2.2.1,
+    (bandFor_spec _ _ _ _).2.2.2.2.2, by simp [decide_eq_true_eq]⟩
+  intro hP1 hAbv
+  have ⟨hb, hp⟩ := (bandFor_spec _ _ _ _).2.1 hP1 hAbv
+  exact ⟨hb, hp, by rw [hp]; decide⟩
 
 private theorem bandFor_valid (p1 : Bool) (bt n th : Nat) :
     bandFor p1 bt n th = "pillar1_breach" ∨ bandFor p1 bt n th = "quartile_1" ∨
@@ -541,7 +580,8 @@ theorem cap155l_mda_bounded_and_monotone
     (hSameGsib : inp₁.gsibHlaBucket = inp₂.gsibHlaBucket)
     (hSameDsib : inp₁.dsibHlaBucket = inp₂.dsibHlaBucket)
     (hProf : inp₁.distributableProfitCents ≤ inp₂.distributableProfitCents) :
-    r₁.maxDistributionPct ≤ 100 ∧
+    r₁.maxDistributableAmountCents = (inp₁.distributableProfitCents * r₁.maxDistributionPct) / 100 ∧
+      r₁.maxDistributionPct ≤ 100 ∧
       r₁.maxDistributableAmountCents ≤ inp₁.distributableProfitCents ∧
       r₁.maxDistributionPct = r₂.maxDistributionPct ∧
       r₁.maxDistributableAmountCents ≤ r₂.maxDistributableAmountCents := by
@@ -559,7 +599,7 @@ theorem cap155l_mda_bounded_and_monotone
     exact hdiv
   rw [← hSameDate, ← hSameCet1, ← hSameAt1, ← hSameT2, ← hSameAct,
       ← hSameIm, ← hSameStd, ← hSameCcyb, ← hSameGsib, ← hSameDsib]
-  refine ⟨hLe100 _ _ _ _, hMdaBound _ _ (hLe100 _ _ _ _), rfl, ?_⟩
+  refine ⟨rfl, hLe100 _ _ _ _, hMdaBound _ _ (hLe100 _ _ _ _), rfl, ?_⟩
   exact Nat.div_le_div_right (Nat.mul_le_mul_right _ hProf)
 
 /-- Raising CET1 capital (holding everything else fixed) preserves Pillar 1 and overall compliance
@@ -586,44 +626,38 @@ theorem cap155l_higher_cet1_preserves_compliance_and_band
   unfold BaselCapitalInput.receipt
   dsimp only
   rw [← hSameDate, ← hSameAt1, ← hSameT2, ← hSameAct, ← hSameIm, ← hSameStd, ← hSameCcyb, ← hSameGsib, ← hSameDsib]
-  have hP1Mono : ∀ (s3b : Bool) (mc mt1 mtot rwa a t2 : Nat),
-      let ok1 := (!s3b || decide (mc * rwa ≤ inp₁.cet1CapitalCents * bpsDenom)) &&
-                 (!s3b || decide (mt1 * rwa ≤ (inp₁.cet1CapitalCents + a) * bpsDenom)) &&
-                 (!s3b || decide (mtot * rwa ≤ (inp₁.cet1CapitalCents + a + t2) * bpsDenom))
-      let ok2 := (!s3b || decide (mc * rwa ≤ inp₂.cet1CapitalCents * bpsDenom)) &&
-                 (!s3b || decide (mt1 * rwa ≤ (inp₂.cet1CapitalCents + a) * bpsDenom)) &&
-                 (!s3b || decide (mtot * rwa ≤ (inp₂.cet1CapitalCents + a + t2) * bpsDenom))
+  have hP1Mono : ∀ (mc mt1 mtot rwa a t2 : Nat),
+      let ok1 := decide (mc * rwa ≤ inp₁.cet1CapitalCents * bpsDenom) &&
+                 decide (mt1 * rwa ≤ (inp₁.cet1CapitalCents + a) * bpsDenom) &&
+                 decide (mtot * rwa ≤ (inp₁.cet1CapitalCents + a + t2) * bpsDenom)
+      let ok2 := decide (mc * rwa ≤ inp₂.cet1CapitalCents * bpsDenom) &&
+                 decide (mt1 * rwa ≤ (inp₂.cet1CapitalCents + a) * bpsDenom) &&
+                 decide (mtot * rwa ≤ (inp₂.cet1CapitalCents + a + t2) * bpsDenom)
       ok1 = true → ok2 = true := by
-    intro s3b mc mt1 mtot rwa a t2 ok1 ok2 hOk1
-    cases s3b
-    · simp [ok2]
-    · simp only [ok1, ok2, Bool.not_true, Bool.false_or, Bool.and_eq_true, decide_eq_true_eq] at hOk1 ⊢
-      have hm1 : inp₁.cet1CapitalCents * bpsDenom ≤ inp₂.cet1CapitalCents * bpsDenom :=
-        Nat.mul_le_mul_right bpsDenom hCet1
-      have hm2 : (inp₁.cet1CapitalCents + a) * bpsDenom ≤ (inp₂.cet1CapitalCents + a) * bpsDenom :=
-        Nat.mul_le_mul_right bpsDenom (by omega)
-      have hm3 : (inp₁.cet1CapitalCents + a + t2) * bpsDenom ≤ (inp₂.cet1CapitalCents + a + t2) * bpsDenom :=
-        Nat.mul_le_mul_right bpsDenom (by omega)
-      exact ⟨⟨Nat.le_trans hOk1.1.1 hm1, Nat.le_trans hOk1.1.2 hm2⟩, Nat.le_trans hOk1.2 hm3⟩
-  have hNetMono : ∀ (mc mt1 mtot rwa a t2 : Nat),
-      Nat.min (inp₁.cet1CapitalCents * tenthBpsScale - mc * 10 * rwa)
-        (Nat.min ((inp₁.cet1CapitalCents + a) * tenthBpsScale - mt1 * 10 * rwa)
-          ((inp₁.cet1CapitalCents + a + t2) * tenthBpsScale - mtot * 10 * rwa)) ≤
-      Nat.min (inp₂.cet1CapitalCents * tenthBpsScale - mc * 10 * rwa)
-        (Nat.min ((inp₂.cet1CapitalCents + a) * tenthBpsScale - mt1 * 10 * rwa)
-          ((inp₂.cet1CapitalCents + a + t2) * tenthBpsScale - mtot * 10 * rwa)) := by
-    intro mc mt1 mtot rwa a t2
-    have e1 := Nat.sub_le_sub_right (Nat.mul_le_mul_right tenthBpsScale hCet1) (mc * 10 * rwa)
-    have e2 := Nat.sub_le_sub_right (Nat.mul_le_mul_right tenthBpsScale (Nat.add_le_add_right hCet1 a)) (mt1 * 10 * rwa)
-    have e3 := Nat.sub_le_sub_right (Nat.mul_le_mul_right tenthBpsScale (Nat.add_le_add_right (Nat.add_le_add_right hCet1 a) t2)) (mtot * 10 * rwa)
+    intro mc mt1 mtot rwa a t2 ok1 ok2 hOk1
+    simp only [ok1, ok2, Bool.and_eq_true, decide_eq_true_eq] at hOk1 ⊢
+    have hm1 : inp₁.cet1CapitalCents * bpsDenom ≤ inp₂.cet1CapitalCents * bpsDenom :=
+      Nat.mul_le_mul_right bpsDenom hCet1
+    have hm2 : (inp₁.cet1CapitalCents + a) * bpsDenom ≤ (inp₂.cet1CapitalCents + a) * bpsDenom :=
+      Nat.mul_le_mul_right bpsDenom (by omega)
+    have hm3 : (inp₁.cet1CapitalCents + a + t2) * bpsDenom ≤ (inp₂.cet1CapitalCents + a + t2) * bpsDenom :=
+      Nat.mul_le_mul_right bpsDenom (by omega)
+    exact ⟨⟨Nat.le_trans hOk1.1.1 hm1, Nat.le_trans hOk1.1.2 hm2⟩, Nat.le_trans hOk1.2 hm3⟩
+  have hNetMono : ∀ (rwa a t2 : Nat),
+      netCet1NumFor inp₁.cet1CapitalCents a t2 rwa ≤ netCet1NumFor inp₂.cet1CapitalCents a t2 rwa := by
+    intro rwa a t2
+    unfold netCet1NumFor
+    have e1 := Nat.sub_le_sub_right (Nat.mul_le_mul_right tenthBpsScale hCet1) (minCet1ConstBps * 10 * rwa)
+    have e2 := Nat.sub_le_sub_right (Nat.mul_le_mul_right tenthBpsScale (Nat.add_le_add_right hCet1 a)) (minTier1ConstBps * 10 * rwa)
+    have e3 := Nat.sub_le_sub_right (Nat.mul_le_mul_right tenthBpsScale (Nat.add_le_add_right (Nat.add_le_add_right hCet1 a) t2)) (minTotalConstBps * 10 * rwa)
     exact Nat.le_min.mpr ⟨Nat.le_trans (Nat.min_le_left _ _) e1,
       Nat.le_min.mpr ⟨Nat.le_trans (Nat.le_trans (Nat.min_le_right _ _) (Nat.min_le_left _ _)) e2,
         Nat.le_trans (Nat.le_trans (Nat.min_le_right _ _) (Nat.min_le_right _ _)) e3⟩⟩
   refine ⟨?_, ?_, ?_⟩
-  · exact hP1Mono _ _ _ _ _ _ _
+  · exact hP1Mono _ _ _ _ _ _
   · intro hOv
     rw [Bool.and_eq_true] at hOv ⊢
-    have hP2 := hP1Mono _ _ _ _ _ _ _ hOv.1
+    have hP2 := hP1Mono _ _ _ _ _ _ hOv.1
     refine ⟨hP2, ?_⟩
     have hBuf := (Bool.and_eq_true _ _).mp hOv.2
     rw [Bool.and_eq_true]
@@ -632,8 +666,8 @@ theorem cap155l_higher_cet1_preserves_compliance_and_band
     · exact Bool.or_eq_true_iff.mpr (Or.inl hZ)
     · refine Bool.or_eq_true_iff.mpr (Or.inr ?_)
       simp only [decide_eq_true_eq] at hGt ⊢
-      exact Nat.lt_of_lt_of_le hGt (hNetMono _ _ _ _ _ _)
-  · exact bandFor_mono_pct _ _ _ _ _ _ (hP1Mono _ _ _ _ _ _ _) (hNetMono _ _ _ _ _ _)
+      exact Nat.lt_of_lt_of_le hGt (hNetMono _ _ _)
+  · exact bandFor_mono_pct _ _ _ _ _ _ (hP1Mono _ _ _ _ _ _) (hNetMono _ _ _)
 
 /-! ## CLI -/
 
