@@ -57,6 +57,7 @@
     "acceptance_window_days": 28,
     "enhanced_interest_uplift_bps": 1000,
     "default_judgment_rate_bps": 800,
+    "default_judgment_rate_note": "Point-in-time default (Cap. 4 s. 49(1)(b) / Cap. 336 s. 50(1)(b)); Chief Justice rate varies by Gazette order — pass judgment_rate_bps explicitly.",
     "basis_days_per_year": 365,
     "bps_denominator": 10000,
     "high_court_plaintiff_ref": "Cap. 4A O. 22 r. 24",

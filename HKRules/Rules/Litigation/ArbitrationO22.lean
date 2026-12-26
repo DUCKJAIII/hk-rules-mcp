@@ -173,8 +173,10 @@ def evalArbDeadlinesCore
       match filingDate? with
       | none => (none, none)
       | some f =>
-        let diff : Int := Int.ofNat (toDayNum dl) - Int.ofNat (toDayNum f)
-        (some (decide (f.toKey ≤ dl.toKey)), some diff)
+        let dlNum := toDayNum dl
+        let fNum := toDayNum f
+        let diff : Int := Int.ofNat dlNum - Int.ofNat fNum
+        (some (decide (fNum ≤ dlNum)), some diff)
     {
       actionType := a
       statutoryRef := actionStatutoryRef a
@@ -305,10 +307,25 @@ def evalO22Core
 theorem cap609_cutoff_order : o22CjrCutoff.toKey < cap609Cutoff.toKey := by
   decide
 
-theorem cap609_add_months_day_le_days_in_month (d : YMD) (months : Nat) :
-    (addMonths d months).day ≤ daysInMonth (addMonths d months).year (addMonths d months).month := by
+private theorem daysInMonth_pos (y m : Nat) (h1 : 1 ≤ m) (h2 : m ≤ 12) :
+    1 ≤ daysInMonth y m := by
+  have hm : m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨
+            m = 7 ∨ m = 8 ∨ m = 9 ∨ m = 10 ∨ m = 11 ∨ m = 12 := by omega
+  rcases hm with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals simp only [daysInMonth]
+  all_goals try omega
+  split <;> omega
+
+theorem cap609_add_months_day_le_days_in_month (d : YMD) (months : Nat) (hd : 1 ≤ d.day) :
+    1 ≤ (addMonths d months).day ∧
+      1 ≤ (addMonths d months).month ∧
+      (addMonths d months).month ≤ 12 ∧
+      (addMonths d months).day ≤ daysInMonth (addMonths d months).year (addMonths d months).month := by
   simp only [addMonths]
-  exact Nat.min_le_right _ _
+  have hm1 : 1 ≤ (d.year * 12 + (d.month - 1) + months) % 12 + 1 := by omega
+  have hm2 : (d.year * 12 + (d.month - 1) + months) % 12 + 1 ≤ 12 := by omega
+  refine ⟨?_, hm1, hm2, Nat.min_le_right _ _⟩
+  exact Nat.le_min.mpr ⟨hd, daysInMonth_pos _ _ hm1 hm2⟩
 
 theorem cap609_add_months_year_month_exact (d : YMD) (months : Nat) (hm : 1 ≤ d.month) :
     (addMonths d months).year * 12 + ((addMonths d months).month - 1) =
@@ -333,7 +350,9 @@ theorem cap609_on_time_iff_filing_le_deadline
     (a : ActionType) (e f : YMD) (optIn : Bool)
     (h : actionAvailable a optIn = true) :
     (evalArbDeadlinesCore a e (some f) optIn).onTime? =
-      some (decide (f.toKey ≤ (deadlineForAction a e).toKey)) := by
+      some (decide (toDayNum f ≤ toDayNum (deadlineForAction a e))) ∧
+    (evalArbDeadlinesCore a e (some f) optIn).daysRemainingOrOverdue? =
+      some (Int.ofNat (toDayNum (deadlineForAction a e)) - Int.ofNat (toDayNum f)) := by
   simp [evalArbDeadlinesCore, h]
 
 theorem o22_leave_required_iff_lt_28 (daysBeforeTrial : Nat) :
@@ -359,9 +378,12 @@ theorem o22_untriggered_zero_interest
     (court : CourtKind) (offeror : OfferorKind) (offerDate : YMD)
     (offerCents judgmentCents daysBeforeTrial rateBps daysPost costsCents : Nat)
     (h : offerTriggered offeror offerCents judgmentCents = false) :
-    (evalO22Core court offeror offerDate offerCents judgmentCents
-      daysBeforeTrial rateBps daysPost costsCents).totalEnhancedInterestCeilingCents = 0 := by
-  cases offeror <;> simp [evalO22Core, h]
+    let r := evalO22Core court offeror offerDate offerCents judgmentCents
+      daysBeforeTrial rateBps daysPost costsCents
+    r.totalEnhancedInterestCeilingCents = 0 ∧
+      r.enhancedRateBpsCap = 0 ∧
+      r.indemnityCostsEligible = false := by
+  cases offeror <;> simp [evalO22Core, enhancedRateBpsCap, h]
 
 theorem o22_enhanced_interest_monotone_principal
     (p1 p2 rateBps days : Nat) (h : p1 ≤ p2) :

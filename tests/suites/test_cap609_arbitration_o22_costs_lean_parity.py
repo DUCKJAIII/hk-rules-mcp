@@ -196,3 +196,27 @@ def test_lean_cli_strict_rejections(lean_bin: Path) -> None:
     ]
     for args, label in bad_cases:
         _assert_lean_reject(lean_bin, args, label)
+
+    # Cross-check Python rejects the same whitespace / pre-cutoff / reversed dates as Lean.
+    py_bad_cases = [
+        {"mode": "arbitration_deadlines", "action_type": "set_aside_award", "event_date": " 2026-03-01"},
+        {"mode": "arbitration_deadlines", "action_type": "set_aside_award", "event_date": "2026-03-01 "},
+        {"mode": "arbitration_deadlines", "action_type": "set_aside_award", "event_date": "2011-05-31"},
+        {
+            "mode": "arbitration_deadlines",
+            "action_type": "set_aside_award",
+            "event_date": "2026-03-05",
+            "filing_date": "2026-03-04",
+        },
+        {
+            "mode": "sanctioned_offer_o22",
+            "offeror": "plaintiff_offer",
+            "offer_date": "2026-01-01 ",
+            "offer_cents": 100,
+            "judgment_cents": 100,
+            "days_before_trial": 30,
+        },
+    ]
+    for payload in py_bad_cases:
+        with pytest.raises(ValueError):
+            execute_tool(TOOL, payload)

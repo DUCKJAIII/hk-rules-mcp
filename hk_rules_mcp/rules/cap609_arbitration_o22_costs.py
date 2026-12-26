@@ -29,17 +29,10 @@ ACTION_TYPES = (
 COURTS = ("high_court", "district_court")
 OFFERORS = ("plaintiff_offer", "defendant_offer")
 
-ARB_LAW_FROM = "2011-06-01"
-O22_LAW_FROM = "2009-04-02"
 LAST_DATE = "2099-12-31"
 MAX_CENTS = 10**14
 MAX_DAYS = 36_500
 MAX_RATE_BPS = 5_000
-DEFAULT_JUDGMENT_RATE_BPS = 800
-ENHANCED_UPLIFT_BPS = 1_000
-ACCEPTANCE_WINDOW_DAYS = 28
-BPS_DENOMINATOR = 10_000
-DAYS_PER_YEAR = 365
 
 TIER3 = "tier3_lean4_proved"
 
@@ -181,6 +174,8 @@ TOOLS: list[dict[str, Any]] = [
 
 def _parse_bounded_date(raw: Any, field: str, lo: str, hi: str = LAST_DATE) -> date:
     parsed = req_iso_date(raw, field)
+    if not isinstance(raw, str) or raw != parsed.isoformat():
+        raise ValueError(f"{field} must use canonical YYYY-MM-DD without leading or trailing whitespace.")
     if not (lo <= raw <= hi):
         raise ValueError(f"{field} must use YYYY-MM-DD and be from {lo} to {hi}.")
     return parsed
@@ -192,8 +187,15 @@ def _add_months(day: date, months: int) -> date:
     return date(year, month, min(day.day, monthrange(year, month)[1]))
 
 
-def _enhanced_interest_ceiling_cents(principal_cents: int, rate_bps: int, days_post_expiry: int) -> int:
-    return (principal_cents * (rate_bps + ENHANCED_UPLIFT_BPS) * days_post_expiry) // (BPS_DENOMINATOR * DAYS_PER_YEAR)
+def _enhanced_interest_ceiling_cents(
+    principal_cents: int,
+    rate_bps: int,
+    uplift_bps: int,
+    days_post_expiry: int,
+    bps_denominator: int,
+    days_per_year: int,
+) -> int:
+    return (principal_cents * (rate_bps + uplift_bps) * days_post_expiry) // (bps_denominator * days_per_year)
 
 
 def _check_mode_fields(arguments: dict[str, Any], mode: str) -> None:
@@ -207,23 +209,26 @@ def _check_mode_fields(arguments: dict[str, Any], mode: str) -> None:
 
 
 def _eval_arbitration_deadlines(arguments: dict[str, Any], facts: dict[str, Any]) -> dict[str, Any]:
+    arb = facts["arbitration_deadlines"]
+    arb_law_from = str(arb["law_from"])
     action_type = req_enum(arguments, "action_type", ACTION_TYPES)
     if "event_date" not in arguments:
         raise ValueError("event_date is required.")
-    event_date = _parse_bounded_date(arguments.get("event_date"), "event_date", ARB_LAW_FROM)
+    event_date = _parse_bounded_date(arguments.get("event_date"), "event_date", arb_law_from)
     filing_date: date | None = None
     if "filing_date" in arguments:
-        filing_date = _parse_bounded_date(arguments.get("filing_date"), "filing_date", ARB_LAW_FROM)
+        filing_date = _parse_bounded_date(arguments.get("filing_date"), "filing_date", arb_law_from)
         if filing_date < event_date:
             raise ValueError("filing_date must be on or after event_date.")
     sch2_opted_in = req_bool(arguments, "sch2_opted_in", default=False)
 
-    table = facts["arbitration_deadlines"][action_type]
+    table = arb[action_type]
     limit_value = int(table["limit_value"])
     limit_unit = str(table["limit_unit"])
     statutory_ref = str(table["statutory_ref"])
+    requires_opt_in = bool(table.get("requires_opt_in", False))
 
-    if action_type == "sch2_question_of_law_appeal" and not sch2_opted_in:
+    if requires_opt_in and not sch2_opted_in:
         return {
             "ok": True,
             "mode": "arbitration_deadlines",
@@ -259,10 +264,12 @@ def _eval_arbitration_deadlines(arguments: dict[str, Any], facts: dict[str, Any]
         days_remaining_or_overdue = (deadline_date - filing_date).days
         on_time = filing_date <= deadline_date
 
-    notes: list[str] = []
+    notes = [
+        "Calendar-day/month calculation only; Cap. 1 s. 71(1)(b) Sunday/public-holiday rollover is not applied."
+    ]
     if action_type == "set_aside_enforcement_order":
         notes.append("Service outside Hong Kong may carry a longer court-directed period under RHC O. 73 r. 10(6).")
-    elif action_type == "sch2_question_of_law_appeal":
+    elif requires_opt_in:
         notes.append("Court leave under Sch. 2 s. 6(4) or all-party consent is still required.")
 
     return {
@@ -289,35 +296,46 @@ def _eval_arbitration_deadlines(arguments: dict[str, Any], facts: dict[str, Any]
 
 
 def _eval_sanctioned_offer_o22(arguments: dict[str, Any], facts: dict[str, Any]) -> dict[str, Any]:
+    o22 = facts["sanctioned_offer_o22"]
+    o22_law_from = str(o22["law_from"])
+    acceptance_window_days = int(o22["acceptance_window_days"])
+    enhanced_uplift_bps = int(o22["enhanced_interest_uplift_bps"])
+    default_judgment_rate_bps = int(o22["default_judgment_rate_bps"])
+    basis_days_per_year = int(o22["basis_days_per_year"])
+    bps_denominator = int(o22["bps_denominator"])
+    default_rate_note = str(o22["default_judgment_rate_note"])
+
     offeror = req_enum(arguments, "offeror", OFFERORS)
     court = req_enum(arguments, "court", COURTS, default="high_court")
     if "offer_date" not in arguments:
         raise ValueError("offer_date is required.")
-    offer_date = _parse_bounded_date(arguments.get("offer_date"), "offer_date", O22_LAW_FROM)
+    offer_date = _parse_bounded_date(arguments.get("offer_date"), "offer_date", o22_law_from)
     offer_cents = req_int(arguments, "offer_cents", min_val=0, max_val=MAX_CENTS)
     judgment_cents = req_int(arguments, "judgment_cents", min_val=0, max_val=MAX_CENTS)
     days_before_trial = req_int(arguments, "days_before_trial", min_val=0, max_val=MAX_DAYS)
+    rate_defaulted = "judgment_rate_bps" not in arguments
     judgment_rate_bps = req_int(
         arguments,
         "judgment_rate_bps",
-        default=DEFAULT_JUDGMENT_RATE_BPS,
+        default=default_judgment_rate_bps,
         min_val=0,
         max_val=MAX_RATE_BPS,
     )
     days_post_expiry = req_int(arguments, "days_post_expiry", default=0, min_val=0, max_val=MAX_DAYS)
     costs_principal_cents = req_int(arguments, "costs_principal_cents", default=0, min_val=0, max_val=MAX_CENTS)
 
-    o22 = facts["sanctioned_offer_o22"]
     ref_key = f"{court}_{'plaintiff' if offeror == 'plaintiff_offer' else 'defendant'}_ref"
     statutory_ref = str(o22[ref_key])
 
-    latest_acceptance_date = offer_date + timedelta(days=ACCEPTANCE_WINDOW_DAYS)
-    court_leave_required = days_before_trial < ACCEPTANCE_WINDOW_DAYS
+    latest_acceptance_date = offer_date + timedelta(days=acceptance_window_days)
+    court_leave_required = days_before_trial < acceptance_window_days
 
     if offeror == "plaintiff_offer":
         triggered = judgment_cents >= offer_cents
         enhanced_interest_judgment = (
-            _enhanced_interest_ceiling_cents(judgment_cents, judgment_rate_bps, days_post_expiry)
+            _enhanced_interest_ceiling_cents(
+                judgment_cents, judgment_rate_bps, enhanced_uplift_bps, days_post_expiry, bps_denominator, basis_days_per_year
+            )
             if triggered
             else 0
         )
@@ -326,19 +344,25 @@ def _eval_sanctioned_offer_o22(arguments: dict[str, Any], facts: dict[str, Any])
         enhanced_interest_judgment = 0
 
     enhanced_interest_costs = (
-        _enhanced_interest_ceiling_cents(costs_principal_cents, judgment_rate_bps, days_post_expiry)
+        _enhanced_interest_ceiling_cents(
+            costs_principal_cents, judgment_rate_bps, enhanced_uplift_bps, days_post_expiry, bps_denominator, basis_days_per_year
+        )
         if triggered
         else 0
     )
-    enhanced_rate_bps_cap = (judgment_rate_bps + ENHANCED_UPLIFT_BPS) if triggered else 0
+    enhanced_rate_bps_cap = (judgment_rate_bps + enhanced_uplift_bps) if triggered else 0
     total_interest_ceiling = enhanced_interest_judgment + enhanced_interest_costs
 
     notes = [
-        "Enhanced interest ceiling is judgment_rate_bps + 1000 bps (up to 10% above judgment rate) on an ACT/365 floor basis.",
+        "Enhanced interest ceiling is judgment_rate_bps + 1000 bps (up to 10% above judgment rate) on an ACT/365 floor basis; applies to money sums excluding interest, with indemnity costs and enhanced interest running from the latest acceptance date.",
         "The court may decline to make an O. 22 costs/interest order if it considers doing so unjust.",
     ]
+    if rate_defaulted:
+        notes.append(default_rate_note)
     if court_leave_required:
-        notes.append("Offer made fewer than 28 days before trial requires court leave to accept.")
+        notes.append(
+            "Offer made fewer than 28 days before trial requires court leave to accept unless the parties agree on liability for costs (O. 22 rr. 15-16)."
+        )
 
     return {
         "ok": True,
@@ -349,7 +373,7 @@ def _eval_sanctioned_offer_o22(arguments: dict[str, Any], facts: dict[str, Any])
         "statutory_ref": statutory_ref,
         "offer_date": offer_date.isoformat(),
         "latest_acceptance_date": latest_acceptance_date.isoformat(),
-        "acceptance_window_days": ACCEPTANCE_WINDOW_DAYS,
+        "acceptance_window_days": acceptance_window_days,
         "days_before_trial": days_before_trial,
         "court_leave_required_to_accept": court_leave_required,
         "offer_cents": offer_cents,

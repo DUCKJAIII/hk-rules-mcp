@@ -252,6 +252,9 @@ def test_http_422_bad_inputs() -> None:
         {"mode": "invalid_mode"},
         {"mode": "arbitration_deadlines", "action_type": "unknown", "event_date": "2026-03-01"},
         {"mode": "arbitration_deadlines", "action_type": "set_aside_award", "event_date": "2011-05-31"},
+        {"mode": "arbitration_deadlines", "action_type": "set_aside_award", "event_date": "2026-03-01 "},
+        {"mode": "arbitration_deadlines", "action_type": "set_aside_award", "event_date": " 2026-03-01"},
+        {"mode": "arbitration_deadlines", "action_type": "set_aside_award", "event_date": "2026-3-1"},
         {
             "mode": "arbitration_deadlines",
             "action_type": "set_aside_award",
@@ -298,6 +301,14 @@ def test_http_422_bad_inputs() -> None:
         {
             "mode": "sanctioned_offer_o22",
             "offeror": "plaintiff_offer",
+            "offer_date": "2026-01-10 ",
+            "offer_cents": 100,
+            "judgment_cents": 100,
+            "days_before_trial": 30,
+        },
+        {
+            "mode": "sanctioned_offer_o22",
+            "offeror": "plaintiff_offer",
             "offer_date": "2026-01-01",
             "offer_cents": 100,
             "judgment_cents": 100,
@@ -307,3 +318,44 @@ def test_http_422_bad_inputs() -> None:
     assert len(ACTION_TYPES) == 7
     for payload in bad_payloads:
         _assert_422(payload)
+
+
+def test_statutory_boundary_and_default_rate_notes() -> None:
+    arb = execute_tool(
+        TOOL,
+        {
+            "mode": "arbitration_deadlines",
+            "action_type": "set_aside_award",
+            "event_date": "2026-03-01",
+        },
+    )
+    assert any("Cap. 1 s. 71(1)(b)" in n for n in arb["notes"])
+
+    o22_default = execute_tool(
+        TOOL,
+        {
+            "mode": "sanctioned_offer_o22",
+            "offeror": "plaintiff_offer",
+            "offer_date": "2026-04-01",
+            "offer_cents": 100_000,
+            "judgment_cents": 100_000,
+            "days_before_trial": 14,
+        },
+    )
+    assert any("Cap. 4 s. 49(1)(b)" in n for n in o22_default["notes"])
+    assert any("O. 22 rr. 15-16" in n for n in o22_default["notes"])
+    assert any("excluding interest" in n and "latest acceptance date" in n for n in o22_default["notes"])
+
+    o22_explicit = execute_tool(
+        TOOL,
+        {
+            "mode": "sanctioned_offer_o22",
+            "offeror": "plaintiff_offer",
+            "offer_date": "2026-04-01",
+            "offer_cents": 100_000,
+            "judgment_cents": 100_000,
+            "days_before_trial": 30,
+            "judgment_rate_bps": 800,
+        },
+    )
+    assert not any("Cap. 4 s. 49(1)(b)" in n for n in o22_explicit["notes"])
