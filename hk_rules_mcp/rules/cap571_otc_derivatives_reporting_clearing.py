@@ -1,0 +1,720 @@
+"""Clean-room Cap. 571AL / Cap. 571AN / Cap. 571AO OTC Derivatives Reporting, Clearing & TR Fees Evaluator.
+
+Clarifies subsidiary-legislation numbering under the Securities and Futures Ordinance (Cap. 571):
+- Cap. 571AL: Reporting and Record Keeping Obligations Rules (Rule 3 US$30M exempt person per product
+  class with permanent loss on breach; T+2 business-day reporting of new transactions and Rule 25
+  subsequent events; 3-month grace period; Rule 27 5-year post-maturity/termination record keeping;
+  2025-09-29 Gazette rewrite mandating UTI, UPI (ISO 4914), CDE & ISO 20022 XML).
+- Cap. 571AN: Clearing and Record Keeping Obligations and Designation of Central Counterparties Rules
+  (Rule 6(1) T+1 business-day mandatory clearing with a designated CCP; Rule 6 & Sch. 2 US$20B
+  clearing threshold over 3-month calculation periods; Rule 6(3)-(4) US$14B exit threshold across
+  12 consecutive month-ends + exit notice; Rules 8/9/10 exemptions; 5-year retention under SFO s. 101E).
+- Cap. 571AO: OTC Derivative Transactions Reporting Obligation—Fees Rules (commenced 2016-05-01;
+  HK$4.50 per outstanding reportable transaction per month-end; HK$1.5M annual cap removed 2017-07-01).
+"""
+
+from __future__ import annotations
+
+import calendar
+import datetime as dt
+from typing import Any
+
+from hk_rules_mcp.rules import fact_pin_for, load_fact_json, req_bool, req_enum, req_int, req_iso_date
+
+PACK = "securities"
+FACT_FILE = "facts/cap571_otc_derivatives_reporting_clearing.json"
+RULE_ID = "sfc.cap571.otc_derivatives_reporting_clearing"
+VERIFICATION_TIER = "tier3_lean4_proved"
+
+MODES = (
+    "reporting_exemption",
+    "reporting_deadline",
+    "clearing_obligation",
+    "hktr_reporting_fee",
+)
+
+PRODUCT_CLASSES = (
+    "interest_rate",
+    "fx",
+    "credit",
+    "equity",
+    "commodity",
+)
+
+EVENT_TYPES = (
+    "new_transaction",
+    "subsequent_event",
+    "valuation",
+)
+
+CALC_PERIOD_WINDOWS = (
+    "march_may",
+    "sep_nov",
+)
+
+CLEARING_EXEMPTIONS = (
+    "none",
+    "exempt_affiliate_r8",
+    "designated_jurisdiction_r9",
+    "portfolio_compression_r10",
+)
+
+MAX_AMOUNT_CENTS = 10**18
+MAX_COUNT = 10**12
+MAX_DAYS = 36500
+MAX_MONTHS_BELOW = 1200
+
+STATUTORY_CUTOFFS: dict[str, str] = {
+    "cap571ao_commencement": "2016-05-01",
+    "cap571an_first_calc_period_start": "2016-09-01",
+    "cap571ao_annual_cap_removed": "2017-07-01",
+    "cap571al_uti_upi_cde_rewrite": "2025-09-29",
+    "cap571an_formulaic_cycle_start": "2027-03-01",
+}
+
+LEAN_THEOREMS: tuple[str, ...] = (
+    "HKRules.Rules.SFC.OtcDerivativesReportingClearing.reporting_threshold_exact_boundary",
+    "HKRules.Rules.SFC.OtcDerivativesReportingClearing.exempt_person_permanent_loss",
+    "HKRules.Rules.SFC.OtcDerivativesReportingClearing.reporting_deadline_t2_exact",
+    "HKRules.Rules.SFC.OtcDerivativesReportingClearing.reporting_rewrite_cutoff_routing",
+    "HKRules.Rules.SFC.OtcDerivativesReportingClearing.clearing_threshold_20b_and_sticky",
+    "HKRules.Rules.SFC.OtcDerivativesReportingClearing.clearing_exit_14b_12m_strict",
+    "HKRules.Rules.SFC.OtcDerivativesReportingClearing.clearing_affiliate_exemption_requires_notice",
+    "HKRules.Rules.SFC.OtcDerivativesReportingClearing.clearing_deadline_t1_and_exempt_relief",
+    "HKRules.Rules.SFC.OtcDerivativesReportingClearing.schedule2_prescribed_day_mapping",
+    "HKRules.Rules.SFC.OtcDerivativesReportingClearing.hktr_fee_regimes_and_cap_monotone",
+    "HKRules.Rules.SFC.OtcDerivativesReportingClearing.evalOtc_reporting_exemption_permanent_loss",
+    "HKRules.Rules.SFC.OtcDerivativesReportingClearing.evalOtc_clearing_exit_strict",
+    "HKRules.Rules.SFC.OtcDerivativesReportingClearing.evalOtc_tr_fee_capped_before_2017_07_01",
+)
+
+_COMMON_KEYS = frozenset({"mode", "governing_date"})
+
+_MODE_REQUIRED_KEYS: dict[str, frozenset[str]] = {
+    "reporting_exemption": frozenset(
+        {
+            "product_class",
+            "aggregate_outstanding_notional_usd_cents",
+            "ever_exceeded_threshold",
+            "ever_previously_reported",
+            "conducted_in_hk_non_exempt",
+        }
+    ),
+    "reporting_deadline": frozenset(
+        {
+            "event_type",
+            "event_date",
+            "report_date",
+            "business_days_elapsed",
+            "has_uti",
+            "has_upi",
+            "has_cde",
+            "is_iso20022_xml",
+        }
+    ),
+    "clearing_obligation": frozenset(
+        {
+            "calc_period_window",
+            "calc_period_year",
+            "calc_period_avg_position_usd_cents",
+            "clearing_already_triggered",
+            "consecutive_months_below_exit_threshold",
+            "position_stayed_below_exit_since_period",
+            "exit_notice_submitted",
+            "clearing_exemption",
+            "exemption_notice_filed",
+            "clearing_business_days_elapsed",
+        }
+    ),
+    "hktr_reporting_fee": frozenset(
+        {
+            "month_end_outstanding_transactions",
+            "months_billed",
+        }
+    ),
+}
+
+_MODE_OPTIONAL_KEYS: dict[str, frozenset[str]] = {
+    "reporting_exemption": frozenset({"starting_date"}),
+    "reporting_deadline": frozenset({"maturity_or_termination_date"}),
+    "clearing_obligation": frozenset({"maturity_or_termination_date"}),
+    "hktr_reporting_fee": frozenset(),
+}
+
+_ALL_ALLOWED_KEYS = _COMMON_KEYS | frozenset().union(*_MODE_REQUIRED_KEYS.values(), *_MODE_OPTIONAL_KEYS.values())
+
+TOOLS: list[dict[str, Any]] = [
+    {
+        "name": "hk_cap571_otc_derivatives_eval",
+        "description": (
+            "Evaluates Hong Kong OTC derivatives compliance under SFO (Cap. 571) subsidiary legislation: "
+            "Cap. 571AL Reporting Rules (Rule 3 US$30M exempt person & permanent loss, T+2 business-day deadline, "
+            "3-month grace period, Rule 27 5-year retention, 2025-09-29 UTI/UPI/CDE/ISO 20022 rewrite), "
+            "Cap. 571AN Clearing Rules (Rule 6 & Sch. 2 US$20B threshold, 3-month calc window / 7-month lag "
+            "prescribed day, US$14B 12-month exit notice, Rules 8/9/10 exemptions, T+1 CCP clearing, 5-year retention), "
+            "and Cap. 571AO TR Fees Rules (HK$4.50/txn/month, HK$1.5M annual cap removed 2017-07-01)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "enum": list(MODES),
+                    "description": "Discriminated evaluation mode; only active fields for the chosen mode are accepted.",
+                },
+                "governing_date": {
+                    "type": "string",
+                    "description": "Canonical ISO YYYY-MM-DD governing date for effective-date regime routing.",
+                },
+                "product_class": {
+                    "type": "string",
+                    "enum": list(PRODUCT_CLASSES),
+                    "description": "reporting_exemption: OTC derivative product class for Rule 3 assessment.",
+                },
+                "aggregate_outstanding_notional_usd_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": MAX_AMOUNT_CENTS,
+                    "description": "reporting_exemption: Aggregate gross outstanding notional in integer US cents.",
+                },
+                "ever_exceeded_threshold": {
+                    "type": "boolean",
+                    "description": "reporting_exemption: True if entity ever exceeded US$30M threshold (permanent loss).",
+                },
+                "ever_previously_reported": {
+                    "type": "boolean",
+                    "description": "reporting_exemption: True if entity ever submitted a prior OTC report under Cap. 571AL.",
+                },
+                "conducted_in_hk_non_exempt": {
+                    "type": "boolean",
+                    "description": "reporting_exemption: True if entity conducted a non-exempt reportable transaction in HK.",
+                },
+                "starting_date": {
+                    "type": "string",
+                    "description": "reporting_exemption (optional): ISO date exempt status ceased for 3-month grace deadline.",
+                },
+                "event_type": {
+                    "type": "string",
+                    "enum": list(EVENT_TYPES),
+                    "description": "reporting_deadline: Transaction event type (new transaction, subsequent event, or valuation).",
+                },
+                "event_date": {
+                    "type": "string",
+                    "description": "reporting_deadline: ISO trade or lifecycle event date.",
+                },
+                "report_date": {
+                    "type": "string",
+                    "description": "reporting_deadline: ISO date submitted to HKTR (>= event_date).",
+                },
+                "business_days_elapsed": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": MAX_DAYS,
+                    "description": "reporting_deadline: Explicit HK business days elapsed (<= calendar days between event_date and report_date).",
+                },
+                "has_uti": {
+                    "type": "boolean",
+                    "description": "reporting_deadline: True if report includes Unique Transaction Identifier (mandatory >= 2025-09-29).",
+                },
+                "has_upi": {
+                    "type": "boolean",
+                    "description": "reporting_deadline: True if report includes ISO 4914 Unique Product Identifier (mandatory >= 2025-09-29).",
+                },
+                "has_cde": {
+                    "type": "boolean",
+                    "description": "reporting_deadline: True if report includes Critical Data Elements (mandatory >= 2025-09-29).",
+                },
+                "is_iso20022_xml": {
+                    "type": "boolean",
+                    "description": "reporting_deadline: True if report uses ISO 20022 XML schema (mandatory >= 2025-09-29).",
+                },
+                "maturity_or_termination_date": {
+                    "type": "string",
+                    "description": "reporting_deadline / clearing_obligation (optional): ISO maturity or termination date for 5-year retention clock.",
+                },
+                "calc_period_window": {
+                    "type": "string",
+                    "enum": list(CALC_PERIOD_WINDOWS),
+                    "description": "clearing_obligation: Cap. 571AN Schedule 2 calculation window (march_may or sep_nov).",
+                },
+                "calc_period_year": {
+                    "type": "integer",
+                    "minimum": 2016,
+                    "maximum": 2100,
+                    "description": "clearing_obligation: Calendar year of the 3-month calculation window (first window is 2016 sep_nov).",
+                },
+                "calc_period_avg_position_usd_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": MAX_AMOUNT_CENTS,
+                    "description": "clearing_obligation: Average total (or local total) position in integer US cents over calculation period.",
+                },
+                "clearing_already_triggered": {
+                    "type": "boolean",
+                    "description": "clearing_obligation: True if US$20B threshold was previously reached without a valid exit notice.",
+                },
+                "consecutive_months_below_exit_threshold": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": MAX_MONTHS_BELOW,
+                    "description": "clearing_obligation: Consecutive month-ends strictly below US$14B exit threshold.",
+                },
+                "position_stayed_below_exit_since_period": {
+                    "type": "boolean",
+                    "description": "clearing_obligation: True if position stayed strictly below US$14B after the 12-month window.",
+                },
+                "exit_notice_submitted": {
+                    "type": "boolean",
+                    "description": "clearing_obligation: True if formal exit notice was submitted under Cap. 571AN Rule 6(3)-(4).",
+                },
+                "clearing_exemption": {
+                    "type": "string",
+                    "enum": list(CLEARING_EXEMPTIONS),
+                    "description": "clearing_obligation: Applicable Cap. 571AN exemption (Rule 8/9/10) or none.",
+                },
+                "exemption_notice_filed": {
+                    "type": "boolean",
+                    "description": "clearing_obligation: True if exempt-affiliate notice was filed with HKMA/SFC (required for Rule 8).",
+                },
+                "clearing_business_days_elapsed": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": MAX_DAYS,
+                    "description": "clearing_obligation: Business days elapsed before clearing with a designated CCP (T+1 limit).",
+                },
+                "month_end_outstanding_transactions": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": MAX_COUNT,
+                    "description": "hktr_reporting_fee: Count of outstanding reportable transactions billed per month-end (Cap. 571AO).",
+                },
+                "months_billed": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 12,
+                    "description": "hktr_reporting_fee: Number of billing months in the fee period (1..12).",
+                },
+            },
+            "required": ["mode", "governing_date"],
+            "additionalProperties": False,
+        },
+    }
+]
+
+
+def _req_iso_strict(arguments: dict[str, Any], key: str) -> dt.date:
+    raw = arguments.get(key)
+    if not isinstance(raw, str):
+        raise ValueError(f"{key} must be an ISO YYYY-MM-DD string")
+    if raw != raw.strip() or len(raw) != 10:
+        raise ValueError(f"{key} must be canonical YYYY-MM-DD with no leading or trailing whitespace")
+    parsed = req_iso_date(raw, key)
+    if parsed.year < 1900 or parsed.year > 2100:
+        raise ValueError(f"{key} year must be between 1900 and 2100")
+    if parsed.isoformat() != raw:
+        raise ValueError(f"{key} must be canonical YYYY-MM-DD")
+    return parsed
+
+
+def _opt_iso_strict(arguments: dict[str, Any], key: str) -> dt.date | None:
+    if key not in arguments or arguments[key] is None:
+        return None
+    return _req_iso_strict(arguments, key)
+
+
+def _req_bool_strict(arguments: dict[str, Any], key: str) -> bool:
+    if key not in arguments:
+        raise ValueError(f"Missing required field {key!r}")
+    val = arguments[key]
+    if not isinstance(val, bool):
+        raise ValueError(f"{key} must be a boolean")
+    return req_bool(arguments, key, default=False)
+
+
+def _add_calendar_months_clamped(d: dt.date, months: int) -> dt.date:
+    month0 = (d.month - 1) + months
+    year = d.year + month0 // 12
+    month = month0 % 12 + 1
+    max_day = calendar.monthrange(year, month)[1]
+    return dt.date(year, month, min(d.day, max_day))
+
+
+def _check_mode_fields(arguments: dict[str, Any], mode: str) -> None:
+    unknown = sorted(set(arguments.keys()) - _ALL_ALLOWED_KEYS)
+    if unknown:
+        raise ValueError(f"Unsupported field(s): {unknown}")
+    required = _MODE_REQUIRED_KEYS[mode]
+    missing = sorted(k for k in required if k not in arguments or arguments[k] is None)
+    if missing:
+        raise ValueError(f"Mode {mode!r} missing required field(s): {missing}")
+    allowed_for_mode = _COMMON_KEYS | required | _MODE_OPTIONAL_KEYS[mode]
+    inactive = sorted(k for k in arguments.keys() if k not in allowed_for_mode and arguments[k] is not None)
+    if inactive:
+        raise ValueError(f"Field(s) not allowed for mode {mode!r}: {inactive}")
+
+
+def _base_receipt(
+    *,
+    mode: str,
+    governing_date: str,
+    regime_applied: str,
+    reporting_rewrite_regime: str,
+    reporting_threshold_usd_cents: int,
+    reporting_deadline_business_days: int,
+    clearing_threshold_usd_cents: int,
+    clearing_exit_threshold_usd_cents: int,
+    clearing_deadline_business_days: int,
+    record_retention_years: int,
+    fee_per_txn_month_hk_cents: int,
+    pin: dict[str, Any],
+) -> dict[str, Any]:
+    return {
+        "ok": True,
+        "rule_id": RULE_ID,
+        "verification_tier": VERIFICATION_TIER,
+        "regime_applied": regime_applied,
+        "mode": mode,
+        "governing_date": governing_date,
+        "reporting_rewrite_regime": reporting_rewrite_regime,
+        "reporting_threshold_usd_cents": reporting_threshold_usd_cents,
+        "reporting_threshold_exceeded": False,
+        "exempt_person_eligible": False,
+        "exemption_permanently_lost": False,
+        "grace_period_months": 0,
+        "grace_period_deadline": None,
+        "reporting_deadline_business_days": reporting_deadline_business_days,
+        "reporting_deadline_ok": True,
+        "reporting_business_days_overdue": 0,
+        "rewrite_fields_required": False,
+        "rewrite_fields_ok": True,
+        "clearing_threshold_usd_cents": clearing_threshold_usd_cents,
+        "clearing_exit_threshold_usd_cents": clearing_exit_threshold_usd_cents,
+        "calc_period_start_date": None,
+        "calc_period_end_date": None,
+        "prescribed_day": None,
+        "clearing_threshold_reached": False,
+        "exit_eligible": False,
+        "exited_clearing": False,
+        "prescribed_person_subject_to_clearing": False,
+        "exemption_applied": False,
+        "clearing_required": False,
+        "clearing_deadline_business_days": clearing_deadline_business_days,
+        "clearing_deadline_ok": True,
+        "clearing_business_days_overdue": 0,
+        "record_retention_years": record_retention_years,
+        "record_retention_earliest_destruction_date": None,
+        "tr_fee_regime_active": False,
+        "fee_per_txn_month_hk_cents": fee_per_txn_month_hk_cents,
+        "gross_fee_hk_cents": 0,
+        "annual_cap_applies": False,
+        "annual_cap_hk_cents": 0,
+        "payable_fee_hk_cents": 0,
+        "all_gates_passed": True,
+        "lean_theorems": list(LEAN_THEOREMS),
+        "fact_provenance": [pin],
+        "statutory_citations": {
+            "reporting_rules": "Cap. 571AL (Reporting & Record Keeping Obligations Rules)",
+            "clearing_rules": "Cap. 571AN (Clearing, Record Keeping & CCP Designation Rules)",
+            "tr_fees_rules": "Cap. 571AO (OTC Derivative Transactions Reporting Obligation—Fees Rules)",
+            "record_keeping_sfo": "Cap. 571 s. 101E",
+        },
+    }
+
+
+def eval_cap571_otc_derivatives(arguments: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(arguments, dict):
+        raise ValueError("arguments must be an object")
+
+    unknown_early = sorted(set(arguments.keys()) - _ALL_ALLOWED_KEYS)
+    if unknown_early:
+        raise ValueError(f"Unsupported field(s): {unknown_early}")
+
+    mode = req_enum(arguments, "mode", MODES)
+    gov_dt = _req_iso_strict(arguments, "governing_date")
+    _check_mode_fields(arguments, mode)
+
+    facts = load_fact_json(FACT_FILE)
+    pin = fact_pin_for(FACT_FILE)
+    cutoffs = facts["cutoffs"]
+    rep = facts["reporting"]
+    clr = facts["clearing"]
+    fees = facts["tr_fees"]
+
+    ao_start = dt.date.fromisoformat(cutoffs["cap571ao_commencement"])
+    an_first_start = dt.date.fromisoformat(cutoffs["cap571an_first_calc_period_start"])
+    ao_cap_removed = dt.date.fromisoformat(cutoffs["cap571ao_annual_cap_removed"])
+    rewrite_cutoff = dt.date.fromisoformat(cutoffs["cap571al_uti_upi_cde_rewrite"])
+    an_formulaic_start = dt.date.fromisoformat(cutoffs["cap571an_formulaic_cycle_start"])
+
+    rep_thresh = int(rep["exempt_notional_threshold_usd_cents"])
+    rep_deadline_bd = int(rep["deadline_business_days"])
+    grace_months = int(rep["grace_period_months"])
+    rep_ret_years = int(rep["record_retention_years"])
+
+    clr_thresh = int(clr["clearing_threshold_usd_cents"])
+    clr_exit_thresh = int(clr["exit_threshold_usd_cents"])
+    clr_exit_months = int(clr["exit_consecutive_months"])
+    clr_deadline_bd = int(clr["deadline_business_days"])
+    clr_ret_years = int(clr["record_retention_years"])
+
+    fee_per_txn_cents = int(fees["fee_per_txn_month_hk_cents"])
+    prior_annual_cap_cents = int(fees["prior_annual_cap_hk_cents"])
+
+    rewrite_active = gov_dt >= rewrite_cutoff
+    rewrite_regime = "iso20022_uti_upi_cde" if rewrite_active else "legacy_hktr"
+
+    if mode == "reporting_exemption":
+        _ = req_enum(arguments, "product_class", PRODUCT_CLASSES)
+        notional = req_int(
+            arguments,
+            "aggregate_outstanding_notional_usd_cents",
+            min_val=0,
+            max_val=MAX_AMOUNT_CENTS,
+        )
+        ever_exceeded = _req_bool_strict(arguments, "ever_exceeded_threshold")
+        ever_reported = _req_bool_strict(arguments, "ever_previously_reported")
+        conducted_hk = _req_bool_strict(arguments, "conducted_in_hk_non_exempt")
+        starting_dt = _opt_iso_strict(arguments, "starting_date")
+
+        exceeded = notional > rep_thresh
+        perm_lost = ever_exceeded or exceeded
+        exempt_ok = (not perm_lost) and (not ever_reported) and (not conducted_hk)
+        applied_grace_months = 0 if exempt_ok else grace_months
+        grace_deadline = (
+            _add_calendar_months_clamped(starting_dt, applied_grace_months).isoformat()
+            if (starting_dt is not None and not exempt_ok)
+            else None
+        )
+
+        res = _base_receipt(
+            mode=mode,
+            governing_date=gov_dt.isoformat(),
+            regime_applied=f"cap571al_{rewrite_regime}",
+            reporting_rewrite_regime=rewrite_regime,
+            reporting_threshold_usd_cents=rep_thresh,
+            reporting_deadline_business_days=rep_deadline_bd,
+            clearing_threshold_usd_cents=clr_thresh,
+            clearing_exit_threshold_usd_cents=clr_exit_thresh,
+            clearing_deadline_business_days=clr_deadline_bd,
+            record_retention_years=rep_ret_years,
+            fee_per_txn_month_hk_cents=fee_per_txn_cents,
+            pin=pin,
+        )
+        res.update(
+            {
+                "reporting_threshold_exceeded": exceeded,
+                "exempt_person_eligible": exempt_ok,
+                "exemption_permanently_lost": perm_lost,
+                "grace_period_months": applied_grace_months,
+                "grace_period_deadline": grace_deadline,
+                "all_gates_passed": exempt_ok,
+            }
+        )
+        return res
+
+    if mode == "reporting_deadline":
+        _ = req_enum(arguments, "event_type", EVENT_TYPES)
+        event_dt = _req_iso_strict(arguments, "event_date")
+        report_dt = _req_iso_strict(arguments, "report_date")
+        if report_dt < event_dt:
+            raise ValueError("report_date must be on or after event_date")
+        bd_elapsed = req_int(arguments, "business_days_elapsed", min_val=0, max_val=MAX_DAYS)
+        cal_days = (report_dt - event_dt).days
+        if bd_elapsed > cal_days:
+            raise ValueError(
+                f"business_days_elapsed ({bd_elapsed}) cannot exceed calendar days elapsed ({cal_days})"
+            )
+        has_uti = _req_bool_strict(arguments, "has_uti")
+        has_upi = _req_bool_strict(arguments, "has_upi")
+        has_cde = _req_bool_strict(arguments, "has_cde")
+        is_iso_xml = _req_bool_strict(arguments, "is_iso20022_xml")
+        mat_dt = _opt_iso_strict(arguments, "maturity_or_termination_date")
+        if mat_dt is not None and mat_dt < event_dt:
+            raise ValueError("maturity_or_termination_date must be on or after event_date")
+
+        deadline_ok = bd_elapsed <= rep_deadline_bd
+        overdue = max(0, bd_elapsed - rep_deadline_bd)
+        rw_ok = (has_uti and has_upi and has_cde and is_iso_xml) if rewrite_active else True
+        earliest_dest = (
+            _add_calendar_months_clamped(mat_dt, rep_ret_years * 12).isoformat()
+            if mat_dt is not None
+            else None
+        )
+
+        res = _base_receipt(
+            mode=mode,
+            governing_date=gov_dt.isoformat(),
+            regime_applied=f"cap571al_{rewrite_regime}",
+            reporting_rewrite_regime=rewrite_regime,
+            reporting_threshold_usd_cents=rep_thresh,
+            reporting_deadline_business_days=rep_deadline_bd,
+            clearing_threshold_usd_cents=clr_thresh,
+            clearing_exit_threshold_usd_cents=clr_exit_thresh,
+            clearing_deadline_business_days=clr_deadline_bd,
+            record_retention_years=rep_ret_years,
+            fee_per_txn_month_hk_cents=fee_per_txn_cents,
+            pin=pin,
+        )
+        res.update(
+            {
+                "reporting_deadline_ok": deadline_ok,
+                "reporting_business_days_overdue": overdue,
+                "rewrite_fields_required": rewrite_active,
+                "rewrite_fields_ok": rw_ok,
+                "record_retention_earliest_destruction_date": earliest_dest,
+                "all_gates_passed": deadline_ok and rw_ok,
+            }
+        )
+        return res
+
+    if mode == "clearing_obligation":
+        window = req_enum(arguments, "calc_period_window", CALC_PERIOD_WINDOWS)
+        cp_year = req_int(arguments, "calc_period_year", min_val=2016, max_val=2100)
+        if window == "march_may":
+            cp_start = dt.date(cp_year, 3, 1)
+            cp_end = dt.date(cp_year, 5, 31)
+            prescribed = dt.date(cp_year + 1, 1, 1)
+        else:
+            cp_start = dt.date(cp_year, 9, 1)
+            cp_end = dt.date(cp_year, 11, 30)
+            prescribed = dt.date(cp_year + 1, 7, 1)
+        if cp_start < an_first_start:
+            raise ValueError(
+                f"First Cap. 571AN Schedule 2 calculation period started {an_first_start.isoformat()}; "
+                f"got {cp_start.isoformat()}"
+            )
+
+        avg_pos = req_int(
+            arguments,
+            "calc_period_avg_position_usd_cents",
+            min_val=0,
+            max_val=MAX_AMOUNT_CENTS,
+        )
+        already_triggered = _req_bool_strict(arguments, "clearing_already_triggered")
+        months_below = req_int(
+            arguments,
+            "consecutive_months_below_exit_threshold",
+            min_val=0,
+            max_val=MAX_MONTHS_BELOW,
+        )
+        stayed_below = _req_bool_strict(arguments, "position_stayed_below_exit_since_period")
+        exit_submitted = _req_bool_strict(arguments, "exit_notice_submitted")
+        exemption = req_enum(arguments, "clearing_exemption", CLEARING_EXEMPTIONS)
+        ex_notice_filed = _req_bool_strict(arguments, "exemption_notice_filed")
+        clr_bd = req_int(arguments, "clearing_business_days_elapsed", min_val=0, max_val=MAX_DAYS)
+        mat_dt = _opt_iso_strict(arguments, "maturity_or_termination_date")
+
+        thresh_reached = avg_pos >= clr_thresh
+        exit_elig = (
+            already_triggered
+            and avg_pos < clr_exit_thresh
+            and months_below >= clr_exit_months
+            and stayed_below
+        )
+        exited = exit_elig and exit_submitted
+        subject = (thresh_reached or already_triggered) and (not exited)
+
+        if exemption == "exempt_affiliate_r8":
+            ex_applied = ex_notice_filed
+        elif exemption in ("designated_jurisdiction_r9", "portfolio_compression_r10"):
+            ex_applied = True
+        else:
+            ex_applied = False
+
+        clr_req = subject and (not ex_applied)
+        clr_ok = (not clr_req) or (clr_bd <= clr_deadline_bd)
+        clr_overdue = 0 if (not clr_req) else max(0, clr_bd - clr_deadline_bd)
+        earliest_dest = (
+            _add_calendar_months_clamped(mat_dt, clr_ret_years * 12).isoformat()
+            if mat_dt is not None
+            else None
+        )
+        regime = "cap571an_fixed_schedule_2" if cp_start < an_formulaic_start else "cap571an_formulaic_recurring"
+
+        res = _base_receipt(
+            mode=mode,
+            governing_date=gov_dt.isoformat(),
+            regime_applied=regime,
+            reporting_rewrite_regime=rewrite_regime,
+            reporting_threshold_usd_cents=rep_thresh,
+            reporting_deadline_business_days=rep_deadline_bd,
+            clearing_threshold_usd_cents=clr_thresh,
+            clearing_exit_threshold_usd_cents=clr_exit_thresh,
+            clearing_deadline_business_days=clr_deadline_bd,
+            record_retention_years=clr_ret_years,
+            fee_per_txn_month_hk_cents=fee_per_txn_cents,
+            pin=pin,
+        )
+        res.update(
+            {
+                "calc_period_start_date": cp_start.isoformat(),
+                "calc_period_end_date": cp_end.isoformat(),
+                "prescribed_day": prescribed.isoformat(),
+                "clearing_threshold_reached": thresh_reached,
+                "exit_eligible": exit_elig,
+                "exited_clearing": exited,
+                "prescribed_person_subject_to_clearing": subject,
+                "exemption_applied": ex_applied,
+                "clearing_required": clr_req,
+                "clearing_deadline_ok": clr_ok,
+                "clearing_business_days_overdue": clr_overdue,
+                "record_retention_earliest_destruction_date": earliest_dest,
+                "all_gates_passed": clr_ok,
+            }
+        )
+        return res
+
+    # mode == "hktr_reporting_fee"
+    txns = req_int(arguments, "month_end_outstanding_transactions", min_val=0, max_val=MAX_COUNT)
+    months = req_int(arguments, "months_billed", min_val=1, max_val=12)
+
+    fee_active = gov_dt >= ao_start
+    if not fee_active:
+        regime = "pre_cap571ao"
+        gross = 0
+        cap_applies = False
+        cap_cents = 0
+        payable = 0
+    elif gov_dt < ao_cap_removed:
+        regime = "cap571ao_capped_1_5m"
+        gross = txns * months * fee_per_txn_cents
+        cap_applies = True
+        cap_cents = prior_annual_cap_cents
+        payable = min(gross, prior_annual_cap_cents)
+    else:
+        regime = "cap571ao_uncapped"
+        gross = txns * months * fee_per_txn_cents
+        cap_applies = False
+        cap_cents = 0
+        payable = gross
+
+    res = _base_receipt(
+        mode=mode,
+        governing_date=gov_dt.isoformat(),
+        regime_applied=regime,
+        reporting_rewrite_regime=rewrite_regime,
+        reporting_threshold_usd_cents=rep_thresh,
+        reporting_deadline_business_days=rep_deadline_bd,
+        clearing_threshold_usd_cents=clr_thresh,
+        clearing_exit_threshold_usd_cents=clr_exit_thresh,
+        clearing_deadline_business_days=clr_deadline_bd,
+        record_retention_years=rep_ret_years,
+        fee_per_txn_month_hk_cents=fee_per_txn_cents,
+        pin=pin,
+    )
+    res.update(
+        {
+            "tr_fee_regime_active": fee_active,
+            "gross_fee_hk_cents": gross,
+            "annual_cap_applies": cap_applies,
+            "annual_cap_hk_cents": cap_cents,
+            "payable_fee_hk_cents": payable,
+            "all_gates_passed": True,
+        }
+    )
+    return res
+
+
+HANDLERS = {
+    "hk_cap571_otc_derivatives_eval": eval_cap571_otc_derivatives,
+}

@@ -1,0 +1,290 @@
+"""Unit, boundary-sweep, monotonicity, and HTTP 422 tests for Cap. 571AL/AN/AO OTC Derivatives."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from hk_rules_mcp.mcp_server import RATE_LIMITER, app, execute_tool
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+VECTOR_FILE = REPO_ROOT / "vectors" / "suites" / "cap571_otc_derivatives_reporting_clearing.json"
+TOOL_NAME = "hk_cap571_otc_derivatives_eval"
+
+
+def _run(payload: dict[str, Any]) -> dict[str, Any]:
+    return execute_tool(TOOL_NAME, payload)
+
+
+def test_all_vectors_pass_and_carry_fact_provenance() -> None:
+    doc = json.loads(VECTOR_FILE.read_text(encoding="utf-8"))
+    assert len(doc["vectors"]) >= 12
+    for vec in doc["vectors"]:
+        assert vec["source_type"] == "clean_room_synthetic"
+        res = _run(vec["input"])
+        for k, v in vec["expect"].items():
+            assert res[k] == v, f"{vec['id']} mismatch on {k}: got {res[k]!r}, expected {v!r}"
+        assert res["fact_provenance"][0]["file"] == "facts/cap571_otc_derivatives_reporting_clearing.json"
+        assert res["verification_tier"] == "tier3_lean4_proved"
+        assert len(res["lean_theorems"]) == 13
+
+
+def test_reporting_threshold_boundary_sweep() -> None:
+    thresh = 3_000_000_000
+    for notional, exp_exc, exp_exempt in (
+        (thresh - 1, False, True),
+        (thresh, False, True),
+        (thresh + 1, True, False),
+    ):
+        res = _run(
+            {
+                "mode": "reporting_exemption",
+                "governing_date": "2026-04-15",
+                "product_class": "credit",
+                "aggregate_outstanding_notional_usd_cents": notional,
+                "ever_exceeded_threshold": False,
+                "ever_previously_reported": False,
+                "conducted_in_hk_non_exempt": False,
+            }
+        )
+        assert res["reporting_threshold_exceeded"] is exp_exc
+        assert res["exempt_person_eligible"] is exp_exempt
+        assert res["grace_period_months"] == (0 if exp_exempt else 3)
+
+
+def test_clearing_threshold_and_exit_boundary_sweeps() -> None:
+    clr_thresh = 2_000_000_000_000
+    for avg_pos, exp_reached in (
+        (clr_thresh - 1, False),
+        (clr_thresh, True),
+        (clr_thresh + 1, True),
+    ):
+        res = _run(
+            {
+                "mode": "clearing_obligation",
+                "governing_date": "2026-06-15",
+                "calc_period_window": "march_may",
+                "calc_period_year": 2026,
+                "calc_period_avg_position_usd_cents": avg_pos,
+                "clearing_already_triggered": False,
+                "consecutive_months_below_exit_threshold": 0,
+                "position_stayed_below_exit_since_period": False,
+                "exit_notice_submitted": False,
+                "clearing_exemption": "none",
+                "exemption_notice_filed": False,
+                "clearing_business_days_elapsed": 1,
+            }
+        )
+        assert res["clearing_threshold_reached"] is exp_reached
+
+    exit_thresh = 1_400_000_000_000
+    for avg_pos, months, stayed, notice, exp_exited in (
+        (exit_thresh - 1, 11, True, True, False),
+        (exit_thresh - 1, 12, True, True, True),
+        (exit_thresh - 1, 12, False, True, False),
+        (exit_thresh - 1, 12, True, False, False),
+        (exit_thresh, 12, True, True, False),
+        (exit_thresh + 1, 12, True, True, False),
+    ):
+        res = _run(
+            {
+                "mode": "clearing_obligation",
+                "governing_date": "2026-12-01",
+                "calc_period_window": "sep_nov",
+                "calc_period_year": 2026,
+                "calc_period_avg_position_usd_cents": avg_pos,
+                "clearing_already_triggered": True,
+                "consecutive_months_below_exit_threshold": months,
+                "position_stayed_below_exit_since_period": stayed,
+                "exit_notice_submitted": notice,
+                "clearing_exemption": "none",
+                "exemption_notice_filed": False,
+                "clearing_business_days_elapsed": 1,
+            }
+        )
+        assert res["exited_clearing"] is exp_exited
+
+
+def test_hktr_fee_monotonicity_and_cap_transition() -> None:
+    prev = -1
+    for txns in (0, 1, 1000, 27777, 27778, 50000):
+        r_cap = _run(
+            {
+                "mode": "hktr_reporting_fee",
+                "governing_date": "2017-06-30",
+                "month_end_outstanding_transactions": txns,
+                "months_billed": 12,
+            }
+        )
+        assert r_cap["payable_fee_hk_cents"] >= prev
+        assert r_cap["payable_fee_hk_cents"] <= 150_000_000
+        prev = r_cap["payable_fee_hk_cents"]
+
+    r_r9 = _run(
+        {
+            "mode": "clearing_obligation",
+            "governing_date": "2026-06-15",
+            "calc_period_window": "march_may",
+            "calc_period_year": 2026,
+            "calc_period_avg_position_usd_cents": 2_500_000_000_000,
+            "clearing_already_triggered": True,
+            "consecutive_months_below_exit_threshold": 0,
+            "position_stayed_below_exit_since_period": False,
+            "exit_notice_submitted": False,
+            "clearing_exemption": "designated_jurisdiction_r9",
+            "exemption_notice_filed": False,
+            "clearing_business_days_elapsed": 5,
+        }
+    )
+    assert r_r9["exemption_applied"] is True
+    assert r_r9["clearing_required"] is False
+
+    r_r10 = _run(
+        {
+            "mode": "clearing_obligation",
+            "governing_date": "2026-06-15",
+            "calc_period_window": "march_may",
+            "calc_period_year": 2026,
+            "calc_period_avg_position_usd_cents": 2_500_000_000_000,
+            "clearing_already_triggered": True,
+            "consecutive_months_below_exit_threshold": 0,
+            "position_stayed_below_exit_since_period": False,
+            "exit_notice_submitted": False,
+            "clearing_exemption": "portfolio_compression_r10",
+            "exemption_notice_filed": False,
+            "clearing_business_days_elapsed": 5,
+        }
+    )
+    assert r_r10["exemption_applied"] is True
+    assert r_r10["clearing_required"] is False
+
+
+@pytest.mark.parametrize(
+    ("bad_payload", "expected_substr"),
+    [
+        # Unknown key (additionalProperties: False)
+        (
+            {
+                "mode": "hktr_reporting_fee",
+                "governing_date": "2026-01-01",
+                "month_end_outstanding_transactions": 100,
+                "months_billed": 1,
+                "unexpected_extra": 123,
+            },
+            "Unsupported field",
+        ),
+        # Cross-mode inactive field rejection
+        (
+            {
+                "mode": "hktr_reporting_fee",
+                "governing_date": "2026-01-01",
+                "month_end_outstanding_transactions": 100,
+                "months_billed": 1,
+                "product_class": "fx",
+            },
+            "not allowed for mode",
+        ),
+        # Missing active required field
+        (
+            {
+                "mode": "reporting_exemption",
+                "governing_date": "2026-01-01",
+                "product_class": "fx",
+            },
+            "missing required field",
+        ),
+        # Whitespace-padded ISO date rejected
+        (
+            {
+                "mode": "hktr_reporting_fee",
+                "governing_date": " 2026-01-01",
+                "month_end_outstanding_transactions": 100,
+                "months_billed": 1,
+            },
+            "whitespace",
+        ),
+        # Chronological reversal: report_date < event_date
+        (
+            {
+                "mode": "reporting_deadline",
+                "governing_date": "2026-01-10",
+                "event_type": "new_transaction",
+                "event_date": "2026-01-05",
+                "report_date": "2026-01-04",
+                "business_days_elapsed": 0,
+                "has_uti": True,
+                "has_upi": True,
+                "has_cde": True,
+                "is_iso20022_xml": True,
+            },
+            "report_date",
+        ),
+        # Cross-field contradiction: business_days_elapsed > calendar days elapsed
+        (
+            {
+                "mode": "reporting_deadline",
+                "governing_date": "2026-01-10",
+                "event_type": "new_transaction",
+                "event_date": "2026-01-05",
+                "report_date": "2026-01-06",
+                "business_days_elapsed": 2,
+                "has_uti": True,
+                "has_upi": True,
+                "has_cde": True,
+                "is_iso20022_xml": True,
+            },
+            "cannot exceed calendar days",
+        ),
+        # Pre-commencement Schedule 2 window (2016 march_may)
+        (
+            {
+                "mode": "clearing_obligation",
+                "governing_date": "2016-06-01",
+                "calc_period_window": "march_may",
+                "calc_period_year": 2016,
+                "calc_period_avg_position_usd_cents": 0,
+                "clearing_already_triggered": False,
+                "consecutive_months_below_exit_threshold": 0,
+                "position_stayed_below_exit_since_period": False,
+                "exit_notice_submitted": False,
+                "clearing_exemption": "none",
+                "exemption_notice_filed": False,
+                "clearing_business_days_elapsed": 0,
+            },
+            "2016-09-01",
+        ),
+        # Float rejected on integer field
+        (
+            {
+                "mode": "hktr_reporting_fee",
+                "governing_date": "2026-01-01",
+                "month_end_outstanding_transactions": 10.5,
+                "months_billed": 1,
+            },
+            "month_end_outstanding_transactions",
+        ),
+        # Months billed out of range
+        (
+            {
+                "mode": "hktr_reporting_fee",
+                "governing_date": "2026-01-01",
+                "month_end_outstanding_transactions": 100,
+                "months_billed": 13,
+            },
+            "months_billed",
+        ),
+    ],
+)
+def test_http_422_rejects_invalid_inputs(bad_payload: dict[str, Any], expected_substr: str) -> None:
+    RATE_LIMITER.configure(limit_rpm=None)
+    try:
+        with TestClient(app) as client:
+            resp = client.post(f"/v1/eval/{TOOL_NAME}", json=bad_payload)
+        assert resp.status_code == 422, f"Expected 422, got {resp.status_code}: {resp.text}"
+        assert expected_substr in resp.json()["detail"]
+    finally:
+        RATE_LIMITER.configure(limit_rpm=None)
