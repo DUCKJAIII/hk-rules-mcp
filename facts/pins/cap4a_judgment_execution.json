@@ -1,0 +1,9 @@
+{
+  "file": "facts/cap4a_judgment_execution.json",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap4A",
+  "authority_class": "hksar_statute",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2026-12-26",
+  "sha256": "84293caad8e202fbb82c86db47e1f8f230ab9e709789460c27c19e2566f55dd3",
+  "bytes": 1245
+}

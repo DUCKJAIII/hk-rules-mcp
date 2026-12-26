@@ -1,0 +1,391 @@
+{
+  "vectors": [
+    {
+      "id": "cap4a_exec_synth_01_within_six_years",
+      "source_type": "clean_room_synthetic",
+      "summary": "A money judgment of 10 March 2020. A writ of fieri facias on 9 March 2026 needs no leave.",
+      "tool": "hk_judgment_execution_eval",
+      "input": {
+        "mode": "enforce",
+        "enforcement_by": "money_writ",
+        "judgment_date": "2020-03-10",
+        "step_date": "2026-03-09"
+      },
+      "expect": {
+        "leave_needed": "no",
+        "interest_from": "2020-03-10",
+        "without_leave": {
+          "ends": "2026-03-09",
+          "last_open_day": "2026-03-09",
+          "certainly_over_after": "2026-03-10",
+          "status": "in_time"
+        }
+      }
+    },
+    {
+      "id": "cap4a_exec_synth_02_sixth_anniversary",
+      "source_type": "clean_room_synthetic",
+      "summary": "The same judgment on its sixth anniversary: whether 6 years have elapsed that day is not settled.",
+      "tool": "hk_judgment_execution_eval",
+      "input": {
+        "mode": "enforce",
+        "enforcement_by": "money_writ",
+        "judgment_date": "2020-03-10",
+        "step_date": "2026-03-10"
+      },
+      "expect": {
+        "leave_needed": "unclear",
+        "verification_tier": "tier1_official_vectors"
+      }
+    },
+    {
+      "id": "cap4a_exec_synth_03_after_six_years",
+      "source_type": "clean_room_synthetic",
+      "summary": "The same judgment one day later: the writ needs leave.",
+      "tool": "hk_judgment_execution_eval",
+      "input": {
+        "mode": "enforce",
+        "enforcement_by": "money_writ",
+        "judgment_date": "2020-03-10",
+        "step_date": "2026-03-11"
+      },
+      "expect": {
+        "leave_needed": "yes",
+        "leave_rules": [
+          "O. 46 r. 2(1)(a)"
+        ],
+        "interest_from": "2020-03-11"
+      }
+    },
+    {
+      "id": "cap4a_exec_synth_04_leap_day",
+      "source_type": "clean_room_synthetic",
+      "summary": "A judgment of 29 February 2024. The 6 years end on 28 February 2030.",
+      "tool": "hk_judgment_execution_eval",
+      "input": {
+        "mode": "enforce",
+        "enforcement_by": "money_writ",
+        "judgment_date": "2024-02-29",
+        "step_date": "2030-02-28"
+      },
+      "expect": {
+        "leave_needed": "no",
+        "without_leave": {
+          "ends": "2030-02-28",
+          "last_open_day": null,
+          "certainly_over_after": "2030-02-28",
+          "status": "in_time"
+        }
+      }
+    },
+    {
+      "id": "cap4a_exec_synth_05_garnishee_after_six_years",
+      "source_type": "clean_room_synthetic",
+      "summary": "A garnishee order is not a writ of execution, so the 6-year rule does not apply. Interest goes back 6 years.",
+      "tool": "hk_judgment_execution_eval",
+      "input": {
+        "mode": "enforce",
+        "enforcement_by": "garnishee",
+        "judgment_date": "2020-03-10",
+        "step_date": "2027-01-05"
+      },
+      "expect": {
+        "leave_needed": "no",
+        "interest_from": "2021-01-05"
+      }
+    },
+    {
+      "id": "cap4a_exec_synth_06_order_113",
+      "source_type": "clean_room_synthetic",
+      "summary": "A possession order under O. 113 of 30 November 2026. The 3 months end on a Sunday.",
+      "tool": "hk_judgment_execution_eval",
+      "input": {
+        "mode": "enforce",
+        "enforcement_by": "possession_writ_order_113",
+        "judgment_date": "2026-11-30"
+      },
+      "expect": {
+        "leave_needed": null,
+        "without_leave": {
+          "ends": "2027-02-28",
+          "last_open_day": "2027-02-26",
+          "certainly_over_after": "2027-03-01",
+          "status": null
+        }
+      }
+    },
+    {
+      "id": "cap4a_exec_synth_07_other_possession",
+      "source_type": "clean_room_synthetic",
+      "summary": "Any other possession order needs leave at once.",
+      "tool": "hk_judgment_execution_eval",
+      "input": {
+        "mode": "enforce",
+        "enforcement_by": "possession_writ_other",
+        "judgment_date": "2026-11-30",
+        "step_date": "2026-12-01"
+      },
+      "expect": {
+        "leave_needed": "yes",
+        "leave_rules": [
+          "O. 45 r. 3(2)"
+        ]
+      }
+    },
+    {
+      "id": "cap4a_exec_synth_08_leave_order",
+      "source_type": "clean_room_synthetic",
+      "summary": "Leave given on 10 March 2026 lasts until 10 March 2027.",
+      "tool": "hk_judgment_execution_eval",
+      "input": {
+        "mode": "enforce",
+        "enforcement_by": "money_writ",
+        "judgment_date": "2016-01-05",
+        "leave_order_date": "2026-03-10",
+        "step_date": "2027-03-10"
+      },
+      "expect": {
+        "leave_needed": "yes",
+        "leave_order": {
+          "ends": "2027-03-10",
+          "last_open_day": "2027-03-10",
+          "certainly_over_after": "2027-03-10",
+          "status": "in_time"
+        }
+      }
+    },
+    {
+      "id": "cap4a_exec_synth_09_eight_years",
+      "source_type": "clean_room_synthetic",
+      "summary": "A charging order is sought 8 years after judgment: the principal and the last 6 years of interest.",
+      "tool": "hk_judgment_execution_eval",
+      "input": {
+        "mode": "enforce",
+        "enforcement_by": "charging_order",
+        "judgment_date": "2018-05-02",
+        "step_date": "2026-03-10"
+      },
+      "expect": {
+        "interest_from": "2020-03-10",
+        "twelve_years": {
+          "ends": "2030-05-02",
+          "last_open_day": null,
+          "certainly_over_after": "2030-05-09",
+          "status": "in_time"
+        }
+      }
+    },
+    {
+      "id": "cap4a_exec_synth_10_after_twelve_years",
+      "source_type": "clean_room_synthetic",
+      "summary": "A bankruptcy petition almost 14 years after judgment is out of time, for interest too.",
+      "tool": "hk_judgment_execution_eval",
+      "input": {
+        "mode": "enforce",
+        "enforcement_by": "bankruptcy_or_winding_up",
+        "judgment_date": "2012-05-02",
+        "step_date": "2026-03-10"
+      },
+      "expect": {
+        "interest_from": null,
+        "twelve_years": {
+          "ends": "2024-05-02",
+          "last_open_day": null,
+          "certainly_over_after": "2024-05-09",
+          "status": "over"
+        },
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap4a_exec_synth_11_time_to_pay",
+      "source_type": "clean_room_synthetic",
+      "summary": "The judgment gave time to pay until the end of 3 January 2021. The 6 years run from the judgment. The 12 years run from 4 January and include it.",
+      "tool": "hk_judgment_execution_eval",
+      "input": {
+        "mode": "enforce",
+        "enforcement_by": "money_writ",
+        "judgment_date": "2020-03-10",
+        "enforceable_from": "2021-01-04",
+        "step_date": "2026-03-11"
+      },
+      "expect": {
+        "leave_needed": "yes",
+        "twelve_years": {
+          "ends": "2033-01-03",
+          "last_open_day": null,
+          "certainly_over_after": "2033-01-11",
+          "status": "in_time"
+        }
+      }
+    },
+    {
+      "id": "cap4a_exec_synth_12_writ_12_months",
+      "source_type": "clean_room_synthetic",
+      "summary": "A writ issued on 10 March 2026 is valid until 9 March 2027. Apply to extend it by the day before.",
+      "tool": "hk_judgment_execution_eval",
+      "input": {
+        "mode": "writ",
+        "issue_date": "2026-03-10"
+      },
+      "expect": {
+        "valid_until": "2027-03-09",
+        "apply_to_extend": {
+          "ends": "2027-03-08",
+          "last_open_day": "2027-03-08",
+          "certainly_over_after": "2027-03-09",
+          "status": null
+        }
+      }
+    },
+    {
+      "id": "cap4a_exec_synth_13_early_extension",
+      "source_type": "clean_room_synthetic",
+      "summary": "An order of 1 February 2027 extends it for 12 months from that day, not from 9 March.",
+      "tool": "hk_judgment_execution_eval",
+      "input": {
+        "mode": "writ",
+        "issue_date": "2026-03-10",
+        "extension_order_dates": [
+          "2027-02-01"
+        ]
+      },
+      "expect": {
+        "valid_until": "2028-01-31"
+      }
+    },
+    {
+      "id": "cap4a_exec_synth_14_interpleader",
+      "source_type": "clean_room_synthetic",
+      "summary": "Interpleader proceedings about the goods ended on 14 August 2026.",
+      "tool": "hk_judgment_execution_eval",
+      "input": {
+        "mode": "writ",
+        "issue_date": "2025-03-10",
+        "interpleader_summons_date": "2026-03-09",
+        "interpleader_ended_date": "2026-08-14"
+      },
+      "expect": {
+        "valid_until": "2027-08-14"
+      }
+    },
+    {
+      "id": "cap4a_exec_synth_15_garnishee_service",
+      "source_type": "clean_room_synthetic",
+      "summary": "Hearing on 30 June 2026, with a holiday on 19 June. Two periods of 7 working days take longer than 15 days.",
+      "tool": "hk_judgment_execution_eval",
+      "input": {
+        "mode": "service",
+        "process": "garnishee",
+        "hearing_date": "2026-06-30"
+      },
+      "expect": {
+        "garnishee": {
+          "serve_by": "2026-06-05",
+          "serve_by_on_other_view": "2026-06-09",
+          "fifteen_day_status": null
+        }
+      }
+    },
+    {
+      "id": "cap4a_exec_synth_16_charging_order_service",
+      "source_type": "clean_room_synthetic",
+      "summary": "Charging order papers served on 22 June 2026 for the same hearing are late.",
+      "tool": "hk_judgment_execution_eval",
+      "input": {
+        "mode": "service",
+        "process": "charging_order",
+        "hearing_date": "2026-06-30",
+        "documents_served_date": "2026-06-22"
+      },
+      "expect": {
+        "documents": {
+          "serve_by": "2026-06-17",
+          "serve_by_on_other_view": "2026-06-18",
+          "status": "late"
+        }
+      }
+    },
+    {
+      "id": "cap4a_exec_synth_17_last_day_after_time_to_pay",
+      "source_type": "clean_room_synthetic",
+      "summary": "Time to pay ended with 1 June 2014. The 12 years surely last until 1 June 2026. The next day is not settled.",
+      "tool": "hk_judgment_execution_eval",
+      "input": {
+        "mode": "enforce",
+        "enforcement_by": "garnishee",
+        "judgment_date": "2014-05-05",
+        "enforceable_from": "2014-06-02",
+        "step_date": "2026-06-02"
+      },
+      "expect": {
+        "twelve_years": {
+          "ends": "2026-06-01",
+          "last_open_day": "2026-06-01",
+          "certainly_over_after": "2026-06-02",
+          "status": "unclear"
+        },
+        "verification_tier": "tier1_official_vectors"
+      }
+    },
+    {
+      "id": "cap4a_exec_synth_18_insolvent_debtor",
+      "source_type": "clean_room_synthetic",
+      "summary": "The debtor company is being wound up by the court, so even a garnishee order needs leave.",
+      "tool": "hk_judgment_execution_eval",
+      "input": {
+        "mode": "enforce",
+        "enforcement_by": "garnishee",
+        "judgment_date": "2024-01-10",
+        "step_date": "2026-02-02",
+        "debtor_status": "company_winding_up"
+      },
+      "expect": {
+        "leave_needed": "yes",
+        "leave_rules": [
+          "Cap. 32 s. 186(1)"
+        ]
+      }
+    },
+    {
+      "id": "cap4a_exec_synth_19_two_reasons",
+      "source_type": "clean_room_synthetic",
+      "summary": "Judgment of 11 January 2016 against a debtor who has died: the application must also explain the delay.",
+      "tool": "hk_judgment_execution_eval",
+      "input": {
+        "mode": "enforce",
+        "enforcement_by": "money_writ",
+        "judgment_date": "2016-01-11",
+        "leave_grounds": [
+          "party_changed"
+        ],
+        "step_date": "2026-02-02"
+      },
+      "expect": {
+        "leave_needed": "yes",
+        "leave_rules": [
+          "O. 46 r. 2(1)(b)",
+          "O. 46 r. 2(1)(a)"
+        ]
+      }
+    },
+    {
+      "id": "cap4a_exec_synth_20_mortgagee_and_bankrupt",
+      "source_type": "clean_room_synthetic",
+      "summary": "A mortgagee with a possession order against a bankrupt needs no leave for the bankruptcy.",
+      "tool": "hk_judgment_execution_eval",
+      "input": {
+        "mode": "enforce",
+        "enforcement_by": "possession_writ_mortgage",
+        "judgment_date": "2024-01-10",
+        "debtor_status": "bankrupt",
+        "step_date": "2026-02-02"
+      },
+      "expect": {
+        "leave_needed": "no",
+        "leave_rules": [],
+        "verification_tier": "tier3_lean4_proved"
+      }
+    }
+  ]
+}
