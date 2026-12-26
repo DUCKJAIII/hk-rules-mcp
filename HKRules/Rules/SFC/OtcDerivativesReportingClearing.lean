@@ -2,9 +2,9 @@
   HKRules.Rules.SFC.OtcDerivativesReportingClearing
   Clean-room formalization of Hong Kong OTC derivatives subsidiary legislation under SFO (Cap. 571):
   - Cap. 571AL (Reporting and Record Keeping Obligations Rules):
-    Rule 3 US$30M exempt person per product class (permanent loss on breach), T+2 business-day
-    reporting deadline, 3-month grace period, Rule 27 5-year post-maturity/termination retention,
-    and 2025-09-29 Gazette rewrite (UTI, UPI ISO 4914, CDE & ISO 20022 XML).
+    Rule 3 US$30M exempt person per product class (permanent loss on notional-threshold breach),
+    T+2 business-day reporting deadline, 3-month grace period, Rule 27 5-year post-maturity /
+    termination retention, and 2025-09-29 Gazette rewrite (UTI, UPI ISO 4914, CDE & ISO 20022 XML).
   - Cap. 571AN (Clearing and Record Keeping Obligations and Designation of Central Counterparties Rules):
     Rule 6(1) T+1 business-day mandatory clearing with a designated CCP, Rule 6 & Schedule 2
     US$20B clearing threshold over 3-month calculation periods (7-month lag to prescribed day),
@@ -12,7 +12,8 @@
     Rules 8/9/10 exemptions, and 5-year post-maturity/termination retention (SFO s. 101E).
   - Cap. 571AO (OTC Derivative Transactions Reporting Obligation—Fees Rules):
     HK$4.50 per outstanding reportable transaction per month-end from 2016-05-01;
-    HK$1,500,000 annual cap removed from 2017-07-01.
+    HK$1,500,000 annual cap removed from 2017-07-01; multi-month billing windows split
+    pre-commencement, capped, and uncapped months ending at governing_date's month.
 
   Pure Lean 4.36.0; zero Mathlib, zero Float, zero sorry/axiom/native_decide.
 -/
@@ -26,7 +27,7 @@ namespace HKRules.Rules.SFC.OtcDerivativesReportingClearing
 
 open HKRules.Kernel.EffectiveDate
 open HKRules.Kernel.Json
-open HKRules.Rules.Cap117.StampingRollover (toDayNum)
+open HKRules.Rules.Cap117.StampingRollover (toDayNum dayOfWeek)
 open HKRules.Rules.Cap622.AgmDeadline (addCalendarMonthsClamped)
 
 def otcRuleId : String :=
@@ -40,6 +41,9 @@ def cap571AnFirstCalcStart : YMD := { year := 2016, month := 9, day := 1 }
 def cap571AoCapRemoved : YMD := { year := 2017, month := 7, day := 1 }
 def cap571AlRewriteCutoff : YMD := { year := 2025, month := 9, day := 29 }
 def cap571AnFormulaicStart : YMD := { year := 2027, month := 3, day := 1 }
+
+def cap571AoStartYm : Nat := 2016 * 12 + 4
+def cap571AoCapRemovedYm : Nat := 2017 * 12 + 6
 
 def reportingThresholdUsdCents : Nat := 3000000000
 def reportingDeadlineBizDays : Nat := 2
@@ -94,7 +98,49 @@ def parseMode (s : String) : Option Mode :=
   | "reporting_deadline" => some .reportingDeadline
   | "clearing_obligation" => some .clearingObligation
   | "hktr_reporting_fee" => some .hktrReportingFee
-  | _ => none
+  | _ => Option.none
+
+inductive ProductClass where
+  | interestRate
+  | fx
+  | credit
+  | equity
+  | commodity
+  deriving Repr, DecidableEq
+
+def ProductClass.toSlug : ProductClass → String
+  | .interestRate => "interest_rate"
+  | .fx => "fx"
+  | .credit => "credit"
+  | .equity => "equity"
+  | .commodity => "commodity"
+
+def parseProductClass (s : String) : Option ProductClass :=
+  match s with
+  | "interest_rate" => some .interestRate
+  | "fx" => some .fx
+  | "credit" => some .credit
+  | "equity" => some .equity
+  | "commodity" => some .commodity
+  | _ => Option.none
+
+inductive EventType where
+  | newTransaction
+  | subsequentEvent
+  | valuation
+  deriving Repr, DecidableEq
+
+def EventType.toSlug : EventType → String
+  | .newTransaction => "new_transaction"
+  | .subsequentEvent => "subsequent_event"
+  | .valuation => "valuation"
+
+def parseEventType (s : String) : Option EventType :=
+  match s with
+  | "new_transaction" => some .newTransaction
+  | "subsequent_event" => some .subsequentEvent
+  | "valuation" => some .valuation
+  | _ => Option.none
 
 inductive CalcWindow where
   | marchMay
@@ -105,7 +151,7 @@ def parseCalcWindow (s : String) : Option CalcWindow :=
   match s with
   | "march_may" => some .marchMay
   | "sep_nov" => some .sepNov
-  | _ => none
+  | _ => Option.none
 
 inductive ClearingExemption where
   | none
@@ -126,7 +172,7 @@ def parseClearingExemption (s : String) : Option ClearingExemption :=
 def reportingThresholdExceeded (notionalUsdCents : Nat) : Bool :=
   decide (notionalUsdCents > reportingThresholdUsdCents)
 
-/-- Core predicate: Cap. 571AL Rule 3 exempt person eligibility (permanent loss once breached). -/
+/-- Core predicate: Cap. 571AL Rule 3 exempt person eligibility (permanent loss on threshold breach). -/
 def isExemptPersonEligible
     (notionalUsdCents : Nat)
     (everExceeded everReported conductedHkNonExempt : Bool) : Bool :=
@@ -188,25 +234,62 @@ def schedule2Dates (w : CalcWindow) (y : Nat) : YMD × YMD × YMD :=
      { year := y, month := 11, day := 30 },
      { year := y + 1, month := 7, day := 1 })
 
-/-- Cap. 571AO payable fee calculation with 2016-05-01 start and 2017-07-01 cap removal. -/
-def calcHktrFee (govDt : YMD) (txns months : Nat) : Nat × Bool × Bool × Nat × Nat :=
-  if govDt.toKey < cap571AoCommencement.toKey then
-    (0, false, false, 0, 0)
+/-- Closed-form O(1) Mon-Fri weekday count in (startNum, endNum]. -/
+def countWeekdaysAfter (startNum endNum : Nat) : Nat :=
+  if endNum ≤ startNum then 0
   else
-    let gross := txns * months * feePerTxnMonthHkCents
-    if govDt.toKey < cap571AoCapRemoved.toKey then
-      (gross, true, true, priorAnnualCapHkCents, Nat.min gross priorAnnualCapHkCents)
-    else
-      (gross, true, false, 0, gross)
+    let total := endNum - startNum
+    let fullWeeks := total / 7
+    let rem := total % 7
+    let tail := (List.range rem).foldl (fun acc i =>
+      let dow := dayOfWeek (startNum + i + 1)
+      if dow ≥ 1 && dow ≤ 5 then acc + 1 else acc) 0
+    fullWeeks * 5 + tail
+
+/-- 0-indexed calendar month serial. -/
+def ymSerial (d : YMD) : Nat :=
+  d.year * 12 + (d.month - 1)
+
+/-- Overlap count between closed integer month intervals `[lo1, hi1]` and `[lo2, hi2]`. -/
+private def intervalOverlap (lo1 hi1 lo2 hi2 : Nat) : Nat :=
+  let lo := Nat.max lo1 lo2
+  let hi := Nat.min hi1 hi2
+  if lo ≤ hi then hi - lo + 1 else 0
+
+/-- Exact split of `months` ending at `govDt`'s month into `(preMonths, cappedMonths, uncappedMonths)`. -/
+def splitBillingMonths (govDt : YMD) (months : Nat) : Nat × Nat × Nat :=
+  if months == 0 then (0, 0, 0)
+  else
+    let endYm := ymSerial govDt
+    let startYm := endYm + 1 - months
+    let preM := intervalOverlap startYm endYm 0 (cap571AoStartYm - 1)
+    let cappedM := intervalOverlap startYm endYm cap571AoStartYm (cap571AoCapRemovedYm - 1)
+    let uncappedM := intervalOverlap startYm endYm cap571AoCapRemovedYm endYm
+    (preM, cappedM, uncappedM)
+
+/-- Cap. 571AO fee calculation splitting pre-commencement, capped, and uncapped months. -/
+def calcHktrFee (govDt : YMD) (txns months : Nat) :
+    Nat × Nat × Nat × Nat × Bool × Bool × Nat × Nat :=
+  let (preM, cappedM, uncappedM) := splitBillingMonths govDt months
+  let active := decide (cappedM + uncappedM > 0)
+  let cappedGross := txns * cappedM * feePerTxnMonthHkCents
+  let uncappedGross := txns * uncappedM * feePerTxnMonthHkCents
+  let gross := cappedGross + uncappedGross
+  let capApp := decide (cappedM > 0)
+  let capCents := if capApp then priorAnnualCapHkCents else 0
+  let payable := if capApp then Nat.min cappedGross priorAnnualCapHkCents + uncappedGross else uncappedGross
+  (preM, cappedM, uncappedM, gross, active, capApp, capCents, payable)
 
 structure OtcInput where
   mode : Mode
   governingDate : YMD
+  productClass? : Option ProductClass
   notionalUsdCents : Nat
   everExceeded : Bool
   everReported : Bool
   conductedHkNonExempt : Bool
   startingDate? : Option YMD
+  eventType? : Option EventType
   eventDate? : Option YMD
   reportDate? : Option YMD
   reportingBizDays : Nat
@@ -233,31 +316,36 @@ structure OtcOutput where
   regimeApplied : String
   mode : Mode
   governingDate : YMD
+  productClass? : Option ProductClass
+  eventType? : Option EventType
   reportingRewriteRegime : String
-  reportingThresholdExceeded : Bool
-  exemptPersonEligible : Bool
-  exemptionPermanentlyLost : Bool
+  reportingThresholdExceeded? : Option Bool
+  exemptPersonEligible? : Option Bool
+  exemptionPermanentlyLost? : Option Bool
   gracePeriodMonths : Nat
   gracePeriodDeadline? : Option YMD
-  reportingDeadlineOk : Bool
+  reportingDeadlineOk? : Option Bool
   reportingBizDaysOverdue : Nat
-  rewriteFieldsRequired : Bool
-  rewriteFieldsOk : Bool
+  rewriteFieldsRequired? : Option Bool
+  rewriteFieldsOk? : Option Bool
   calcPeriodStart? : Option YMD
   calcPeriodEnd? : Option YMD
   prescribedDay? : Option YMD
-  clearingThresholdReached : Bool
-  exitEligible : Bool
-  exitedClearing : Bool
-  prescribedPersonSubjectToClearing : Bool
-  exemptionApplied : Bool
-  clearingRequired : Bool
-  clearingDeadlineOk : Bool
+  clearingThresholdReached? : Option Bool
+  exitEligible? : Option Bool
+  exitedClearing? : Option Bool
+  prescribedPersonSubjectToClearing? : Option Bool
+  exemptionApplied? : Option Bool
+  clearingRequired? : Option Bool
+  clearingDeadlineOk? : Option Bool
   clearingBizDaysOverdue : Nat
   retentionEarliestDestruction? : Option YMD
-  trFeeRegimeActive : Bool
+  trFeeRegimeActive? : Option Bool
+  preCommencementMonths : Nat
+  cappedMonths : Nat
+  uncappedMonths : Nat
   grossFeeHkCents : Nat
-  annualCapApplies : Bool
+  annualCapApplies? : Option Bool
   annualCapHkCents : Nat
   payableFeeHkCents : Nat
   allGatesPassed : Bool
@@ -278,31 +366,36 @@ def evalOtc (inp : OtcInput) : OtcOutput :=
     { regimeApplied := s!"cap571al_{rwRegime}"
       mode := inp.mode
       governingDate := inp.governingDate
+      productClass? := inp.productClass?
+      eventType? := Option.none
       reportingRewriteRegime := rwRegime
-      reportingThresholdExceeded := exceeded
-      exemptPersonEligible := exemptOk
-      exemptionPermanentlyLost := permLost
+      reportingThresholdExceeded? := some exceeded
+      exemptPersonEligible? := some exemptOk
+      exemptionPermanentlyLost? := some permLost
       gracePeriodMonths := graceM
       gracePeriodDeadline? := graceDt?
-      reportingDeadlineOk := true
+      reportingDeadlineOk? := Option.none
       reportingBizDaysOverdue := 0
-      rewriteFieldsRequired := false
-      rewriteFieldsOk := true
+      rewriteFieldsRequired? := Option.none
+      rewriteFieldsOk? := Option.none
       calcPeriodStart? := Option.none
       calcPeriodEnd? := Option.none
       prescribedDay? := Option.none
-      clearingThresholdReached := false
-      exitEligible := false
-      exitedClearing := false
-      prescribedPersonSubjectToClearing := false
-      exemptionApplied := false
-      clearingRequired := false
-      clearingDeadlineOk := true
+      clearingThresholdReached? := Option.none
+      exitEligible? := Option.none
+      exitedClearing? := Option.none
+      prescribedPersonSubjectToClearing? := Option.none
+      exemptionApplied? := Option.none
+      clearingRequired? := Option.none
+      clearingDeadlineOk? := Option.none
       clearingBizDaysOverdue := 0
       retentionEarliestDestruction? := Option.none
-      trFeeRegimeActive := false
+      trFeeRegimeActive? := Option.none
+      preCommencementMonths := 0
+      cappedMonths := 0
+      uncappedMonths := 0
       grossFeeHkCents := 0
-      annualCapApplies := false
+      annualCapApplies? := Option.none
       annualCapHkCents := 0
       payableFeeHkCents := 0
       allGatesPassed := exemptOk }
@@ -314,31 +407,36 @@ def evalOtc (inp : OtcInput) : OtcOutput :=
     { regimeApplied := s!"cap571al_{rwRegime}"
       mode := inp.mode
       governingDate := inp.governingDate
+      productClass? := Option.none
+      eventType? := inp.eventType?
       reportingRewriteRegime := rwRegime
-      reportingThresholdExceeded := false
-      exemptPersonEligible := false
-      exemptionPermanentlyLost := false
+      reportingThresholdExceeded? := Option.none
+      exemptPersonEligible? := Option.none
+      exemptionPermanentlyLost? := Option.none
       gracePeriodMonths := 0
       gracePeriodDeadline? := Option.none
-      reportingDeadlineOk := dOk
+      reportingDeadlineOk? := some dOk
       reportingBizDaysOverdue := overdue
-      rewriteFieldsRequired := rwReq
-      rewriteFieldsOk := rwOk
+      rewriteFieldsRequired? := some rwReq
+      rewriteFieldsOk? := some rwOk
       calcPeriodStart? := Option.none
       calcPeriodEnd? := Option.none
       prescribedDay? := Option.none
-      clearingThresholdReached := false
-      exitEligible := false
-      exitedClearing := false
-      prescribedPersonSubjectToClearing := false
-      exemptionApplied := false
-      clearingRequired := false
-      clearingDeadlineOk := true
+      clearingThresholdReached? := Option.none
+      exitEligible? := Option.none
+      exitedClearing? := Option.none
+      prescribedPersonSubjectToClearing? := Option.none
+      exemptionApplied? := Option.none
+      clearingRequired? := Option.none
+      clearingDeadlineOk? := Option.none
       clearingBizDaysOverdue := 0
       retentionEarliestDestruction? := retDt?
-      trFeeRegimeActive := false
+      trFeeRegimeActive? := Option.none
+      preCommencementMonths := 0
+      cappedMonths := 0
+      uncappedMonths := 0
       grossFeeHkCents := 0
-      annualCapApplies := false
+      annualCapApplies? := Option.none
       annualCapHkCents := 0
       payableFeeHkCents := 0
       allGatesPassed := dOk && rwOk }
@@ -357,68 +455,80 @@ def evalOtc (inp : OtcInput) : OtcOutput :=
     { regimeApplied := regime
       mode := inp.mode
       governingDate := inp.governingDate
+      productClass? := Option.none
+      eventType? := Option.none
       reportingRewriteRegime := rwRegime
-      reportingThresholdExceeded := false
-      exemptPersonEligible := false
-      exemptionPermanentlyLost := false
+      reportingThresholdExceeded? := Option.none
+      exemptPersonEligible? := Option.none
+      exemptionPermanentlyLost? := Option.none
       gracePeriodMonths := 0
       gracePeriodDeadline? := Option.none
-      reportingDeadlineOk := true
+      reportingDeadlineOk? := Option.none
       reportingBizDaysOverdue := 0
-      rewriteFieldsRequired := false
-      rewriteFieldsOk := true
+      rewriteFieldsRequired? := Option.none
+      rewriteFieldsOk? := Option.none
       calcPeriodStart? := some cpStart
       calcPeriodEnd? := some cpEnd
       prescribedDay? := some pDay
-      clearingThresholdReached := reached
-      exitEligible := exElig
-      exitedClearing := exited
-      prescribedPersonSubjectToClearing := subject
-      exemptionApplied := exApplied
-      clearingRequired := clrReq
-      clearingDeadlineOk := cOk
+      clearingThresholdReached? := some reached
+      exitEligible? := some exElig
+      exitedClearing? := some exited
+      prescribedPersonSubjectToClearing? := some subject
+      exemptionApplied? := some exApplied
+      clearingRequired? := some clrReq
+      clearingDeadlineOk? := some cOk
       clearingBizDaysOverdue := cOver
       retentionEarliestDestruction? := retDt?
-      trFeeRegimeActive := false
+      trFeeRegimeActive? := Option.none
+      preCommencementMonths := 0
+      cappedMonths := 0
+      uncappedMonths := 0
       grossFeeHkCents := 0
-      annualCapApplies := false
+      annualCapApplies? := Option.none
       annualCapHkCents := 0
       payableFeeHkCents := 0
       allGatesPassed := cOk }
   | .hktrReportingFee =>
-    let (gross, active, capApp, capCents, payable) := calcHktrFee inp.governingDate inp.monthEndTxns inp.monthsBilled
+    let (preM, cappedM, uncappedM, gross, active, capApp, capCents, payable) :=
+      calcHktrFee inp.governingDate inp.monthEndTxns inp.monthsBilled
     let regime :=
       if !active then "pre_cap571ao"
-      else if capApp then "cap571ao_capped_1_5m"
+      else if cappedM > 0 && uncappedM == 0 then "cap571ao_capped_1_5m"
+      else if cappedM > 0 && uncappedM > 0 then "cap571ao_mixed_cap_transition"
       else "cap571ao_uncapped"
     { regimeApplied := regime
       mode := inp.mode
       governingDate := inp.governingDate
+      productClass? := Option.none
+      eventType? := Option.none
       reportingRewriteRegime := rwRegime
-      reportingThresholdExceeded := false
-      exemptPersonEligible := false
-      exemptionPermanentlyLost := false
+      reportingThresholdExceeded? := Option.none
+      exemptPersonEligible? := Option.none
+      exemptionPermanentlyLost? := Option.none
       gracePeriodMonths := 0
       gracePeriodDeadline? := Option.none
-      reportingDeadlineOk := true
+      reportingDeadlineOk? := Option.none
       reportingBizDaysOverdue := 0
-      rewriteFieldsRequired := false
-      rewriteFieldsOk := true
+      rewriteFieldsRequired? := Option.none
+      rewriteFieldsOk? := Option.none
       calcPeriodStart? := Option.none
       calcPeriodEnd? := Option.none
       prescribedDay? := Option.none
-      clearingThresholdReached := false
-      exitEligible := false
-      exitedClearing := false
-      prescribedPersonSubjectToClearing := false
-      exemptionApplied := false
-      clearingRequired := false
-      clearingDeadlineOk := true
+      clearingThresholdReached? := Option.none
+      exitEligible? := Option.none
+      exitedClearing? := Option.none
+      prescribedPersonSubjectToClearing? := Option.none
+      exemptionApplied? := Option.none
+      clearingRequired? := Option.none
+      clearingDeadlineOk? := Option.none
       clearingBizDaysOverdue := 0
       retentionEarliestDestruction? := Option.none
-      trFeeRegimeActive := active
+      trFeeRegimeActive? := some active
+      preCommencementMonths := preM
+      cappedMonths := cappedM
+      uncappedMonths := uncappedM
       grossFeeHkCents := gross
-      annualCapApplies := capApp
+      annualCapApplies? := some capApp
       annualCapHkCents := capCents
       payableFeeHkCents := payable
       allGatesPassed := true }
@@ -523,69 +633,143 @@ theorem schedule2_prescribed_day_mapping (y : Nat) :
        { year := y + 1, month := 7, day := 1 }) := by
   simp [schedule2Dates]
 
+private theorem intervalOverlap_mono_left {a1 a2 hi lo2 hi2 : Nat} (h : a2 ≤ a1) :
+    intervalOverlap a1 hi lo2 hi2 ≤ intervalOverlap a2 hi lo2 hi2 := by
+  unfold intervalOverlap
+  have hmax : Nat.max a2 lo2 ≤ Nat.max a1 lo2 := by
+    simp only [Nat.max_def]; split <;> split <;> omega
+  dsimp only
+  split <;> split <;> omega
+
+private theorem min_le_min_cap {a b c : Nat} (h : a ≤ b) :
+    Nat.min a c ≤ Nat.min b c :=
+  Nat.le_min.mpr ⟨Nat.le_trans (Nat.min_le_left a c) h, Nat.min_le_right a c⟩
+
 theorem hktr_fee_regimes_and_cap_monotone
     (govDt : YMD) (t1 t2 m1 m2 : Nat) :
-    (govDt.toKey < 20160501 → (calcHktrFee govDt t1 m1).2.2.2.2 = 0) ∧
-    (20160501 ≤ govDt.toKey ∧ govDt.toKey < 20170701 →
-      (calcHktrFee govDt t1 m1).2.2.2.2 ≤ priorAnnualCapHkCents) ∧
-    (20170701 ≤ govDt.toKey →
-      (calcHktrFee govDt t1 m1).2.2.2.2 = t1 * m1 * feePerTxnMonthHkCents) ∧
-    (t1 ≤ t2 → m1 ≤ m2 →
-      (calcHktrFee govDt t1 m1).2.2.2.2 ≤ (calcHktrFee govDt t2 m2).2.2.2.2) := by
-  have hc1 : cap571AoCommencement.toKey = 20160501 := rfl
-  have hc2 : cap571AoCapRemoved.toKey = 20170701 := rfl
+    (ymSerial govDt < cap571AoStartYm → (calcHktrFee govDt t1 m1).2.2.2.2.2.2.2 = 0) ∧
+    (let r := calcHktrFee govDt t1 m1
+     r.2.2.2.2.2.2.2 ≤ priorAnnualCapHkCents + t1 * r.2.2.1 * feePerTxnMonthHkCents) ∧
+    (t1 ≤ t2 →
+      (calcHktrFee govDt t1 m1).2.2.2.2.2.2.2 ≤ (calcHktrFee govDt t2 m1).2.2.2.2.2.2.2) ∧
+    (m1 ≤ m2 →
+      (calcHktrFee govDt t1 m1).2.2.2.2.2.2.2 ≤ (calcHktrFee govDt t1 m2).2.2.2.2.2.2.2) := by
   refine ⟨?_, ?_, ?_, ?_⟩
-  · intro h
-    have hlt : govDt.toKey < cap571AoCommencement.toKey := by omega
-    simp [calcHktrFee, hlt]
-  · intro ⟨hlo, hhi⟩
-    have hnotlt : ¬ govDt.toKey < cap571AoCommencement.toKey := by omega
-    have hcap : govDt.toKey < cap571AoCapRemoved.toKey := by omega
-    simp [calcHktrFee, hnotlt, hcap, Nat.min_le_right]
-  · intro h
-    have hnotlt : ¬ govDt.toKey < cap571AoCommencement.toKey := by omega
-    have hnotcap : ¬ govDt.toKey < cap571AoCapRemoved.toKey := by omega
-    simp [calcHktrFee, hnotlt, hnotcap]
-  · intro ht hm
-    have hprod : t1 * m1 * feePerTxnMonthHkCents ≤ t2 * m2 * feePerTxnMonthHkCents :=
-      Nat.mul_le_mul_right _ (Nat.mul_le_mul ht hm)
-    by_cases h1 : govDt.toKey < cap571AoCommencement.toKey
-    · simp [calcHktrFee, h1]
-    · by_cases h2 : govDt.toKey < cap571AoCapRemoved.toKey
-      · simp [calcHktrFee, h1, h2]
-        exact Nat.le_min.mpr ⟨Nat.le_trans (Nat.min_le_left _ _) hprod, Nat.min_le_right _ _⟩
-      · simp [calcHktrFee, h1, h2]
-        exact hprod
+  · intro hlt
+    by_cases hm : m1 == 0
+    · simp [calcHktrFee, splitBillingMonths, hm]
+    · have hcm : intervalOverlap (ymSerial govDt + 1 - m1) (ymSerial govDt) cap571AoStartYm (cap571AoCapRemovedYm - 1) = 0 := by
+        unfold intervalOverlap; dsimp only
+        have h1 : cap571AoStartYm ≤ Nat.max (ymSerial govDt + 1 - m1) cap571AoStartYm := Nat.le_max_right _ _
+        have h2 : Nat.min (ymSerial govDt) (cap571AoCapRemovedYm - 1) ≤ ymSerial govDt := Nat.min_le_left _ _
+        split <;> omega
+      have hum : intervalOverlap (ymSerial govDt + 1 - m1) (ymSerial govDt) cap571AoCapRemovedYm (ymSerial govDt) = 0 := by
+        unfold intervalOverlap; dsimp only
+        have h1 : cap571AoCapRemovedYm ≤ Nat.max (ymSerial govDt + 1 - m1) cap571AoCapRemovedYm := Nat.le_max_right _ _
+        have h2 : Nat.min (ymSerial govDt) (ymSerial govDt) ≤ ymSerial govDt := Nat.min_le_left _ _
+        have hc : cap571AoStartYm < cap571AoCapRemovedYm := by decide
+        split <;> omega
+      simp [calcHktrFee, splitBillingMonths, hm, hcm, hum]
+  · dsimp only
+    unfold calcHktrFee
+    dsimp only
+    split
+    · exact Nat.add_le_add_right (Nat.min_le_right _ _) _
+    · exact Nat.le_add_left _ _
+  · intro ht
+    unfold calcHktrFee
+    dsimp only
+    have hc : t1 * (splitBillingMonths govDt m1).2.1 * feePerTxnMonthHkCents ≤
+        t2 * (splitBillingMonths govDt m1).2.1 * feePerTxnMonthHkCents :=
+      Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ ht)
+    have hu : t1 * (splitBillingMonths govDt m1).2.2 * feePerTxnMonthHkCents ≤
+        t2 * (splitBillingMonths govDt m1).2.2 * feePerTxnMonthHkCents :=
+      Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ ht)
+    split
+    · exact Nat.add_le_add (min_le_min_cap hc) hu
+    · exact hu
+  · intro hm
+    have hsplit :
+        (splitBillingMonths govDt m1).2.1 ≤ (splitBillingMonths govDt m2).2.1 ∧
+        (splitBillingMonths govDt m1).2.2 ≤ (splitBillingMonths govDt m2).2.2 := by
+      by_cases h1 : m1 == 0
+      · have h1z : m1 = 0 := eq_of_beq h1
+        subst h1z
+        simp [splitBillingMonths]
+      · have h2 : (m2 == 0) = false := by
+          have : m1 ≠ 0 := by intro hz; simp [hz] at h1
+          exact beq_false_of_ne (by omega)
+        simp only [splitBillingMonths, h1, h2, Bool.false_eq_true, ↓reduceIte]
+        have hstart : ymSerial govDt + 1 - m2 ≤ ymSerial govDt + 1 - m1 := by omega
+        exact ⟨intervalOverlap_mono_left hstart, intervalOverlap_mono_left hstart⟩
+    unfold calcHktrFee
+    dsimp only
+    have hc : t1 * (splitBillingMonths govDt m1).2.1 * feePerTxnMonthHkCents ≤
+        t1 * (splitBillingMonths govDt m2).2.1 * feePerTxnMonthHkCents :=
+      Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hsplit.1)
+    have hu : t1 * (splitBillingMonths govDt m1).2.2 * feePerTxnMonthHkCents ≤
+        t1 * (splitBillingMonths govDt m2).2.2 * feePerTxnMonthHkCents :=
+      Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hsplit.2)
+    split <;> rename_i hcap1
+    · split <;> rename_i hcap2
+      · exact Nat.add_le_add (min_le_min_cap hc) hu
+      · have h1pos : 0 < (splitBillingMonths govDt m1).2.1 := of_decide_eq_true hcap1
+        have h2zero : (splitBillingMonths govDt m2).2.1 = 0 := by
+          have : ¬ 0 < (splitBillingMonths govDt m2).2.1 := fun hp => hcap2 (decide_eq_true hp)
+          omega
+        omega
+    · split
+      · exact Nat.le_add_left_of_le hu
+      · exact hu
 
 theorem evalOtc_reporting_exemption_permanent_loss
-    (inp : OtcInput) (hm : inp.mode = .reportingExemption) (he : inp.everExceeded = true) :
-    (evalOtc inp).exemptPersonEligible = false ∧
-    (evalOtc inp).exemptionPermanentlyLost = true ∧
+    (inp : OtcInput) (hm : inp.mode = .reportingExemption)
+    (hloss : inp.everExceeded = true ∨ inp.notionalUsdCents > reportingThresholdUsdCents) :
+    (evalOtc inp).exemptPersonEligible? = some false ∧
+    (evalOtc inp).exemptionPermanentlyLost? = some true ∧
     (evalOtc inp).gracePeriodMonths = reportingGraceMonths := by
-  simp [evalOtc, hm, he, isExemptPersonEligible]
+  cases hloss with
+  | inl he =>
+    simp [evalOtc, hm, he, isExemptPersonEligible]
+  | inr hn =>
+    simp [evalOtc, hm, isExemptPersonEligible, reportingThresholdExceeded, hn]
 
 theorem evalOtc_clearing_exit_strict
     (inp : OtcInput) (hm : inp.mode = .clearingObligation)
-    (hge : inp.avgPosUsdCents ≥ clearingExitThresholdUsdCents ∨ inp.exitNoticeSubmitted = false) :
-    (evalOtc inp).exitedClearing = false := by
-  cases hge with
-  | inl hpos =>
-    simp [evalOtc, hm, clearingExitEligible]
-    intro _ _ hlt
-    omega
-  | inr hno =>
-    simp [evalOtc, hm, hno]
+    (hfail : inp.clearingAlreadyTriggered = false ∨
+      inp.avgPosUsdCents ≥ clearingExitThresholdUsdCents ∨
+      inp.monthsBelowExit < clearingExitConsecMonths ∨
+      inp.stayedBelowExit = false ∨
+      inp.exitNoticeSubmitted = false) :
+    (evalOtc inp).exitedClearing? = some false := by
+  rcases hfail with htrig | hpos | hmon | hstay | hno
+  · simp [evalOtc, hm, clearingExitEligible, htrig]
+  · simp [evalOtc, hm, clearingExitEligible]; intro _ _ hlt; omega
+  · simp [evalOtc, hm, clearingExitEligible]; intro _ _ _ hge; omega
+  · simp [evalOtc, hm, clearingExitEligible, hstay]
+  · simp [evalOtc, hm, hno]
 
 theorem evalOtc_tr_fee_capped_before_2017_07_01
     (inp : OtcInput) (hm : inp.mode = .hktrReportingFee)
-    (hlo : 20160501 ≤ inp.governingDate.toKey) (hhi : inp.governingDate.toKey < 20170701) :
+    (hlo : ymSerial inp.governingDate ≥ cap571AoStartYm)
+    (hhi : ymSerial inp.governingDate < cap571AoCapRemovedYm)
+    (hpos : inp.monthsBilled > 0) :
     (evalOtc inp).payableFeeHkCents ≤ priorAnnualCapHkCents ∧
-    (evalOtc inp).annualCapApplies = true := by
-  have hc1 : cap571AoCommencement.toKey = 20160501 := rfl
-  have hc2 : cap571AoCapRemoved.toKey = 20170701 := rfl
-  have hnotlt : ¬ inp.governingDate.toKey < cap571AoCommencement.toKey := by omega
-  have hcap : inp.governingDate.toKey < cap571AoCapRemoved.toKey := by omega
-  simp [evalOtc, hm, calcHktrFee, hnotlt, hcap, Nat.min_le_right]
+    (evalOtc inp).annualCapApplies? = some true := by
+  have hmne : (inp.monthsBilled == 0) = false := beq_false_of_ne (by omega)
+  have hcm_pos : 0 < intervalOverlap (ymSerial inp.governingDate + 1 - inp.monthsBilled) (ymSerial inp.governingDate) cap571AoStartYm (cap571AoCapRemovedYm - 1) := by
+    unfold intervalOverlap; dsimp only
+    have h1 : Nat.max (ymSerial inp.governingDate + 1 - inp.monthsBilled) cap571AoStartYm ≤ ymSerial inp.governingDate := by
+      exact Nat.max_le.mpr ⟨by omega, hlo⟩
+    have h2 : Nat.min (ymSerial inp.governingDate) (cap571AoCapRemovedYm - 1) = ymSerial inp.governingDate := by
+      exact Nat.min_eq_left (by omega)
+    rw [h2]; split <;> omega
+  have hum_zero : intervalOverlap (ymSerial inp.governingDate + 1 - inp.monthsBilled) (ymSerial inp.governingDate) cap571AoCapRemovedYm (ymSerial inp.governingDate) = 0 := by
+    unfold intervalOverlap; dsimp only
+    have h1 : cap571AoCapRemovedYm ≤ Nat.max (ymSerial inp.governingDate + 1 - inp.monthsBilled) cap571AoCapRemovedYm := Nat.le_max_right _ _
+    have h2 : Nat.min (ymSerial inp.governingDate) (ymSerial inp.governingDate) = ymSerial inp.governingDate := Nat.min_self _
+    rw [h2]; split <;> omega
+  simp [evalOtc, hm, calcHktrFee, splitBillingMonths, hmne, hum_zero, hcm_pos, Nat.min_le_right]
 
 /-! ## Strict CLI Parsing & JSON Rendering -/
 
@@ -641,6 +825,14 @@ private def jOptDate : Option YMD → String
   | some d => jStr d.toISO
   | Option.none => "null"
 
+private def jOptBool : Option Bool → String
+  | some b => jBool b
+  | Option.none => "null"
+
+private def jOptStr : Option String → String
+  | some s => jStr s
+  | Option.none => "null"
+
 def renderOtcJson (r : OtcOutput) : String :=
   jObj [
     ("ok", jBool true),
@@ -649,38 +841,43 @@ def renderOtcJson (r : OtcOutput) : String :=
     ("regime_applied", jStr r.regimeApplied),
     ("mode", jStr r.mode.toSlug),
     ("governing_date", jStr r.governingDate.toISO),
+    ("product_class", jOptStr (r.productClass?.map ProductClass.toSlug)),
+    ("event_type", jOptStr (r.eventType?.map EventType.toSlug)),
     ("reporting_rewrite_regime", jStr r.reportingRewriteRegime),
     ("reporting_threshold_usd_cents", jNat reportingThresholdUsdCents),
-    ("reporting_threshold_exceeded", jBool r.reportingThresholdExceeded),
-    ("exempt_person_eligible", jBool r.exemptPersonEligible),
-    ("exemption_permanently_lost", jBool r.exemptionPermanentlyLost),
+    ("reporting_threshold_exceeded", jOptBool r.reportingThresholdExceeded?),
+    ("exempt_person_eligible", jOptBool r.exemptPersonEligible?),
+    ("exemption_permanently_lost", jOptBool r.exemptionPermanentlyLost?),
     ("grace_period_months", jNat r.gracePeriodMonths),
     ("grace_period_deadline", jOptDate r.gracePeriodDeadline?),
     ("reporting_deadline_business_days", jNat reportingDeadlineBizDays),
-    ("reporting_deadline_ok", jBool r.reportingDeadlineOk),
+    ("reporting_deadline_ok", jOptBool r.reportingDeadlineOk?),
     ("reporting_business_days_overdue", jNat r.reportingBizDaysOverdue),
-    ("rewrite_fields_required", jBool r.rewriteFieldsRequired),
-    ("rewrite_fields_ok", jBool r.rewriteFieldsOk),
+    ("rewrite_fields_required", jOptBool r.rewriteFieldsRequired?),
+    ("rewrite_fields_ok", jOptBool r.rewriteFieldsOk?),
     ("clearing_threshold_usd_cents", jNat clearingThresholdUsdCents),
     ("clearing_exit_threshold_usd_cents", jNat clearingExitThresholdUsdCents),
     ("calc_period_start_date", jOptDate r.calcPeriodStart?),
     ("calc_period_end_date", jOptDate r.calcPeriodEnd?),
     ("prescribed_day", jOptDate r.prescribedDay?),
-    ("clearing_threshold_reached", jBool r.clearingThresholdReached),
-    ("exit_eligible", jBool r.exitEligible),
-    ("exited_clearing", jBool r.exitedClearing),
-    ("prescribed_person_subject_to_clearing", jBool r.prescribedPersonSubjectToClearing),
-    ("exemption_applied", jBool r.exemptionApplied),
-    ("clearing_required", jBool r.clearingRequired),
+    ("clearing_threshold_reached", jOptBool r.clearingThresholdReached?),
+    ("exit_eligible", jOptBool r.exitEligible?),
+    ("exited_clearing", jOptBool r.exitedClearing?),
+    ("prescribed_person_subject_to_clearing", jOptBool r.prescribedPersonSubjectToClearing?),
+    ("exemption_applied", jOptBool r.exemptionApplied?),
+    ("clearing_required", jOptBool r.clearingRequired?),
     ("clearing_deadline_business_days", jNat clearingDeadlineBizDays),
-    ("clearing_deadline_ok", jBool r.clearingDeadlineOk),
+    ("clearing_deadline_ok", jOptBool r.clearingDeadlineOk?),
     ("clearing_business_days_overdue", jNat r.clearingBizDaysOverdue),
     ("record_retention_years", jNat recordRetentionYears),
     ("record_retention_earliest_destruction_date", jOptDate r.retentionEarliestDestruction?),
-    ("tr_fee_regime_active", jBool r.trFeeRegimeActive),
+    ("tr_fee_regime_active", jOptBool r.trFeeRegimeActive?),
     ("fee_per_txn_month_hk_cents", jNat feePerTxnMonthHkCents),
+    ("pre_commencement_months", jNat r.preCommencementMonths),
+    ("capped_months", jNat r.cappedMonths),
+    ("uncapped_months", jNat r.uncappedMonths),
     ("gross_fee_hk_cents", jNat r.grossFeeHkCents),
-    ("annual_cap_applies", jBool r.annualCapApplies),
+    ("annual_cap_applies", jOptBool r.annualCapApplies?),
     ("annual_cap_hk_cents", jNat r.annualCapHkCents),
     ("payable_fee_hk_cents", jNat r.payableFeeHkCents),
     ("all_gates_passed", jBool r.allGatesPassed),
@@ -689,8 +886,8 @@ def renderOtcJson (r : OtcOutput) : String :=
 
 def runOtcCli (args : List String) : IO UInt32 := do
   match args with
-  | [modeStr, govStr, notionalStr, everExcStr, everRepStr, condHkStr, startStr,
-     evtDtStr, repDtStr, repBdStr, utiStr, upiStr, cdeStr, isoXmlStr, matStr,
+  | [modeStr, govStr, prodStr, notionalStr, everExcStr, everRepStr, condHkStr, startStr,
+     evtTypeStr, evtDtStr, repDtStr, repBdStr, utiStr, upiStr, cdeStr, isoXmlStr, matStr,
      cpWinStr, cpYearStr, avgPosStr, alreadyTrigStr, monthsBelowStr, stayedStr,
      exitSubStr, exStr, exNotStr, clrBdStr, txnsStr, monthsBillStr] =>
     let res : Except String String := do
@@ -698,12 +895,25 @@ def runOtcCli (args : List String) : IO UInt32 := do
         | some m => .ok m
         | Option.none => .error s!"Invalid mode: {modeStr}"
       let govDt ← parseIsoReq "governing_date" govStr
+      let prod? ← if prodStr == "-" then .ok Option.none
+        else match parseProductClass prodStr with
+          | some p => .ok (some p)
+          | Option.none => .error s!"Invalid product_class: {prodStr}"
       let notional ← parseNatCli "aggregate_outstanding_notional_usd_cents" notionalStr
       if notional > maxAmountBound then .error "aggregate_outstanding_notional_usd_cents out of range"
       let everExc ← parseBoolCli "ever_exceeded_threshold" everExcStr
       let everRep ← parseBoolCli "ever_previously_reported" everRepStr
       let condHk ← parseBoolCli "conducted_in_hk_non_exempt" condHkStr
       let startDt? ← parseIsoOpt "starting_date" startStr
+      if mode == .reportingExemption then
+        if prod?.isNone then .error "product_class is required for mode='reporting_exemption'"
+        match startDt? with
+        | some sd => if sd.toKey > govDt.toKey then .error "starting_date must be on or before governing_date"
+        | Option.none => pure ()
+      let evtType? ← if evtTypeStr == "-" then .ok Option.none
+        else match parseEventType evtTypeStr with
+          | some e => .ok (some e)
+          | Option.none => .error s!"Invalid event_type: {evtTypeStr}"
       let evtDt? ← parseIsoOpt "event_date" evtDtStr
       let repDt? ← parseIsoOpt "report_date" repDtStr
       let repBd ← parseNatCli "business_days_elapsed" repBdStr
@@ -714,12 +924,15 @@ def runOtcCli (args : List String) : IO UInt32 := do
       let isoXml ← parseBoolCli "is_iso20022_xml" isoXmlStr
       let matDt? ← parseIsoOpt "maturity_or_termination_date" matStr
       if mode == .reportingDeadline then
+        if evtType?.isNone then .error "event_type is required for mode='reporting_deadline'"
         match evtDt?, repDt? with
         | some ed, some rd =>
+          if govDt.toKey < ed.toKey then .error "governing_date must be on or after event_date"
           let edNum := toDayNum ed
           let rdNum := toDayNum rd
           if rdNum < edNum then .error "report_date must be on or after event_date"
-          if repBd > rdNum - edNum then .error "business_days_elapsed exceeds calendar days elapsed"
+          let maxWd := countWeekdaysAfter edNum rdNum
+          if repBd > maxWd then .error s!"business_days_elapsed ({repBd}) cannot exceed weekdays elapsed ({maxWd})"
           match matDt? with
           | some md => if toDayNum md < edNum then .error "maturity_or_termination_date must be on or after event_date"
           | Option.none => pure ()
@@ -728,11 +941,7 @@ def runOtcCli (args : List String) : IO UInt32 := do
         | some w => .ok w
         | Option.none => .error s!"Invalid calc_period_window: {cpWinStr}"
       let cpYear ← parseNatCli "calc_period_year" cpYearStr
-      if cpYear < 2016 || cpYear > 2100 then .error "calc_period_year out of range"
-      if mode == .clearingObligation then
-        let (cpStart, _, _) := schedule2Dates cpWin cpYear
-        if cpStart.toKey < cap571AnFirstCalcStart.toKey then
-          .error "First Cap. 571AN Schedule 2 calculation period started 2016-09-01"
+      if cpYear < 2016 || cpYear > 2099 then .error "calc_period_year out of range (2016..2099)"
       let avgPos ← parseNatCli "calc_period_avg_position_usd_cents" avgPosStr
       if avgPos > maxAmountBound then .error "calc_period_avg_position_usd_cents out of range"
       let alreadyTrig ← parseBoolCli "clearing_already_triggered" alreadyTrigStr
@@ -746,6 +955,17 @@ def runOtcCli (args : List String) : IO UInt32 := do
       let exNot ← parseBoolCli "exemption_notice_filed" exNotStr
       let clrBd ← parseNatCli "clearing_business_days_elapsed" clrBdStr
       if clrBd > maxDaysBound then .error "clearing_business_days_elapsed out of range"
+      if mode == .clearingObligation then
+        let (cpStart, _, _) := schedule2Dates cpWin cpYear
+        if cpStart.toKey < cap571AnFirstCalcStart.toKey then
+          .error "First Cap. 571AN Schedule 2 calculation period started 2016-09-01"
+        if !alreadyTrig && (monthsBelow > 0 || stayed || exitSub) then
+          .error "Exit fields require clearing_already_triggered=true"
+        if ex == .none && exNot then
+          .error "exemption_notice_filed=true requires a clearing_exemption other than 'none'"
+        match matDt? with
+        | some md => if md.toKey < cpStart.toKey then .error "maturity_or_termination_date must be on or after calc_period_start_date"
+        | Option.none => pure ()
       let txns ← parseNatCli "month_end_outstanding_transactions" txnsStr
       if txns > maxCountBound then .error "month_end_outstanding_transactions out of range"
       let monthsBill ← parseNatCli "months_billed" monthsBillStr
@@ -753,11 +973,13 @@ def runOtcCli (args : List String) : IO UInt32 := do
       .ok (renderOtcJson (evalOtc {
         mode := mode
         governingDate := govDt
+        productClass? := prod?
         notionalUsdCents := notional
         everExceeded := everExc
         everReported := everRep
         conductedHkNonExempt := condHk
         startingDate? := startDt?
+        eventType? := evtType?
         eventDate? := evtDt?
         reportDate? := repDt?
         reportingBizDays := repBd
@@ -787,7 +1009,7 @@ def runOtcCli (args : List String) : IO UInt32 := do
       IO.println (jObj [("ok", jBool false), ("error", jStr err)])
       return 1
   | _ =>
-    IO.eprintln "Usage: hk-rules cap571-otc-derivatives <27 positional args>"
+    IO.eprintln "Usage: hk-rules cap571-otc-derivatives <29 positional args>"
     return 1
 
 /-- Drop-in CLI command table auto-registered by `HKRulesRegistry`. -/

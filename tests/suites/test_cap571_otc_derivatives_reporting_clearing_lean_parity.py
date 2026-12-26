@@ -7,7 +7,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 import pytest
 
@@ -24,6 +24,8 @@ PARITY_FIELDS: tuple[str, ...] = (
     "regime_applied",
     "mode",
     "governing_date",
+    "product_class",
+    "event_type",
     "reporting_rewrite_regime",
     "reporting_threshold_usd_cents",
     "reporting_threshold_exceeded",
@@ -54,6 +56,9 @@ PARITY_FIELDS: tuple[str, ...] = (
     "record_retention_earliest_destruction_date",
     "tr_fee_regime_active",
     "fee_per_txn_month_hk_cents",
+    "pre_commencement_months",
+    "capped_months",
+    "uncapped_months",
     "gross_fee_hk_cents",
     "annual_cap_applies",
     "annual_cap_hk_cents",
@@ -77,12 +82,15 @@ def _resolve_lean_bin() -> Path | None:
 
 
 @pytest.fixture(scope="module")
-def lean_bin() -> Path:
+def lean_bin() -> Iterator[Path]:
     binary = _resolve_lean_bin()
     if binary is None:
         pytest.skip("Lean binary not built (--fast mode)")
     RATE_LIMITER.configure(limit_rpm=None)
-    return binary
+    try:
+        yield binary
+    finally:
+        RATE_LIMITER.configure(limit_rpm=None)
 
 
 def _opt_str(inp: dict[str, Any], key: str) -> str:
@@ -98,11 +106,13 @@ def _to_cli_args(inp: dict[str, Any]) -> list[str]:
         "cap571-otc-derivatives",
         str(inp["mode"]),
         str(inp["governing_date"]),
+        _opt_str(inp, "product_class"),
         str(inp.get("aggregate_outstanding_notional_usd_cents", 0)),
         _bool_str(inp, "ever_exceeded_threshold"),
         _bool_str(inp, "ever_previously_reported"),
         _bool_str(inp, "conducted_in_hk_non_exempt"),
         _opt_str(inp, "starting_date"),
+        _opt_str(inp, "event_type"),
         _opt_str(inp, "event_date"),
         _opt_str(inp, "report_date"),
         str(inp.get("business_days_elapsed", 0)),
@@ -135,6 +145,7 @@ def test_python_lean_vector_parity(lean_bin: Path) -> None:
             capture_output=True,
             text=True,
             check=True,
+            timeout=10,
         )
         lean_res = json.loads(proc.stdout)
         for field in PARITY_FIELDS:
@@ -144,17 +155,155 @@ def test_python_lean_vector_parity(lean_bin: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("mutator", "label"),
+    ("inp", "label"),
     [
-        (lambda a: a.__setitem__(2, " 2026-01-01"), "leading-space ISO date"),
-        (lambda a: a.__setitem__(2, "2026-01-01 "), "trailing-space ISO date"),
-        (lambda a: a.__setitem__(26, "0100"), "leading zero txns"),
-        (lambda a: a.__setitem__(27, "01"), "leading zero months"),
-        (lambda a: a.__setitem__(1, "bad_mode"), "invalid mode"),
+        (
+            {
+                "mode": "hktr_reporting_fee",
+                "governing_date": " 2026-01-01",
+                "month_end_outstanding_transactions": 100,
+                "months_billed": 1,
+            },
+            "leading-space ISO date",
+        ),
+        (
+            {
+                "mode": "hktr_reporting_fee",
+                "governing_date": "2026-01-01 ",
+                "month_end_outstanding_transactions": 100,
+                "months_billed": 1,
+            },
+            "trailing-space ISO date",
+        ),
+        (
+            {
+                "mode": "reporting_deadline",
+                "governing_date": "2025-09-28",
+                "event_type": "new_transaction",
+                "event_date": "2025-10-01",
+                "report_date": "2025-10-02",
+                "business_days_elapsed": 1,
+                "has_uti": False,
+                "has_upi": False,
+                "has_cde": False,
+                "is_iso20022_xml": False,
+            },
+            "governing_date < event_date rewrite bypass",
+        ),
+        (
+            {
+                "mode": "reporting_exemption",
+                "governing_date": "2026-01-01",
+                "product_class": "fx",
+                "aggregate_outstanding_notional_usd_cents": 3_000_000_001,
+                "ever_exceeded_threshold": False,
+                "ever_previously_reported": False,
+                "conducted_in_hk_non_exempt": False,
+                "starting_date": "2030-01-01",
+            },
+            "starting_date > governing_date",
+        ),
+        (
+            {
+                "mode": "reporting_deadline",
+                "governing_date": "2026-01-12",
+                "event_type": "new_transaction",
+                "event_date": "2026-01-10",
+                "report_date": "2026-01-12",
+                "business_days_elapsed": 2,
+                "has_uti": True,
+                "has_upi": True,
+                "has_cde": True,
+                "is_iso20022_xml": True,
+            },
+            "weekend span Sat-Mon bd_elapsed=2",
+        ),
+        (
+            {
+                "mode": "clearing_obligation",
+                "governing_date": "2026-06-01",
+                "calc_period_window": "march_may",
+                "calc_period_year": 2026,
+                "calc_period_avg_position_usd_cents": 0,
+                "clearing_already_triggered": False,
+                "consecutive_months_below_exit_threshold": 0,
+                "position_stayed_below_exit_since_period": False,
+                "exit_notice_submitted": False,
+                "clearing_exemption": "none",
+                "exemption_notice_filed": False,
+                "clearing_business_days_elapsed": 0,
+                "maturity_or_termination_date": "2020-01-01",
+            },
+            "maturity < calc_period_start_date",
+        ),
+        (
+            {
+                "mode": "clearing_obligation",
+                "governing_date": "2026-06-01",
+                "calc_period_window": "march_may",
+                "calc_period_year": 2026,
+                "calc_period_avg_position_usd_cents": 0,
+                "clearing_already_triggered": False,
+                "consecutive_months_below_exit_threshold": 12,
+                "position_stayed_below_exit_since_period": False,
+                "exit_notice_submitted": False,
+                "clearing_exemption": "none",
+                "exemption_notice_filed": False,
+                "clearing_business_days_elapsed": 0,
+            },
+            "exit fields without clearing_already_triggered",
+        ),
+        (
+            {
+                "mode": "clearing_obligation",
+                "governing_date": "2026-06-01",
+                "calc_period_window": "march_may",
+                "calc_period_year": 2026,
+                "calc_period_avg_position_usd_cents": 0,
+                "clearing_already_triggered": False,
+                "consecutive_months_below_exit_threshold": 0,
+                "position_stayed_below_exit_since_period": False,
+                "exit_notice_submitted": False,
+                "clearing_exemption": "none",
+                "exemption_notice_filed": True,
+                "clearing_business_days_elapsed": 0,
+            },
+            "exemption_notice_filed with none",
+        ),
+        (
+            {
+                "mode": "clearing_obligation",
+                "governing_date": "2100-06-01",
+                "calc_period_window": "march_may",
+                "calc_period_year": 2100,
+                "calc_period_avg_position_usd_cents": 0,
+                "clearing_already_triggered": False,
+                "consecutive_months_below_exit_threshold": 0,
+                "position_stayed_below_exit_since_period": False,
+                "exit_notice_submitted": False,
+                "clearing_exemption": "none",
+                "exemption_notice_filed": False,
+                "clearing_business_days_elapsed": 0,
+            },
+            "calc_period_year=2100",
+        ),
     ],
 )
-def test_lean_cli_strict_input_rejection(lean_bin: Path, mutator: Any, label: str) -> None:
-    args = _to_cli_args(
+def test_lean_cli_strict_input_rejection(lean_bin: Path, inp: dict[str, Any], label: str) -> None:
+    proc = subprocess.run(
+        [str(lean_bin), *_to_cli_args(inp)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+    assert proc.returncode == 1, f"Expected exit 1 for {label}, got {proc.returncode}: {proc.stdout}"
+    body = json.loads(proc.stdout)
+    assert body["ok"] is False
+
+
+def test_lean_cli_rejects_leading_zeros_and_bad_mode(lean_bin: Path) -> None:
+    base = _to_cli_args(
         {
             "mode": "hktr_reporting_fee",
             "governing_date": "2026-01-01",
@@ -162,13 +311,19 @@ def test_lean_cli_strict_input_rejection(lean_bin: Path, mutator: Any, label: st
             "months_billed": 1,
         }
     )
-    mutator(args)
-    proc = subprocess.run(
-        [str(lean_bin), *args],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert proc.returncode == 1, f"Expected exit 1 for {label}, got {proc.returncode}: {proc.stdout}"
-    body = json.loads(proc.stdout)
-    assert body["ok"] is False
+    for idx, val, label in (
+        (28, "0100", "leading zero txns"),
+        (29, "01", "leading zero months"),
+        (1, "bad_mode", "invalid mode"),
+    ):
+        args = list(base)
+        args[idx] = val
+        proc = subprocess.run(
+            [str(lean_bin), *args],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+        assert proc.returncode == 1, f"Expected exit 1 for {label}, got {proc.returncode}: {proc.stdout}"
+        assert json.loads(proc.stdout)["ok"] is False
