@@ -1,0 +1,12 @@
+{
+  "HKRules.Rules.Corporate.ResolutionsScr.ordinary_majority_strict_50pct": "general_property",
+  "HKRules.Rules.Corporate.ResolutionsScr.scr_25pct_strict_boundary": "general_property",
+  "HKRules.Rules.Corporate.ResolutionsScr.scr_7day_and_1month_windows": "general_property",
+  "HKRules.Rules.Corporate.ResolutionsScr.scr_level4_penalty_monotone": "general_property",
+  "HKRules.Rules.Corporate.ResolutionsScr.short_notice_agm_requires_unanimity": "general_property",
+  "HKRules.Rules.Corporate.ResolutionsScr.short_notice_gm_95pct_and_headcount": "general_property",
+  "HKRules.Rules.Corporate.ResolutionsScr.special_majority_75pct": "general_property",
+  "HKRules.Rules.Corporate.ResolutionsScr.special_notice_28d_company_14d_member": "general_property",
+  "HKRules.Rules.Corporate.ResolutionsScr.sr_filing_15day_and_level3_penalty": "general_property",
+  "HKRules.Rules.Corporate.ResolutionsScr.written_resolution_28day_lapse_inclusive": "general_property"
+}

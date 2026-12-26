@@ -1,0 +1,224 @@
+{
+  "vectors": [
+    {
+      "id": "cap622_res_scr_01_ordinary_tie_fails",
+      "source_type": "clean_room_synthetic",
+      "summary": "Cap. 622 s. 563 ordinary resolution exact 50/50 tie fails (requires strictly >50%).",
+      "tool": "hk_cap622_resolutions_scr_eval",
+      "input": {
+        "mode": "ordinary_resolution",
+        "governing_date": "2026-04-10",
+        "meeting_type": "gm_limited",
+        "notice_days_given": 14,
+        "votes_for": 5000,
+        "votes_against": 5000
+      },
+      "expect": {
+        "total_votes_cast": 10000,
+        "votes_for_bps": 5000,
+        "resolution_passed": false,
+        "all_gates_passed": false
+      }
+    },
+    {
+      "id": "cap622_res_scr_02_ordinary_pass",
+      "source_type": "clean_room_synthetic",
+      "summary": "Cap. 622 s. 563 ordinary resolution passes at 5001/10000 with 14d limited GM notice.",
+      "tool": "hk_cap622_resolutions_scr_eval",
+      "input": {
+        "mode": "ordinary_resolution",
+        "governing_date": "2026-04-10",
+        "meeting_type": "gm_limited",
+        "notice_days_given": 14,
+        "votes_for": 5001,
+        "votes_against": 4999
+      },
+      "expect": {
+        "required_notice_days": 14,
+        "is_short_notice": false,
+        "resolution_passed": true,
+        "all_gates_passed": true
+      }
+    },
+    {
+      "id": "cap622_res_scr_03_special_75pct_and_s622_late",
+      "source_type": "clean_room_synthetic",
+      "summary": "Cap. 622 s. 564 special resolution passes at 75% (7500/10000) but s. 622 filing 3 days overdue triggers HK$10,900 Level 3 ceiling.",
+      "tool": "hk_cap622_resolutions_scr_eval",
+      "input": {
+        "mode": "special_resolution",
+        "governing_date": "2026-05-01",
+        "meeting_type": "gm_limited",
+        "notice_days_given": 14,
+        "votes_for": 7500,
+        "votes_against": 2500,
+        "passed_date": "2026-05-01",
+        "sr_filing_date": "2026-05-19"
+      },
+      "expect": {
+        "resolution_passed": true,
+        "sr_filing_deadline": "2026-05-16",
+        "sr_filing_ok": false,
+        "sr_overdue_days": 3,
+        "sr_max_fine_cents": 1090000,
+        "all_gates_passed": false
+      }
+    },
+    {
+      "id": "cap622_res_scr_04_agm_short_notice_requires_100pct",
+      "source_type": "clean_room_synthetic",
+      "summary": "Cap. 622 s. 571(3)(a) AGM short notice (20d < 21d) fails at 99% voting rights.",
+      "tool": "hk_cap622_resolutions_scr_eval",
+      "input": {
+        "mode": "meeting_notice",
+        "governing_date": "2026-06-01",
+        "meeting_type": "agm",
+        "notice_days_given": 20,
+        "total_members": 4,
+        "consenting_members": 3,
+        "total_voting_rights": 10000,
+        "consenting_voting_rights": 9900
+      },
+      "expect": {
+        "required_notice_days": 21,
+        "is_short_notice": true,
+        "short_notice_consent_ok": false,
+        "notice_ok": false,
+        "all_gates_passed": false
+      }
+    },
+    {
+      "id": "cap622_res_scr_05_gm_short_notice_95pct_pass",
+      "source_type": "clean_room_synthetic",
+      "summary": "Cap. 622 s. 571(3)(b) limited GM short notice (10d < 14d) passes with majority in number (2/3) and 95% votes.",
+      "tool": "hk_cap622_resolutions_scr_eval",
+      "input": {
+        "mode": "meeting_notice",
+        "governing_date": "2026-06-01",
+        "meeting_type": "gm_limited",
+        "notice_days_given": 10,
+        "total_members": 3,
+        "consenting_members": 2,
+        "total_voting_rights": 10000,
+        "consenting_voting_rights": 9500
+      },
+      "expect": {
+        "required_notice_days": 14,
+        "is_short_notice": true,
+        "short_notice_consent_ok": true,
+        "notice_ok": true,
+        "all_gates_passed": true
+      }
+    },
+    {
+      "id": "cap622_res_scr_06_written_resolution_day28_pass",
+      "source_type": "clean_room_synthetic",
+      "summary": "Cap. 622 ss. 556/558/559 written resolution circulated 2026-06-01 passed on Day 28 (2026-06-28) with all eligible members agreeing.",
+      "tool": "hk_cap622_resolutions_scr_eval",
+      "input": {
+        "mode": "written_resolution",
+        "governing_date": "2026-06-28",
+        "circulation_date": "2026-06-01",
+        "passed_date": "2026-06-28",
+        "eligible_members_total": 5,
+        "eligible_members_agreed": 5,
+        "post_passage_notice_date": "2026-07-13"
+      },
+      "expect": {
+        "written_resolution_lapse_date": "2026-06-28",
+        "written_resolution_within_period": true,
+        "resolution_passed": true,
+        "post_passage_notice_deadline": "2026-07-13",
+        "post_passage_notice_ok": true,
+        "all_gates_passed": true
+      }
+    },
+    {
+      "id": "cap622_res_scr_07_written_resolution_day29_lapse",
+      "source_type": "clean_room_synthetic",
+      "summary": "Cap. 622 s. 558 written resolution circulated 2026-06-01 lapses on Day 29 (2026-06-29).",
+      "tool": "hk_cap622_resolutions_scr_eval",
+      "input": {
+        "mode": "written_resolution",
+        "governing_date": "2026-06-29",
+        "circulation_date": "2026-06-01",
+        "passed_date": "2026-06-29",
+        "eligible_members_total": 5,
+        "eligible_members_agreed": 5
+      },
+      "expect": {
+        "written_resolution_lapse_date": "2026-06-28",
+        "written_resolution_within_period": false,
+        "resolution_passed": false,
+        "all_gates_passed": false
+      }
+    },
+    {
+      "id": "cap622_res_scr_08_special_notice_blocks_written_res",
+      "source_type": "clean_room_synthetic",
+      "summary": "Cap. 622 s. 548(2) bars written resolution where special notice applies (e.g., Part 9 auditor removal).",
+      "tool": "hk_cap622_resolutions_scr_eval",
+      "input": {
+        "mode": "written_resolution",
+        "governing_date": "2026-06-10",
+        "circulation_date": "2026-06-01",
+        "passed_date": "2026-06-10",
+        "eligible_members_total": 2,
+        "eligible_members_agreed": 2,
+        "requires_special_notice": true
+      },
+      "expect": {
+        "resolution_passed": false,
+        "all_gates_passed": false
+      }
+    },
+    {
+      "id": "cap622_res_scr_09_scr_25pct_exact_vs_over",
+      "source_type": "clean_room_synthetic",
+      "summary": "Cap. 622 Sch. 5A SCR control is strictly >25%: exact 2500/10000 shares is not a significant controller.",
+      "tool": "hk_cap622_resolutions_scr_eval",
+      "input": {
+        "mode": "scr_gate",
+        "governing_date": "2026-03-10",
+        "shares_held": 2500,
+        "total_shares": 10000
+      },
+      "expect": {
+        "scr_regime_active": true,
+        "scr_required": true,
+        "shares_bps": 2500,
+        "is_significant_controller": false,
+        "all_gates_passed": true
+      }
+    },
+    {
+      "id": "cap622_res_scr_10_scr_7d_entry_and_1m_response_fine",
+      "source_type": "clean_room_synthetic",
+      "summary": "Cap. 622 ss. 653K/653P/653Q/653H SCR entry 2 days late triggers Level 4 HK$25,000 + 2*HK$700 = HK$26,400 ceiling, with 1-month month-end clamping.",
+      "tool": "hk_cap622_resolutions_scr_eval",
+      "input": {
+        "mode": "scr_gate",
+        "governing_date": "2026-02-28",
+        "shares_held": 2501,
+        "total_shares": 10000,
+        "scr_trigger_date": "2026-01-24",
+        "scr_entry_date": "2026-02-02",
+        "scr_notice_date": "2026-01-31",
+        "scr_response_date": "2026-02-28",
+        "scr_ceased_date": "2026-03-01",
+        "scr_notice_type": "company_scr_register"
+      },
+      "expect": {
+        "is_significant_controller": true,
+        "scr_entry_deadline": "2026-01-31",
+        "scr_entry_ok": false,
+        "scr_response_deadline": "2026-02-28",
+        "scr_response_ok": true,
+        "scr_earliest_destruction_date": "2032-03-01",
+        "scr_default_days": 2,
+        "scr_max_fine_cents": 2640000,
+        "all_gates_passed": false
+      }
+    }
+  ]
+}
