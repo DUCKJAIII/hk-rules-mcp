@@ -510,14 +510,14 @@ def _eval_s750_deregistration(args: dict[str, Any], facts: dict[str, Any]) -> di
     ]
     if nno_expiry_iso is not None and app_date is None:
         notes.append(
-            f"Form NDR1 must be delivered to the Companies Registry by {nno_expiry_iso} "
+            f"Form NDR1 should be delivered to the Companies Registry by {nno_expiry_iso} "
             f"({nno_window_months} months from NNO issue date; Companies Registry administrative practice "
-            "rather than a Cap. 622 s. 750 statutory bar)."
+            "requires a fresh NNO after expiry, rather than a Cap. 622 s. 750 statutory bar)."
         )
     elif nno_issue_date is not None:
         notes.append(
-            "The 3-month NNO filing window for Form NDR1 reflects Companies Registry administrative practice "
-            "rather than a Cap. 622 s. 750 statutory bar."
+            f"The {nno_window_months}-month NNO filing window for Form NDR1 reflects Companies Registry "
+            "administrative practice (a fresh NNO is required after expiry) rather than a Cap. 622 s. 750 statutory bar."
         )
 
     return {
