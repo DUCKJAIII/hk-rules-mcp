@@ -397,6 +397,14 @@ def eval_cap456_cap424_safety(
             raise ValueError("class1_phthalate_weight_mg cannot exceed plasticized_material_weight_mg.")
         if checked_c2_mg is not None and checked_c2_mg > checked_plast_mg:
             raise ValueError("class2_phthalate_weight_mg cannot exceed plasticized_material_weight_mg.")
+        if (
+            checked_c1_mg is not None
+            and checked_c2_mg is not None
+            and (checked_c1_mg + checked_c2_mg) > checked_plast_mg
+        ):
+            raise ValueError(
+                "Combined class1_phthalate_weight_mg and class2_phthalate_weight_mg cannot exceed plasticized_material_weight_mg."
+            )
 
     if checked_notice == "none":
         if notice_date is not None:
@@ -418,6 +426,8 @@ def eval_cap456_cap424_safety(
             appeal_d = _strict_iso_date(appeal_filing_date, "appeal_filing_date")
             if appeal_d < notice_d:
                 raise ValueError("appeal_filing_date cannot precede notice_date.")
+            if appeal_d > assess_d:
+                raise ValueError("appeal_filing_date cannot be after assessment_date.")
         else:
             appeal_d = None
         if prohibition_duration_months is not None:
@@ -525,7 +535,14 @@ def eval_cap456_cap424_safety(
         c2_ppm = None
         c2_exceeds = None
 
-    if checked_notice != "none" and notice_d is not None and regime_in_force:
+    regime_start_d = cap456_from if is_cap456 else cap424_from
+    notice_in_force = (
+        checked_notice != "none"
+        and notice_d is not None
+        and regime_in_force
+        and notice_d >= regime_start_d
+    )
+    if notice_in_force and notice_d is not None:
         notice_cite: str | None = str(facts["notice_section_cites"][checked_regime][checked_notice])
         appeal_cite: str | None = str(facts["appeal_section_cites"][checked_regime])
         appeal_deadline_d = notice_d + dt.timedelta(days=appeal_days)

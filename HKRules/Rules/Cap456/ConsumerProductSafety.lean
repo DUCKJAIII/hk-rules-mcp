@@ -306,7 +306,12 @@ def evalSafety (inp : SafetyInput) : SafetyResult :=
   let c2Exceeds? := c2Tuple.2.1
   let c2Breach := c2Tuple.2.2
 
-  let noticeActive := (!decide (inp.noticeType = .none)) && regimeInForce
+  let noticeStart := if isCap456 then cap456From else cap424From
+  let noticeInForce :=
+    match inp.noticeDate? with
+    | some nd => (!decide (inp.noticeType = .none)) && regimeInForce && decide (noticeStart.toKey ≤ nd.toKey)
+    | Option.none => false
+  let noticeActive := noticeInForce
   let nCite? : Option String :=
     if noticeActive then noticeSectionCite? inp.regime inp.noticeType else Option.none
   let aCite? : Option String :=
@@ -439,8 +444,12 @@ theorem evalSafety_no_warning_no_warning_breach (inp : SafetyInput)
     · split at h3
       · cases hm : inp.plasticizedMaterialWeightMg? <;> cases hc : inp.class2PhthalateWeightMg? <;> simp [hm, hc] at h3
       · simp at h3
-    · simp at h4
-    · simp at h5
+    · cases hnd : inp.noticeDate? with
+      | none => simp [hnd] at h4
+      | some nd => simp [hnd] at h4
+    · cases hnd : inp.noticeDate? with
+      | none => simp [hnd] at h5
+      | some nd => simp [hnd] at h5
 
 theorem evalSafety_identification_marking_exact (inp : SafetyInput)
     (h424c : (evalSafety inp).cap424cInForce = true)
@@ -451,8 +460,13 @@ theorem evalSafety_identification_marking_exact (inp : SafetyInput)
   rw [h424c, hid]
   simp
 
-theorem evalSafety_phthalate_cap_cross_mult_exact (w total : Nat) :
-    exceedsPhthalateCap w total = true ↔ w * 1000 > total := by
+theorem evalSafety_phthalate_cap_cross_mult_exact (inp : SafetyInput) (totalMg wMg : Nat)
+    (happ : (evalSafety inp).class1PhthalateApplicable = true)
+    (htot : inp.plasticizedMaterialWeightMg? = some totalMg)
+    (hw : inp.class1PhthalateWeightMg? = some wMg) :
+    (evalSafety inp).class1PhthalateExceedsCap? = some true ↔ wMg * 1000 > totalMg := by
+  dsimp only [evalSafety] at happ ⊢
+  rw [happ, htot, hw]
   simp [exceedsPhthalateCap, phthalateCapDenom]
 
 theorem evalSafety_phthalate_cap_monotone (w1 w2 total : Nat)
@@ -461,13 +475,23 @@ theorem evalSafety_phthalate_cap_monotone (w1 w2 total : Nat)
   have h1 : total < w1 * 1000 := of_decide_eq_true hex
   exact decide_eq_true (Nat.lt_of_lt_of_le h1 (Nat.mul_le_mul_right 1000 hle))
 
-theorem evalSafety_phthalate_no_floor_ppm_trap (w total : Nat)
-    (hgt : w * 1000 > total) :
-    exceedsPhthalateCap w total = true ∧
-      ¬ (w * 1000 ≤ total) := by
+theorem evalSafety_phthalate_no_floor_ppm_trap (w total : Nat) (hpos : total > 0) :
+    (exceedsPhthalateCap w total = false → floorPpm w total ≤ 1000) ∧
+      (w * 1000 > total → exceedsPhthalateCap w total = true) := by
   refine ⟨?_, ?_⟩
-  · simp [exceedsPhthalateCap, phthalateCapDenom, hgt]
-  · exact Nat.not_le_of_gt hgt
+  · intro hok
+    have hle : w * 1000 ≤ total := Nat.le_of_not_gt (by
+      intro hgt
+      have ht : exceedsPhthalateCap w total = true := by
+        simp [exceedsPhthalateCap, phthalateCapDenom, hgt]
+      rw [ht] at hok
+      contradiction)
+    have hmul : w * 1000000 ≤ total * 1000 := by
+      calc w * 1000000 = w * 1000 * 1000 := by rw [Nat.mul_assoc]
+        _ ≤ total * 1000 := Nat.mul_le_mul_right 1000 hle
+    exact Nat.div_le_of_le_mul hmul
+  · intro hgt
+    simp [exceedsPhthalateCap, phthalateCapDenom, hgt]
 
 theorem evalSafety_class2_requires_class1_applicable (inp : SafetyInput)
     (hc2 : (evalSafety inp).class2PhthalateApplicable = true) :
@@ -497,11 +521,12 @@ theorem evalSafety_prohibition_exceeds_6m_iff_gt_6 (inp : SafetyInput) (nd : YMD
     (hreg : (evalSafety inp).regimeInForce = true)
     (hnt : inp.noticeType = .prohibitionNotice)
     (hnd : inp.noticeDate? = some nd)
+    (hnd_ok : (if inp.regime = .consumerGoodsCap456 then cap456From else cap424From).toKey ≤ nd.toKey)
     (hm : inp.prohibitionDurationMonths? = some m) :
     (evalSafety inp).prohibitionExceeds6mCap? = some true ↔ m > 6 := by
   dsimp only [evalSafety] at hreg ⊢
   rw [hreg, hnt, hnd, hm]
-  simp [prohibitionMaxMonths]
+  simp [prohibitionMaxMonths, hnd_ok]
 
 theorem evalSafety_overall_compliant_iff_no_breaches (inp : SafetyInput) :
     (evalSafety inp).overallCompliant = (evalSafety inp).breachesDetected.isEmpty := by
@@ -635,6 +660,9 @@ def evalSafetyCli
       if w1 > totalMg then throw "class1_phthalate_weight_mg cannot exceed plasticized_material_weight_mg."
     if let some w2 := c2? then
       if w2 > totalMg then throw "class2_phthalate_weight_mg cannot exceed plasticized_material_weight_mg."
+    if let (some w1, some w2) := (c1?, c2?) then
+      if w1 + w2 > totalMg then
+        throw "Combined class1_phthalate_weight_mg and class2_phthalate_weight_mg cannot exceed plasticized_material_weight_mg."
 
   if noticeType == .none then
     if noticeDate?.isSome then throw "Field 'notice_date' is invalid when notice_type is 'none'."
@@ -647,6 +675,7 @@ def evalSafetyCli
       if nd.toKey > assessDate.toKey then throw "notice_date cannot be after assessment_date."
       if let some fd := appealDate? then
         if fd.toKey < nd.toKey then throw "appeal_filing_date cannot precede notice_date."
+        if fd.toKey > assessDate.toKey then throw "appeal_filing_date cannot be after assessment_date."
     if prohibM?.isSome && noticeType != .prohibitionNotice then
       throw "Field 'prohibition_duration_months' applies only to notice_type 'prohibition_notice'."
 

@@ -225,6 +225,29 @@ def test_cap456_cap424_phthalate_appeal_and_prohibition_cliffs() -> None:
         )
         assert r["prohibition_exceeds_6m_cap"] is exceeds
 
+    # Pre-commencement notice under Cap. 456 (notice_date 1994-01-01 < 1995-10-20, assessment 1996-01-01)
+    pre_notice = execute_tool(
+        TOOL,
+        {
+            "assessment_date": "1996-01-01",
+            "regime": "consumer_goods_cap456",
+            "is_repeat_conviction": False,
+            "has_safety_warning": False,
+            "notice_type": "prohibition_notice",
+            "notice_date": "1994-01-01",
+            "appeal_filing_date": "1994-01-10",
+            "prohibition_duration_months": 8,
+        },
+    )
+    assert pre_notice["regime_in_force"] is True
+    assert pre_notice["notice_section_cite"] is None
+    assert pre_notice["appeal_section_cite"] is None
+    assert pre_notice["appeal_deadline"] is None
+    assert pre_notice["appeal_timely"] is None
+    assert pre_notice["prohibition_exceeds_6m_cap"] is None
+    assert pre_notice["breaches_detected"] == []
+    assert pre_notice["overall_compliant"] is True
+
 
 @pytest.mark.parametrize(
     ("bad_payload", "expected_substr"),
@@ -239,7 +262,7 @@ def test_cap456_cap424_phthalate_appeal_and_prohibition_cliffs() -> None:
         ({"assessment_date": "2026-01-01 ", "regime": "toy_cap424", "is_repeat_conviction": False, "has_safety_warning": False}, "whitespace"),
         ({"assessment_date": "2026-01-01\n", "regime": "toy_cap424", "is_repeat_conviction": False, "has_safety_warning": False}, "whitespace"),
         ({"assessment_date": "2026-1-1", "regime": "toy_cap424", "is_repeat_conviction": False, "has_safety_warning": False}, "YYYY-MM-DD"),
-        ({"assessment_date": "2025-02-29", "regime": "toy_cap424", "is_repeat_conviction": False, "has_safety_warning": False}, "range 1..28"),
+        ({"assessment_date": "2025-02-29", "regime": "toy_cap424", "is_repeat_conviction": False, "has_safety_warning": False}, ("day is out of range", "range 1..28")),
         ({"assessment_date": "2026-01-01", "regime": "bogus", "is_repeat_conviction": False, "has_safety_warning": False}, "regime"),
         ({"assessment_date": "2026-01-01", "regime": "toy_cap424", "is_repeat_conviction": False, "has_safety_warning": True}, "warning_has_english"),
         ({"assessment_date": "2026-01-01", "regime": "toy_cap424", "is_repeat_conviction": False, "has_safety_warning": True, "warning_has_english": True}, "warning_has_chinese"),
@@ -264,17 +287,37 @@ def test_cap456_cap424_phthalate_appeal_and_prohibition_cliffs() -> None:
         ({"assessment_date": "2026-01-10", "regime": "toy_cap424", "is_repeat_conviction": False, "has_safety_warning": False, "notice_type": "recall_notice", "notice_date": "2026-01-05", "prohibition_duration_months": 3}, "prohibition_notice"),
         ({"assessment_date": "2026-01-10", "regime": "toy_cap424", "is_repeat_conviction": False, "has_safety_warning": False, "notice_date": None}, "cannot be null"),
         ({"assessment_date": "2026-01-10", "regime": "toy_cap424", "is_repeat_conviction": False, "has_safety_warning": False, "extra_field": 1}, "Unknown argument"),
+        ({"assessment_date": "2026-01-01", "regime": "toy_cap424", "is_repeat_conviction": False, "has_safety_warning": False, "plasticized_material_weight_mg": 0}, "plasticized_material_weight_mg"),
+        ({"assessment_date": "2026-01-01", "regime": "toy_cap424", "is_repeat_conviction": False, "has_safety_warning": False, "plasticized_material_weight_mg": -1}, "plasticized_material_weight_mg"),
+        ({"assessment_date": "2026-01-01", "regime": "toy_cap424", "is_repeat_conviction": False, "has_safety_warning": False, "plasticized_material_weight_mg": 1_000_000_001}, "plasticized_material_weight_mg"),
+        ({"assessment_date": "2026-01-01", "regime": "toy_cap424", "is_repeat_conviction": False, "has_safety_warning": False, "plasticized_material_weight_mg": 100, "class1_phthalate_weight_mg": -1}, "class1_phthalate_weight_mg"),
+        ({"assessment_date": "2026-01-01", "regime": "toy_cap424", "is_repeat_conviction": False, "has_safety_warning": False, "plasticized_material_weight_mg": 100, "class1_phthalate_weight_mg": 60, "class2_phthalate_weight_mg": 50, "can_be_mouthed": True}, "Combined class1_phthalate_weight_mg and class2_phthalate_weight_mg"),
+        ({"assessment_date": "2026-01-01", "regime": "toy_cap424", "is_repeat_conviction": False, "has_safety_warning": False, "continuing_offence_days": 36_501}, "continuing_offence_days"),
+        ({"assessment_date": "2026-01-10", "regime": "toy_cap424", "is_repeat_conviction": False, "has_safety_warning": False, "notice_type": "prohibition_notice", "notice_date": "2026-01-05", "prohibition_duration_months": 0}, "prohibition_duration_months"),
+        ({"assessment_date": "2026-01-10", "regime": "toy_cap424", "is_repeat_conviction": False, "has_safety_warning": False, "notice_type": "prohibition_notice", "notice_date": "2026-01-05", "prohibition_duration_months": 13}, "prohibition_duration_months"),
+        ({"assessment_date": "2026-01-10", "regime": "toy_cap424", "is_repeat_conviction": False, "has_safety_warning": False, "notice_type": "recall_notice", "notice_date": "2026-01-05", "appeal_filing_date": "2026-01-11"}, "cannot be after assessment_date"),
+        ({"assessment_date": "2026-01-10", "regime": "toy_cap424", "is_repeat_conviction": False, "has_safety_warning": False, "notice_type": "recall_notice", "notice_date": "2025-02-29"}, ("day is out of range", "range 1..28")),
+        ({"assessment_date": "2026-01-10", "regime": "toy_cap424", "is_repeat_conviction": False, "has_safety_warning": False, "notice_type": "bogus_notice", "notice_date": "2026-01-05"}, "notice_type"),
+        ({"assessment_date": "2026-01-10", "regime": "toy_cap424", "is_repeat_conviction": "yes", "has_safety_warning": False}, "is_repeat_conviction"),
+        ({"assessment_date": "2026-01-10", "regime": "toy_cap424", "is_repeat_conviction": False, "has_safety_warning": 1}, "has_safety_warning"),
+        ({"assessment_date": "2026-01-10", "regime": "toy_cap424", "is_repeat_conviction": False, "has_safety_warning": False, "plasticized_material_weight_mg": 1000, "class2_phthalate_weight_mg": 1, "can_be_mouthed": "true"}, "can_be_mouthed"),
     ],
 )
-def test_cap456_cap424_http_422_bad_inputs(bad_payload: dict[str, object], expected_substr: str) -> None:
+def test_cap456_cap424_http_422_bad_inputs(bad_payload: dict[str, object], expected_substr: str | tuple[str, ...]) -> None:
     RATE_LIMITER.configure(limit_rpm=200)
     TELEMETRY.reset()
     client = TestClient(app)
     try:
         resp = client.post(f"/v1/eval/{TOOL}", json=bad_payload)
         assert resp.status_code == 422, f"Expected 422 for {bad_payload!r}, got {resp.status_code}: {resp.text}"
-        assert expected_substr in resp.json()["detail"], (
-            f"Expected {expected_substr!r} in detail {resp.json()['detail']!r}"
-        )
+        detail = resp.json()["detail"]
+        if isinstance(expected_substr, tuple):
+            assert any(s in detail for s in expected_substr), (
+                f"Expected one of {expected_substr!r} in detail {detail!r}"
+            )
+        else:
+            assert expected_substr in detail, (
+                f"Expected {expected_substr!r} in detail {detail!r}"
+            )
     finally:
         RATE_LIMITER.configure(limit_rpm=None)
