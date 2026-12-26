@@ -150,14 +150,20 @@ def test_cap571_s103_exemption_matrix_and_penalty_sweeps() -> None:
 
 
 def test_cap32_sch17_threshold_sweeps() -> None:
-    # 50-offeree boundary (threshold - 1 / threshold / threshold + 1)
-    for total, ok in ((49, True), (50, True), (51, False)):
+    # 50-offeree boundary (0 excluded; threshold - 1 / threshold / threshold + 1)
+    for total, ok in ((0, False), (1, True), (49, True), (50, True), (51, False)):
         r = execute_tool(
             "hk_cap571_s103_offers_prospectus_eval",
-            _sch17_base(prior_12m_same_class_offerees=20, current_non_pi_offerees=total - 20),
+            _sch17_base(
+                prior_12m_same_class_offerees=0 if total <= 1 else 20,
+                current_non_pi_offerees=total if total <= 1 else total - 20,
+                min_denomination_cents=0,
+                current_offer_consideration_cents=0,
+            ),
         )
         assert ("max_50_offerees_s2" in r["matched_sch17_harbours"]) is ok
         assert r["prospectus_exempt"] is ok
+        assert "hk_pi_private_placement_eval" in r["scope_note"]
 
     # HK$500,000 minimum denomination boundary
     for denom, ok in ((49_999_999, False), (50_000_000, True), (50_000_001, True)):
@@ -222,6 +228,22 @@ def test_cap32_sch17_threshold_sweeps() -> None:
     assert r_pi_no_warn["matched_sch17_harbours"] == ["pi_only_s1"]
     assert r_pi_no_warn["offence_committed"] is False
 
+    # PI-only with warning and prior non-PI offerees <= 50 must still ONLY emit pi_only_s1
+    r_pi_with_warn = execute_tool(
+        "hk_cap571_s103_offers_prospectus_eval",
+        _sch17_base(
+            prior_12m_same_class_offerees=10,
+            current_non_pi_offerees=0,
+            all_offerees_are_pi=True,
+            min_denomination_cents=10000000,
+            prior_12m_same_class_consideration_cents=600000000,
+            current_offer_consideration_cents=100000000,
+            has_eighteenth_sch_part3_warning=True,
+        ),
+    )
+    assert r_pi_with_warn["matched_sch17_harbours"] == ["pi_only_s1"]
+    assert r_pi_with_warn["offence_committed"] is False
+
 
 def test_cap571_s103_rest_422_validation() -> None:
     RATE_LIMITER.configure(limit_rpm=200)
@@ -278,6 +300,38 @@ def test_cap571_s103_rest_422_validation() -> None:
             (_penalty_base(continuing_offence_days=True), "continuing_offence_days"),
             # Non-boolean passed to bool field
             (_auth_base(intended_public_in_hk="true"), "intended_public_in_hk"),
+            # Missing required fields in sch17_safe_harbour_check
+            (
+                {k: v for k, v in _sch17_base().items() if k != "has_eighteenth_sch_part3_warning"},
+                "Missing required fields",
+            ),
+            (
+                {k: v for k, v in _sch17_base().items() if k != "offer_date"},
+                "Missing required fields",
+            ),
+            (
+                {k: v for k, v in _sch17_base().items() if k != "prior_12m_same_class_consideration_cents"},
+                "Missing required fields",
+            ),
+            # JSON null passed to required fields
+            (_penalty_base(assessment_date=None), "assessment_date"),
+            (_penalty_base(continuing_offence_days=None), "continuing_offence_days"),
+            (_auth_base(intended_public_in_hk=None), "intended_public_in_hk"),
+            (_sch17_base(offer_date=None), "offer_date"),
+            # Floats (1.0 / 1.5) passed to integer fields
+            (_penalty_base(continuing_offence_days=1.0), "continuing_offence_days"),
+            (_penalty_base(continuing_offence_days=1.5), "continuing_offence_days"),
+            (_sch17_base(current_non_pi_offerees=1.0), "current_non_pi_offerees"),
+            (_sch17_base(min_denomination_cents=50000000.5), "min_denomination_cents"),
+            # Invalid calendar date (Python 3.12 + 3.14 compatible)
+            (_penalty_base(assessment_date="2026-02-30"), "day 30 must be in range 1..28"),
+            (_sch17_base(offer_date="2026-02-30"), "day 30 must be in range 1..28"),
+            # Negative and bool inputs on sch17 numeric fields
+            (_sch17_base(prior_12m_same_class_offerees=-1), "prior_12m_same_class_offerees"),
+            (_sch17_base(current_non_pi_offerees=True), "current_non_pi_offerees"),
+            (_sch17_base(min_denomination_cents=-1), "min_denomination_cents"),
+            (_sch17_base(prior_12m_same_class_consideration_cents=False), "prior_12m_same_class_consideration_cents"),
+            (_sch17_base(current_offer_consideration_cents=-5), "current_offer_consideration_cents"),
         ]
         for payload, substr in bad_cases:
             resp = client.post("/v1/eval/hk_cap571_s103_offers_prospectus_eval", json=payload)
