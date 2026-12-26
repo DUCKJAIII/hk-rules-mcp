@@ -171,7 +171,7 @@ def test_cyber_reporting_sla_cliffs(
         TOOL,
         {
             "gate_mode": "cyber_incident_reporting",
-            "assessment_date": "2026-12-25",
+            "assessment_date": "2027-01-21",
             "incident_kind": "cybersecurity_incident",
             "incident_identified_date": "2026-12-21",
             "initial_notice_submitted": True,
@@ -317,6 +317,108 @@ def test_http_422_rejections_and_date_validation() -> None:
                 "wings_written_report_submitted": True,
                 "wings_written_report_hours": 8,
                 "final_report_submitted": False,
+            },
+        )
+        # Omitted SLA timing when *_submitted=True (no optimistic default to 0)
+        _post_422(
+            client,
+            {
+                "gate_mode": "cyber_incident_reporting",
+                "assessment_date": "2027-01-21",
+                "incident_kind": "cybersecurity_incident",
+                "incident_identified_date": "2026-12-21",
+                "initial_notice_submitted": True,
+                "wings_written_report_submitted": True,
+                "wings_written_report_hours": 12,
+                "final_report_submitted": True,
+                "final_report_days": 5,
+            },
+        )
+        _post_422(
+            client,
+            {
+                "gate_mode": "cyber_incident_reporting",
+                "assessment_date": "2027-01-21",
+                "incident_kind": "cybersecurity_incident",
+                "incident_identified_date": "2026-12-21",
+                "initial_notice_submitted": True,
+                "initial_notice_hours": 4,
+                "wings_written_report_submitted": True,
+                "final_report_submitted": True,
+                "final_report_days": 5,
+            },
+        )
+        _post_422(
+            client,
+            {
+                "gate_mode": "cyber_incident_reporting",
+                "assessment_date": "2027-01-21",
+                "incident_kind": "cybersecurity_incident",
+                "incident_identified_date": "2026-12-21",
+                "initial_notice_submitted": True,
+                "initial_notice_hours": 4,
+                "wings_written_report_submitted": True,
+                "wings_written_report_hours": 12,
+                "final_report_submitted": True,
+            },
+        )
+        # Chronological: final_report_days * 24 < wings_written_report_hours
+        _post_422(
+            client,
+            {
+                "gate_mode": "cyber_incident_reporting",
+                "assessment_date": "2027-01-21",
+                "incident_kind": "cybersecurity_incident",
+                "incident_identified_date": "2026-12-21",
+                "initial_notice_submitted": True,
+                "initial_notice_hours": 10,
+                "wings_written_report_submitted": True,
+                "wings_written_report_hours": 48,
+                "final_report_submitted": True,
+                "final_report_days": 1,
+            },
+        )
+        # Chronological: initial/written hours and final days exceed calendar span
+        _post_422(
+            client,
+            {
+                "gate_mode": "cyber_incident_reporting",
+                "assessment_date": "2026-12-21",
+                "incident_kind": "cybersecurity_incident",
+                "incident_identified_date": "2026-12-21",
+                "initial_notice_submitted": True,
+                "initial_notice_hours": 25,
+                "wings_written_report_submitted": False,
+                "final_report_submitted": False,
+            },
+        )
+        _post_422(
+            client,
+            {
+                "gate_mode": "cyber_incident_reporting",
+                "assessment_date": "2026-12-21",
+                "incident_kind": "cybersecurity_incident",
+                "incident_identified_date": "2026-12-21",
+                "initial_notice_submitted": True,
+                "initial_notice_hours": 2,
+                "wings_written_report_submitted": True,
+                "wings_written_report_hours": 25,
+                "final_report_submitted": False,
+            },
+        )
+        _post_422(
+            client,
+            {
+                "gate_mode": "cyber_incident_reporting",
+                "assessment_date": "2026-12-22",
+                "incident_kind": "cybersecurity_incident",
+                "incident_identified_date": "2026-12-21",
+                "initial_notice_submitted": True,
+                "initial_notice_hours": 2,
+                "wings_written_report_submitted": True,
+                "wings_written_report_hours": 12,
+                "final_report_submitted": True,
+                "final_report_days": 3,
             },
         )
         # Cross-field: exam passed but pathway none

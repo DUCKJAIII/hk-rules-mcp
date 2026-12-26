@@ -248,8 +248,7 @@ _PROPERTIES: dict[str, Any] = {
         "type": "integer",
         "minimum": 0,
         "maximum": MAX_HOURS,
-        "default": 0,
-        "description": "Integer hours from identification to initial SFC notice (0 if unsubmitted).",
+        "description": "Integer hours from identification to initial SFC notice (required when initial_notice_submitted is true; omit or 0 when false).",
     },
     "wings_written_report_submitted": {
         "type": "boolean",
@@ -259,8 +258,7 @@ _PROPERTIES: dict[str, Any] = {
         "type": "integer",
         "minimum": 0,
         "maximum": MAX_HOURS,
-        "default": 0,
-        "description": "Integer hours from identification to WINGS written report (0 if unsubmitted).",
+        "description": "Integer hours from identification to WINGS written report (required when wings_written_report_submitted is true; omit or 0 when false).",
     },
     "final_report_submitted": {
         "type": "boolean",
@@ -270,8 +268,7 @@ _PROPERTIES: dict[str, Any] = {
         "type": "integer",
         "minimum": 0,
         "maximum": MAX_DAYS,
-        "default": 0,
-        "description": "Integer days from identification to final report (0 if unsubmitted).",
+        "description": "Integer days from identification to final report (required when final_report_submitted is true; omit or 0 when false).",
     },
     "bcp_activated": {
         "type": "boolean",
@@ -603,11 +600,20 @@ def _eval_cyber_reporting(arguments: dict[str, Any], assessment_date: dt.date, f
         raise ValueError("incident_identified_date cannot be after assessment_date")
 
     init_sub = _req_required_bool(arguments, "initial_notice_submitted")
-    init_hours = req_int(arguments, "initial_notice_hours", default=0, min_val=0, max_val=MAX_HOURS)
+    if init_sub:
+        init_hours = _req_required_int(arguments, "initial_notice_hours", max_val=MAX_HOURS)
+    else:
+        init_hours = req_int(arguments, "initial_notice_hours", default=0, min_val=0, max_val=MAX_HOURS)
     written_sub = _req_required_bool(arguments, "wings_written_report_submitted")
-    written_hours = req_int(arguments, "wings_written_report_hours", default=0, min_val=0, max_val=MAX_HOURS)
+    if written_sub:
+        written_hours = _req_required_int(arguments, "wings_written_report_hours", max_val=MAX_HOURS)
+    else:
+        written_hours = req_int(arguments, "wings_written_report_hours", default=0, min_val=0, max_val=MAX_HOURS)
     final_sub = _req_required_bool(arguments, "final_report_submitted")
-    final_days = req_int(arguments, "final_report_days", default=0, min_val=0, max_val=MAX_DAYS)
+    if final_sub:
+        final_days = _req_required_int(arguments, "final_report_days", max_val=MAX_DAYS)
+    else:
+        final_days = req_int(arguments, "final_report_days", default=0, min_val=0, max_val=MAX_DAYS)
     _bcp_activated = req_bool(arguments, "bcp_activated", default=False)
     _no_disruption = req_bool(arguments, "no_service_disruption", default=False)
     clients_notified = req_bool(arguments, "affected_clients_notified_asap", default=False)
@@ -621,6 +627,17 @@ def _eval_cyber_reporting(arguments: dict[str, Any], assessment_date: dt.date, f
         raise ValueError("final_report_days must be 0 when final_report_submitted is false")
     if init_sub and written_sub and written_hours < init_hours:
         raise ValueError("wings_written_report_hours cannot be less than initial_notice_hours")
+    if final_sub and written_sub and final_days * 24 < written_hours:
+        raise ValueError("final_report_days * 24 cannot be less than wings_written_report_hours")
+
+    span_days = (assessment_date - ident_date).days
+    max_span_hours = (span_days + 1) * 24
+    if init_sub and init_hours > max_span_hours:
+        raise ValueError("initial_notice_hours exceeds calendar span from incident_identified_date to assessment_date")
+    if written_sub and written_hours > max_span_hours:
+        raise ValueError("wings_written_report_hours exceeds calendar span from incident_identified_date to assessment_date")
+    if final_sub and final_days > span_days + 1:
+        raise ValueError("final_report_days exceeds calendar span from incident_identified_date to assessment_date")
 
     breach_date = dt.date.fromisoformat(facts["data_breach_circular_date"])
     cyber_date = dt.date.fromisoformat(facts["cyber_withdrawal_circular_date"])
