@@ -68,7 +68,7 @@ def _to_cli_args(args: dict[str, Any]) -> list[str]:
         _d(args.get("notice_closing_date")),
         _d(args.get("awareness_date")),
         _d(args.get("claim_lodged_date")),
-        str(args.get("icf_nav_cents", 0)),
+        "none" if args.get("icf_nav_cents") is None else str(args["icf_nav_cents"]),
         _b(args.get("exemption_notice_active", True)),
         str(args.get("securities_consideration_cents", 0)),
         str(args.get("standard_futures_contracts", 0)),
@@ -110,9 +110,9 @@ def test_cap571t_boundary_and_fuzz_parity(lean_bin: Path) -> None:
             "securities_loss_cents": MAX_AMOUNT_CENTS,
             "futures_loss_cents": MAX_AMOUNT_CENTS,
             "notice_published": True,
-            "notice_date": "2099-11-30",
-            "notice_closing_date": "2100-02-28",
-            "claim_lodged_date": "2100-02-28",
+            "notice_date": "2100-12-31",
+            "notice_closing_date": "2100-12-31",
+            "claim_lodged_date": "2100-12-31",
             "icf_nav_cents": MAX_AMOUNT_CENTS,
             "exemption_notice_active": False,
             "securities_consideration_cents": MAX_AMOUNT_CENTS,
@@ -125,7 +125,8 @@ def test_cap571t_boundary_and_fuzz_parity(lean_bin: Path) -> None:
     rng = random.Random(571_2026)
     dates = ["2005-12-18", "2005-12-19", "2019-12-31", "2020-01-01", "2026-06-15"]
     losses = [0, 1, 14_999_999, 15_000_000, 15_000_001, 49_999_999, 50_000_000, 50_000_001]
-    navs = [
+    navs: list[int | None] = [
+        None,
         0,
         99_999_999_999,
         100_000_000_000,
@@ -140,8 +141,9 @@ def test_cap571t_boundary_and_fuzz_parity(lean_bin: Path) -> None:
 
     for _ in range(40):
         pub = rng.choice([True, False])
+        def_date = rng.choice(dates)
         case: dict[str, Any] = {
-            "default_date": rng.choice(dates),
+            "default_date": def_date,
             "product_channel": rng.choice(PRODUCT_CHANNELS),
             "claimant_status": rng.choice(CLAIMANT_STATUSES),
             "securities_loss_cents": rng.choice(losses),
@@ -154,16 +156,19 @@ def test_cap571t_boundary_and_fuzz_parity(lean_bin: Path) -> None:
             "mini_futures_contracts": rng.randint(0, 20),
             "stock_futures_contracts": rng.randint(0, 20),
         }
+        floor_date = def_date
         if pub:
             nd = rng.choice(["2023-11-30", "2024-01-31", "2025-11-30"])
             case["notice_date"] = nd
+            floor_date = max(floor_date, nd)
             if rng.choice([True, False]):
                 valid_closes = [c for c in ("2024-02-28", "2024-02-29", "2026-02-28", "2026-03-01") if c >= nd]
                 case["notice_closing_date"] = rng.choice(valid_closes)
         elif rng.choice([True, False]):
             case["awareness_date"] = rng.choice(["2023-08-31", "2024-08-31"])
         if rng.choice([True, False]):
-            case["claim_lodged_date"] = rng.choice(["2024-02-28", "2024-02-29", "2025-03-01", "2026-02-28"])
+            valid_lodged = [l for l in ("2024-02-28", "2024-02-29", "2025-03-01", "2026-02-28", "2026-07-01") if l >= floor_date]
+            case["claim_lodged_date"] = rng.choice(valid_lodged)
         cases.append(case)
 
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -176,4 +181,14 @@ def test_cap571t_lean_rejects_whitespace_and_bad_dates(lean_bin: Path) -> None:
         args = _to_cli_args({"default_date": bad, "product_channel": "hk_sehk_securities"})
         code, resp = _run_lean(lean_bin, args)
         assert code == 1, (bad, resp)
+        assert resp["ok"] is False
+
+    bad_cross = [
+        {"default_date": "2026-06-01", "product_channel": "hk_sehk_securities", "notice_published": False, "notice_date": "2026-06-01"},
+        {"default_date": "2026-06-01", "product_channel": "hk_sehk_securities", "claim_lodged_date": "2026-05-31"},
+        {"default_date": "2026-06-01", "product_channel": "hk_sehk_securities", "notice_published": True, "notice_date": "2026-06-10", "claim_lodged_date": "2026-06-09"},
+    ]
+    for bad_case in bad_cross:
+        code, resp = _run_lean(lean_bin, _to_cli_args(bad_case))
+        assert code == 1, (bad_case, resp)
         assert resp["ok"] is False

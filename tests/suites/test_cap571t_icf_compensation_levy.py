@@ -174,9 +174,27 @@ def test_levy_nav_trigger_strict_cliffs(default_date: str, susp: int, rein: int)
     ]
     for nav, want in cases:
         res = execute_tool(TOOL, _base(default_date=default_date, icf_nav_cents=nav))
+        assert res["levy_nav_checked"] is True
         assert res["levy_suspension_threshold_cents"] == susp
         assert res["levy_reinstatement_threshold_cents"] == rein
+        assert res["s25_exemption_min_lead_months"] == 1
+        assert res["s26_termination_min_lead_months"] == 2
         assert res["levy_trigger_action"] == want
+
+
+def test_omitted_nav_skips_levy_trigger() -> None:
+    payload = _base(securities_loss_cents=10_000_000)
+    payload.pop("icf_nav_cents", None)
+    res = execute_tool(TOOL, payload)
+    assert res["levy_nav_checked"] is False
+    assert res["levy_trigger_action"] == "not_evaluated"
+    assert res["s25_exemption_min_lead_months"] == 1
+    assert res["s26_termination_min_lead_months"] == 2
+
+    payload["icf_nav_cents"] = None
+    res_null = execute_tool(TOOL, payload)
+    assert res_null["levy_nav_checked"] is False
+    assert res_null["levy_trigger_action"] == "not_evaluated"
 
 
 def test_levy_2005_exemption_cutoff_and_rounding_cliffs() -> None:
@@ -222,11 +240,16 @@ def test_levy_2005_exemption_cutoff_and_rounding_cliffs() -> None:
 
 
 def test_claim_window_boundaries_and_monotonicity() -> None:
-    # Notice 2025-01-31 -> +3m clamps to 2025-04-30
-    for closing, want_ok in [("2025-04-29", False), ("2025-04-30", True), ("2025-05-01", True)]:
+    # Notice 2025-01-31 -> +3m clamps to 2025-04-30; short closing date is flagged non-compliant and floored to 2025-04-30.
+    for closing, want_ok, want_eff in [
+        ("2025-04-29", False, "2025-04-30"),
+        ("2025-04-30", True, "2025-04-30"),
+        ("2025-05-01", True, "2025-05-01"),
+    ]:
         res = execute_tool(
             TOOL,
             _base(
+                default_date="2025-01-15",
                 notice_published=True,
                 notice_date="2025-01-31",
                 notice_closing_date=closing,
@@ -234,30 +257,57 @@ def test_claim_window_boundaries_and_monotonicity() -> None:
             ),
         )
         assert res["statutory_min_deadline_date"] == "2025-04-30"
+        assert res["effective_deadline_date"] == want_eff
         assert res["notice_period_compliant"] is want_ok
-        assert res["claim_lodged_on_time"] is want_ok
-        assert res["claim_barred_absent_sfc_discretion"] is (not want_ok)
+        assert res["claim_lodged_on_time"] is True
+        assert res["claim_barred_absent_sfc_discretion"] is False
 
-    # No notice: awareness 2023-08-31 -> +6m clamps to leap-day 2024-02-29
+    # Lodging 1 day past the statutory 3m minimum on a short notice IS barred.
+    res_late = execute_tool(
+        TOOL,
+        _base(
+            default_date="2025-01-15",
+            notice_published=True,
+            notice_date="2025-01-31",
+            notice_closing_date="2025-04-29",
+            claim_lodged_date="2025-05-01",
+        ),
+    )
+    assert res_late["notice_period_compliant"] is False
+    assert res_late["effective_deadline_date"] == "2025-04-30"
+    assert res_late["claim_lodged_on_time"] is False
+    assert res_late["claim_barred_absent_sfc_discretion"] is True
+
+    # No notice: awareness 2023-08-31 -> +6m clamps to leap-day 2024-02-29; notice_period_compliant is None.
     for lodged, want_ok in [("2024-02-28", True), ("2024-02-29", True), ("2024-03-01", False)]:
         res = execute_tool(
             TOOL,
             _base(
+                default_date="2023-08-15",
                 notice_published=False,
                 awareness_date="2023-08-31",
                 claim_lodged_date=lodged,
             ),
         )
+        assert res["notice_period_compliant"] is None
         assert res["effective_deadline_date"] == "2024-02-29"
         assert res["claim_lodged_on_time"] is want_ok
         assert res["claim_barred_absent_sfc_discretion"] is (not want_ok)
 
-    # Monotonicity in securities loss
-    prev = -1
+    # Monotonicity in securities loss and futures loss
+    prev_sec = -1
     for loss in (0, 100, 15_000_000, 50_000_000, 80_000_000):
         cur = execute_tool(TOOL, _base(securities_loss_cents=loss))["total_payable_cents"]
-        assert cur >= prev
-        prev = cur
+        assert cur >= prev_sec
+        prev_sec = cur
+
+    prev_fut = -1
+    for loss in (0, 100, 15_000_000, 50_000_000, 80_000_000):
+        cur = execute_tool(TOOL, _base(product_channel="hk_hkfe_futures", futures_loss_cents=loss))[
+            "total_payable_cents"
+        ]
+        assert cur >= prev_fut
+        prev_fut = cur
 
 
 def test_http_422_bad_inputs() -> None:
@@ -272,10 +322,23 @@ def test_http_422_bad_inputs() -> None:
         _base(securities_loss_cents=-1),
         _base(securities_loss_cents=MAX_AMOUNT_CENTS + 1),
         _base(securities_loss_cents=True),
+        _base(icf_nav_cents=-1),
+        _base(icf_nav_cents=MAX_AMOUNT_CENTS + 1),
+        _base(icf_nav_cents=True),
         _base(standard_futures_contracts=MAX_CONTRACTS + 1),
         _base(notice_published=True),
+        _base(notice_published=False, notice_date="2026-06-01"),
         _base(notice_published=False, notice_closing_date="2026-09-01"),
+        _base(notice_published=True, notice_date=" 2026-06-01"),
+        _base(notice_published=True, notice_date="2026-6-1"),
+        _base(notice_published=True, notice_date="2025-02-29"),
         _base(notice_published=True, notice_date="2026-06-01", notice_closing_date="2026-05-31"),
+        _base(notice_published=False, awareness_date=" 2026-06-01"),
+        _base(notice_published=False, awareness_date="2101-01-01"),
+        _base(notice_published=False, claim_lodged_date=" 2026-06-01"),
+        _base(notice_published=False, claim_lodged_date="2025-02-29"),
+        _base(default_date="2026-06-01", claim_lodged_date="2026-05-31"),
+        _base(default_date="2026-06-01", notice_published=True, notice_date="2026-06-10", claim_lodged_date="2026-06-09"),
         _base(notice_published=True, notice_date="2026-06-01", unexpected_field=1),
     ]
     RATE_LIMITER.configure(limit_rpm=None)
