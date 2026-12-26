@@ -1,0 +1,228 @@
+"""Differential Python <-> Lean 4.36.0 parity tests for Cap. 571I & Cap. 571H client assets."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from hk_rules_mcp.mcp_server import execute_tool
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+VECTOR_FILE = REPO_ROOT / "vectors" / "suites" / "cap571i_cap571h_client_money_securities.json"
+TOOL_NAME = "hk_cap571i_cap571h_client_assets_eval"
+
+SHARED_KEYS = (
+    "ok",
+    "rule_id",
+    "evaluation_mode",
+    "section_ref",
+    "all_gates_passed",
+    "deficiencies",
+    "penalty_section",
+    "penalty_indictable_fine_hkd",
+    "penalty_indictable_imprisonment_months",
+    "penalty_summary_fine_hkd",
+    "penalty_summary_imprisonment_months",
+)
+
+MODE_KEYS: dict[str, tuple[str, ...]] = {
+    "cap571i_client_money": (
+        "deadline_business_days",
+        "segregation_exempt",
+        "sfc_notice_deadline_business_days",
+    ),
+    "cap571h_safe_custody": (
+        "deposited_in_safe_custody",
+        "promptness_review_required",
+        "sfc_notice_deadline_business_days",
+    ),
+    "standing_authority": (
+        "duration_calendar_days",
+        "max_months_cap_applicable",
+        "max_months_cap",
+        "exceeds_12_month_cap",
+    ),
+    "cap571h_repledging_limit": (
+        "repledging_regime",
+        "limit_applies",
+        "repledging_cap_pct",
+        "max_repledged_value_cents",
+        "repledging_cap_exceeded",
+        "excess_repledged_value_cents",
+        "within_next_bd_cure_window",
+        "uncured_s8a_breach",
+        "sfc_notice_deadline_business_days",
+        "reporting_breach_max_fine_hkd",
+    ),
+}
+
+
+def _find_lean_bin() -> Path | None:
+    candidates = [
+        REPO_ROOT / ".lake" / "build" / "bin" / "hk-rules.exe",
+        REPO_ROOT / ".lake" / "build" / "bin" / "hk-rules",
+    ]
+    for path in candidates:
+        if path.exists():
+            return path
+    return None
+
+
+def _lean_bin_or_skip() -> Path:
+    bin_path = _find_lean_bin()
+    if bin_path is None:
+        if os.environ.get("HK_RULES_REQUIRE_LEAN") == "1":
+            pytest.fail("HK_RULES_REQUIRE_LEAN=1 but hk-rules binary not found in .lake/build/bin")
+        pytest.skip("Lean binary not built")
+    return bin_path
+
+
+def _bool_str(val: bool) -> str:
+    return "true" if val else "false"
+
+
+def _to_cli_args(inp: dict[str, object]) -> list[str]:
+    mode = str(inp["evaluation_mode"])
+    fraud = _bool_str(bool(inp["intent_to_defraud"]))
+    if mode == "cap571i_client_money":
+        ev_type = str(inp["money_event_type"])
+        due2 = (
+            _bool_str(bool(inp["settlement_or_margin_due_within_2bd"]))
+            if ev_type == "receipt_segregation"
+            else "-"
+        )
+        return [
+            "cap571i-cap571h",
+            mode,
+            ev_type,
+            str(inp["event_date"]),
+            str(inp["action_date"]),
+            str(inp["business_days_elapsed"]),
+            due2,
+            fraud,
+        ]
+    if mode == "cap571h_safe_custody":
+        return [
+            "cap571i-cap571h",
+            mode,
+            str(inp["event_date"]),
+            str(inp["action_date"]),
+            _bool_str(bool(inp["deposited_in_safe_custody"])),
+            str(inp["business_days_elapsed"]),
+            fraud,
+        ]
+    if mode == "standing_authority":
+        is_ren = bool(inp["is_deemed_renewal"])
+        return [
+            "cap571i-cap571h",
+            mode,
+            str(inp["authority_regime"]),
+            _bool_str(bool(inp["is_professional_investor"])),
+            str(inp["authority_start_date"]),
+            str(inp["authority_expiry_date"]),
+            _bool_str(is_ren),
+            str(inp["reminder_notice_days_before_expiry"]) if is_ren else "-",
+            _bool_str(bool(inp["client_objected_before_expiry"])) if is_ren else "-",
+            str(inp["confirmation_sent_days_after_expiry"]) if is_ren else "-",
+            fraud,
+        ]
+    return [
+        "cap571i-cap571h",
+        mode,
+        str(inp["assessment_date"]),
+        _bool_str(bool(inp["intermediary_licensed_before_2006_10_01"])),
+        str(inp["aggregate_repledged_value_cents"]),
+        str(inp["aggregate_margin_loans_cents"]),
+        str(inp["cure_business_days_elapsed"]),
+        fraud,
+    ]
+
+
+def test_cap571i_cap571h_lean_vector_parity() -> None:
+    lean_bin = _lean_bin_or_skip()
+    suite = json.loads(VECTOR_FILE.read_text(encoding="utf-8"))
+    for vec in suite["vectors"]:
+        inp = vec["input"]
+        py_res = execute_tool(TOOL_NAME, inp)
+        proc = subprocess.run(
+            [str(lean_bin), *_to_cli_args(inp)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 0, f"{vec['id']}: rc={proc.returncode} out={proc.stdout!r} err={proc.stderr!r}"
+        lean_res = json.loads(proc.stdout)
+        mode = str(inp["evaluation_mode"])
+        for key in (*SHARED_KEYS, *MODE_KEYS[mode]):
+            assert lean_res[key] == py_res[key], f"{vec['id']}: {key} lean={lean_res[key]!r} != py={py_res[key]!r}"
+
+
+def test_cap571i_cap571h_lean_strict_cli_rejects_bad_inputs() -> None:
+    lean_bin = _lean_bin_or_skip()
+    bad_args: list[list[str]] = [
+        # Leading zero in Nat
+        [
+            "cap571i-cap571h",
+            "cap571h_safe_custody",
+            "2026-06-01",
+            "2026-06-02",
+            "true",
+            "01",
+            "false",
+        ],
+        # Whitespace around ISO date
+        [
+            "cap571i-cap571h",
+            "cap571h_safe_custody",
+            " 2026-06-01 ",
+            "2026-06-02",
+            "true",
+            "1",
+            "false",
+        ],
+        # Cross-mode renewal value when is_deemed_renewal=false
+        [
+            "cap571i-cap571h",
+            "standing_authority",
+            "cap571i_client_money",
+            "false",
+            "2026-01-01",
+            "2027-01-01",
+            "false",
+            "14",
+            "-",
+            "-",
+            "false",
+        ],
+        # Chronological inversion: action_date < event_date
+        [
+            "cap571i-cap571h",
+            "cap571i_client_money",
+            "receipt_segregation",
+            "2026-06-05",
+            "2026-06-04",
+            "0",
+            "false",
+            "false",
+        ],
+        # Leading zero in repledged cents
+        [
+            "cap571i-cap571h",
+            "cap571h_repledging_limit",
+            "2026-06-01",
+            "false",
+            "0100",
+            "1000",
+            "0",
+            "false",
+        ],
+    ]
+    for args in bad_args:
+        proc = subprocess.run([str(lean_bin), *args], capture_output=True, text=True, check=False)
+        assert proc.returncode != 0, f"Expected failure for {args}, got {proc.stdout!r}"
+        payload = json.loads(proc.stdout)
+        assert payload["ok"] is False
