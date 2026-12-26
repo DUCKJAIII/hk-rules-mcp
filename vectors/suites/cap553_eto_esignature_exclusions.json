@@ -236,6 +236,52 @@
         "satisfied": false,
         "reason_code": "excluded_schedule2"
       }
+    },
+    {
+      "id": "cap553_13_pre2004_gov_uses_pre2004_regime_not_s6_1a",
+      "source_type": "clean_room_synthetic",
+      "summary": "Before Ord. 14 of 2004 (2004-06-30), government-facing s. 6 signatures use the pre-2004 regime, never s. 6(1A).",
+      "tool": "hk_cap553_eto_esignature_eval",
+      "input": {
+        "execution_date": "2004-06-29",
+        "instrument_type": "general_commercial",
+        "requirement_kind": "signature_s6",
+        "party_is_government_entity": true,
+        "signature_kind": "digital_signature_recognized_cert",
+        "cert_valid_at_signing": true,
+        "used_within_cert_terms": true
+      },
+      "expect": {
+        "eto_in_force": true,
+        "two_tier_s6_in_force": false,
+        "requires_recognized_digital_sig": true,
+        "satisfied": true,
+        "reason_code": "ok_s6_pre2004_digital_sig",
+        "signature_regime": "s6_pre2004_recognized_digital_sig"
+      }
+    },
+    {
+      "id": "cap553_14_post2004_gov_uses_s6_1a_regime",
+      "source_type": "clean_room_synthetic",
+      "summary": "On 2004-06-30 (Ord. 14 of 2004 commencement), government-facing s. 6 signatures enter the s. 6(1A) regime.",
+      "tool": "hk_cap553_eto_esignature_eval",
+      "input": {
+        "execution_date": "2004-06-30",
+        "instrument_type": "general_commercial",
+        "requirement_kind": "signature_s6",
+        "party_is_government_entity": true,
+        "signature_kind": "digital_signature_recognized_cert",
+        "cert_valid_at_signing": true,
+        "used_within_cert_terms": true
+      },
+      "expect": {
+        "eto_in_force": true,
+        "two_tier_s6_in_force": true,
+        "requires_recognized_digital_sig": true,
+        "satisfied": true,
+        "reason_code": "ok_s6_1a_digital_sig",
+        "signature_regime": "s6_1a_government_recognized_digital_sig"
+      }
     }
   ]
 }

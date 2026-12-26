@@ -80,6 +80,15 @@ SIGNATURE_KINDS = (
     "digital_signature_recognized_cert",
 )
 
+REQUIREMENT_TO_SECTION: dict[str, str] = {
+    "writing_s5": "5",
+    "service_s5a": "5A",
+    "signature_s6": "6",
+    "original_form_s7": "7",
+    "retention_s8": "8",
+    "contract_formation_s17": "17",
+}
+
 LEAN_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Commercial.ElectronicTransactions.eto_cutoff_dates_ordered",
     "HKRules.Rules.Commercial.ElectronicTransactions.schedule1_zero_iff_non_excluded_or_carveout",
@@ -88,6 +97,7 @@ LEAN_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Commercial.ElectronicTransactions.gov_transaction_requires_recognized_cert",
     "HKRules.Rules.Commercial.ElectronicTransactions.plain_esignature_fails_for_government",
     "HKRules.Rules.Commercial.ElectronicTransactions.pre2004_s6_requires_recognized_cert",
+    "HKRules.Rules.Commercial.ElectronicTransactions.pre2004_never_applies_s6_1a_regime",
     "HKRules.Rules.Commercial.ElectronicTransactions.s6_gov_satisfied_implies_private_satisfied",
     "HKRules.Rules.Commercial.ElectronicTransactions.schedule2_excludes_ss5_to_8_but_not_s17",
     "HKRules.Rules.Commercial.ElectronicTransactions.before_eto_commencement_never_satisfied",
@@ -160,19 +170,19 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "identifies_and_approves": {
                     "type": "boolean",
-                    "description": "s. 6(1)(a): identifies signer and indicates approval (default true).",
+                    "description": "s. 6(1)(c): identifies signer and indicates authentication or approval (default true).",
                 },
                 "method_reliable_appropriate": {
                     "type": "boolean",
-                    "description": "s. 6(1)(b): reliable and appropriate for the purpose (default true).",
+                    "description": "s. 6(1)(d): reliable and appropriate for the purpose (default true).",
                 },
                 "recipient_consents": {
                     "type": "boolean",
-                    "description": "s. 6(1)(c): recipient consents to the method (default true).",
+                    "description": "s. 6(1)(e): recipient consents to the method (default true).",
                 },
                 "cert_valid_at_signing": {
                     "type": "boolean",
-                    "description": "s. 6(1A)(b): generated within validity of a recognized certificate (default false).",
+                    "description": "s. 6(1A)(b): generated within validity period of a recognized certificate (default false).",
                 },
                 "used_within_cert_terms": {
                     "type": "boolean",
@@ -180,7 +190,7 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "accessible_for_reference": {
                     "type": "boolean",
-                    "description": "ss. 5, 5A, 7, 8: accessible for subsequent reference (default true).",
+                    "description": "ss. 5, 5A, 7, 8(1)(a): accessible so as to be usable for subsequent reference (default true).",
                 },
                 "integrity_assured": {
                     "type": "boolean",
@@ -188,11 +198,11 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "format_accurate": {
                     "type": "boolean",
-                    "description": "s. 8(b): retained in original format or accurate representation (default true).",
+                    "description": "s. 8(1)(b): retained in original format or accurate representation (default true).",
                 },
                 "origin_dest_time_retained": {
                     "type": "boolean",
-                    "description": "s. 8(c): origin, destination, date and time metadata retained (default true).",
+                    "description": "s. 8(1)(c): origin, destination, date and time metadata retained (default true).",
                 },
                 "express_rule_permits_override": {
                     "type": "boolean",
@@ -211,7 +221,11 @@ TOOLS: list[dict[str, Any]] = [
 
 
 def _check_date_bounds(raw: str, field: str) -> dt.date:
+    if not isinstance(raw, str):
+        raise ValueError(f"{field} must be a YYYY-MM-DD string.")
     parsed = req_iso_date(raw, field)
+    if raw != parsed.isoformat():
+        raise ValueError(f"{field} must be strict canonical YYYY-MM-DD with no surrounding whitespace.")
     if not (MIN_DATE <= raw <= MAX_DATE):
         raise ValueError(f"{field} must be between {MIN_DATE} and {MAX_DATE}.")
     return parsed
@@ -237,10 +251,23 @@ def eval_cap553_eto_esignature(
     in_schedule2_court_proceeding: bool = False,
 ) -> dict[str, Any]:
     """Evaluate Cap. 553 ss. 5, 5A, 6, 7, 8, 17 and Schedule 1/2 exclusions."""
-    # Load pinned fact JSON to guarantee integrity check on every call.
+    # Load and wire every parameter from the pinned fact JSON.
     facts = load_fact_json(FACT_FILE)
-    if len(facts["schedule1_items"]) != 13:
-        raise ValueError("Pinned Cap. 553 facts must contain exactly 13 Schedule 1 items.")
+    expected_item_count = int(facts["schedule1_item_count"])
+    raw_items = facts["schedule1_items"]
+    if len(raw_items) != expected_item_count:
+        raise ValueError("Pinned Cap. 553 facts schedule1_item_count mismatch.")
+    fact_sch1_map: dict[str, int] = {str(entry["slug"]): int(entry["item"]) for entry in raw_items}
+    fact_carveouts = {str(slug) for slug in facts["schedule1_carveouts"]}
+    if fact_carveouts & set(fact_sch1_map.keys()):
+        raise ValueError("Pinned Cap. 553 facts carveouts collide with excluded Schedule 1 items.")
+    eto_commencement = req_iso_date(facts["commencement_ss3_5_6_7_8_sch1"], "commencement_ss3_5_6_7_8_sch1")
+    amendment_2004_cutoff = req_iso_date(facts["amendment_2004_s6_two_tier_date"], "amendment_2004_s6_two_tier_date")
+    amendment_2024_s5a_cutoff = req_iso_date(
+        facts["amendment_2024_s5a_service_date"], "amendment_2024_s5a_service_date"
+    )
+    sch1_sections = {str(s) for s in facts["excluded_sections_schedule1"]}
+    sch2_sections = {str(s) for s in facts["excluded_sections_schedule2"]}
 
     exec_dt = _check_date_bounds(execution_date, "execution_date")
     inst = req_enum({"instrument_type": instrument_type}, "instrument_type", INSTRUMENT_TYPES)
@@ -260,14 +287,15 @@ def eval_cap553_eto_esignature(
     override = req_bool({"express_rule_permits_override": express_rule_permits_override}, "express_rule_permits_override", default=False)
     in_sch2 = req_bool({"in_schedule2_court_proceeding": in_schedule2_court_proceeding}, "in_schedule2_court_proceeding", default=False)
 
-    eto_in_force = exec_dt >= ETO_COMMENCEMENT
-    two_tier_s6 = exec_dt >= AMENDMENT_2004_CUTOFF
-    s5a_in_force = exec_dt >= AMENDMENT_2004_CUTOFF
-    s5a_2024 = exec_dt >= AMENDMENT_2024_S5A_CUTOFF
+    eto_in_force = exec_dt >= eto_commencement
+    two_tier_s6 = exec_dt >= amendment_2004_cutoff
+    s5a_in_force = exec_dt >= amendment_2004_cutoff
+    s5a_2024 = exec_dt >= amendment_2024_s5a_cutoff
 
-    sch1_item = SCHEDULE1_ITEM_MAP[inst]
-    sch1_excl = sch1_item != 0
-    sch2_excl = in_sch2 and (req_kind != "contract_formation_s17")
+    section_code = REQUIREMENT_TO_SECTION[req_kind]
+    sch1_item = 0 if (inst == "general_commercial" or inst in fact_carveouts) else fact_sch1_map[inst]
+    sch1_excl = (sch1_item != 0) and (section_code in sch1_sections)
+    sch2_excl = in_sch2 and (section_code in sch2_sections)
     excl = (sch1_excl or sch2_excl) and (not override)
     req_recog = (req_kind == "signature_s6") and (party_gov or (not two_tier_s6))
     req_sch3 = req_kind == "service_s5a"
@@ -278,10 +306,10 @@ def eval_cap553_eto_esignature(
             sig_regime = "not_applicable_pre_eto"
         elif excl:
             sig_regime = "excluded_wet_ink_required"
-        elif party_gov:
-            sig_regime = "s6_1a_government_recognized_digital_sig"
         elif not two_tier_s6:
             sig_regime = "s6_pre2004_recognized_digital_sig"
+        elif party_gov:
+            sig_regime = "s6_1a_government_recognized_digital_sig"
         else:
             sig_regime = "s6_1_private_electronic_sig"
     else:
@@ -308,7 +336,12 @@ def eval_cap553_eto_esignature(
                 sat, reason = False, "fail_s6_cert_invalid_or_terms"
             else:
                 sat = True
-                reason = "ok_s6_1a_digital_sig" if party_gov else "ok_s6_pre2004_digital_sig"
+                if not two_tier_s6:
+                    reason = "ok_s6_pre2004_digital_sig"
+                elif party_gov:
+                    reason = "ok_s6_1a_digital_sig"
+                else:
+                    reason = "ok_s6_pre2004_digital_sig"
         else:
             if sig_kind == "none":
                 sat, reason = False, "fail_s6_missing_signature"

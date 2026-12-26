@@ -82,6 +82,7 @@ def _run_lean(binary: Path, args: list[str]) -> tuple[int, dict[str, Any]]:
         [str(binary), "cap553-eto", *args],
         check=False,
         text=True,
+        encoding="utf-8",
         capture_output=True,
         timeout=10,
     )
@@ -102,7 +103,7 @@ def test_cap553_tier3_metadata() -> None:
     assert res["lean_theorem_kinds"]["HKRules.Rules.Commercial.ElectronicTransactions.eto_cutoff_dates_ordered"] == (
         "kernel_checked_example"
     )
-    assert sum(1 for v in res["lean_theorem_kinds"].values() if v == "general_property") == 11
+    assert sum(1 for v in res["lean_theorem_kinds"].values() if v == "general_property") == 12
 
 
 def test_cap553_parity_vectors_and_exhaustive_slices(lean_bin: Path) -> None:
@@ -118,6 +119,21 @@ def test_cap553_parity_vectors_and_exhaustive_slices(lean_bin: Path) -> None:
     for d in ("2000-04-06", "2000-04-07", "2004-06-29", "2004-06-30", "2024-01-18", "2024-01-19"):
         for req_kind in ("signature_s6", "service_s5a", "writing_s5", "original_form_s7", "retention_s8"):
             cases.append({"execution_date": d, "instrument_type": "general_commercial", "requirement_kind": req_kind})
+
+    for d in ("2004-06-29", "2004-06-30"):
+        for gov in (False, True):
+            for sig in SIGNATURE_KINDS:
+                cases.append(
+                    {
+                        "execution_date": d,
+                        "instrument_type": "general_commercial",
+                        "requirement_kind": "signature_s6",
+                        "party_is_government_entity": gov,
+                        "signature_kind": sig,
+                        "cert_valid_at_signing": True,
+                        "used_within_cert_terms": True,
+                    }
+                )
 
     for gov in (False, True):
         for sig in SIGNATURE_KINDS:
@@ -167,6 +183,11 @@ def test_cap553_lean_cli_rejects_malformed_inputs(lean_bin: Path) -> None:
     bad_arg_lists = [
         ["2026-12-26"],
         _cli_args({"instrument_type": "general_commercial", "execution_date": "2026-02-30"}),
+        _cli_args({"instrument_type": "general_commercial", "execution_date": " 2026-12-26"}),
+        _cli_args({"instrument_type": "general_commercial", "execution_date": "2026-12-26 "}),
+        _cli_args({"instrument_type": "general_commercial", "execution_date": "2026-12-26\n"}),
+        _cli_args({"instrument_type": "general_commercial", "execution_date": "\u00a02026-12-26"}),
+        _cli_args({"instrument_type": "general_commercial", "execution_date": "2026-12-26\u2003"}),
         ["2026-12-26", "bad_inst", "signature_s6", "false", "electronic_signature"] + ["true"] * 11,
         ["2026-12-26", "general_commercial", "signature_s6", "yes", "electronic_signature"] + ["true"] * 11,
     ]

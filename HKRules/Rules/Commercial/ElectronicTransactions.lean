@@ -201,8 +201,8 @@ def evalEto (inp : EtoInput) : EtoResult :=
     | .signatureS6 =>
       if !etoInForce then "not_applicable_pre_eto"
       else if excl then "excluded_wet_ink_required"
-      else if inp.partyIsGovernmentEntity then "s6_1a_government_recognized_digital_sig"
       else if !twoTierS6 then "s6_pre2004_recognized_digital_sig"
+      else if inp.partyIsGovernmentEntity then "s6_1a_government_recognized_digital_sig"
       else "s6_1_private_electronic_sig"
     | _ => "not_applicable"
   let (sat, reason) :=
@@ -226,7 +226,9 @@ def evalEto (inp : EtoInput) : EtoResult :=
           else if !(inp.certValidAtSigning && inp.usedWithinCertTerms) then
             (false, "fail_s6_cert_invalid_or_terms")
           else
-            (true, if inp.partyIsGovernmentEntity then "ok_s6_1a_digital_sig" else "ok_s6_pre2004_digital_sig")
+            (true, if !twoTierS6 then "ok_s6_pre2004_digital_sig"
+              else if inp.partyIsGovernmentEntity then "ok_s6_1a_digital_sig"
+              else "ok_s6_pre2004_digital_sig")
         else
           if inp.signatureKind == .none then
             (false, "fail_s6_missing_signature")
@@ -350,6 +352,25 @@ theorem pre2004_s6_requires_recognized_cert (inp : EtoInput)
         simp [hSig, hVal, hTerms] at hSat ⊢
   · simp [hIn] at hSat
 
+theorem pre2004_never_applies_s6_1a_regime (inp : EtoInput)
+    (hPre : inp.executionDate.toKey < amendment2004Cutoff.toKey) :
+    (evalEto inp).signatureRegime ≠ "s6_1a_government_recognized_digital_sig" ∧
+      (evalEto inp).reasonCode ≠ "ok_s6_1a_digital_sig" := by
+  have hNot2004 : ¬ (amendment2004Cutoff.toKey ≤ inp.executionDate.toKey) := by omega
+  unfold evalEto
+  simp only [hNot2004, decide_false, Bool.not_false, Bool.or_true, ite_true]
+  constructor
+  · cases inp.requirementKind <;>
+      by_cases hIn : etoCommencement.toKey ≤ inp.executionDate.toKey <;>
+      simp [hIn] <;>
+      repeat (first | split | decide)
+  · by_cases hIn : etoCommencement.toKey ≤ inp.executionDate.toKey
+    · simp only [hIn, decide_true, Bool.not_true, Bool.false_eq_true, ite_false]
+      split
+      · split <;> decide
+      · cases inp.requirementKind <;> simp <;> repeat (first | split | decide)
+    · simp [hIn]
+
 theorem s6_gov_satisfied_implies_private_satisfied (inp : EtoInput)
     (hReq : inp.requirementKind = .signatureS6)
     (hGov : inp.partyIsGovernmentEntity = true)
@@ -428,12 +449,19 @@ def etoLeanTheorems : List String := [
   "HKRules.Rules.Commercial.ElectronicTransactions.gov_transaction_requires_recognized_cert",
   "HKRules.Rules.Commercial.ElectronicTransactions.plain_esignature_fails_for_government",
   "HKRules.Rules.Commercial.ElectronicTransactions.pre2004_s6_requires_recognized_cert",
+  "HKRules.Rules.Commercial.ElectronicTransactions.pre2004_never_applies_s6_1a_regime",
   "HKRules.Rules.Commercial.ElectronicTransactions.s6_gov_satisfied_implies_private_satisfied",
   "HKRules.Rules.Commercial.ElectronicTransactions.schedule2_excludes_ss5_to_8_but_not_s17",
   "HKRules.Rules.Commercial.ElectronicTransactions.before_eto_commencement_never_satisfied",
   "HKRules.Rules.Commercial.ElectronicTransactions.s5a_before_2004_never_satisfied",
   "HKRules.Rules.Commercial.ElectronicTransactions.effective_flags_monotone_in_date"
 ]
+
+/-- Strict canonical YYYY-MM-DD parser: rejects ASCII/Unicode whitespace and non-canonical input. -/
+def parseIsoStrict (s : String) : Option YMD :=
+  match parseISO s with
+  | some d => if d.toISO == s then some d else none
+  | none => none
 
 private def parseBoolStrict (field s : String) : Except String Bool :=
   if s == "true" then return true
@@ -457,7 +485,7 @@ def evalEtoCli (args : List String) : Except String String := do
   | [dateStr, instStr, reqStr, govStr, sigStr,
      idStr, relStr, consStr, certValidStr, certTermsStr,
      accStr, intStr, fmtStr, metaStr, ovrStr, sch2Str] =>
-    let some date := parseISO dateStr
+    let some date := parseIsoStrict dateStr
       | throw s!"Invalid YYYY-MM-DD date for execution_date: {dateStr}"
     let some inst := parseInstrument? instStr
       | throw s!"Unsupported instrument_type: {instStr}"

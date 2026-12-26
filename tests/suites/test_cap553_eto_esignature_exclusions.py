@@ -213,6 +213,42 @@ def test_cap553_s6_conditions_and_s7_s8_failures() -> None:
         assert out["signature_kind"] == sig
 
 
+def test_cap553_pre_and_post_2004_gov_s6_1a_boundary() -> None:
+    pre = execute_tool(
+        TOOL,
+        {
+            "execution_date": "2004-06-29",
+            "instrument_type": "general_commercial",
+            "requirement_kind": "signature_s6",
+            "party_is_government_entity": True,
+            "signature_kind": "digital_signature_recognized_cert",
+            "cert_valid_at_signing": True,
+            "used_within_cert_terms": True,
+        },
+    )
+    assert pre["two_tier_s6_in_force"] is False
+    assert pre["satisfied"] is True
+    assert pre["signature_regime"] == "s6_pre2004_recognized_digital_sig"
+    assert pre["reason_code"] == "ok_s6_pre2004_digital_sig"
+
+    post = execute_tool(
+        TOOL,
+        {
+            "execution_date": "2004-06-30",
+            "instrument_type": "general_commercial",
+            "requirement_kind": "signature_s6",
+            "party_is_government_entity": True,
+            "signature_kind": "digital_signature_recognized_cert",
+            "cert_valid_at_signing": True,
+            "used_within_cert_terms": True,
+        },
+    )
+    assert post["two_tier_s6_in_force"] is True
+    assert post["satisfied"] is True
+    assert post["signature_regime"] == "s6_1a_government_recognized_digital_sig"
+    assert post["reason_code"] == "ok_s6_1a_digital_sig"
+
+
 @pytest.mark.parametrize(
     "payload",
     [
@@ -223,6 +259,11 @@ def test_cap553_s6_conditions_and_s7_s8_failures() -> None:
         {"instrument_type": "general_commercial", "execution_date": "1899-12-31"},
         {"instrument_type": "general_commercial", "execution_date": "2101-01-01"},
         {"instrument_type": "general_commercial", "execution_date": "2026-02-30"},
+        {"instrument_type": "general_commercial", "execution_date": " 2026-12-26"},
+        {"instrument_type": "general_commercial", "execution_date": "2026-12-26 "},
+        {"instrument_type": "general_commercial", "execution_date": "2026-12-26\n"},
+        {"instrument_type": "general_commercial", "execution_date": "\u00a02026-12-26"},
+        {"instrument_type": "general_commercial", "execution_date": "2026-12-26\u2003"},
         {"instrument_type": "general_commercial", "execution_date": 20261226},
         {"instrument_type": "general_commercial", "party_is_government_entity": "yes"},
         {"instrument_type": "general_commercial", "extra_field": True},
