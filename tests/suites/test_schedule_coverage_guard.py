@@ -42,6 +42,7 @@ EXPECTED_COVERAGE: dict[str, tuple[str, str]] = {
     "cap344_bmo_procurement.json": ("2027-03-31", "annual_review"),
     "cap545_compulsory_sale.json": ("2027-03-31", "annual_review"),
     "cap57_sickness_maternity_paternity.json": ("2027-03-31", "annual_review"),
+    "cap615_vatp_licensing_custody.json": ("2027-03-31", "annual_review"),
     "cap619_competition_sme_gates.json": ("2027-03-31", "annual_review"),
     "corridor_dta_wht_bo.json": ("2027-03-31", "annual_review"),
     "fdh_id407_statutory_package.json": ("2027-09-27", "annual_review"),
@@ -204,6 +205,26 @@ def _cap91(date_iso: str) -> dict[str, Any]:
     }
 
 
+def _cap615_vatp(date_iso: str) -> dict[str, Any]:
+    return {
+        "assessment_date": date_iso,
+        "carries_on_va_service_in_hk": True,
+        "is_sfc_licensed_vatp": True,
+        "paid_up_share_capital_cents": 500_000_000,
+        "liquid_capital_cents": 300_000_000,
+        "monthly_operating_expenses_cents": 10_000_000,
+        "hk_liquid_assets_ex_va_cents": 120_000_000,
+        "cold_storage_client_va_cents": 98_000_000,
+        "hot_storage_client_va_cents": 2_000_000,
+        "compensation_coverage_cents": 51_000_000,
+        "token_investor_class": "retail",
+        "token_is_security": False,
+        "token_track_record_months": 12,
+        "token_acceptable_indices_count": 2,
+        "token_independent_index_providers_count": 2,
+    }
+
+
 def _sfc_r26(date_iso: str) -> dict[str, Any]:
     return {
         "transaction_date": date_iso,
@@ -358,6 +379,13 @@ BOUNDARY_CASES: list[tuple[str, Any, str, str, tuple[str, ...]]] = [
         ("daily_four_fifths_adw_cents", "statutory_max_days", "total_statutory_pay_cents"),
     ),
     (
+        "hk_cap615_vatp_eval",
+        _cap615_vatp,
+        "2027-03-31",
+        "2027-04-01",
+        ("required_paid_up_capital_cents", "required_compensation_cents", "token_admission_eligible"),
+    ),
+    (
         "hk_cap619_competition_eval",
         _cap619,
         "2027-03-31",
@@ -444,6 +472,7 @@ HORIZON_ONLY_FACTS: frozenset[str] = frozenset(
         "cap344_bmo_procurement.json",
         "cap545_compulsory_sale.json",
         "cap57_sickness_maternity_paternity.json",
+        "cap615_vatp_licensing_custody.json",
         "cap619_competition_sme_gates.json",
         "corridor_dta_wht_bo.json",
         "fdh_id407_statutory_package.json",
@@ -814,6 +843,7 @@ def test_compare_and_audit_draft_surface_cap91_coverage_gap() -> None:
         ("hk_rd_patent_box_eval", _cap112_rd, "2028-03-31", "total_sch45_rd_deduction_cents"),
         ("hk_cap344_bmo_procurement_eval", _cap344, "2027-04-01", "min_tenders_required"),
         ("hk_sickness_parental_leave_eval", _cap57_leave, "2027-04-01", "daily_four_fifths_adw_cents"),
+        ("hk_cap615_vatp_eval", _cap615_vatp, "2027-04-01", "required_compensation_cents"),
         ("hk_cap619_competition_eval", _cap619, "2027-04-01", "s93_max_pecuniary_penalty_cents"),
         ("hk_corridor_dta_wht_eval", _corridor_dta, "2027-04-01", "lowest_total_corridor_tax_cents"),
         ("hk_sfc_takeovers_r26_eval", _sfc_r26, "2027-04-01", "post_collective_voting_shares"),
