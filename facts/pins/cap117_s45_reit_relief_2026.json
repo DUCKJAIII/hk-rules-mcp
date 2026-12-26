@@ -1,0 +1,9 @@
+{
+  "file": "facts/cap117_s45_reit_relief_2026.json",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap117",
+  "authority_class": "hksar_statute",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2026-12-26",
+  "sha256": "a560df12766ffa108899daf29d17cb523459182d0b095ce103ea8a49ecfc809a",
+  "bytes": 1200
+}
