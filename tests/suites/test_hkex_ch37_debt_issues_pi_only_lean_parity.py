@@ -70,9 +70,9 @@ def _cli_args(args: dict[str, Any]) -> list[str]:
         args["issue_kind"],
         str(args["issue_size_cents"]),
         str(args["min_denomination_cents"]),
-        _b(args.get("freely_transferable", True)),
-        _b(args.get("duly_authorized", True)),
-        _b(args.get("professional_investors_only", True)),
+        _b(args["freely_transferable"]),
+        _b(args["duly_authorized"]),
+        _b(args["professional_investors_only"]),
         _opt(args.get("latest_audited_fy_end_date")),
         _opt(args.get("issuer_net_assets_cents")),
         _opt(args.get("issuer_audited_years")),
@@ -115,6 +115,9 @@ def test_ch37_tier3_metadata() -> None:
                 "issue_kind": "standard_listed",
                 "issue_size_cents": 10_000_000_000,
                 "min_denomination_cents": 50_000_000,
+                "freely_transferable": True,
+                "duly_authorized": True,
+                "professional_investors_only": True,
             },
         )
         assert res["verification_tier"] == "tier3_lean4_proved"
@@ -140,6 +143,9 @@ def test_ch37_parity_vectors_and_boundaries(lean_bin: Path) -> None:
                     "issue_kind": kind,
                     "issue_size_cents": 9_999_999_999,
                     "min_denomination_cents": 50_000_000,
+                    "freely_transferable": True,
+                    "duly_authorized": True,
+                    "professional_investors_only": True,
                 }
                 if ent == "corporate" or (ent == "regional_state_corp" and d == "2020-11-01"):
                     case["issuer_net_assets_cents"] = 100_000_000_000
@@ -157,6 +163,9 @@ def test_ch37_parity_vectors_and_boundaries(lean_bin: Path) -> None:
                     "issue_kind": "standard_listed",
                     "issue_size_cents": sz,
                     "min_denomination_cents": denom,
+                    "freely_transferable": True,
+                    "duly_authorized": True,
+                    "professional_investors_only": True,
                     "issuer_net_assets_cents": 100_000_000_000,
                     "issuer_audited_years": 2,
                 }
@@ -171,6 +180,9 @@ def test_ch37_parity_vectors_and_boundaries(lean_bin: Path) -> None:
             "issue_kind": "standard_listed",
             "issue_size_cents": 10_000_000_000,
             "min_denomination_cents": 50_000_000,
+            "freely_transferable": True,
+            "duly_authorized": True,
+            "professional_investors_only": True,
             "guarantor_entity_type": "regional_state_corp",
             "guarantor_wholly_owns_issuer": True,
             "guarantor_unconditional_guarantee": True,
@@ -210,6 +222,27 @@ def test_ch37_lean_cli_rejects_bad_args(lean_bin: Path) -> None:
             "10000000000", "50000000", "true", "true", "true",
             "-", "-", "-", "abs_spv", "true", "true", "-", "-",
         ],  # abs_spv guarantor disallowed
+        [
+            "2026-06-15", "corporate", "guaranteed", "standard_listed",
+            "10000000000", "50000000", "true", "true", "true",
+            "-", "100000000000", "-", "state", "true", "true", "-", "-",
+        ],  # issuer financials in guaranteed mode
+        [
+            "2026-06-15", "corporate", "guaranteed", "standard_listed",
+            "10000000000", "50000000", "true", "true", "true",
+            "-", "-", "-", "corporate", "true", "true", "-", "2",
+        ],  # missing guarantor net assets
+        [
+            "2026-06-15", "corporate", "guaranteed", "standard_listed",
+            "10000000000", "50000000", "true", "true", "true",
+            "-", "-", "-", "corporate", "true", "true", "100000000000", "-",
+        ],  # missing guarantor audited years
+        [*base[:4], "10000000000000001", *base[5:]],  # maxAmountCents + 1
+        [*base[:4], "-1", *base[5:]],  # negative issue size
+        [*base[:5], "-50000000", *base[6:]],  # negative denomination
+        ["1899-12-31", *base[1:]],  # below year 1900
+        ["2101-01-01", *base[1:]],  # above year 2100
+        [*base[:1], "reit_recourse", *base[2:]],  # un-scoped enum rejected
     ]
     for bad in bad_cases:
         code, payload = _run_lean(lean_bin, bad)

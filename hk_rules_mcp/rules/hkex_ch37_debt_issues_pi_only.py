@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from hk_rules_mcp.rules import fact_pin_for, load_fact_json, req_bool, req_enum, req_int, req_iso_date
+from hk_rules_mcp.rules import fact_pin_for, load_fact_json, req_enum, req_int, req_iso_date
 
 PACK = "securities"
 FACT_FILE = "facts/hkex_ch37_debt_issues_pi_only.json"
@@ -19,7 +19,7 @@ ENTITY_TYPES = (
     "regional_state_corp",
     "equity_listed_hkex",
     "abs_spv",
-    "reit_recourse",
+    "hkex_listed_reit_recourse",
     "corporate",
 )
 GUARANTEED_ISSUER_ENTITY_TYPES = (
@@ -27,7 +27,7 @@ GUARANTEED_ISSUER_ENTITY_TYPES = (
     "regional_state_corp",
     "equity_listed_hkex",
     "abs_spv",
-    "reit_recourse",
+    "hkex_listed_reit_recourse",
     "corporate",
 )
 GUARANTOR_ENTITY_TYPES = (
@@ -36,7 +36,7 @@ GUARANTOR_ENTITY_TYPES = (
     "central_state_corp",
     "regional_state_corp",
     "equity_listed_hkex",
-    "reit_recourse",
+    "hkex_listed_reit_recourse",
     "corporate",
 )
 ISSUE_STRUCTURES = ("standalone", "guaranteed")
@@ -98,7 +98,8 @@ TOOLS: list[dict[str, Any]] = [
             "(MB LR 37.05), 2-year audited accounts (MB LR 37.06), HK$500k minimum denomination and free transferability "
             "(MB LR 37.09), HK$100M minimum issue size post-overhaul excluding tap issues and unlisted MTN drawdowns "
             "(MB LR 37.09A), due authorization (MB LR 37.10), State / Supranational / central vs regional State corporation "
-            "/ HKEX-listed / ABS SPV / REIT exemptions, and MB LR 37.08 guaranteed-issue qualification."
+            "/ HKEX-listed / ABS SPV / HKEX-listed REIT recourse exemptions (unlisted REITs use 'corporate'), and "
+            "MB LR 37.08 guaranteed-issue qualification."
         ),
         "inputSchema": {
             "type": "object",
@@ -111,8 +112,9 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "string",
                     "enum": list(ENTITY_TYPES),
                     "description": (
-                        "Issuer entity category. In 'guaranteed' mode, sovereign 'state' and 'supranational' "
-                        "are rejected because MB LR 37.08 applies to a wholly-owned body corporate issuer."
+                        "Issuer entity category. 'hkex_listed_reit_recourse' covers recourse to an HKEX-listed REIT only "
+                        "(unlisted REITs must use 'corporate' and pass MB LR 37.05/37.06). In 'guaranteed' mode, sovereign "
+                        "'state' and 'supranational' are rejected because MB LR 37.08 applies to a wholly-owned body corporate issuer."
                     ),
                 },
                 "issue_structure": {
@@ -126,7 +128,10 @@ TOOLS: list[dict[str, Any]] = [
                 "issue_kind": {
                     "type": "string",
                     "enum": list(ISSUE_KINDS),
-                    "description": "Debt issue kind ('tap_issue' and 'unlisted_mtn_drawdown' exempt from MB LR 37.09A).",
+                    "description": (
+                        "Debt issue kind: 'standard_listed', 'tap_issue', or 'unlisted_mtn_drawdown' "
+                        "(unlisted issuance under a listed MTN programme; exempt from MB LR 37.09A)."
+                    ),
                 },
                 "issue_size_cents": {
                     "type": "integer",
@@ -142,22 +147,22 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "freely_transferable": {
                     "type": "boolean",
-                    "default": True,
-                    "description": "Whether the debt securities are freely transferable (MB LR 37.09).",
+                    "description": "Required: whether the debt securities are freely transferable (MB LR 37.09).",
                 },
                 "duly_authorized": {
                     "type": "boolean",
-                    "default": True,
-                    "description": "Whether issuance is duly authorized (MB LR 37.10).",
+                    "description": "Required: whether issuance is duly authorized (MB LR 37.10).",
                 },
                 "professional_investors_only": {
                     "type": "boolean",
-                    "default": True,
-                    "description": "Whether offering is restricted exclusively to professional investors.",
+                    "description": "Required: whether offering is restricted exclusively to professional investors.",
                 },
                 "latest_audited_fy_end_date": {
                     "type": "string",
-                    "description": "Optional latest audited financial year-end date (YYYY-MM-DD, must be <= listing_date).",
+                    "description": (
+                        "Optional latest audited financial year-end date (YYYY-MM-DD). Checks chronological "
+                        "consistency (<= listing_date) only; does not evaluate accounts staleness under MB LR 37.06."
+                    ),
                 },
                 "issuer_net_assets_cents": {
                     "type": "integer",
@@ -204,6 +209,9 @@ TOOLS: list[dict[str, Any]] = [
                 "issue_kind",
                 "issue_size_cents",
                 "min_denomination_cents",
+                "freely_transferable",
+                "duly_authorized",
+                "professional_investors_only",
             ],
             "additionalProperties": False,
         },
@@ -242,7 +250,7 @@ def _is_exempt_entity(entity_type: str, regional_state_corp_exempt: bool) -> boo
         "central_state_corp",
         "equity_listed_hkex",
         "abs_spv",
-        "reit_recourse",
+        "hkex_listed_reit_recourse",
     ):
         return True
     if entity_type == "regional_state_corp":
@@ -282,9 +290,9 @@ def handle_hk_hkex_ch37_debt_eval(arguments: dict[str, Any]) -> dict[str, Any]:
 
     issue_size_cents = req_int(arguments, "issue_size_cents", min_val=0, max_val=max_amount)
     min_denomination_cents = req_int(arguments, "min_denomination_cents", min_val=0, max_val=max_amount)
-    freely_transferable = req_bool(arguments, "freely_transferable", default=True)
-    duly_authorized = req_bool(arguments, "duly_authorized", default=True)
-    pi_only = req_bool(arguments, "professional_investors_only", default=True)
+    freely_transferable = _req_strict_bool(arguments, "freely_transferable")
+    duly_authorized = _req_strict_bool(arguments, "duly_authorized")
+    pi_only = _req_strict_bool(arguments, "professional_investors_only")
 
     overhaul_in_force = listing_date >= cutoff
     regime = "post_2020_11_01" if overhaul_in_force else "pre_2020_11_01"

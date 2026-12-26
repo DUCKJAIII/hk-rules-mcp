@@ -14,7 +14,10 @@
         "min_denomination_cents": 50000000,
         "issuer_net_assets_cents": 10000000000,
         "issuer_audited_years": 2,
-        "latest_audited_fy_end_date": "2019-12-31"
+        "latest_audited_fy_end_date": "2019-12-31",
+        "freely_transferable": true,
+        "duly_authorized": true,
+        "professional_investors_only": true
       },
       "expect": {
         "regime": "pre_2020_11_01",
@@ -44,7 +47,10 @@
         "min_denomination_cents": 50000000,
         "issuer_net_assets_cents": 100000000000,
         "issuer_audited_years": 2,
-        "latest_audited_fy_end_date": "2019-12-31"
+        "latest_audited_fy_end_date": "2019-12-31",
+        "freely_transferable": true,
+        "duly_authorized": true,
+        "professional_investors_only": true
       },
       "expect": {
         "regime": "post_2020_11_01",
@@ -72,14 +78,19 @@
         "issue_size_cents": 10000000000,
         "min_denomination_cents": 50000000,
         "issuer_net_assets_cents": 99999999999,
-        "issuer_audited_years": 2
+        "issuer_audited_years": 2,
+        "freely_transferable": true,
+        "duly_authorized": true,
+        "professional_investors_only": true
       },
       "expect": {
         "eligible": false,
         "eligibility_path": "ineligible",
         "issuer_net_assets_met": false,
         "issuer_audited_years_met": true,
-        "failure_reasons": ["issuer_net_assets_below_minimum"]
+        "failure_reasons": [
+          "issuer_net_assets_below_minimum"
+        ]
       }
     },
     {
@@ -95,13 +106,18 @@
         "issue_size_cents": 9999999999,
         "min_denomination_cents": 50000000,
         "issuer_net_assets_cents": 120000000000,
-        "issuer_audited_years": 3
+        "issuer_audited_years": 3,
+        "freely_transferable": true,
+        "duly_authorized": true,
+        "professional_investors_only": true
       },
       "expect": {
         "eligible": false,
         "issue_size_exempt": false,
         "issue_size_met": false,
-        "failure_reasons": ["issue_size_below_minimum"]
+        "failure_reasons": [
+          "issue_size_below_minimum"
+        ]
       }
     },
     {
@@ -117,7 +133,10 @@
         "issue_size_cents": 2000000000,
         "min_denomination_cents": 50000000,
         "issuer_net_assets_cents": 120000000000,
-        "issuer_audited_years": 2
+        "issuer_audited_years": 2,
+        "freely_transferable": true,
+        "duly_authorized": true,
+        "professional_investors_only": true
       },
       "expect": {
         "min_issue_size_cents": 0,
@@ -138,7 +157,10 @@
         "issue_structure": "standalone",
         "issue_kind": "unlisted_mtn_drawdown",
         "issue_size_cents": 100000000,
-        "min_denomination_cents": 50000000
+        "min_denomination_cents": 50000000,
+        "freely_transferable": true,
+        "duly_authorized": true,
+        "professional_investors_only": true
       },
       "expect": {
         "issuer_exempt_from_financial_tests": true,
@@ -161,13 +183,18 @@
         "issue_structure": "standalone",
         "issue_kind": "standard_listed",
         "issue_size_cents": 50000000000,
-        "min_denomination_cents": 49999999
+        "min_denomination_cents": 49999999,
+        "freely_transferable": true,
+        "duly_authorized": true,
+        "professional_investors_only": true
       },
       "expect": {
         "issuer_exempt_from_financial_tests": true,
         "denomination_met": false,
         "eligible": false,
-        "failure_reasons": ["denomination_below_500k"]
+        "failure_reasons": [
+          "denomination_below_500k"
+        ]
       }
     },
     {
@@ -181,7 +208,10 @@
         "issue_structure": "standalone",
         "issue_kind": "standard_listed",
         "issue_size_cents": 5000000000,
-        "min_denomination_cents": 50000000
+        "min_denomination_cents": 50000000,
+        "freely_transferable": true,
+        "duly_authorized": true,
+        "professional_investors_only": true
       },
       "expect": {
         "issuer_exempt_from_financial_tests": true,
@@ -203,7 +233,10 @@
         "issue_size_cents": 10000000000,
         "min_denomination_cents": 50000000,
         "issuer_net_assets_cents": 50000000000,
-        "issuer_audited_years": 1
+        "issuer_audited_years": 1,
+        "freely_transferable": true,
+        "duly_authorized": true,
+        "professional_investors_only": true
       },
       "expect": {
         "issuer_exempt_from_financial_tests": false,
@@ -226,7 +259,10 @@
         "issue_structure": "standalone",
         "issue_kind": "standard_listed",
         "issue_size_cents": 10000000000,
-        "min_denomination_cents": 50000000
+        "min_denomination_cents": 50000000,
+        "freely_transferable": true,
+        "duly_authorized": true,
+        "professional_investors_only": true
       },
       "expect": {
         "issuer_exempt_from_financial_tests": true,
@@ -245,7 +281,10 @@
         "issue_structure": "standalone",
         "issue_kind": "standard_listed",
         "issue_size_cents": 10000000000,
-        "min_denomination_cents": 100000000
+        "min_denomination_cents": 100000000,
+        "freely_transferable": true,
+        "duly_authorized": true,
+        "professional_investors_only": true
       },
       "expect": {
         "issuer_exempt_from_financial_tests": true,
@@ -264,7 +303,10 @@
         "issue_structure": "standalone",
         "issue_kind": "standard_listed",
         "issue_size_cents": 15000000000,
-        "min_denomination_cents": 50000000
+        "min_denomination_cents": 50000000,
+        "freely_transferable": true,
+        "duly_authorized": true,
+        "professional_investors_only": true
       },
       "expect": {
         "issuer_exempt_from_financial_tests": true,
@@ -293,7 +335,10 @@
         "min_denomination_cents": 50000000,
         "guarantor_entity_type": "state",
         "guarantor_wholly_owns_issuer": true,
-        "guarantor_unconditional_guarantee": true
+        "guarantor_unconditional_guarantee": true,
+        "freely_transferable": true,
+        "duly_authorized": true,
+        "professional_investors_only": true
       },
       "expect": {
         "issuer_net_assets_cents": null,
@@ -320,7 +365,10 @@
         "guarantor_wholly_owns_issuer": true,
         "guarantor_unconditional_guarantee": true,
         "guarantor_net_assets_cents": 100000000000,
-        "guarantor_audited_years": 2
+        "guarantor_audited_years": 2,
+        "freely_transferable": true,
+        "duly_authorized": true,
+        "professional_investors_only": true
       },
       "expect": {
         "guarantor_exempt_from_financial_tests": false,
@@ -343,9 +391,12 @@
         "issue_kind": "standard_listed",
         "issue_size_cents": 20000000000,
         "min_denomination_cents": 50000000,
-        "guarantor_entity_type": "reit_recourse",
+        "guarantor_entity_type": "hkex_listed_reit_recourse",
         "guarantor_wholly_owns_issuer": false,
-        "guarantor_unconditional_guarantee": false
+        "guarantor_unconditional_guarantee": false,
+        "freely_transferable": true,
+        "duly_authorized": true,
+        "professional_investors_only": true
       },
       "expect": {
         "guarantee_37_08_met": false,

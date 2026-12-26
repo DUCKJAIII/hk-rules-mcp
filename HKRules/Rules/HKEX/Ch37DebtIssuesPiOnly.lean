@@ -6,10 +6,10 @@
   - 2020-11-01 overhaul cutoff routing:
     * pre-2020-11-01: HK$100M net assets (MB LR 37.05), no min issue size, regional State corp exempt
     * post-2020-11-01: HK$1B net assets (MB LR 37.05), HK$100M min issue size (MB LR 37.09A,
-      exempt for tap issues and unlisted MTN drawdowns), regional State corp non-exempt
+      exempt for tap issues and unlisted issuances under a listed MTN programme), regional State corp non-exempt
   - HK$500k minimum denomination & free transferability (MB LR 37.09)
   - 2-year audited accounts (MB LR 37.06) and due authorization (MB LR 37.10)
-  - State, Supranational, central State corp, HKEX equity-listed, ABS SPV (37.07), REIT recourse exemptions
+  - State, Supranational, central State corp, HKEX equity-listed, ABS SPV (37.07), HKEX-listed REIT recourse exemptions
   - MB LR 37.08 guaranteed issue qualification (wholly-owned subsidiary + unconditional guarantee)
 -/
 
@@ -44,7 +44,7 @@ inductive EntityType where
   | regionalStateCorp
   | equityListedHkex
   | absSpv
-  | reitRecourse
+  | hkexListedReitRecourse
   | corporate
   deriving Repr, DecidableEq
 
@@ -55,7 +55,7 @@ def EntityType.toSlug : EntityType → String
   | .regionalStateCorp => "regional_state_corp"
   | .equityListedHkex => "equity_listed_hkex"
   | .absSpv => "abs_spv"
-  | .reitRecourse => "reit_recourse"
+  | .hkexListedReitRecourse => "hkex_listed_reit_recourse"
   | .corporate => "corporate"
 
 def allEntityTypes : List EntityType := [
@@ -65,7 +65,7 @@ def allEntityTypes : List EntityType := [
   .regionalStateCorp,
   .equityListedHkex,
   .absSpv,
-  .reitRecourse,
+  .hkexListedReitRecourse,
   .corporate
 ]
 
@@ -108,7 +108,7 @@ def isExemptEntity (e : EntityType) (overhaul : Bool) : Bool :=
   | .centralStateCorp => true
   | .equityListedHkex => true
   | .absSpv => true
-  | .reitRecourse => true
+  | .hkexListedReitRecourse => true
   | .regionalStateCorp => !overhaul
   | .corporate => false
 
@@ -119,9 +119,9 @@ structure Ch37Input where
   issueKind : IssueKind
   issueSizeCents : Nat
   minDenominationInputCents : Nat
-  freelyTransferable : Bool := true
-  dulyAuthorized : Bool := true
-  professionalInvestorsOnly : Bool := true
+  freelyTransferable : Bool
+  dulyAuthorized : Bool
+  professionalInvestorsOnly : Bool
   latestAuditedFyEndDate : Option YMD := none
   issuerNetAssetsCents : Option Nat := none
   issuerAuditedYears : Option Nat := none
@@ -416,7 +416,7 @@ theorem regional_state_corp_exempt_iff_pre_overhaul (d : YMD) :
 
 theorem always_exempt_entities_exempt_across_regimes (e : EntityType) (overhaul : Bool)
     (hEnt : e = .state ∨ e = .supranational ∨ e = .centralStateCorp ∨
-            e = .equityListedHkex ∨ e = .absSpv ∨ e = .reitRecourse) :
+            e = .equityListedHkex ∨ e = .absSpv ∨ e = .hkexListedReitRecourse) :
     isExemptEntity e overhaul = true := by
   rcases hEnt with rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
