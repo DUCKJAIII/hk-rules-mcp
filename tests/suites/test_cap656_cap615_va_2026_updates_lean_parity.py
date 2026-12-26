@@ -75,17 +75,20 @@ def _to_cli_args(args: dict[str, Any]) -> list[str]:
             _b(args.get("third_party_controls_verified", False)),
         ]
     if mode == "cyber_incident_reporting":
+        init_sub = args["initial_notice_submitted"]
+        w_sub = args["wings_written_report_submitted"]
+        f_sub = args["final_report_submitted"]
         return [
             mode,
             args["assessment_date"],
             args["incident_kind"],
             args["incident_identified_date"],
-            _b(args["initial_notice_submitted"]),
-            str(args.get("initial_notice_hours", 0)),
-            _b(args["wings_written_report_submitted"]),
-            str(args.get("wings_written_report_hours", 0)),
-            _b(args["final_report_submitted"]),
-            str(args.get("final_report_days", 0)),
+            _b(init_sub),
+            str(args["initial_notice_hours"] if init_sub else args.get("initial_notice_hours", 0)),
+            _b(w_sub),
+            str(args["wings_written_report_hours"] if w_sub else args.get("wings_written_report_hours", 0)),
+            _b(f_sub),
+            str(args["final_report_days"] if f_sub else args.get("final_report_days", 0)),
             _b(args.get("bcp_activated", False)),
             _b(args.get("no_service_disruption", False)),
             _b(args.get("affected_clients_notified_asap", False)),
@@ -214,6 +217,14 @@ def test_boundary_cliffs_and_post_coverage_parity(lean_bin: Path) -> None:
         ["va_withdrawal_controls", "2026-12-21", "true", "true", "true", "true", "true", "true", "false", "true"],
         # Cross-field failure: written_hours < initial_hours
         ["cyber_incident_reporting", "2026-12-22", "cybersecurity_incident", "2026-12-21", "true", "10", "true", "8", "false", "0", "false", "false", "false", "false"],
+        # Chronological failure: final_report_days * 24 < wings_written_report_hours
+        ["cyber_incident_reporting", "2027-01-21", "cybersecurity_incident", "2026-12-21", "true", "10", "true", "48", "true", "1", "false", "false", "false", "false"],
+        # Chronological failure: initial_notice_hours exceeds (span_days + 1) * 24
+        ["cyber_incident_reporting", "2026-12-21", "cybersecurity_incident", "2026-12-21", "true", "25", "false", "0", "false", "0", "false", "false", "false", "false"],
+        # Chronological failure: wings_written_report_hours exceeds (span_days + 1) * 24
+        ["cyber_incident_reporting", "2026-12-21", "cybersecurity_incident", "2026-12-21", "true", "2", "true", "25", "false", "0", "false", "false", "false", "false"],
+        # Chronological failure: final_report_days exceeds span_days + 1
+        ["cyber_incident_reporting", "2026-12-22", "cybersecurity_incident", "2026-12-21", "true", "2", "true", "12", "true", "3", "false", "false", "false", "false"],
     ],
 )
 def test_bad_cli_args_rejected(lean_bin: Path, bad_cli_args: list[str]) -> None:

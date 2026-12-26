@@ -354,7 +354,14 @@ def evalWithdrawalControls (inp : WithdrawalControlsInput) : Except String Withd
 
 /-! ## Mode 3: Client Data Breach & Cybersecurity Incident Reporting (2026-12-15 / 2026-12-21) -/
 
+private def ymdToDayNum (d : YMD) : Nat :=
+  let yDays := (List.range (d.year - 1900)).foldl (fun acc i => acc + if isLeapYear (1900 + i) then 366 else 365) 0
+  let mDays := (List.range (d.month - 1)).foldl (fun acc i => acc + daysInMonth d.year (1 + i)) 0
+  yDays + mDays + (d.day - 1)
+
 def CyberReportingInput.firstError (inp : CyberReportingInput) : Option String :=
+  let spanDays := ymdToDayNum inp.assessmentDate - ymdToDayNum inp.incidentIdentifiedDate
+  let maxSpanHours := (spanDays + 1) * 24
   if inp.incidentIdentifiedDate.toKey > inp.assessmentDate.toKey then
     some "incident_identified_date cannot be after assessment_date"
   else if inp.initialNoticeHours > maxHours then
@@ -372,6 +379,15 @@ def CyberReportingInput.firstError (inp : CyberReportingInput) : Option String :
   else if inp.initialNoticeSubmitted && inp.wingsWrittenReportSubmitted &&
       inp.wingsWrittenReportHours < inp.initialNoticeHours then
     some "wings_written_report_hours cannot be less than initial_notice_hours"
+  else if inp.finalReportSubmitted && inp.wingsWrittenReportSubmitted &&
+      inp.finalReportDays * 24 < inp.wingsWrittenReportHours then
+    some "final_report_days * 24 cannot be less than wings_written_report_hours"
+  else if inp.initialNoticeSubmitted && inp.initialNoticeHours > maxSpanHours then
+    some "initial_notice_hours exceeds calendar span from incident_identified_date to assessment_date"
+  else if inp.wingsWrittenReportSubmitted && inp.wingsWrittenReportHours > maxSpanHours then
+    some "wings_written_report_hours exceeds calendar span from incident_identified_date to assessment_date"
+  else if inp.finalReportSubmitted && inp.finalReportDays > spanDays + 1 then
+    some "final_report_days exceeds calendar span from incident_identified_date to assessment_date"
   else
     none
 
