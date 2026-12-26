@@ -64,12 +64,15 @@ def _resolve_lean_bin() -> Path | None:
 
 
 @pytest.fixture(scope="module")
-def lean_bin() -> Path:
+def lean_bin():
     binary = _resolve_lean_bin()
     if binary is None:
         pytest.skip("Lean binary not built (--fast mode)")
     RATE_LIMITER.configure(limit_rpm=None)
-    return binary
+    try:
+        yield binary
+    finally:
+        RATE_LIMITER.configure(limit_rpm=None)
 
 
 def _bool_str(val: bool) -> str:
@@ -136,6 +139,35 @@ def test_lean_parity_all_vectors(lean_bin: Path) -> None:
             "transaction_amount_cents": 500_001,
             "net_assets_cents": 10_000_000,
         },
+        # Legacy Cap. 32 home loan failing 80% cap via aggregate (tx < 80%, tx + existing > 80%).
+        {
+            "mode": "home_loan_or_lease_s509_s510",
+            "transaction_date": "2014-03-02",
+            "company_type": "specified",
+            "exception_type": "home_loan_s509",
+            "transaction_amount_cents": 500_000,
+            "existing_relevant_cents": 300_001,
+            "net_assets_cents": 50_000_000,
+            "property_value_cents": 1_000_000,
+        },
+        # Legacy private company outside scope (must NOT cite Cap. 622 sections).
+        {
+            "mode": "director_loan_de_minimis_s505",
+            "transaction_date": "2014-03-02",
+            "company_type": "private",
+            "transaction_kind": "quasi_loan",
+            "recipient_kind": "connected_entity",
+            "transaction_amount_cents": 90_000_000,
+            "net_assets_cents": 100_000_000,
+        },
+        {
+            "mode": "home_loan_or_lease_s509_s510",
+            "transaction_date": "2014-03-02",
+            "company_type": "private",
+            "exception_type": "leasing_s510",
+            "transaction_amount_cents": 90_000_000,
+            "net_assets_cents": 100_000_000,
+        },
         # Legacy Cap. 32 home loan at exactly 80% property value & 5% net assets (exempt).
         {
             "mode": "home_loan_or_lease_s509_s510",
@@ -200,6 +232,55 @@ def test_lean_and_python_reject_noncanonical_dates(lean_bin: Path, bad_date: str
         execute_tool(TOOL_NAME, payload)
     proc = subprocess.run(
         [str(lean_bin), *_to_cli_args(payload)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert proc.returncode != 0
+    err = json.loads(proc.stdout)
+    assert err["ok"] is False
+
+
+@pytest.mark.parametrize(
+    "mode",
+    ["loss_of_office_s521_s525", "service_contract_s534_s535"],
+)
+def test_lean_and_python_reject_pre_cap622_div3_div4(lean_bin: Path, mode: str) -> None:
+    payload: dict[str, Any] = {
+        "mode": mode,
+        "transaction_date": "2014-03-02",
+    }
+    if mode == "loss_of_office_s521_s525":
+        payload["transaction_amount_cents"] = 1000
+    else:
+        payload["guaranteed_term_months"] = 24
+    with pytest.raises(ValueError):
+        execute_tool(TOOL_NAME, payload)
+    proc = subprocess.run(
+        [str(lean_bin), *_to_cli_args(payload)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert proc.returncode != 0
+    err = json.loads(proc.stdout)
+    assert err["ok"] is False
+
+
+@pytest.mark.parametrize("bad_nat", ["00", "01", "0123"])
+def test_lean_rejects_leading_zero_integers(lean_bin: Path, bad_nat: str) -> None:
+    args = _to_cli_args(
+        {
+            "mode": "loss_of_office_s521_s525",
+            "transaction_date": "2026-06-01",
+            "transaction_amount_cents": 1000,
+        }
+    )
+    args[7] = bad_nat
+    proc = subprocess.run(
+        [str(lean_bin), *args],
         capture_output=True,
         text=True,
         encoding="utf-8",

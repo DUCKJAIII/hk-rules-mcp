@@ -193,14 +193,15 @@ def evalFairDealing (inp : EvalInput) : EvalResult :=
     let prohibited := s505Prohibited inp.companyType inp.transactionKind inp.recipientKind
     let base := referenceBase inp.hasRelevantFinancialStatements inp.netAssetsCents inp.calledUpShareCapitalCents
     let agg := inp.transactionAmountCents + inp.existingRelevantCents
-    let bps := if legacy then s505ThresholdBps else s505ThresholdBps
+    let bps := s505ThresholdBps
     let pct := s505ThresholdPct
     let maxCap := floorBpsCap base bps
     let within := withinBpsCap agg base bps
     let approvalReq := prohibited && !within
     let comp := !approvalReq || inp.priorMemberApproval
     let baseSec := if legacy then "Cap. 32 ss. 157H-157HA (pre-2014-03-03)" else "Cap. 622 ss. 500-505, 513-514"
-    let sec := if prohibited then baseSec else baseSec ++ " (private company outside ss. 501-503)"
+    let scopeNote := if legacy then "private company outside legacy quasi-loan/credit scope" else "private company outside ss. 501-503"
+    let sec := if prohibited then baseSec else baseSec ++ " (" ++ scopeNote ++ ")"
     let civil := if comp then "none" else if legacy then "voidable_cap32_legacy" else "voidable_s513"
     let crim := !comp && legacy
     {
@@ -237,7 +238,7 @@ def evalFairDealing (inp : EvalInput) : EvalResult :=
     let pct := if legacy then s509LegacyCapPct else s509CurrentCapPct
     let propCapApplies := legacy && (inp.exceptionType == .homeLoanS509)
     let propCapCents := if propCapApplies then floorBpsCap inp.propertyValueCents s509LegacyPropCapBps else 0
-    let withinProp := if propCapApplies then withinBpsCap inp.transactionAmountCents inp.propertyValueCents s509LegacyPropCapBps else true
+    let withinProp := if propCapApplies then withinBpsCap agg inp.propertyValueCents s509LegacyPropCapBps else true
     let maxCap := floorBpsCap base bps
     let withinExp := withinBpsCap agg base bps
     let within := withinExp && withinProp
@@ -249,7 +250,8 @@ def evalFairDealing (inp : EvalInput) : EvalResult :=
       | true, _ => "Cap. 32 s. 157HA (pre-2014-03-03)"
       | false, .homeLoanS509 => "Cap. 622 s. 509 (with s. 498 total exposure)"
       | false, .leasingS510 => "Cap. 622 s. 510 (with s. 498 total exposure)"
-    let sec := if prohibited then baseSec else baseSec ++ " (private company outside s. 503)"
+    let scopeNote := if legacy then "private company outside legacy credit scope" else "private company outside s. 503"
+    let sec := if prohibited then baseSec else baseSec ++ " (" ++ scopeNote ++ ")"
     let civil := if comp then "none" else if legacy then "voidable_cap32_legacy" else "voidable_s513"
     let crim := !comp && legacy
     {
@@ -409,7 +411,7 @@ theorem s509_legacy_enforces_80pct_and_5pct
     r.propertyValueCapApplies = true ∧
     r.thresholdBps = 500 ∧
     (r.withinExemption = true ↔
-      agg ≤ floorBpsCap base 500 ∧ inp.transactionAmountCents ≤ floorBpsCap inp.propertyValueCents 8000) := by
+      agg ≤ floorBpsCap base 500 ∧ agg ≤ floorBpsCap inp.propertyValueCents 8000) := by
   simp [evalFairDealing, hMode, hDate, hEx, s509LegacyCapBps, s509LegacyPropCapBps, withinBpsCap_iff_le_floorBpsCap]
 
 /-- Theorem 6: Cap. 622 s. 509/s. 510 10% cap is always ≥ legacy Cap. 32 5% cap for every reference base. -/
@@ -517,6 +519,8 @@ private def parseStrictIsoDate (label s : String) : Except String YMD := do
 private def parseStrictNat (label s : String) (maxVal : Nat) : Except String Nat := do
   if !allAsciiDigits s then
     .error s!"{label} must be a non-negative ASCII integer"
+  if s.length > 1 && s.startsWith "0" then
+    .error s!"{label} must not have leading zeros"
   match String.toNat? s with
   | some n =>
     if n ≤ maxVal then .ok n else .error s!"{label} exceeds maximum {maxVal}"
@@ -564,6 +568,7 @@ private def parseStrictException (s : String) : Except String ExceptionType :=
 
 private def leanTheoremsJson : String :=
   jArr [
+    jStr "HKRules.Rules.Cap622.DirectorsLoansFairDealing.withinBpsCap_iff_le_floorBpsCap",
     jStr "HKRules.Rules.Cap622.DirectorsLoansFairDealing.s505_within_iff_floor_cap",
     jStr "HKRules.Rules.Cap622.DirectorsLoansFairDealing.s505_monotone_in_amount",
     jStr "HKRules.Rules.Cap622.DirectorsLoansFairDealing.s505_private_non_loan_outside_scope",
@@ -620,6 +625,8 @@ private def runFairDealingCli (args : List String) : IO UInt32 := do
     let res : Except String String := do
       let mode ← parseStrictMode modeStr
       let txDate ← parseStrictIsoDate "transaction_date" dateStr
+      if isLegacyDate txDate && (mode == .lossOfOfficeS521S525 || mode == .serviceContractS534S535) then
+        .error s!"transaction_date must be >= {cap622Part11Cutoff.toISO} for Cap. 622 mode {mode.toSlug}"
       let co ← parseStrictCompanyType coStr
       let txKind ← parseStrictTxKind txKindStr
       let recip ← parseStrictRecipient recipStr

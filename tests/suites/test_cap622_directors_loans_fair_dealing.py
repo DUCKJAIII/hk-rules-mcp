@@ -178,6 +178,103 @@ def test_s509_effective_date_cutoff_and_boundary_sweeps() -> None:
         assert res["criminal_offence"] is False
 
 
+def test_s510_10pct_and_legacy_5pct_sweeps_and_aggregate_80pct_cap() -> None:
+    net_assets = 10_000_000_000
+    cap_5 = (net_assets * 500) // 10_000
+    cap_10 = (net_assets * 1000) // 10_000
+
+    # Current Cap. 622 s. 510 leasing: 10% total exposure cap.
+    for amt, exp_ok in ((cap_10 - 1, True), (cap_10, True), (cap_10 + 1, False)):
+        res = _run(
+            {
+                "mode": "home_loan_or_lease_s509_s510",
+                "transaction_date": "2026-06-01",
+                "company_type": "specified",
+                "exception_type": "leasing_s510",
+                "transaction_amount_cents": amt,
+                "net_assets_cents": net_assets,
+            }
+        )
+        assert res["threshold_bps"] == 1000
+        assert res["within_exemption"] is exp_ok
+        assert res["compliant"] is exp_ok
+        assert res["criminal_offence"] is False
+
+    # Legacy Cap. 32 leasing & home loan: 5% net assets cap.
+    for ex_type in ("home_loan_s509", "leasing_s510"):
+        for amt, exp_ok in ((cap_5 - 1, True), (cap_5, True), (cap_5 + 1, False)):
+            payload: dict[str, Any] = {
+                "mode": "home_loan_or_lease_s509_s510",
+                "transaction_date": "2014-03-02",
+                "company_type": "specified",
+                "exception_type": ex_type,
+                "transaction_amount_cents": amt,
+                "net_assets_cents": net_assets,
+            }
+            if ex_type == "home_loan_s509":
+                payload["property_value_cents"] = 10_000_000_000
+            res = _run(payload)
+            assert res["regime"] == "cap32_legacy"
+            assert res["threshold_bps"] == 500
+            assert res["within_exemption"] is exp_ok
+            assert res["compliant"] is exp_ok
+            assert "Cap. 622" not in res["statutory_section"]
+            assert "503" not in res["statutory_section"]
+
+    # Legacy home-loan 80% property-value cap compares aggregate (tx + existing), not tx alone.
+    r_agg = _run(
+        {
+            "mode": "home_loan_or_lease_s509_s510",
+            "transaction_date": "2014-03-02",
+            "company_type": "specified",
+            "exception_type": "home_loan_s509",
+            "transaction_amount_cents": 500_000_000,
+            "existing_relevant_cents": 300_000_001,
+            "net_assets_cents": 50_000_000_000,
+            "property_value_cents": 1_000_000_000,
+        }
+    )
+    assert r_agg["aggregate_amount_cents"] == 800_000_001
+    assert r_agg["within_property_value_cap"] is False
+    assert r_agg["within_exemption"] is False
+    assert r_agg["compliant"] is False
+    assert r_agg["criminal_offence"] is True
+
+
+def test_legacy_private_outside_scope_sections_omit_cap622() -> None:
+    r_s505 = _run(
+        {
+            "mode": "director_loan_de_minimis_s505",
+            "transaction_date": "2014-03-02",
+            "company_type": "private",
+            "transaction_kind": "quasi_loan",
+            "recipient_kind": "connected_entity",
+            "transaction_amount_cents": 90_000_000,
+            "net_assets_cents": 100_000_000,
+        }
+    )
+    assert r_s505["prohibited_without_exception"] is False
+    assert r_s505["compliant"] is True
+    assert "Cap. 622" not in r_s505["statutory_section"]
+    assert "501" not in r_s505["statutory_section"]
+    assert "503" not in r_s505["statutory_section"]
+
+    r_s510 = _run(
+        {
+            "mode": "home_loan_or_lease_s509_s510",
+            "transaction_date": "2014-03-02",
+            "company_type": "private",
+            "exception_type": "leasing_s510",
+            "transaction_amount_cents": 90_000_000,
+            "net_assets_cents": 100_000_000,
+        }
+    )
+    assert r_s510["prohibited_without_exception"] is False
+    assert r_s510["compliant"] is True
+    assert "Cap. 622" not in r_s510["statutory_section"]
+    assert "503" not in r_s510["statutory_section"]
+
+
 def test_s510_private_company_outside_s503() -> None:
     res = _run(
         {
@@ -276,6 +373,16 @@ def test_s534_36m_and_6m_early_renewal_sweeps() -> None:
         {"mode": "home_loan_or_lease_s509_s510", "transaction_date": "2026-06-01", "exception_type": "bad_ex", "transaction_amount_cents": 1},
         {"mode": "loss_of_office_s521_s525", "transaction_date": "2026-06-01"},
         {"mode": "service_contract_s534_s535", "transaction_date": "2026-06-01"},
+        # Reject < 2014-03-03 for Cap. 622-only Div. 3 & Div. 4 modes.
+        {"mode": "loss_of_office_s521_s525", "transaction_date": "2014-03-02", "transaction_amount_cents": 100},
+        {"mode": "service_contract_s534_s535", "transaction_date": "2014-03-02", "guaranteed_term_months": 24},
+        # Require active benchmark / property / unexpired-month fields explicitly.
+        {"mode": "director_loan_de_minimis_s505", "transaction_date": "2026-06-01", "transaction_kind": "loan", "recipient_kind": "director", "transaction_amount_cents": 1},
+        {"mode": "director_loan_de_minimis_s505", "transaction_date": "2026-06-01", "transaction_kind": "loan", "recipient_kind": "director", "transaction_amount_cents": 1, "has_relevant_financial_statements": False},
+        {"mode": "home_loan_or_lease_s509_s510", "transaction_date": "2026-06-01", "exception_type": "home_loan_s509", "transaction_amount_cents": 1},
+        {"mode": "home_loan_or_lease_s509_s510", "transaction_date": "2026-06-01", "exception_type": "leasing_s510", "transaction_amount_cents": 1, "has_relevant_financial_statements": False},
+        {"mode": "home_loan_or_lease_s509_s510", "transaction_date": "2014-03-02", "exception_type": "home_loan_s509", "transaction_amount_cents": 1, "net_assets_cents": 1000},
+        {"mode": "service_contract_s534_s535", "transaction_date": "2026-06-01", "guaranteed_term_months": 24, "is_further_contract": True, "months_before_expiry": 7},
     ],
 )
 def test_http_422_bad_inputs(bad_payload: dict[str, Any]) -> None:
