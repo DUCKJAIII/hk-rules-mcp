@@ -1,0 +1,9 @@
+{
+  "file": "facts/hkex_ch18b_spac_de_spac_gates.json",
+  "upstream_url": "https://en-rules.hkex.com.hk/",
+  "authority_class": "hk_regulator_nonstatutory",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2026-12-26",
+  "sha256": "705fc6245ccfc52ee2efc5b036dd79e4f500fa15cbd1d3f350719e678eaa26e3",
+  "bytes": 1428
+}
