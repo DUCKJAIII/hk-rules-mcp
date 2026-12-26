@@ -157,10 +157,13 @@ def test_cap456_cap424_randomized_lean_parity(lean_bin: Path) -> None:
                 payload["plasticized_material_weight_mg"] = total
                 if regime == "childrens_product_cap424":
                     payload["child_under_4_designated_product"] = rng.choice((False, True))
+                c1_val: int | None = None
                 if rng.choice((False, True)):
-                    payload["class1_phthalate_weight_mg"] = rng.randint(0, min(total, max(1, total // 500)))
+                    c1_val = rng.randint(0, min(total, max(1, total // 500)))
+                    payload["class1_phthalate_weight_mg"] = c1_val
                 if rng.choice((False, True)):
-                    payload["class2_phthalate_weight_mg"] = rng.randint(0, min(total, max(1, total // 500)))
+                    rem = total - (c1_val if c1_val is not None else 0)
+                    payload["class2_phthalate_weight_mg"] = rng.randint(0, min(rem, max(1, total // 500)))
                     payload["can_be_mouthed"] = rng.choice((False, True))
         nt = rng.choice(NOTICE_TYPES)
         if nt != "none":
@@ -168,7 +171,8 @@ def test_cap456_cap424_randomized_lean_parity(lean_bin: Path) -> None:
             payload["notice_type"] = nt
             payload["notice_date"] = nd.isoformat()
             if rng.choice((False, True)):
-                fd = nd + timedelta(days=rng.randint(0, 30))
+                max_span = (assess - nd).days
+                fd = nd + timedelta(days=rng.randint(0, min(30, max_span)))
                 payload["appeal_filing_date"] = fd.isoformat()
             if nt == "prohibition_notice" and rng.choice((False, True)):
                 payload["prohibition_duration_months"] = rng.randint(1, 12)
@@ -195,3 +199,38 @@ def test_cap456_cap424_lean_rejects_bad_cli_args(lean_bin: Path) -> None:
     p2 = _run_lean(lean_bin, bad_ws)
     assert p2.returncode == 1
     assert "whitespace" in p2.stdout
+
+    # Combined phthalate weight > plasticized_material_weight_mg
+    bad_comb = list(base)
+    bad_comb[12] = "100"
+    bad_comb[13] = "60"
+    bad_comb[14] = "50"
+    bad_comb[15] = "true"
+    p3 = _run_lean(lean_bin, bad_comb)
+    assert p3.returncode == 1
+    assert "Combined class1_phthalate_weight_mg" in p3.stdout
+
+    # appeal_filing_date after assessment_date
+    bad_appeal = list(base)
+    bad_appeal[16] = "recall_notice"
+    bad_appeal[17] = "2025-12-25"
+    bad_appeal[18] = "2026-01-02"
+    p4 = _run_lean(lean_bin, bad_appeal)
+    assert p4.returncode == 1
+    assert "cannot be after assessment_date" in p4.stdout
+
+    # Pre-commencement Cap. 456 notice parity
+    _assert_parity(
+        lean_bin,
+        {
+            "assessment_date": "1996-01-01",
+            "regime": "consumer_goods_cap456",
+            "is_repeat_conviction": False,
+            "has_safety_warning": False,
+            "notice_type": "prohibition_notice",
+            "notice_date": "1994-01-01",
+            "appeal_filing_date": "1994-01-10",
+            "prohibition_duration_months": 8,
+        },
+        "pre_commencement_cap456_notice",
+    )
