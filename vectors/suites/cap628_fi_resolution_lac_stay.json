@@ -15,7 +15,9 @@
         "leverage_resolution_component_bps": 300,
         "eligible_lac_cents": 18000000000,
         "rwa_cents": 100000000000,
-        "leverage_exposure_cents": 200000000000
+        "leverage_exposure_cents": 200000000000,
+        "debt_remaining_maturity_months": 12,
+        "debt_denomination_cents": 200000000
       },
       "expect": {
         "ok": true,
@@ -37,12 +39,17 @@
         "lac_binding_constraint": "rwa",
         "lac_ratio_compliant": true,
         "lac_shortfall_cents": 0,
+        "debt_gate_status": "qualifying",
         "debt_instrument_qualifying": true,
-        "contractual_stay_required": false,
-        "contractual_stay_compliant": true,
+        "contractual_stay_required": null,
+        "contractual_stay_compliant": null,
+        "contractual_stay_status": "not_evaluated",
         "ncwol_eligible": false,
         "ncwol_compensation_cents": 0,
         "rct_review_period_months": 3,
+        "rct_review_deadline_date": null,
+        "rct_application_timely": null,
+        "decision_effect_status": "no_notice_issued",
         "overall_compliant": true
       }
     },
@@ -61,7 +68,9 @@
         "leverage_resolution_component_bps": 300,
         "eligible_lac_cents": 20249999999,
         "rwa_cents": 100000000000,
-        "leverage_exposure_cents": 300000000000
+        "leverage_exposure_cents": 300000000000,
+        "debt_remaining_maturity_months": 12,
+        "debt_denomination_cents": 200000000
       },
       "expect": {
         "ok": true,
@@ -92,7 +101,9 @@
         "leverage_resolution_component_bps": 250,
         "eligible_lac_cents": 16000000000,
         "rwa_cents": 100000000000,
-        "leverage_exposure_cents": 200000000000
+        "leverage_exposure_cents": 200000000000,
+        "debt_remaining_maturity_months": 24,
+        "debt_denomination_cents": 200000000
       },
       "expect": {
         "ok": true,
@@ -123,8 +134,11 @@
         "eligible_lac_cents": 0,
         "rwa_cents": 100000000000,
         "leverage_exposure_cents": 200000000000,
+        "stay_publication_date": "2017-07-05",
         "actual_resolution_recovery_cents": 100000000,
-        "hypothetical_liquidation_recovery_cents": 500000000
+        "hypothetical_liquidation_recovery_cents": 500000000,
+        "ncwol_notice_date": "2017-01-01",
+        "rct_review_application_date": "2017-06-01"
       },
       "expect": {
         "ok": true,
@@ -135,8 +149,15 @@
         "lac_binding_constraint": "not_in_force",
         "required_lac_cents": 0,
         "lac_ratio_compliant": true,
+        "debt_gate_status": "not_applicable",
+        "debt_instrument_qualifying": null,
+        "stay_publication_date": null,
+        "stay_expiry_date": null,
         "ncwol_eligible": false,
         "ncwol_compensation_cents": 0,
+        "rct_review_deadline_date": null,
+        "rct_application_timely": null,
+        "decision_effect_status": "not_applicable_pre_firo",
         "overall_compliant": false
       }
     },
@@ -156,16 +177,18 @@
         "eligible_lac_cents": 0,
         "rwa_cents": 100000000000,
         "leverage_exposure_cents": 200000000000,
-        "contract_governed_by_foreign_law": true,
-        "contractual_stay_clause_included": false
+        "contract_governed_by_foreign_law": true
       },
       "expect": {
         "ok": true,
         "firo_in_force": true,
         "lac_rules_in_force": false,
         "stay_rules_in_force": false,
+        "debt_gate_status": "not_applicable",
+        "debt_instrument_qualifying": null,
         "contractual_stay_required": false,
         "contractual_stay_compliant": true,
+        "contractual_stay_status": "not_required",
         "lac_binding_constraint": "not_in_force",
         "overall_compliant": true
       }
@@ -173,7 +196,7 @@
     {
       "id": "cap628_synth_06_mat_sub_default_75_scalar",
       "source_type": "clean_room_synthetic",
-      "summary": "Material subsidiary with non-HK parent at default 75% (7500 bps) internal LAC scalar; ceiling-rounded bps applies.",
+      "summary": "Material subsidiary with non-HK parent at default 75% (7500 bps) internal LAC scalar; external Sch. 1 debt gate not applicable.",
       "tool": "hk_cap628_fi_resolution_eval",
       "input": {
         "assessment_date": "2026-03-02",
@@ -198,6 +221,8 @@
         "required_lac_lre_bps": 507,
         "required_lac_rwa_cents": 13500000000,
         "required_lac_lre_cents": 10140000000,
+        "debt_gate_status": "not_applicable",
+        "debt_instrument_qualifying": null,
         "lac_ratio_compliant": true,
         "overall_compliant": true
       }
@@ -205,7 +230,7 @@
     {
       "id": "cap628_synth_07_mat_sub_foreign_parent_over_90",
       "source_type": "clean_room_synthetic",
-      "summary": "Material subsidiary with non-HK parent given 9001 bps scalar exceeds Cap. 628B r. 26 90% foreign-parent ceiling.",
+      "summary": "Material subsidiary with non-HK parent given 9001 bps scalar exceeds Cap. 628B r. 26 90% foreign-parent ceiling and fails LAC compliance.",
       "tool": "hk_cap628_fi_resolution_eval",
       "input": {
         "assessment_date": "2026-03-02",
@@ -225,7 +250,7 @@
         "ok": true,
         "max_internal_scalar_bps": 9000,
         "internal_lac_scalar_valid": false,
-        "lac_ratio_compliant": true,
+        "lac_ratio_compliant": false,
         "overall_compliant": false
       }
     },
@@ -279,6 +304,7 @@
       },
       "expect": {
         "ok": true,
+        "debt_gate_status": "non_qualifying",
         "debt_maturity_compliant": false,
         "debt_denomination_compliant": false,
         "debt_instrument_qualifying": false,
@@ -302,6 +328,8 @@
         "eligible_lac_cents": 16000000000,
         "rwa_cents": 100000000000,
         "leverage_exposure_cents": 100000000000,
+        "debt_remaining_maturity_months": 12,
+        "debt_denomination_cents": 200000000,
         "stay_publication_date": "2026-04-02"
       },
       "expect": {
@@ -336,6 +364,8 @@
         "eligible_lac_cents": 16000000000,
         "rwa_cents": 100000000000,
         "leverage_exposure_cents": 100000000000,
+        "debt_remaining_maturity_months": 12,
+        "debt_denomination_cents": 200000000,
         "stay_publication_date": "2026-05-12",
         "severe_weather_dates": ["2026-05-13"]
       },
@@ -364,6 +394,8 @@
         "eligible_lac_cents": 16000000000,
         "rwa_cents": 100000000000,
         "leverage_exposure_cents": 100000000000,
+        "debt_remaining_maturity_months": 12,
+        "debt_denomination_cents": 200000000,
         "contract_governed_by_foreign_law": true,
         "contractual_stay_clause_included": false
       },
@@ -372,6 +404,7 @@
         "stay_rules_in_force": true,
         "contractual_stay_required": true,
         "contractual_stay_compliant": false,
+        "contractual_stay_status": "non_compliant",
         "overall_compliant": false
       }
     },
@@ -381,7 +414,7 @@
       "summary": "NCWOL shortfall of HK$250M with s. 104 notice 2026-11-30; 3-month s. 107(3) RCT deadline clamps to 2027-02-28 and filing on that date is timely.",
       "tool": "hk_cap628_fi_resolution_eval",
       "input": {
-        "assessment_date": "2026-06-01",
+        "assessment_date": "2027-03-01",
         "entity_role": "resolution_entity",
         "is_gsib": false,
         "capital_component_bps": 800,
@@ -391,6 +424,8 @@
         "eligible_lac_cents": 16000000000,
         "rwa_cents": 100000000000,
         "leverage_exposure_cents": 100000000000,
+        "debt_remaining_maturity_months": 12,
+        "debt_denomination_cents": 200000000,
         "actual_resolution_recovery_cents": 40000000000,
         "hypothetical_liquidation_recovery_cents": 65000000000,
         "ncwol_notice_date": "2026-11-30",
@@ -414,7 +449,7 @@
       "summary": "RCT filing 1 day past 3-month s. 107(3) deadline without extension is late (s. 106(a) decision takes effect).",
       "tool": "hk_cap628_fi_resolution_eval",
       "input": {
-        "assessment_date": "2026-06-01",
+        "assessment_date": "2027-03-01",
         "entity_role": "resolution_entity",
         "is_gsib": false,
         "capital_component_bps": 800,
@@ -424,6 +459,8 @@
         "eligible_lac_cents": 16000000000,
         "rwa_cents": 100000000000,
         "leverage_exposure_cents": 100000000000,
+        "debt_remaining_maturity_months": 12,
+        "debt_denomination_cents": 200000000,
         "actual_resolution_recovery_cents": 40000000000,
         "hypothetical_liquidation_recovery_cents": 65000000000,
         "ncwol_notice_date": "2026-11-30",

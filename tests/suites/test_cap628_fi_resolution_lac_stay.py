@@ -32,7 +32,17 @@ def _base(**overrides: Any) -> dict[str, Any]:
         "eligible_lac_cents": 16_000_000_000,
         "rwa_cents": 100_000_000_000,
         "leverage_exposure_cents": 100_000_000_000,
+        "debt_remaining_maturity_months": 12,
+        "debt_denomination_cents": 200_000_000,
     }
+    payload.update(overrides)
+    return payload
+
+
+def _mat_sub(**overrides: Any) -> dict[str, Any]:
+    payload = _base(entity_role="material_subsidiary", internal_lac_scalar_bps=7500)
+    payload.pop("debt_remaining_maturity_months", None)
+    payload.pop("debt_denomination_cents", None)
     payload.update(overrides)
     return payload
 
@@ -68,52 +78,86 @@ def test_cap628_regime_cutoff_boundaries() -> None:
     assert execute_tool(TOOL, _base(assessment_date="2021-08-27"))["stay_rules_in_force"] is True
 
 
-def test_cap628b_threshold_and_scalar_sweeps() -> None:
-    # Required LAC cliff: threshold - 1 / threshold / threshold + 1
-    req = 18_000_000_000
-    for elig, ok, shortfall in [(req - 1, False, 1), (req, True, 0), (req + 1, True, 0)]:
-        r = execute_tool(
+def test_cap628b_threshold_tlac_and_scalar_sweeps() -> None:
+    # Phase-1 G-SIB TLAC floors (1600 bps RWA, 600 bps LRE)
+    r_p1 = execute_tool(
+        TOOL,
+        _base(
+            assessment_date="2021-12-31",
+            is_gsib=True,
+            capital_component_bps=500,
+            resolution_component_bps=500,
+            leverage_capital_component_bps=200,
+            leverage_resolution_component_bps=200,
+            rwa_cents=100_000_000_000,
+            leverage_exposure_cents=100_000_000_000,
+            eligible_lac_cents=16_000_000_000,
+        ),
+    )
+    assert r_p1["gsib_rwa_floor_bps"] == 1600
+    assert r_p1["gsib_lre_floor_bps"] == 600
+    assert r_p1["lac_ratio_compliant"] is True
+
+    # Phase-2 LRE 675 bps binding cliff & >HK$20T exposure support
+    big_lre = 2_500_000_000_000_000  # HK$25T
+    req_big = (big_lre * 675 + 9999) // 10_000
+    for elig, ok, shortfall in [(req_big - 1, False, 1), (req_big, True, 0)]:
+        r_big = execute_tool(
             TOOL,
             _base(
                 is_gsib=True,
                 rwa_cents=100_000_000_000,
-                leverage_exposure_cents=100_000_000_000,
+                leverage_exposure_cents=big_lre,
                 eligible_lac_cents=elig,
             ),
         )
-        assert r["lac_ratio_compliant"] is ok
-        assert r["lac_shortfall_cents"] == shortfall
+        assert r_big["lac_binding_constraint"] == "leverage"
+        assert r_big["lac_ratio_compliant"] is ok
+        assert r_big["lac_shortfall_cents"] == shortfall
 
     # Internal LAC scalar bounds (non-HK parent: [7500, 9000]; HK parent: [7500, 10000])
+    # Invalid scalar MUST yield lac_ratio_compliant=False and overall_compliant=False
     for scalar, expected in [(7499, False), (7500, True), (9000, True), (9001, False)]:
         r = execute_tool(
             TOOL,
-            _base(
-                entity_role="material_subsidiary",
+            _mat_sub(
                 parent_in_hong_kong=False,
                 internal_lac_scalar_bps=scalar,
                 eligible_lac_cents=20_000_000_000,
             ),
         )
         assert r["internal_lac_scalar_valid"] is expected
+        assert r["lac_ratio_compliant"] is expected
+        assert r["overall_compliant"] is expected
+        assert r["debt_gate_status"] == "not_applicable"
+        assert r["debt_instrument_qualifying"] is None
 
-    for scalar, expected in [(9001, True), (10000, True)]:
+    for scalar, expected in [(7499, False), (7500, True), (9001, True), (10000, True)]:
         r = execute_tool(
             TOOL,
-            _base(
-                entity_role="material_subsidiary",
+            _mat_sub(
                 parent_in_hong_kong=True,
                 internal_lac_scalar_bps=scalar,
                 eligible_lac_cents=20_000_000_000,
             ),
         )
         assert r["internal_lac_scalar_valid"] is expected
+        assert r["lac_ratio_compliant"] is expected
+        assert r["overall_compliant"] is expected
 
-    # Sch. 1 debt maturity & denomination boundaries
+    # Sch. 1 external debt maturity & denomination boundaries (resolution_entity only)
     for months, ok in [(11, False), (12, True), (13, True)]:
         assert execute_tool(TOOL, _base(debt_remaining_maturity_months=months))["debt_maturity_compliant"] is ok
     for denom, ok in [(199_999_999, False), (200_000_000, True), (200_000_001, True)]:
         assert execute_tool(TOOL, _base(debt_denomination_cents=denom))["debt_denomination_compliant"] is ok
+
+    # Short external debt values on material_subsidiary do NOT fail overall_compliant
+    r_ms_debt = execute_tool(
+        TOOL,
+        _mat_sub(debt_remaining_maturity_months=1, debt_denomination_cents=100),
+    )
+    assert r_ms_debt["debt_gate_status"] == "not_applicable"
+    assert r_ms_debt["overall_compliant"] is True
 
 
 def test_cap628_ncwol_rct_leap_year_and_extension() -> None:
@@ -121,6 +165,7 @@ def test_cap628_ncwol_rct_leap_year_and_extension() -> None:
     r_leap = execute_tool(
         TOOL,
         _base(
+            assessment_date="2028-02-29",
             actual_resolution_recovery_cents=100,
             hypothetical_liquidation_recovery_cents=500,
             ncwol_notice_date="2027-11-30",
@@ -135,6 +180,7 @@ def test_cap628_ncwol_rct_leap_year_and_extension() -> None:
     r_ext = execute_tool(
         TOOL,
         _base(
+            assessment_date="2027-03-05",
             ncwol_notice_date="2026-11-30",
             rct_review_application_date="2027-03-05",
             rct_extension_granted=True,
@@ -144,16 +190,24 @@ def test_cap628_ncwol_rct_leap_year_and_extension() -> None:
     assert r_ext["rct_application_days_after_deadline"] == 5
     assert r_ext["decision_effect_status"] == "pending_rct_review"
 
-    # Uncovered holiday year steps verification_tier down honestly without affecting unrelated runs
-    r_uncovered = execute_tool(TOOL, _base(stay_publication_date="2030-01-02"))
-    assert r_uncovered["holiday_coverage_complete"] is False
-    assert r_uncovered["verification_tier"] == "tier1_official_vectors"
+    # Uncovered holiday years (before 2025 & after 2027) step verification_tier down honestly
+    for pub in ("2024-01-01", "2028-01-01"):
+        r_uncovered = execute_tool(TOOL, _base(stay_publication_date=pub))
+        assert r_uncovered["holiday_coverage_complete"] is False
+        assert r_uncovered["verification_tier"] == "tier1_official_vectors"
 
 
 def test_cap628_http_422_validation() -> None:
     RATE_LIMITER.configure(limit_rpm=200)
     client = TestClient(app)
     try:
+        missing_debt_mat = _base()
+        del missing_debt_mat["debt_remaining_maturity_months"]
+        missing_debt_den = _base()
+        del missing_debt_den["debt_denomination_cents"]
+        missing_scalar = _mat_sub()
+        del missing_scalar["internal_lac_scalar_bps"]
+
         bad_cases: list[tuple[dict[str, Any], str]] = [
             ({}, "Missing required field"),
             (_base(assessment_date="2026-6-15"), "YYYY-MM-DD"),
@@ -170,10 +224,17 @@ def test_cap628_http_422_validation() -> None:
             (_base(eligible_lac_cents=100.5), "eligible_lac_cents"),
             (_base(rwa_cents=MAX_AMOUNT_CENTS + 1), "rwa_cents"),
             (_base(debt_remaining_maturity_months=MAX_MONTHS + 1), "debt_remaining_maturity_months"),
+            (missing_debt_mat, "debt_remaining_maturity_months"),
+            (missing_debt_den, "debt_denomination_cents"),
+            (missing_scalar, "internal_lac_scalar_bps"),
+            (_base(contract_governed_by_foreign_law=True), "contractual_stay_clause_included"),
+            (_base(contractual_stay_clause_included=True), "contract_governed_by_foreign_law"),
+            (_base(severe_weather_dates=["2026-05-13"]), "stay_publication_date"),
             (_base(severe_weather_dates=["2026-05-13"] * (MAX_SEVERE_WEATHER_DATES + 1)), "severe_weather_dates"),
-            (_base(severe_weather_dates=[" 2026-05-13"]), "severe_weather_dates"),
+            (_base(stay_publication_date="2026-05-12", severe_weather_dates=[" 2026-05-13"]), "severe_weather_dates"),
+            (_base(ncwol_notice_date="2026-06-16"), "assessment_date"),
             (_base(rct_review_application_date="2026-07-01"), "ncwol_notice_date"),
-            (_base(ncwol_notice_date="2026-07-01", rct_review_application_date="2026-06-30"), "earlier"),
+            (_base(ncwol_notice_date="2026-06-10", rct_review_application_date="2026-06-09"), "earlier"),
             (_base(unexpected_key=1), "Unknown argument"),
             (_base(ncwol_notice_date=None), "null"),
         ]

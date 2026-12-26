@@ -49,7 +49,7 @@ def debtMinRemainingMonths : Nat := 12
 def debtMinDenominationCents : Nat := 200000000
 def rctReviewPeriodMonths : Nat := 3
 
-def maxAmountCents : Nat := 1000000000000000
+def maxAmountCents : Nat := 100000000000000000
 def maxMonths : Nat := 1200
 def maxSevereWeatherDates : Nat := 30
 def stayRolloverFuel : Nat := 366
@@ -132,14 +132,14 @@ structure Cap628FiroInput where
   rwaCents : Nat
   leverageExposureCents : Nat
   parentInHongKong : Bool := false
-  internalLacScalarBps : Nat := 7500
-  debtRemainingMaturityMonths : Nat := 12
-  debtDenominationCents : Nat := 200000000
+  internalLacScalarBps : Option Nat := none
+  debtRemainingMaturityMonths : Option Nat := none
+  debtDenominationCents : Option Nat := none
   stayPublicationDate : Option YMD := none
   severeWeatherDates : List YMD := []
   holidayDates : List YMD := []
-  contractGovernedByForeignLaw : Bool := false
-  contractualStayClauseIncluded : Bool := false
+  contractGovernedByForeignLaw : Option Bool := none
+  contractualStayClauseIncluded : Option Bool := none
   actualResolutionRecoveryCents : Nat := 0
   hypotheticalLiquidationRecoveryCents : Nat := 0
   ncwolNoticeDate : Option YMD := none
@@ -171,20 +171,22 @@ structure Cap628FiroResult where
   lacBindingConstraint : String
   lacRatioCompliant : Bool
   lacShortfallCents : Nat
-  debtMaturityCompliant : Bool
-  debtDenominationCompliant : Bool
-  debtInstrumentQualifying : Bool
-  stayPublicationDate : String
-  stayExpiryDate : String
+  debtGateStatus : String
+  debtMaturityCompliant : Option Bool
+  debtDenominationCompliant : Option Bool
+  debtInstrumentQualifying : Option Bool
+  stayPublicationDate : Option String
+  stayExpiryDate : Option String
   stayCalendarDaysSpan : Nat
   skippedNonBusinessDays : List String
-  contractualStayRequired : Bool
-  contractualStayCompliant : Bool
+  contractualStayRequired : Option Bool
+  contractualStayCompliant : Option Bool
+  contractualStayStatus : String
   ncwolEligible : Bool
   ncwolCompensationCents : Nat
   rctReviewPeriodMonths : Nat
-  rctReviewDeadlineDate : String
-  rctApplicationTimely : Bool
+  rctReviewDeadlineDate : Option String
+  rctApplicationTimely : Option Bool
   rctApplicationDaysAfterDeadline : Nat
   decisionEffectStatus : String
   overallCompliant : Bool
@@ -192,10 +194,9 @@ structure Cap628FiroResult where
 
 /-! ## Evaluator -/
 
-/-- Pure post-validation result builder given resolved s. 90 stay outputs. -/
 private def buildCap628FiroResult
     (inp : Cap628FiroInput)
-    (stayPubStr stayExpStr : String)
+    (stayPubOut stayExpOut : Option String)
     (staySpan : Nat)
     (skippedStrs : List String) : Cap628FiroResult :=
   let aKey := inp.assessmentDate.toKey
@@ -222,64 +223,109 @@ private def buildCap628FiroResult
   let modelledExtLre := max (inp.leverageCapitalComponentBps + inp.leverageResolutionComponentBps) activeLreFloor
 
   let maxScalar := if inp.parentInHongKong then internalScalarMaxHkBps else internalScalarMaxForeignBps
+  let scalarInputVal := inp.internalLacScalarBps.getD 0
   let effScalar :=
     match inp.entityRole with
     | .resolutionEntity => bpsDenom
-    | .materialSubsidiary => inp.internalLacScalarBps
+    | .materialSubsidiary => if lacRulesInForce then scalarInputVal else scalarInputVal
   let scalarValid :=
     match inp.entityRole with
     | .resolutionEntity => true
     | .materialSubsidiary =>
-      decide (internalScalarDefaultBps ≤ inp.internalLacScalarBps && inp.internalLacScalarBps ≤ maxScalar)
+      if lacRulesInForce then
+        decide (internalScalarDefaultBps ≤ scalarInputVal && scalarInputVal ≤ maxScalar)
+      else
+        true
   let reqRwaBps :=
     match inp.entityRole with
     | .resolutionEntity => modelledExtRwa
-    | .materialSubsidiary => ceilBps modelledExtRwa inp.internalLacScalarBps
+    | .materialSubsidiary => if lacRulesInForce then ceilBps modelledExtRwa scalarInputVal else 0
   let reqLreBps :=
     match inp.entityRole with
     | .resolutionEntity => modelledExtLre
-    | .materialSubsidiary => ceilBps modelledExtLre inp.internalLacScalarBps
+    | .materialSubsidiary => if lacRulesInForce then ceilBps modelledExtLre scalarInputVal else 0
 
   let reqRwaCents := if lacRulesInForce then ceilBps inp.rwaCents reqRwaBps else 0
   let reqLreCents := if lacRulesInForce then ceilBps inp.leverageExposureCents reqLreBps else 0
   let reqLacCents := if lacRulesInForce then max reqRwaCents reqLreCents else 0
   let binding :=
     if lacRulesInForce then (if reqRwaCents ≥ reqLreCents then "rwa" else "leverage") else "not_in_force"
-  let lacOk := if lacRulesInForce then decide (reqLacCents ≤ inp.eligibleLacCents) else true
-  let lacShort := if lacRulesInForce then (if lacOk then 0 else reqLacCents - inp.eligibleLacCents) else 0
+  let lacOk := if lacRulesInForce then (scalarValid && decide (reqLacCents ≤ inp.eligibleLacCents)) else true
+  let lacShort :=
+    if lacRulesInForce then
+      (if reqLacCents ≤ inp.eligibleLacCents then 0 else reqLacCents - inp.eligibleLacCents)
+    else 0
 
-  let debtMatOk := decide (debtMinRemainingMonths ≤ inp.debtRemainingMaturityMonths)
-  let debtDenOk := decide (debtMinDenominationCents ≤ inp.debtDenominationCents)
-  let debtQual := debtMatOk && debtDenOk
+  let debtApplies := lacRulesInForce && inp.entityRole == .resolutionEntity
+  let debtMatOk : Option Bool :=
+    if debtApplies then
+      inp.debtRemainingMaturityMonths.map (fun m => decide (debtMinRemainingMonths ≤ m))
+    else none
+  let debtDenOk : Option Bool :=
+    if debtApplies then
+      inp.debtDenominationCents.map (fun d => decide (debtMinDenominationCents ≤ d))
+    else none
+  let debtQual : Option Bool :=
+    match debtMatOk, debtDenOk with
+    | some m, some d => some (m && d)
+    | _, _ => none
+  let debtGateStatus :=
+    match debtQual with
+    | some true => "qualifying"
+    | some false => "non_qualifying"
+    | none => "not_applicable"
 
-  let stayReq := stayRulesInForce && inp.contractGovernedByForeignLaw
-  let stayOk := (!stayReq) || inp.contractualStayClauseIncluded
+  let stayReq : Option Bool :=
+    match inp.contractGovernedByForeignLaw with
+    | none => none
+    | some fl => some (stayRulesInForce && fl)
+  let stayOk : Option Bool :=
+    match stayReq with
+    | none => none
+    | some false => some true
+    | some true => inp.contractualStayClauseIncluded
+  let stayStatus :=
+    match stayReq, stayOk with
+    | none, _ => "not_evaluated"
+    | some false, _ => "not_required"
+    | some true, some true => "compliant"
+    | some true, _ => "non_compliant"
 
   let ncwolElig := firoInForce && decide (inp.actualResolutionRecoveryCents < inp.hypotheticalLiquidationRecoveryCents)
   let ncwolComp := if ncwolElig then inp.hypotheticalLiquidationRecoveryCents - inp.actualResolutionRecoveryCents else 0
 
-  let rctDeadlineStr :=
-    match inp.ncwolNoticeDate with
-    | none => ""
-    | some nd => (addMonthsClamped nd rctReviewPeriodMonths).toISO
-  let rctTimely :=
-    match inp.ncwolNoticeDate, inp.rctReviewApplicationDate with
-    | some nd, some ad =>
-      decide (ad.toKey ≤ (addMonthsClamped nd rctReviewPeriodMonths).toKey) || inp.rctExtensionGranted
-    | _, _ => true
+  let rctDeadlineOut : Option String :=
+    if !firoInForce then none
+    else inp.ncwolNoticeDate.map (fun nd => (addMonthsClamped nd rctReviewPeriodMonths).toISO)
+  let rctTimely : Option Bool :=
+    if !firoInForce then none
+    else
+      match inp.ncwolNoticeDate, inp.rctReviewApplicationDate with
+      | some nd, some ad =>
+        some (decide (ad.toKey ≤ (addMonthsClamped nd rctReviewPeriodMonths).toKey) || inp.rctExtensionGranted)
+      | _, _ => none
   let rctDaysLate :=
-    match inp.ncwolNoticeDate, inp.rctReviewApplicationDate with
-    | some nd, some ad =>
-      let dl := addMonthsClamped nd rctReviewPeriodMonths
-      if ad.toKey ≤ dl.toKey then 0 else toDayNum ad - toDayNum dl
-    | _, _ => 0
+    if !firoInForce then 0
+    else
+      match inp.ncwolNoticeDate, inp.rctReviewApplicationDate with
+      | some nd, some ad =>
+        let dl := addMonthsClamped nd rctReviewPeriodMonths
+        if ad.toKey ≤ dl.toKey then 0 else toDayNum ad - toDayNum dl
+      | _, _ => 0
   let effectStatus :=
-    match inp.ncwolNoticeDate, inp.rctReviewApplicationDate with
-    | none, _ => "no_notice_issued"
-    | some _, none => "review_window_open_3_months"
-    | some _, some _ => if rctTimely then "pending_rct_review" else "effective_s106a_deadline_passed"
+    if !firoInForce then "not_applicable_pre_firo"
+    else
+      match inp.ncwolNoticeDate, inp.rctReviewApplicationDate with
+      | none, _ => "no_notice_issued"
+      | some _, none => "review_window_open_3_months"
+      | some _, some _ =>
+        match rctTimely with
+        | some true => "pending_rct_review"
+        | _ => "effective_s106a_deadline_passed"
 
-  let overallOk := firoInForce && lacOk && scalarValid && debtQual && stayOk
+  let debtNotFail := match debtQual with | some false => false | _ => true
+  let stayNotFail := match stayOk with | some false => false | _ => true
+  let overallOk := firoInForce && lacOk && scalarValid && debtNotFail && stayNotFail
 
   {
     assessmentDate := inp.assessmentDate
@@ -305,63 +351,89 @@ private def buildCap628FiroResult
     lacBindingConstraint := binding
     lacRatioCompliant := lacOk
     lacShortfallCents := lacShort
+    debtGateStatus := debtGateStatus
     debtMaturityCompliant := debtMatOk
     debtDenominationCompliant := debtDenOk
     debtInstrumentQualifying := debtQual
-    stayPublicationDate := stayPubStr
-    stayExpiryDate := stayExpStr
+    stayPublicationDate := stayPubOut
+    stayExpiryDate := stayExpOut
     stayCalendarDaysSpan := staySpan
     skippedNonBusinessDays := skippedStrs
     contractualStayRequired := stayReq
     contractualStayCompliant := stayOk
+    contractualStayStatus := stayStatus
     ncwolEligible := ncwolElig
     ncwolCompensationCents := ncwolComp
     rctReviewPeriodMonths := rctReviewPeriodMonths
-    rctReviewDeadlineDate := rctDeadlineStr
+    rctReviewDeadlineDate := rctDeadlineOut
     rctApplicationTimely := rctTimely
     rctApplicationDaysAfterDeadline := rctDaysLate
     decisionEffectStatus := effectStatus
     overallCompliant := overallOk
   }
 
-private def invalidInputs (inp : Cap628FiroInput) : Bool :=
+def invalidInputs (inp : Cap628FiroInput) : Bool :=
+  let aKey := inp.assessmentDate.toKey
+  let lacInForce := decide (lacRulesCommencementDate.toKey ≤ aKey)
+  let stayInForce := decide (stayRulesCommencementDate.toKey ≤ aKey)
+  let badScalar := match inp.internalLacScalarBps with | some s => s > bpsDenom | none => false
+  let badMat := match inp.debtRemainingMaturityMonths with | some m => m > maxMonths | none => false
+  let badDen := match inp.debtDenominationCents with | some d => d > maxAmountCents | none => false
+  let missingScalar := lacInForce && inp.entityRole == .materialSubsidiary && inp.internalLacScalarBps.isNone
+  let missingDebt := lacInForce && inp.entityRole == .resolutionEntity &&
+    (inp.debtRemainingMaturityMonths.isNone || inp.debtDenominationCents.isNone)
+  let weatherWithoutStay := !inp.severeWeatherDates.isEmpty && inp.stayPublicationDate.isNone
+  let clauseWithoutLaw := inp.contractualStayClauseIncluded.isSome && inp.contractGovernedByForeignLaw.isNone
+  let missingStayClause := stayInForce && inp.contractGovernedByForeignLaw == some true &&
+    inp.contractualStayClauseIncluded.isNone
+  let noticeAfterAssess :=
+    match inp.ncwolNoticeDate with | some nd => decide (aKey < nd.toKey) | none => false
+  let badRctChronology :=
+    match inp.ncwolNoticeDate, inp.rctReviewApplicationDate with
+    | none, some _ => true
+    | some nd, some ad => decide (ad.toKey < nd.toKey)
+    | _, _ => false
   inp.capitalComponentBps > bpsDenom || inp.resolutionComponentBps > bpsDenom ||
   inp.leverageCapitalComponentBps > bpsDenom || inp.leverageResolutionComponentBps > bpsDenom ||
-  inp.internalLacScalarBps > bpsDenom ||
+  badScalar || badMat || badDen ||
   inp.eligibleLacCents > maxAmountCents || inp.rwaCents > maxAmountCents ||
-  inp.leverageExposureCents > maxAmountCents || inp.debtDenominationCents > maxAmountCents ||
+  inp.leverageExposureCents > maxAmountCents ||
   inp.actualResolutionRecoveryCents > maxAmountCents ||
   inp.hypotheticalLiquidationRecoveryCents > maxAmountCents ||
-  inp.debtRemainingMaturityMonths > maxMonths ||
   inp.severeWeatherDates.length > maxSevereWeatherDates ||
-  (match inp.ncwolNoticeDate, inp.rctReviewApplicationDate with
-   | none, some _ => true
-   | some nd, some ad => decide (ad.toKey < nd.toKey)
-   | _, _ => false)
+  missingScalar || missingDebt || weatherWithoutStay ||
+  clauseWithoutLaw || missingStayClause ||
+  noticeAfterAssess || badRctChronology
 
 def evalCap628Firo (inp : Cap628FiroInput) : Except String Cap628FiroResult :=
   if invalidInputs inp then
     .error "invalid Cap. 628 input parameter."
   else
-    match inp.stayPublicationDate with
-    | none =>
-      .ok (buildCap628FiroResult inp "" "" 0 [])
-    | some pub =>
-      let pubDay := toDayNum pub
-      let holDays := inp.holidayDates.map toDayNum
-      let weathDays := inp.severeWeatherDates.map toDayNum
-      match findBusinessDayFrom holDays weathDays stayRolloverFuel (pubDay + s90FollowingBusinessDays) with
-      | none => .error "Unable to locate following business day within rollover horizon."
-      | some (expDay, skippedDays) =>
-        .ok (buildCap628FiroResult inp pub.toISO (fromDayNum expDay).toISO (expDay - pubDay)
-          (skippedDays.map (fun d => (fromDayNum d).toISO)))
+    let firoInForce := decide (firoCommencementDate.toKey ≤ inp.assessmentDate.toKey)
+    if firoInForce then
+      match inp.stayPublicationDate with
+      | none =>
+        .ok (buildCap628FiroResult inp none none 0 [])
+      | some pub =>
+        let pubDay := toDayNum pub
+        let holDays := inp.holidayDates.map toDayNum
+        let weathDays := inp.severeWeatherDates.map toDayNum
+        match findBusinessDayFrom holDays weathDays stayRolloverFuel (pubDay + s90FollowingBusinessDays) with
+        | none => .error "Unable to locate following business day within rollover horizon."
+        | some (expDay, skippedDays) =>
+          .ok (buildCap628FiroResult inp (some pub.toISO) (some (fromDayNum expDay).toISO) (expDay - pubDay)
+            (skippedDays.map (fun d => (fromDayNum d).toISO)))
+    else
+      .ok (buildCap628FiroResult inp none none 0 [])
 
 /-! ## Helper Lemmas -/
 
 private theorem findBusinessDayFrom_spec
     (holidayDays weatherDays : List Nat) (fuel cur found : Nat) (skipped : List Nat)
     (h : findBusinessDayFrom holidayDays weatherDays fuel cur = some (found, skipped)) :
-    cur ≤ found ∧ isNonBusinessDay holidayDays weatherDays found = false := by
+    cur ≤ found ∧
+    isNonBusinessDay holidayDays weatherDays found = false ∧
+    (∀ d, cur ≤ d → d < found → isNonBusinessDay holidayDays weatherDays d = true) := by
   induction fuel generalizing cur skipped with
   | zero =>
     unfold findBusinessDayFrom at h
@@ -370,45 +442,55 @@ private theorem findBusinessDayFrom_spec
     · cases h
       rename_i hnb
       simp only [Bool.not_eq_true] at hnb
-      exact ⟨Nat.le_refl _, hnb⟩
+      exact ⟨Nat.le_refl _, hnb, fun d h1 h2 => by omega⟩
   | succ f ih =>
     unfold findBusinessDayFrom at h
     split at h
-    · cases hRec : findBusinessDayFrom holidayDays weatherDays f (cur + 1) with
+    · rename_i hCurBad
+      cases hRec : findBusinessDayFrom holidayDays weatherDays f (cur + 1) with
       | none => simp [hRec] at h
       | some p =>
         simp [hRec] at h
         obtain ⟨hf, _⟩ := h
         subst hf
-        obtain ⟨hLe, hOk⟩ := ih (cur + 1) p.2 hRec
-        exact ⟨Nat.le_trans (Nat.le_succ cur) hLe, hOk⟩
+        obtain ⟨hLe, hOk, hMin⟩ := ih (cur + 1) p.2 hRec
+        refine ⟨Nat.le_trans (Nat.le_succ cur) hLe, hOk, ?_⟩
+        intro d h1 h2
+        by_cases hEq : d = cur
+        · subst hEq; exact hCurBad
+        · exact hMin d (by omega) h2
     · cases h
       rename_i hnb
       simp only [Bool.not_eq_true] at hnb
-      exact ⟨Nat.le_refl _, hnb⟩
+      exact ⟨Nat.le_refl _, hnb, fun d h1 h2 => by omega⟩
 
 private theorem evalCap628Firo_inv
     (inp : Cap628FiroInput) (r : Cap628FiroResult)
     (h : evalCap628Firo inp = .ok r) :
-    ∃ pubStr expStr span skipped, r = buildCap628FiroResult inp pubStr expStr span skipped := by
+    invalidInputs inp = false ∧
+    ∃ pubOut expOut span skipped, r = buildCap628FiroResult inp pubOut expOut span skipped := by
   unfold evalCap628Firo at h
   cases hInv : invalidInputs inp
   · rw [hInv] at h
     dsimp only [Bool.false_eq_true, ↓reduceIte] at h
-    cases hPub : inp.stayPublicationDate with
-    | none =>
-      rw [hPub] at h
-      exact ⟨"", "", 0, [], (Except.ok.inj h).symm⟩
-    | some pub =>
-      rw [hPub] at h
-      dsimp only at h
-      cases hFind : findBusinessDayFrom (inp.holidayDates.map toDayNum) (inp.severeWeatherDates.map toDayNum)
-          stayRolloverFuel (toDayNum pub + s90FollowingBusinessDays) with
-      | none => rw [hFind] at h; cases h
-      | some p =>
-        rw [hFind] at h
-        exact ⟨pub.toISO, (fromDayNum p.1).toISO, p.1 - toDayNum pub,
-               p.2.map (fun d => (fromDayNum d).toISO), (Except.ok.inj h).symm⟩
+    refine ⟨rfl, ?_⟩
+    cases hFiro : decide (firoCommencementDate.toKey ≤ inp.assessmentDate.toKey)
+    · rw [hFiro] at h
+      exact ⟨none, none, 0, [], (Except.ok.inj h).symm⟩
+    · rw [hFiro] at h
+      cases hPub : inp.stayPublicationDate with
+      | none =>
+        rw [hPub] at h
+        exact ⟨none, none, 0, [], (Except.ok.inj h).symm⟩
+      | some pub =>
+        rw [hPub] at h
+        cases hFind : findBusinessDayFrom (inp.holidayDates.map toDayNum) (inp.severeWeatherDates.map toDayNum)
+            stayRolloverFuel (toDayNum pub + s90FollowingBusinessDays) with
+        | none => simp [hFind] at h
+        | some p =>
+          simp only [hFind] at h
+          exact ⟨some pub.toISO, some (fromDayNum p.1).toISO, p.1 - toDayNum pub,
+                 p.2.map (fun d => (fromDayNum d).toISO), (Except.ok.inj h).symm⟩
   · rw [hInv] at h; cases h
 
 /-! ## End-to-End Theorems on `evalCap628Firo` -/
@@ -423,7 +505,7 @@ theorem cap628_regime_commencement_routing
     (tlacPhase1Date.toKey ≤ inp.assessmentDate.toKey →
       inp.assessmentDate.toKey < tlacPhase2Date.toKey → r.tlacPhase = "phase1_2019") ∧
     (inp.assessmentDate.toKey < tlacPhase1Date.toKey → r.tlacPhase = "pre_tlac") := by
-  obtain ⟨_, _, _, _, hr⟩ := evalCap628Firo_inv inp r h
+  obtain ⟨_, _, _, _, _, hr⟩ := evalCap628Firo_inv inp r h
   subst hr
   refine ⟨rfl, rfl, rfl, ?_, ?_, ?_⟩
   · intro h2; unfold buildCap628FiroResult; dsimp only; simp only [h2, ↓reduceIte]
@@ -446,7 +528,7 @@ theorem cap628b_gsib_tlac_floors_exact
     (inp.capitalComponentBps + inp.resolutionComponentBps ≤ r.modelledExternalRwaBps) ∧
     (inp.leverageCapitalComponentBps + inp.leverageResolutionComponentBps ≤ r.modelledExternalLreBps) ∧
     (inp.isGsib = false → r.gsibRwaFloorBps = 0 ∧ r.gsibLreFloorBps = 0) := by
-  obtain ⟨_, _, _, _, hr⟩ := evalCap628Firo_inv inp r h
+  obtain ⟨_, _, _, _, _, hr⟩ := evalCap628Firo_inv inp r h
   subst hr
   unfold buildCap628FiroResult; dsimp only
   refine ⟨Nat.le_max_right _ _, Nat.le_max_right _ _, Nat.le_max_left _ _, Nat.le_max_left _ _, ?_⟩
@@ -458,55 +540,62 @@ theorem cap628b_internal_lac_scalar_bounds
     r.maxInternalScalarBps = (if inp.parentInHongKong then internalScalarMaxHkBps else internalScalarMaxForeignBps) ∧
     (inp.entityRole = .resolutionEntity →
       r.effectiveScalarBps = bpsDenom ∧ r.internalLacScalarValid = true) ∧
-    (inp.entityRole = .materialSubsidiary →
-      r.effectiveScalarBps = inp.internalLacScalarBps ∧
+    (inp.entityRole = .materialSubsidiary → r.lacRulesInForce = true →
+      r.effectiveScalarBps = inp.internalLacScalarBps.getD 0 ∧
       (r.internalLacScalarValid = true ↔
-        internalScalarDefaultBps ≤ inp.internalLacScalarBps ∧
-        inp.internalLacScalarBps ≤ r.maxInternalScalarBps)) := by
-  obtain ⟨_, _, _, _, hr⟩ := evalCap628Firo_inv inp r h
+        internalScalarDefaultBps ≤ inp.internalLacScalarBps.getD 0 ∧
+        inp.internalLacScalarBps.getD 0 ≤ r.maxInternalScalarBps) ∧
+      (r.internalLacScalarValid = false → r.lacRatioCompliant = false ∧ r.overallCompliant = false)) := by
+  obtain ⟨_, _, _, _, _, hr⟩ := evalCap628Firo_inv inp r h
   subst hr
   unfold buildCap628FiroResult; dsimp only
   refine ⟨rfl, ?_, ?_⟩
   · intro hre; rw [hre]; exact ⟨rfl, rfl⟩
-  · intro hms; rw [hms]; simp [Bool.and_eq_true, decide_eq_true_eq]
+  · intro hms hlac
+    rw [hms, hlac]
+    simp only [↓reduceIte, Bool.and_eq_true, decide_eq_true_eq]
+    refine ⟨trivial, trivial, ?_⟩
+    intro hbad
+    simp only [decide_eq_false_iff_not] at hbad
+    simp [hbad]
 
 theorem cap628b_required_lac_max_of_rwa_and_lre
     (inp : Cap628FiroInput) (r : Cap628FiroResult)
     (h : evalCap628Firo inp = .ok r) :
     r.requiredLacCents = max r.requiredLacRwaCents r.requiredLacLreCents ∧
     (r.lacRulesInForce = true →
-      (r.lacRatioCompliant = true ↔ r.requiredLacCents ≤ inp.eligibleLacCents) ∧
+      (r.lacRatioCompliant = true ↔
+        r.internalLacScalarValid = true ∧ r.requiredLacCents ≤ inp.eligibleLacCents) ∧
       inp.eligibleLacCents + r.lacShortfallCents = max inp.eligibleLacCents r.requiredLacCents) ∧
     (r.lacRulesInForce = false →
       r.requiredLacCents = 0 ∧ r.lacRatioCompliant = true ∧ r.lacShortfallCents = 0) := by
-  obtain ⟨_, _, _, _, hr⟩ := evalCap628Firo_inv inp r h
+  obtain ⟨_, _, _, _, _, hr⟩ := evalCap628Firo_inv inp r h
   subst hr
   unfold buildCap628FiroResult; dsimp only
   by_cases hlac : lacRulesCommencementDate.toKey ≤ inp.assessmentDate.toKey
   · have ht : decide (lacRulesCommencementDate.toKey ≤ inp.assessmentDate.toKey) = true := decide_eq_true hlac
     rw [ht]
     simp only [↓reduceIte, Bool.true_eq_false, false_implies, and_true, true_implies]
-    refine ⟨trivial, ?_⟩
-    by_cases hok : max (ceilBps inp.rwaCents
-        (match inp.entityRole with
-         | .resolutionEntity => max (inp.capitalComponentBps + inp.resolutionComponentBps)
-             (if inp.isGsib then (if tlacPhase2Date.toKey ≤ inp.assessmentDate.toKey then gsibRwaFloorPhase2Bps
-              else if tlacPhase1Date.toKey ≤ inp.assessmentDate.toKey then gsibRwaFloorPhase1Bps else 0) else 0)
-         | .materialSubsidiary => ceilBps (max (inp.capitalComponentBps + inp.resolutionComponentBps)
-             (if inp.isGsib then (if tlacPhase2Date.toKey ≤ inp.assessmentDate.toKey then gsibRwaFloorPhase2Bps
-              else if tlacPhase1Date.toKey ≤ inp.assessmentDate.toKey then gsibRwaFloorPhase1Bps else 0) else 0)) inp.internalLacScalarBps))
-      (ceilBps inp.leverageExposureCents
-        (match inp.entityRole with
-         | .resolutionEntity => max (inp.leverageCapitalComponentBps + inp.leverageResolutionComponentBps)
-             (if inp.isGsib then (if tlacPhase2Date.toKey ≤ inp.assessmentDate.toKey then gsibLreFloorPhase2Bps
-              else if tlacPhase1Date.toKey ≤ inp.assessmentDate.toKey then gsibLreFloorPhase1Bps else 0) else 0)
-         | .materialSubsidiary => ceilBps (max (inp.leverageCapitalComponentBps + inp.leverageResolutionComponentBps)
-             (if inp.isGsib then (if tlacPhase2Date.toKey ≤ inp.assessmentDate.toKey then gsibLreFloorPhase2Bps
-              else if tlacPhase1Date.toKey ≤ inp.assessmentDate.toKey then gsibLreFloorPhase1Bps else 0) else 0)) inp.internalLacScalarBps)) ≤ inp.eligibleLacCents
-    · simp only [decide_eq_true hok, ↓reduceIte]
-      exact ⟨by simp [hok], by omega⟩
-    · simp only [decide_eq_false hok, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨by simp [hok], by omega⟩
+    refine ⟨trivial, ?_, ?_⟩
+    · simp [Bool.and_eq_true, decide_eq_true_eq]
+    · by_cases hok : max (ceilBps inp.rwaCents
+          (match inp.entityRole with
+           | .resolutionEntity => max (inp.capitalComponentBps + inp.resolutionComponentBps)
+               (if inp.isGsib then (if tlacPhase2Date.toKey ≤ inp.assessmentDate.toKey then gsibRwaFloorPhase2Bps
+                else if tlacPhase1Date.toKey ≤ inp.assessmentDate.toKey then gsibRwaFloorPhase1Bps else 0) else 0)
+           | .materialSubsidiary => ceilBps (max (inp.capitalComponentBps + inp.resolutionComponentBps)
+               (if inp.isGsib then (if tlacPhase2Date.toKey ≤ inp.assessmentDate.toKey then gsibRwaFloorPhase2Bps
+                else if tlacPhase1Date.toKey ≤ inp.assessmentDate.toKey then gsibRwaFloorPhase1Bps else 0) else 0)) (inp.internalLacScalarBps.getD 0)))
+        (ceilBps inp.leverageExposureCents
+          (match inp.entityRole with
+           | .resolutionEntity => max (inp.leverageCapitalComponentBps + inp.leverageResolutionComponentBps)
+               (if inp.isGsib then (if tlacPhase2Date.toKey ≤ inp.assessmentDate.toKey then gsibLreFloorPhase2Bps
+                else if tlacPhase1Date.toKey ≤ inp.assessmentDate.toKey then gsibLreFloorPhase1Bps else 0) else 0)
+           | .materialSubsidiary => ceilBps (max (inp.leverageCapitalComponentBps + inp.leverageResolutionComponentBps)
+               (if inp.isGsib then (if tlacPhase2Date.toKey ≤ inp.assessmentDate.toKey then gsibLreFloorPhase2Bps
+                else if tlacPhase1Date.toKey ≤ inp.assessmentDate.toKey then gsibLreFloorPhase1Bps else 0) else 0)) (inp.internalLacScalarBps.getD 0))) ≤ inp.eligibleLacCents
+      · simp only [hok, ↓reduceIte]; omega
+      · simp only [hok, ↓reduceIte]; omega
   · have hf : decide (lacRulesCommencementDate.toKey ≤ inp.assessmentDate.toKey) = false := decide_eq_false hlac
     rw [hf]
     simp
@@ -514,79 +603,102 @@ theorem cap628b_required_lac_max_of_rwa_and_lre
 theorem cap628b_debt_qualifying_criteria_exact
     (inp : Cap628FiroInput) (r : Cap628FiroResult)
     (h : evalCap628Firo inp = .ok r) :
-    (r.debtInstrumentQualifying = true ↔
-      debtMinRemainingMonths ≤ inp.debtRemainingMaturityMonths ∧
-      debtMinDenominationCents ≤ inp.debtDenominationCents) := by
-  obtain ⟨_, _, _, _, hr⟩ := evalCap628Firo_inv inp r h
+    ((r.lacRulesInForce = false ∨ inp.entityRole = .materialSubsidiary) →
+      r.debtInstrumentQualifying = none ∧ r.debtGateStatus = "not_applicable") ∧
+    (∀ m d, r.lacRulesInForce = true → inp.entityRole = .resolutionEntity →
+      inp.debtRemainingMaturityMonths = some m → inp.debtDenominationCents = some d →
+      r.debtInstrumentQualifying = some (decide (debtMinRemainingMonths ≤ m) && decide (debtMinDenominationCents ≤ d))) := by
+  obtain ⟨_, _, _, _, _, hr⟩ := evalCap628Firo_inv inp r h
   subst hr
   unfold buildCap628FiroResult; dsimp only
-  simp [Bool.and_eq_true, decide_eq_true_eq]
+  refine ⟨?_, ?_⟩
+  · intro hNA
+    cases hNA with
+    | inl hf => simp [hf]
+    | inr hm => simp [hm]
+  · intro m d hlac hre hm hd
+    simp [hlac, hre, hm, hd]
 
 theorem cap628_s90_next_business_day_strictly_after
     (inp : Cap628FiroInput) (r : Cap628FiroResult) (pub : YMD)
     (h : evalCap628Firo inp = .ok r)
+    (hFiro : r.firoInForce = true)
     (hPub : inp.stayPublicationDate = some pub) :
     1 ≤ r.stayCalendarDaysSpan ∧
     ∃ expDay skipped,
       findBusinessDayFrom (inp.holidayDates.map toDayNum) (inp.severeWeatherDates.map toDayNum)
         stayRolloverFuel (toDayNum pub + s90FollowingBusinessDays) = some (expDay, skipped) ∧
       toDayNum pub < expDay ∧
+      r.stayExpiryDate = some (fromDayNum expDay).toISO ∧
       isNonBusinessDay (inp.holidayDates.map toDayNum) (inp.severeWeatherDates.map toDayNum) expDay = false ∧
+      (∀ d, toDayNum pub + s90FollowingBusinessDays ≤ d → d < expDay →
+        isNonBusinessDay (inp.holidayDates.map toDayNum) (inp.severeWeatherDates.map toDayNum) d = true) ∧
       r.stayCalendarDaysSpan = expDay - toDayNum pub := by
+  have hFiroCond : decide (firoCommencementDate.toKey ≤ inp.assessmentDate.toKey) = true := by
+    have hrout := (cap628_regime_commencement_routing inp r h).1
+    exact hrout.symm.trans hFiro
   unfold evalCap628Firo at h
   cases hInv : invalidInputs inp
   · rw [hInv] at h
     dsimp only [Bool.false_eq_true, ↓reduceIte] at h
+    rw [hFiroCond] at h
     rw [hPub] at h
-    dsimp only at h
     cases hFind : findBusinessDayFrom (inp.holidayDates.map toDayNum) (inp.severeWeatherDates.map toDayNum)
         stayRolloverFuel (toDayNum pub + s90FollowingBusinessDays) with
-    | none => rw [hFind] at h; cases h
+    | none => simp [hFind] at h
     | some p =>
-      rw [hFind] at h
-      have hr : r = buildCap628FiroResult inp pub.toISO (fromDayNum p.1).toISO (p.1 - toDayNum pub)
-          (p.2.map (fun d => (fromDayNum d).toISO)) := (Except.ok.inj h).symm
+      simp only [hFind] at h
+      have hr : r = buildCap628FiroResult inp (some pub.toISO) (some (fromDayNum p.1).toISO)
+          (p.1 - toDayNum pub) (p.2.map (fun d => (fromDayNum d).toISO)) := (Except.ok.inj h).symm
       subst hr
-      have ⟨hLe, hBiz⟩ := findBusinessDayFrom_spec
+      have ⟨hLe, hBiz, hMin⟩ := findBusinessDayFrom_spec
         (inp.holidayDates.map toDayNum) (inp.severeWeatherDates.map toDayNum)
         stayRolloverFuel (toDayNum pub + s90FollowingBusinessDays) p.1 p.2 hFind
-      unfold s90FollowingBusinessDays at hLe
+      have hLe1 : toDayNum pub + 1 ≤ p.1 := hLe
       refine ⟨by unfold buildCap628FiroResult; dsimp only; omega,
-              p.1, p.2, rfl, by omega, hBiz, rfl⟩
+              p.1, p.2, rfl, by omega, rfl, hBiz, hMin, rfl⟩
   · rw [hInv] at h; cases h
 
 theorem cap628c_contractual_stay_gate_exact
     (inp : Cap628FiroInput) (r : Cap628FiroResult)
     (h : evalCap628Firo inp = .ok r) :
-    (r.contractualStayRequired = true ↔
-      r.stayRulesInForce = true ∧ inp.contractGovernedByForeignLaw = true) ∧
-    (r.contractualStayCompliant = true ↔
-      r.contractualStayRequired = false ∨ inp.contractualStayClauseIncluded = true) := by
-  obtain ⟨_, _, _, _, hr⟩ := evalCap628Firo_inv inp r h
+    (inp.contractGovernedByForeignLaw = none →
+      r.contractualStayRequired = none ∧
+      r.contractualStayCompliant = none ∧
+      r.contractualStayStatus = "not_evaluated") ∧
+    (∀ fl, inp.contractGovernedByForeignLaw = some fl →
+      r.contractualStayRequired = some (r.stayRulesInForce && fl) ∧
+      (r.contractualStayRequired = some false →
+        r.contractualStayCompliant = some true ∧ r.contractualStayStatus = "not_required")) := by
+  obtain ⟨_, _, _, _, _, hr⟩ := evalCap628Firo_inv inp r h
   subst hr
   unfold buildCap628FiroResult; dsimp only
-  cases decide (stayRulesCommencementDate.toKey ≤ inp.assessmentDate.toKey) <;>
-  cases inp.contractGovernedByForeignLaw <;>
-  cases inp.contractualStayClauseIncluded <;>
-  simp
+  refine ⟨fun hn => by simp [hn], ?_⟩
+  intro fl hfl
+  rw [hfl]
+  cases hsr : decide (stayRulesCommencementDate.toKey ≤ inp.assessmentDate.toKey) <;>
+  cases fl <;> simp
 
 theorem cap628_ncwol_and_rct_timeliness_exact
     (inp : Cap628FiroInput) (r : Cap628FiroResult)
     (h : evalCap628Firo inp = .ok r) :
     r.rctReviewPeriodMonths = 3 ∧
+    (r.firoInForce = false →
+      r.decisionEffectStatus = "not_applicable_pre_firo" ∧
+      r.rctReviewDeadlineDate = none ∧
+      r.rctApplicationTimely = none) ∧
     (r.ncwolEligible = true ↔
       r.firoInForce = true ∧
       inp.actualResolutionRecoveryCents < inp.hypotheticalLiquidationRecoveryCents) ∧
     r.ncwolCompensationCents =
       (if r.firoInForce then inp.hypotheticalLiquidationRecoveryCents - inp.actualResolutionRecoveryCents else 0) ∧
-    (∀ nd ad, inp.ncwolNoticeDate = some nd → inp.rctReviewApplicationDate = some ad →
-      (r.rctApplicationTimely = true ↔
-        ad.toKey ≤ (addMonthsClamped nd rctReviewPeriodMonths).toKey ∨
-        inp.rctExtensionGranted = true)) := by
-  obtain ⟨_, _, _, _, hr⟩ := evalCap628Firo_inv inp r h
+    (∀ nd ad, r.firoInForce = true →
+      inp.ncwolNoticeDate = some nd → inp.rctReviewApplicationDate = some ad →
+      r.rctApplicationTimely = some (decide (ad.toKey ≤ (addMonthsClamped nd rctReviewPeriodMonths).toKey) || inp.rctExtensionGranted)) := by
+  obtain ⟨_, _, _, _, _, hr⟩ := evalCap628Firo_inv inp r h
   subst hr
   unfold buildCap628FiroResult; dsimp only
-  refine ⟨rfl, ?_, ?_, ?_⟩
+  refine ⟨rfl, fun hf => by simp [hf], ?_, ?_, ?_⟩
   · simp [Bool.and_eq_true, decide_eq_true_eq]
   · by_cases hf : firoCommencementDate.toKey ≤ inp.assessmentDate.toKey <;>
     by_cases hlt : inp.actualResolutionRecoveryCents < inp.hypotheticalLiquidationRecoveryCents
@@ -594,9 +706,8 @@ theorem cap628_ncwol_and_rct_timeliness_exact
     · simp [hf, hlt]; omega
     · simp [hf, hlt]
     · simp [hf, hlt]
-  · intro nd ad hnd had
-    rw [hnd, had]
-    simp [Bool.or_eq_true, decide_eq_true_eq]
+  · intro nd ad hf hnd had
+    simp [hf, hnd, had]
 
 theorem cap628_lac_compliance_monotonic_in_eligible
     (inp₁ : Cap628FiroInput) (elig₂ : Nat) (r₁ r₂ : Cap628FiroResult)
@@ -605,14 +716,13 @@ theorem cap628_lac_compliance_monotonic_in_eligible
     (hLe : inp₁.eligibleLacCents ≤ elig₂) :
     (r₁.lacRatioCompliant = true → r₂.lacRatioCompliant = true) ∧
     r₂.lacShortfallCents ≤ r₁.lacShortfallCents := by
-  obtain ⟨p1, e1, s1, k1, hr1⟩ := evalCap628Firo_inv inp₁ r₁ h₁
-  obtain ⟨p2, e2, s2, k2, hr2⟩ := evalCap628Firo_inv { inp₁ with eligibleLacCents := elig₂ } r₂ h₂
-  have a1 := (cap628b_required_lac_max_of_rwa_and_lre inp₁ r₁ h₁)
-  have a2 := (cap628b_required_lac_max_of_rwa_and_lre { inp₁ with eligibleLacCents := elig₂ } r₂ h₂)
-  have hReqEq : r₁.requiredLacCents = r₂.requiredLacCents := by
-    rw [hr1, hr2]; rfl
-  have hLacEq : r₁.lacRulesInForce = r₂.lacRulesInForce := by
-    rw [hr1, hr2]; rfl
+  obtain ⟨_, _, _, _, _, hr1⟩ := evalCap628Firo_inv inp₁ r₁ h₁
+  obtain ⟨_, _, _, _, _, hr2⟩ := evalCap628Firo_inv { inp₁ with eligibleLacCents := elig₂ } r₂ h₂
+  have a1 := cap628b_required_lac_max_of_rwa_and_lre inp₁ r₁ h₁
+  have a2 := cap628b_required_lac_max_of_rwa_and_lre { inp₁ with eligibleLacCents := elig₂ } r₂ h₂
+  have hReqEq : r₁.requiredLacCents = r₂.requiredLacCents := by rw [hr1, hr2]; rfl
+  have hLacEq : r₁.lacRulesInForce = r₂.lacRulesInForce := by rw [hr1, hr2]; rfl
+  have hScalEq : r₁.internalLacScalarValid = r₂.internalLacScalarValid := by rw [hr1, hr2]; rfl
   cases hf : r₁.lacRulesInForce
   · have hf2 : r₂.lacRulesInForce = false := hLacEq.symm.trans hf
     have z1 := a1.2.2 hf
@@ -623,8 +733,8 @@ theorem cap628_lac_compliance_monotonic_in_eligible
     have b2 := a2.2.1 hf2
     constructor
     · intro hok
-      have hReqLe : r₁.requiredLacCents ≤ inp₁.eligibleLacCents := b1.1.mp hok
-      exact b2.1.mpr (by dsimp only; omega)
+      have ⟨hs, hReqLe⟩ := b1.1.mp hok
+      exact b2.1.mpr ⟨hScalEq.symm.trans hs, by dsimp only; omega⟩
     · dsimp only at b2; omega
 
 /-! ## CLI -/
@@ -641,6 +751,14 @@ def cap628FiroLeanTheorems : List String := [
   "HKRules.Rules.Cap628.FiResolutionLacStay.cap628_lac_compliance_monotonic_in_eligible"
 ]
 
+private def jOptBool : Option Bool → String
+  | some b => jBool b
+  | none => "null"
+
+private def jOptStr : Option String → String
+  | some s => jStr s
+  | none => "null"
+
 private def parseNatStrict (label s : String) : Except String Nat :=
   if s.isEmpty || !(s.all Char.isDigit) then
     .error s!"Invalid non-negative integer for {label}: {s}"
@@ -651,10 +769,18 @@ private def parseNatStrict (label s : String) : Except String Nat :=
     | some n => .ok n
     | none => .error s!"Invalid non-negative integer for {label}: {s}"
 
+private def parseOptNatStrict (label s : String) : Except String (Option Nat) :=
+  if s == "-" then .ok none
+  else do return some (← parseNatStrict label s)
+
 private def parseBoolStrict (label s : String) : Except String Bool :=
   if s == "true" then .ok true
   else if s == "false" then .ok false
   else .error s!"Invalid boolean for {label}: {s}"
+
+private def parseOptBoolStrict (label s : String) : Except String (Option Bool) :=
+  if s == "-" then .ok none
+  else do return some (← parseBoolStrict label s)
 
 private def parseIsoStrict (label s : String) : Except String YMD :=
   match parseISO s with
@@ -662,11 +788,11 @@ private def parseIsoStrict (label s : String) : Except String YMD :=
   | none => .error s!"Invalid YYYY-MM-DD date for {label}: {s}"
 
 private def parseOptIsoStrict (label s : String) : Except String (Option YMD) :=
-  if s == "-" || s == "" then .ok none
+  if s == "-" then .ok none
   else do return some (← parseIsoStrict label s)
 
 private def parseDateListStrict (label s : String) : Except String (List YMD) :=
-  if s == "-" || s == "" then .ok []
+  if s == "-" then .ok []
   else (s.splitOn ",").mapM (parseIsoStrict label)
 
 private def parseEntityRole (s : String) : Except String EntityRole :=
@@ -675,15 +801,15 @@ private def parseEntityRole (s : String) : Except String EntityRole :=
   else .error s!"Unsupported entity_role: {s}"
 
 /--
-  `hk-rules cap628-firo` CLI (24 positional arguments):
+  `hk-rules cap628-firo` CLI (24 positional arguments; use `-` for omitted optional values):
   `<assessment_date> <entity_role> <is_gsib> <capital_component_bps> <resolution_component_bps>
    <leverage_capital_component_bps> <leverage_resolution_component_bps> <eligible_lac_cents>
-   <rwa_cents> <leverage_exposure_cents> <parent_in_hong_kong> <internal_lac_scalar_bps>
-   <debt_remaining_maturity_months> <debt_denomination_cents> <stay_publication_date|->
-   <severe_weather_csv|-> <holiday_csv|-> <contract_governed_by_foreign_law>
-   <contractual_stay_clause_included> <actual_resolution_recovery_cents>
+   <rwa_cents> <leverage_exposure_cents> <parent_in_hong_kong> <internal_lac_scalar_bps|->
+   <debt_remaining_maturity_months|-> <debt_denomination_cents|-> <stay_publication_date|->
+   <severe_weather_csv|-> <holiday_csv|-> <contract_governed_by_foreign_law|->
+   <contractual_stay_clause_included|-> <actual_resolution_recovery_cents>
    <hypothetical_liquidation_recovery_cents> <ncwol_notice_date|->
-   <rct_review_application_date|-> <rct_extension_granted>` (24 args).
+   <rct_review_application_date|-> <rct_extension_granted>`.
 -/
 def evalCap628FiroCli (args : List String) : Except String String := do
   match args with
@@ -702,14 +828,14 @@ def evalCap628FiroCli (args : List String) : Except String String := do
       rwaCents := ← parseNatStrict "rwa_cents" rwaStr
       leverageExposureCents := ← parseNatStrict "leverage_exposure_cents" lreStr
       parentInHongKong := ← parseBoolStrict "parent_in_hong_kong" hkParStr
-      internalLacScalarBps := ← parseNatStrict "internal_lac_scalar_bps" scalarStr
-      debtRemainingMaturityMonths := ← parseNatStrict "debt_remaining_maturity_months" matStr
-      debtDenominationCents := ← parseNatStrict "debt_denomination_cents" denomStr
+      internalLacScalarBps := ← parseOptNatStrict "internal_lac_scalar_bps" scalarStr
+      debtRemainingMaturityMonths := ← parseOptNatStrict "debt_remaining_maturity_months" matStr
+      debtDenominationCents := ← parseOptNatStrict "debt_denomination_cents" denomStr
       stayPublicationDate := ← parseOptIsoStrict "stay_publication_date" stayPubStr
       severeWeatherDates := ← parseDateListStrict "severe_weather_dates" weathStr
       holidayDates := ← parseDateListStrict "holiday_dates" holStr
-      contractGovernedByForeignLaw := ← parseBoolStrict "contract_governed_by_foreign_law" forLawStr
-      contractualStayClauseIncluded := ← parseBoolStrict "contractual_stay_clause_included" clauseStr
+      contractGovernedByForeignLaw := ← parseOptBoolStrict "contract_governed_by_foreign_law" forLawStr
+      contractualStayClauseIncluded := ← parseOptBoolStrict "contractual_stay_clause_included" clauseStr
       actualResolutionRecoveryCents := ← parseNatStrict "actual_resolution_recovery_cents" actRecStr
       hypotheticalLiquidationRecoveryCents := ← parseNatStrict "hypothetical_liquidation_recovery_cents" hypRecStr
       ncwolNoticeDate := ← parseOptIsoStrict "ncwol_notice_date" noticeStr
@@ -744,20 +870,22 @@ def evalCap628FiroCli (args : List String) : Except String String := do
       ("lac_binding_constraint", jStr r.lacBindingConstraint),
       ("lac_ratio_compliant", jBool r.lacRatioCompliant),
       ("lac_shortfall_cents", jNat r.lacShortfallCents),
-      ("debt_maturity_compliant", jBool r.debtMaturityCompliant),
-      ("debt_denomination_compliant", jBool r.debtDenominationCompliant),
-      ("debt_instrument_qualifying", jBool r.debtInstrumentQualifying),
-      ("stay_publication_date", jStr r.stayPublicationDate),
-      ("stay_expiry_date", jStr r.stayExpiryDate),
+      ("debt_gate_status", jStr r.debtGateStatus),
+      ("debt_maturity_compliant", jOptBool r.debtMaturityCompliant),
+      ("debt_denomination_compliant", jOptBool r.debtDenominationCompliant),
+      ("debt_instrument_qualifying", jOptBool r.debtInstrumentQualifying),
+      ("stay_publication_date", jOptStr r.stayPublicationDate),
+      ("stay_expiry_date", jOptStr r.stayExpiryDate),
       ("stay_calendar_days_span", jNat r.stayCalendarDaysSpan),
       ("skipped_non_business_days", jArr (r.skippedNonBusinessDays.map jStr)),
-      ("contractual_stay_required", jBool r.contractualStayRequired),
-      ("contractual_stay_compliant", jBool r.contractualStayCompliant),
+      ("contractual_stay_required", jOptBool r.contractualStayRequired),
+      ("contractual_stay_compliant", jOptBool r.contractualStayCompliant),
+      ("contractual_stay_status", jStr r.contractualStayStatus),
       ("ncwol_eligible", jBool r.ncwolEligible),
       ("ncwol_compensation_cents", jNat r.ncwolCompensationCents),
       ("rct_review_period_months", jNat r.rctReviewPeriodMonths),
-      ("rct_review_deadline_date", jStr r.rctReviewDeadlineDate),
-      ("rct_application_timely", jBool r.rctApplicationTimely),
+      ("rct_review_deadline_date", jOptStr r.rctReviewDeadlineDate),
+      ("rct_application_timely", jOptBool r.rctApplicationTimely),
       ("rct_application_days_after_deadline", jNat r.rctApplicationDaysAfterDeadline),
       ("decision_effect_status", jStr r.decisionEffectStatus),
       ("overall_compliant", jBool r.overallCompliant),

@@ -42,11 +42,9 @@ STATUTORY_CUTOFFS: dict[str, str] = {
 ENTITY_ROLES: tuple[str, ...] = ("resolution_entity", "material_subsidiary")
 BPS_DENOM = 10_000
 MAX_BPS = 10_000
-MAX_AMOUNT_CENTS = 10**15
+MAX_AMOUNT_CENTS = 10**17
 MAX_MONTHS = 1200
 MAX_SEVERE_WEATHER_DATES = 30
-MIN_YEAR = 1900
-MAX_YEAR = 2100
 
 _PROPERTIES: dict[str, Any] = {
     "assessment_date": {
@@ -118,22 +116,19 @@ _PROPERTIES: dict[str, Any] = {
         "type": "integer",
         "minimum": 0,
         "maximum": MAX_BPS,
-        "default": 7500,
-        "description": "Cap. 628B r. 26 internal LAC scalar in bps (7500 default; max 9000 non-HK parent or 10000 HK parent).",
+        "description": "Cap. 628B r. 26 internal LAC scalar in bps (7500 min; max 9000 non-HK parent or 10000 HK parent). Required for material_subsidiary when Cap. 628B is in force.",
     },
     "debt_remaining_maturity_months": {
         "type": "integer",
         "minimum": 0,
         "maximum": MAX_MONTHS,
-        "default": 12,
-        "description": "Remaining contractual maturity of LAC debt instrument in integer months (Sch. 1 minimum: 12).",
+        "description": "Remaining contractual maturity of external LAC debt instrument in integer months (Sch. 1 minimum: 12). Required for resolution_entity when Cap. 628B is in force.",
     },
     "debt_denomination_cents": {
         "type": "integer",
         "minimum": 0,
         "maximum": MAX_AMOUNT_CENTS,
-        "default": 200_000_000,
-        "description": "Minimum denomination of external LAC debt instrument in HK cents (Sch. 1 floor: HK$2,000,000).",
+        "description": "Minimum denomination of external LAC debt instrument in HK cents (Sch. 1 floor: HK$2,000,000). Required for resolution_entity when Cap. 628B is in force.",
     },
     "stay_publication_date": {
         "type": "string",
@@ -144,17 +139,15 @@ _PROPERTIES: dict[str, Any] = {
         "type": "array",
         "items": {"type": "string", "format": "date"},
         "maxItems": MAX_SEVERE_WEATHER_DATES,
-        "description": "Optional list of gale (No. 8+) or black rainstorm warning YYYY-MM-DD dates treated as non-business days (Cap. 1 s. 71(2)).",
+        "description": "Optional list of gale (No. 8+) or black rainstorm warning YYYY-MM-DD dates treated as non-business days (Cap. 1 s. 71(2)); requires stay_publication_date.",
     },
     "contract_governed_by_foreign_law": {
         "type": "boolean",
-        "default": False,
-        "description": "True if the qualifying financial contract is governed by non-HK law (triggers Cap. 628C stay recognition eff. 2021-08-27).",
+        "description": "Optional boolean indicating whether the qualifying financial contract is governed by non-HK law (Cap. 628C eff. 2021-08-27). Omit to leave stay compliance not_evaluated.",
     },
     "contractual_stay_clause_included": {
         "type": "boolean",
-        "default": False,
-        "description": "True if the non-HK law financial contract contains a Cap. 628C contractual stay recognition clause.",
+        "description": "Whether the non-HK law financial contract contains a Cap. 628C stay recognition clause. Required when Cap. 628C is in force and contract_governed_by_foreign_law is True.",
     },
     "actual_resolution_recovery_cents": {
         "type": "integer",
@@ -173,7 +166,7 @@ _PROPERTIES: dict[str, Any] = {
     "ncwol_notice_date": {
         "type": "string",
         "format": "date",
-        "description": "Optional YYYY-MM-DD date notice of independent valuer s. 104 decision is given (Cap. 628 s. 107(3) 3-month RCT review window).",
+        "description": "Optional YYYY-MM-DD date notice of independent valuer s. 104 decision is given (must not exceed assessment_date; Cap. 628 s. 107(3) 3-month RCT review window).",
     },
     "rct_review_application_date": {
         "type": "string",
@@ -207,10 +200,10 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Evaluates Hong Kong Financial Institutions (Resolution) Ordinance (Cap. 628, eff. 2017-07-07), "
             "Cap. 628B Loss-absorbing Capacity Rules (eff. 2018-12-14; G-SIB TLAC floors 16%/6% eff. 2019-01-01 "
-            "and 18%/6.75% eff. 2022-01-01; r. 26 internal LAC scalar 75%-90%/100%; Sch. 1 12-month & HK$2M debt gates), "
-            "Cap. 628 s. 90(4)(b) temporary termination-rights stay expiry (1st following business day with HK holiday "
-            "and severe-weather rollover), Cap. 628C contractual stay recognition (eff. 2021-08-27), and "
-            "Part 7 NCWOL compensation & s. 107(3) 3-month Resolution Compensation Tribunal review window."
+            "and 18%/6.75% eff. 2022-01-01; r. 26 internal LAC scalar 75%-90%/100%; Sch. 1 12-month & HK$2M external "
+            "debt gates), Cap. 628 s. 90(4)(b) temporary termination-rights stay expiry (1st following business day "
+            "with HK holiday and severe-weather rollover), Cap. 628C contractual stay recognition (eff. 2021-08-27), "
+            "and Part 7 NCWOL compensation & s. 107(3) 3-month Resolution Compensation Tribunal review window."
         ),
         "inputSchema": {
             "type": "object",
@@ -227,8 +220,6 @@ def _strict_date(arguments: dict[str, Any], key: str) -> dt.date:
     parsed = req_iso_date(raw, key)
     if parsed.isoformat() != raw:
         raise ValueError(f"{key} must use YYYY-MM-DD.")
-    if parsed.year < MIN_YEAR or parsed.year > MAX_YEAR:
-        raise ValueError(f"{key} must be between {MIN_YEAR}-01-01 and {MAX_YEAR}-12-31.")
     return parsed
 
 
@@ -236,8 +227,6 @@ def _strict_date_val(raw: Any, key: str) -> dt.date:
     parsed = req_iso_date(raw, key)
     if parsed.isoformat() != raw:
         raise ValueError(f"{key} must use YYYY-MM-DD.")
-    if parsed.year < MIN_YEAR or parsed.year > MAX_YEAR:
-        raise ValueError(f"{key} must be between {MIN_YEAR}-01-01 and {MAX_YEAR}-12-31.")
     return parsed
 
 
@@ -300,13 +289,20 @@ def handle_hk_cap628_fi_resolution_eval(arguments: dict[str, Any]) -> dict[str, 
     leverage_exposure_cents = req_int(arguments, "leverage_exposure_cents", min_val=0, max_val=MAX_AMOUNT_CENTS)
 
     parent_in_hk = req_bool(arguments, "parent_in_hong_kong", default=False)
-    internal_scalar_bps = req_int(arguments, "internal_lac_scalar_bps", default=7500, min_val=0, max_val=MAX_BPS)
-    debt_maturity_months = req_int(
-        arguments, "debt_remaining_maturity_months", default=12, min_val=0, max_val=MAX_MONTHS
-    )
-    debt_denom_cents = req_int(
-        arguments, "debt_denomination_cents", default=200_000_000, min_val=0, max_val=MAX_AMOUNT_CENTS
-    )
+    internal_scalar_bps: int | None = None
+    if "internal_lac_scalar_bps" in arguments:
+        internal_scalar_bps = req_int(arguments, "internal_lac_scalar_bps", min_val=0, max_val=MAX_BPS)
+
+    debt_maturity_months: int | None = None
+    if "debt_remaining_maturity_months" in arguments:
+        debt_maturity_months = req_int(
+            arguments, "debt_remaining_maturity_months", min_val=0, max_val=MAX_MONTHS
+        )
+    debt_denom_cents: int | None = None
+    if "debt_denomination_cents" in arguments:
+        debt_denom_cents = req_int(
+            arguments, "debt_denomination_cents", min_val=0, max_val=MAX_AMOUNT_CENTS
+        )
 
     stay_pub_date: dt.date | None = None
     if "stay_publication_date" in arguments:
@@ -326,9 +322,18 @@ def handle_hk_cap628_fi_resolution_eval(arguments: dict[str, Any]) -> dict[str, 
             if iso_w not in seen_weather:
                 seen_weather.add(iso_w)
                 weather_dates_list.append(iso_w)
+        if weather_dates_list and stay_pub_date is None:
+            raise ValueError("severe_weather_dates requires stay_publication_date.")
 
-    contract_foreign_law = req_bool(arguments, "contract_governed_by_foreign_law", default=False)
-    stay_clause_included = req_bool(arguments, "contractual_stay_clause_included", default=False)
+    contract_foreign_law: bool | None = None
+    if "contract_governed_by_foreign_law" in arguments:
+        contract_foreign_law = _req_bool_required(arguments, "contract_governed_by_foreign_law")
+    stay_clause_included: bool | None = None
+    if "contractual_stay_clause_included" in arguments:
+        stay_clause_included = _req_bool_required(arguments, "contractual_stay_clause_included")
+    if stay_clause_included is not None and contract_foreign_law is None:
+        raise ValueError("contractual_stay_clause_included requires contract_governed_by_foreign_law.")
+
     actual_recovery_cents = req_int(
         arguments, "actual_resolution_recovery_cents", default=0, min_val=0, max_val=MAX_AMOUNT_CENTS
     )
@@ -339,6 +344,8 @@ def handle_hk_cap628_fi_resolution_eval(arguments: dict[str, Any]) -> dict[str, 
     ncwol_notice_date: dt.date | None = None
     if "ncwol_notice_date" in arguments:
         ncwol_notice_date = _strict_date(arguments, "ncwol_notice_date")
+        if ncwol_notice_date > assessment_date:
+            raise ValueError("ncwol_notice_date cannot be later than assessment_date.")
 
     rct_app_date: dt.date | None = None
     if "rct_review_application_date" in arguments:
@@ -354,6 +361,25 @@ def handle_hk_cap628_fi_resolution_eval(arguments: dict[str, Any]) -> dict[str, 
     firo_in_force = assessment_iso >= facts["firo_commencement_date"]
     lac_rules_in_force = assessment_iso >= facts["lac_rules_commencement_date"]
     stay_rules_in_force = assessment_iso >= facts["stay_rules_commencement_date"]
+
+    # Enforce active-regime required inputs explicitly (zero silent optimistic defaults)
+    if lac_rules_in_force and entity_role == "material_subsidiary" and internal_scalar_bps is None:
+        raise ValueError(
+            "internal_lac_scalar_bps is required when entity_role is 'material_subsidiary' and Cap. 628B is in force."
+        )
+    if lac_rules_in_force and entity_role == "resolution_entity":
+        if debt_maturity_months is None:
+            raise ValueError(
+                "debt_remaining_maturity_months is required when entity_role is 'resolution_entity' and Cap. 628B is in force."
+            )
+        if debt_denom_cents is None:
+            raise ValueError(
+                "debt_denomination_cents is required when entity_role is 'resolution_entity' and Cap. 628B is in force."
+            )
+    if stay_rules_in_force and contract_foreign_law is True and stay_clause_included is None:
+        raise ValueError(
+            "contractual_stay_clause_included is required when Cap. 628C is in force and contract_governed_by_foreign_law is true."
+        )
 
     if assessment_iso >= facts["tlac_phase2_date"]:
         tlac_phase = "phase2_2022"
@@ -387,7 +413,13 @@ def handle_hk_cap628_fi_resolution_eval(arguments: dict[str, Any]) -> dict[str, 
         internal_scalar_valid = True
         required_lac_rwa_bps = modelled_external_rwa_bps
         required_lac_lre_bps = modelled_external_lre_bps
+    elif not lac_rules_in_force:
+        effective_scalar_bps = 0 if internal_scalar_bps is None else internal_scalar_bps
+        internal_scalar_valid = True
+        required_lac_rwa_bps = 0
+        required_lac_lre_bps = 0
     else:
+        assert internal_scalar_bps is not None
         effective_scalar_bps = internal_scalar_bps
         internal_scalar_valid = default_scalar_bps <= internal_scalar_bps <= max_scalar_bps
         required_lac_rwa_bps = _ceil_bps_product(modelled_external_rwa_bps, internal_scalar_bps)
@@ -398,8 +430,8 @@ def handle_hk_cap628_fi_resolution_eval(arguments: dict[str, Any]) -> dict[str, 
         required_lac_lre_cents = _ceil_bps_amount(leverage_exposure_cents, required_lac_lre_bps)
         required_lac_cents = max(required_lac_rwa_cents, required_lac_lre_cents)
         lac_binding_constraint = "rwa" if required_lac_rwa_cents >= required_lac_lre_cents else "leverage"
-        lac_ratio_compliant = eligible_lac_cents >= required_lac_cents
-        lac_shortfall_cents = 0 if lac_ratio_compliant else (required_lac_cents - eligible_lac_cents)
+        lac_ratio_compliant = internal_scalar_valid and (eligible_lac_cents >= required_lac_cents)
+        lac_shortfall_cents = 0 if eligible_lac_cents >= required_lac_cents else (required_lac_cents - eligible_lac_cents)
     else:
         required_lac_rwa_cents = 0
         required_lac_lre_cents = 0
@@ -410,17 +442,29 @@ def handle_hk_cap628_fi_resolution_eval(arguments: dict[str, Any]) -> dict[str, 
 
     min_debt_months = facts["external_lac_debt_min_remaining_months"]
     min_debt_denom_cents = facts["external_lac_debt_min_denomination_cents"]
-    debt_maturity_compliant = debt_maturity_months >= min_debt_months
-    debt_denomination_compliant = debt_denom_cents >= min_debt_denom_cents
-    debt_instrument_qualifying = debt_maturity_compliant and debt_denomination_compliant
+    if lac_rules_in_force and entity_role == "resolution_entity":
+        assert debt_maturity_months is not None and debt_denom_cents is not None
+        debt_maturity_compliant: bool | None = debt_maturity_months >= min_debt_months
+        debt_denomination_compliant: bool | None = debt_denom_cents >= min_debt_denom_cents
+        debt_instrument_qualifying: bool | None = debt_maturity_compliant and debt_denomination_compliant
+        debt_gate_status = "qualifying" if debt_instrument_qualifying else "non_qualifying"
+    else:
+        debt_maturity_compliant = None
+        debt_denomination_compliant = None
+        debt_instrument_qualifying = None
+        debt_gate_status = "not_applicable"
 
     following_bd_target = facts["s90_stay_max_following_business_days"]
     weather_set = set(weather_dates_list)
     years_checked: list[int] = []
     skipped_non_business_days: list[str] = []
-    stay_expiry_iso = ""
+    stay_pub_out: str | None = None
+    stay_expiry_out: str | None = None
     stay_calendar_days_span = 0
-    if stay_pub_date is not None:
+    stay_active_eval = firo_in_force and (stay_pub_date is not None)
+    if stay_active_eval:
+        assert stay_pub_date is not None
+        stay_pub_out = stay_pub_date.isoformat()
         holidays = mcp_server.load_holidays()
         coverage_years = mcp_server.load_holiday_coverage_years()
         years_checked.append(stay_pub_date.year)
@@ -435,13 +479,24 @@ def handle_hk_cap628_fi_resolution_eval(arguments: dict[str, Any]) -> dict[str, 
                 counted += 1
             else:
                 skipped_non_business_days.append(cur_iso)
-        stay_expiry_iso = cur.isoformat()
+        stay_expiry_out = cur.isoformat()
         stay_calendar_days_span = (cur - stay_pub_date).days
     else:
         coverage_years = frozenset()
 
-    contractual_stay_required = stay_rules_in_force and contract_foreign_law
-    contractual_stay_compliant = (not contractual_stay_required) or stay_clause_included
+    if contract_foreign_law is None:
+        contractual_stay_required: bool | None = None
+        contractual_stay_compliant: bool | None = None
+        contractual_stay_status = "not_evaluated"
+    else:
+        contractual_stay_required = stay_rules_in_force and contract_foreign_law
+        if not contractual_stay_required:
+            contractual_stay_compliant = True
+            contractual_stay_status = "not_required"
+        else:
+            assert stay_clause_included is not None
+            contractual_stay_compliant = stay_clause_included
+            contractual_stay_status = "compliant" if stay_clause_included else "non_compliant"
 
     ncwol_eligible = firo_in_force and (actual_recovery_cents < hyp_liq_recovery_cents)
     ncwol_compensation_cents = (
@@ -449,12 +504,16 @@ def handle_hk_cap628_fi_resolution_eval(arguments: dict[str, Any]) -> dict[str, 
     )
 
     rct_review_period_months = facts["ncwol_rct_review_period_months"]
-    rct_deadline_iso = ""
-    rct_application_timely = True
+    rct_deadline_out: str | None = None
+    rct_application_timely: bool | None = None
     rct_days_after_deadline = 0
-    if ncwol_notice_date is not None:
+    if not firo_in_force:
+        decision_effect_status = "not_applicable_pre_firo"
+    elif ncwol_notice_date is None:
+        decision_effect_status = "no_notice_issued"
+    else:
         deadline_date = _add_months_clamped(ncwol_notice_date, rct_review_period_months)
-        rct_deadline_iso = deadline_date.isoformat()
+        rct_deadline_out = deadline_date.isoformat()
         if rct_app_date is not None:
             rct_application_timely = (rct_app_date <= deadline_date) or rct_extension_granted
             rct_days_after_deadline = (
@@ -465,19 +524,17 @@ def handle_hk_cap628_fi_resolution_eval(arguments: dict[str, Any]) -> dict[str, 
             )
         else:
             decision_effect_status = "review_window_open_3_months"
-    else:
-        decision_effect_status = "no_notice_issued"
 
     overall_compliant = (
         firo_in_force
         and lac_ratio_compliant
         and internal_scalar_valid
-        and debt_instrument_qualifying
-        and contractual_stay_compliant
+        and (debt_instrument_qualifying is not False)
+        and (contractual_stay_compliant is not False)
     )
 
     fact_provenance = [fact_pin_for(FACT_FILE)]
-    if stay_pub_date is not None:
+    if stay_active_eval:
         fact_provenance.append(fact_pin_for(HOLIDAY_FILE))
 
     res: dict[str, Any] = {
@@ -507,19 +564,21 @@ def handle_hk_cap628_fi_resolution_eval(arguments: dict[str, Any]) -> dict[str, 
         "lac_binding_constraint": lac_binding_constraint,
         "lac_ratio_compliant": lac_ratio_compliant,
         "lac_shortfall_cents": lac_shortfall_cents,
+        "debt_gate_status": debt_gate_status,
         "debt_maturity_compliant": debt_maturity_compliant,
         "debt_denomination_compliant": debt_denomination_compliant,
         "debt_instrument_qualifying": debt_instrument_qualifying,
-        "stay_publication_date": "" if stay_pub_date is None else stay_pub_date.isoformat(),
-        "stay_expiry_date": stay_expiry_iso,
+        "stay_publication_date": stay_pub_out,
+        "stay_expiry_date": stay_expiry_out,
         "stay_calendar_days_span": stay_calendar_days_span,
         "skipped_non_business_days": skipped_non_business_days,
         "contractual_stay_required": contractual_stay_required,
         "contractual_stay_compliant": contractual_stay_compliant,
+        "contractual_stay_status": contractual_stay_status,
         "ncwol_eligible": ncwol_eligible,
         "ncwol_compensation_cents": ncwol_compensation_cents,
         "rct_review_period_months": rct_review_period_months,
-        "rct_review_deadline_date": rct_deadline_iso,
+        "rct_review_deadline_date": rct_deadline_out,
         "rct_application_timely": rct_application_timely,
         "rct_application_days_after_deadline": rct_days_after_deadline,
         "decision_effect_status": decision_effect_status,
@@ -527,7 +586,7 @@ def handle_hk_cap628_fi_resolution_eval(arguments: dict[str, Any]) -> dict[str, 
         "lean_theorems": list(LEAN_THEOREMS),
         "fact_provenance": fact_provenance,
     }
-    if stay_pub_date is not None:
+    if stay_active_eval:
         mcp_server._apply_holiday_coverage_guard(res, tuple(years_checked), coverage_years)
     return res
 
