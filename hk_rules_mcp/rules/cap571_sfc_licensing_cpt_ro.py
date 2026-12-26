@@ -10,18 +10,21 @@ PACK = "securities"
 TOOL = "hk_cap571_licensing_cpt_ro_eval"
 RULE_ID = "sfo.cap571.part_v_licensing_cpt_ro"
 FACT_FILE = "facts/cap571_sfc_licensing_cpt_ro.json"
+CPT_FACT_FILE = "facts/cap571_sfc_cpt_guidelines.json"
 
 _FACTS = load_fact_json(FACT_FILE)
+_CPT_FACTS = load_fact_json(CPT_FACT_FILE)
+
 _COMMENCEMENT = _FACTS["commencement_dates"]
 _RO_REQ = _FACTS["ro_requirements"]
 _S194 = _FACTS["s194_penalty"]
-_CPT_POST = _FACTS["cpt_post_2022"]
-_CPT_PRE = _FACTS["cpt_pre_2022"]
+_CPT_POST = _CPT_FACTS["cpt_post_2022"]
+_CPT_PRE = _CPT_FACTS["cpt_pre_2022"]
 
 PART_V_BASE_CUTOFF: str = str(_COMMENCEMENT["part_v_base"])
 TYPE_10_CUTOFF: str = str(_COMMENCEMENT["type_10"])
-CPT_2022_CUTOFF: str = str(_COMMENCEMENT["cpt_revised_regime"])
 TYPE_13_CUTOFF: str = str(_COMMENCEMENT["type_13"])
+CPT_2022_CUTOFF: str = str(_CPT_FACTS["cpt_revised_regime"])
 
 STATUTORY_CUTOFFS = {
     "cap571_type10_cra_2011": TYPE_10_CUTOFF,
@@ -34,7 +37,8 @@ MIN_RA_TYPE: int = int(_FACTS["min_ra_type"])
 MAX_RA_TYPE: int = int(_FACTS["max_ra_type"])
 MIN_ROS_PER_RA: int = int(_RO_REQ["min_ros_per_ra"])
 MIN_ED_ROS_PER_RA: int = int(_RO_REQ["min_executive_director_ros_per_ra"])
-MIN_HK_RESIDENT_ROS_PER_RA: int = int(_RO_REQ["min_hk_resident_ros_per_ra"])
+MIN_HK_RESIDENT_ROS_PER_RA: int = int(_CPT_FACTS["min_hk_resident_ros_per_ra"])
+PRE_2022_EXCLUDED_RA_TYPE: int = int(_CPT_FACTS["pre_2022_excluded_ra_type"])
 
 S194_FIXED_CEILING_CENTS: int = int(_S194["fixed_ceiling_cents"])
 S194_PROFIT_LOSS_MULTIPLIER: int = int(_S194["profit_loss_multiplier"])
@@ -45,16 +49,21 @@ CPT_MIN_DIRECT_TENTHS: int = int(_CPT_POST["min_directly_relevant_hours_tenths"]
 CPT_MIN_ETHICS_OR_COMP_TENTHS: int = int(_CPT_POST["min_ethics_or_compliance_hours_tenths"])
 CPT_RO_ADDITIONAL_REG_COMP_TENTHS: int = int(_CPT_POST["ro_additional_regulatory_compliance_hours_tenths"])
 CPT_NEW_JOINER_ETHICS_TENTHS: int = int(_CPT_POST["new_joiner_ethics_hours_tenths"])
-CPT_PRE_2022_PER_RA_TENTHS: int = int(_CPT_PRE["hours_per_ra_tenths"])
+CPT_PRE_2022_PER_GROUP_TENTHS: int = int(_CPT_PRE["hours_per_competence_group_tenths"])
 
 MAX_RA_COUNT: int = int(_FACTS["max_ra_count"])
 MAX_RO_COUNT: int = int(_FACTS["max_ro_count"])
 MAX_AMOUNT_CENTS: int = int(_FACTS["max_amount_cents"])
-MAX_CPT_HOURS_TENTHS: int = int(_FACTS["max_cpt_hours_tenths"])
+MAX_CPT_HOURS_TENTHS: int = int(_CPT_FACTS["max_cpt_hours_tenths"])
 
 FIRST_DATE = "1900-01-01"
 LAST_DATE = "2100-12-31"
+TIER1 = "tier1_official_vectors"
 TIER3 = "tier3_lean4_proved"
+CPT_GROUP_WARNING = (
+    "Pre-2022 CPT applied per competence group (excluding Type 7), not per RA; "
+    "pass cpt_competence_group_count explicitly for Tier 3 exactness."
+)
 
 ENTITY_TYPES = ("licensed_corporation", "registered_institution")
 INDIVIDUAL_ROLES = ("none", "licensed_representative", "responsible_officer")
@@ -72,8 +81,9 @@ CAP571_LICENSING_LEAN_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.SFC.LicensingCptRo.s194_ceiling_ge_fixed_10m_and_3x",
     "HKRules.Rules.SFC.LicensingCptRo.s194_binding_limb_exact",
     "HKRules.Rules.SFC.LicensingCptRo.s194_ceiling_monotone_in_profit_loss",
+    "HKRules.Rules.SFC.LicensingCptRo.s194_penalty_exempt_when_uncommenced",
     "HKRules.Rules.SFC.LicensingCptRo.s194_excess_conservation",
-    "HKRules.Rules.SFC.LicensingCptRo.cpt_pre_2022_scales_linearly_by_ra_count",
+    "HKRules.Rules.SFC.LicensingCptRo.cpt_pre_2022_per_competence_group_and_type7_excluded",
     "HKRules.Rules.SFC.LicensingCptRo.cpt_post_2022_lr_vs_ro_required_hours",
     "HKRules.Rules.SFC.LicensingCptRo.cpt_post_2022_ro_requires_2h_reg_compliance",
     "HKRules.Rules.SFC.LicensingCptRo.cpt_post_2022_new_joiner_requires_2h_ethics",
@@ -94,6 +104,7 @@ _ALLOWED_KEYS = frozenset({
     "proposed_penalty_cents",
     "individual_role",
     "licensed_ra_count",
+    "cpt_competence_group_count",
     "is_new_joiner",
     "cpt_total_hours_tenths",
     "cpt_directly_relevant_hours_tenths",
@@ -109,8 +120,8 @@ TOOLS: list[dict[str, Any]] = [
             "(Types 1-13 including Type 13 depositary effective 2024-10-02 and uncommenced Types 11-12), "
             "Responsible Officer requirements (>=2 ROs, >=1 ED, zero unapproved EDs, >=1 HK-resident RO policy), "
             "s. 194(2)/s. 196(2) pecuniary penalty ceiling max(HK$10M, 3x profit/loss avoided), and "
-            "non-statutory SFC CPT hours (eff. 2022-01-01: 10h LR / 12h RO vs pre-2022 5h/RA). "
-            "All money in integer HK cents and hours in integer tenths."
+            "non-statutory SFC CPT hours (pre-2022 5h/competence-group excl. Type 7 vs post-2022 eff. 2022-01-01: "
+            "10h LR / 12h RO). All money in integer HK cents and hours in integer tenths."
         ),
         "inputSchema": {
             "type": "object",
@@ -171,6 +182,16 @@ TOOLS: list[dict[str, Any]] = [
                     "minimum": 1,
                     "maximum": MAX_RA_COUNT,
                     "default": 1,
+                },
+                "cpt_competence_group_count": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": MAX_RA_COUNT,
+                    "description": (
+                        "Optional explicit pre-2022 CPT competence group count (0..13). "
+                        "Omit to exclude Type 7 (0 groups) or infer from licensed_ra_count "
+                        "(steps down to tier1_official_vectors when licensed_ra_count > 1)."
+                    ),
                 },
                 "is_new_joiner": {"type": "boolean", "default": False},
                 "cpt_total_hours_tenths": {
@@ -241,6 +262,7 @@ def eval_cap571_licensing_cpt_ro(
     proposed_penalty_cents: int = 0,
     individual_role: str = "none",
     licensed_ra_count: int = 1,
+    cpt_competence_group_count: int | None = None,
     is_new_joiner: bool = False,
     cpt_total_hours_tenths: int = 0,
     cpt_directly_relevant_hours_tenths: int = 0,
@@ -278,6 +300,13 @@ def eval_cap571_licensing_cpt_ro(
     ):
         if isinstance(val, bool) or not isinstance(val, int) or not (lo <= val <= hi):
             raise ValueError(f"{name} must be an integer between {lo} and {hi}.")
+    if cpt_competence_group_count is not None:
+        if (
+            isinstance(cpt_competence_group_count, bool)
+            or not isinstance(cpt_competence_group_count, int)
+            or not (0 <= cpt_competence_group_count <= MAX_RA_COUNT)
+        ):
+            raise ValueError(f"cpt_competence_group_count must be an integer between 0 and {MAX_RA_COUNT}.")
 
     if executive_director_ro_count > ro_count:
         raise ValueError("executive_director_ro_count cannot exceed ro_count.")
@@ -340,10 +369,17 @@ def eval_cap571_licensing_cpt_ro(
         if three_times_profit_loss_cents > S194_FIXED_CEILING_CENTS
         else "fixed_hkd_10m_floor"
     )
-    penalty_within_statutory_cap = proposed_penalty_cents <= statutory_penalty_ceiling_cents
-    penalty_excess_cents = max(0, proposed_penalty_cents - statutory_penalty_ceiling_cents)
+    penalty_gate_applicable = ra_commenced
+    if penalty_gate_applicable:
+        penalty_within_statutory_cap = proposed_penalty_cents <= statutory_penalty_ceiling_cents
+        penalty_excess_cents = max(0, proposed_penalty_cents - statutory_penalty_ceiling_cents)
+    else:
+        penalty_within_statutory_cap = True
+        penalty_excess_cents = 0
 
     # 4. SFC CPT Guidelines (non-statutory; revised regime effective 2022-01-01)
+    cpt_effective_groups = 0
+    cpt_group_inferred = False
     if individual_role == "none":
         cpt_regime = "not_applicable"
         cpt_req_total = 0
@@ -357,8 +393,19 @@ def eval_cap571_licensing_cpt_ro(
         cpt_ro_reg_shortfall = 0
         cpt_nj_eth_shortfall = 0
     elif eval_iso < CPT_2022_CUTOFF:
-        cpt_regime = "pre_2022_per_ra"
-        cpt_req_total = CPT_PRE_2022_PER_RA_TENTHS * licensed_ra_count
+        if cpt_competence_group_count is not None:
+            cpt_regime = "pre_2022_per_competence_group"
+            cpt_effective_groups = cpt_competence_group_count
+            cpt_group_inferred = False
+        elif regulated_activity_type == PRE_2022_EXCLUDED_RA_TYPE:
+            cpt_regime = "pre_2022_type7_excluded"
+            cpt_effective_groups = 0
+            cpt_group_inferred = False
+        else:
+            cpt_regime = "pre_2022_per_competence_group"
+            cpt_effective_groups = licensed_ra_count
+            cpt_group_inferred = licensed_ra_count > 1
+        cpt_req_total = CPT_PRE_2022_PER_GROUP_TENTHS * cpt_effective_groups
         cpt_req_direct = 0
         cpt_req_ec = 0
         cpt_req_ro_reg = 0
@@ -396,6 +443,9 @@ def eval_cap571_licensing_cpt_ro(
         and cpt_nj_eth_shortfall == 0
     )
 
+    verification_tier = TIER1 if cpt_group_inferred else TIER3
+    cpt_group_warning = CPT_GROUP_WARNING if cpt_group_inferred else None
+
     # 5. Deterministic non-compliance reasons & overall status
     reasons: list[str] = []
     if s114_unlicensed_breach:
@@ -410,7 +460,7 @@ def eval_cap571_licensing_cpt_ro(
         reasons.append("s125_unapproved_executive_director")
     if ro_gate_applicable and not hk_resident_ro_ok:
         reasons.append("sfc_policy_missing_hk_resident_ro")
-    if not penalty_within_statutory_cap:
+    if penalty_gate_applicable and not penalty_within_statutory_cap:
         reasons.append(
             "s196_penalty_exceeds_statutory_ceiling"
             if entity_type == "registered_institution"
@@ -454,6 +504,7 @@ def eval_cap571_licensing_cpt_ro(
         "ro_statutory_s125_compliant": ro_statutory_s125_compliant,
         "ro_all_gates_compliant": ro_all_gates_compliant,
         "penalty_provision": penalty_provision,
+        "penalty_gate_applicable": penalty_gate_applicable,
         "profit_gained_or_loss_avoided_cents": profit_gained_or_loss_avoided_cents,
         "three_times_profit_loss_cents": three_times_profit_loss_cents,
         "statutory_penalty_ceiling_cents": statutory_penalty_ceiling_cents,
@@ -463,6 +514,10 @@ def eval_cap571_licensing_cpt_ro(
         "penalty_excess_cents": penalty_excess_cents,
         "individual_role": individual_role,
         "licensed_ra_count": licensed_ra_count,
+        "cpt_competence_group_count": cpt_competence_group_count,
+        "cpt_effective_competence_groups": cpt_effective_groups,
+        "cpt_group_count_inferred": cpt_group_inferred,
+        "cpt_competence_group_warning": cpt_group_warning,
         "is_new_joiner": is_new_joiner,
         "cpt_regime": cpt_regime,
         "cpt_required_total_tenths": cpt_req_total,
@@ -478,14 +533,14 @@ def eval_cap571_licensing_cpt_ro(
         "cpt_compliant": cpt_compliant,
         "overall_compliant": overall_compliant,
         "non_compliance_reasons": reasons,
-        "verification_tier": TIER3,
+        "verification_tier": verification_tier,
         "lean_theorems": list(CAP571_LICENSING_LEAN_THEOREMS),
-        "fact_provenance": [fact_pin_for(FACT_FILE)],
+        "fact_provenance": [fact_pin_for(FACT_FILE), fact_pin_for(CPT_FACT_FILE)],
         "scope_note": (
             "Cap. 571 Part V ss. 114-126 licensing gates, Schedule 5 RA commencement "
             "(incl. Type 13 eff. 2024-10-02; Types 11-12 not yet commenced), and s. 194(2)/s. 196(2) "
-            "penalty ceilings are statutory. HK-resident RO policy and CPT hours (eff. 2022-01-01) "
-            "derive from non-statutory SFC Guidelines and Licensing Handbook."
+            "penalty ceilings are statutory. HK-resident RO policy and CPT hours (pre-2022 5h/competence-group "
+            "excl. Type 7; post-2022 eff. 2022-01-01) derive from non-statutory SFC Guidelines and Licensing Handbook."
         ),
     }
 
@@ -509,6 +564,15 @@ def handle_cap571_licensing_cpt_ro(arguments: dict[str, Any]) -> dict[str, Any]:
     proposed_pen = req_int(arguments, "proposed_penalty_cents", default=0, min_val=0, max_val=MAX_AMOUNT_CENTS)
     ind_role = req_enum(arguments, "individual_role", INDIVIDUAL_ROLES, default="none")
     lic_ra_count = req_int(arguments, "licensed_ra_count", default=1, min_val=1, max_val=MAX_RA_COUNT)
+    if "cpt_competence_group_count" in arguments:
+        group_count: int | None = req_int(
+            arguments,
+            "cpt_competence_group_count",
+            min_val=0,
+            max_val=MAX_RA_COUNT,
+        )
+    else:
+        group_count = None
     is_nj = req_bool(arguments, "is_new_joiner", default=False)
     cpt_total = req_int(arguments, "cpt_total_hours_tenths", default=0, min_val=0, max_val=MAX_CPT_HOURS_TENTHS)
     cpt_direct = req_int(arguments, "cpt_directly_relevant_hours_tenths", default=0, min_val=0, max_val=MAX_CPT_HOURS_TENTHS)
@@ -529,6 +593,7 @@ def handle_cap571_licensing_cpt_ro(arguments: dict[str, Any]) -> dict[str, Any]:
         proposed_penalty_cents=proposed_pen,
         individual_role=ind_role,
         licensed_ra_count=lic_ra_count,
+        cpt_competence_group_count=group_count,
         is_new_joiner=is_nj,
         cpt_total_hours_tenths=cpt_total,
         cpt_directly_relevant_hours_tenths=cpt_direct,
