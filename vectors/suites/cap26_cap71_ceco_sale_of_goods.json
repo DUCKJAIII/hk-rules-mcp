@@ -574,6 +574,66 @@
         "cap71_applies": true,
         "exemption_outcome": "void_unreasonable"
       }
+    },
+    {
+      "id": "cap26-cap71-27-omitted-cap-keeps-rejection-open",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "2026-06-01",
+        "liability_category": "sogo_s15_description",
+        "party_role": "b2b_non_consumer",
+        "reasonableness_test_satisfied": true,
+        "claim_amount_cents": 15000000
+      },
+      "expect": {
+        "proposed_liability_cap_cents": null,
+        "capped_liability_cents": 15000000,
+        "effective_exclusion_cents": 0,
+        "buyer_may_reject_goods": true,
+        "remedy_mode": "reject_and_damages"
+      }
+    },
+    {
+      "id": "cap26-cap71-28-no-sogo-beats-intl-supply-exemption",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "2026-06-01",
+        "liability_category": "sogo_s16_quality_fitness",
+        "party_role": "b2b_non_consumer",
+        "defect_drawn_to_attention_or_examined": true,
+        "parties_different_states": true,
+        "has_cross_border_carriage_or_offer_delivery": true,
+        "claim_amount_cents": 20000000,
+        "proposed_liability_cap_cents": 5000000
+      },
+      "expect": {
+        "cap71_applies": false,
+        "exemption_outcome": "no_sogo_implied_term",
+        "exemption_effective": false,
+        "capped_liability_cents": 0,
+        "effective_exclusion_cents": 0
+      }
+    },
+    {
+      "id": "cap26-cap71-29-inactive-s17-2-does-not-block-s17-1",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "2026-06-01",
+        "liability_category": "sogo_s16_quality_fitness",
+        "party_role": "consumer",
+        "proper_law_is_hk_only_by_choice": true,
+        "foreign_law_clause_selected": false,
+        "foreign_law_evasion_or_hk_consumer": true
+      },
+      "expect": {
+        "s17_anti_evasion_triggered": false,
+        "s17_1_hk_choice_disapplies_ss7_to_12": true,
+        "exemption_outcome": "exempt_s17_1_hk_choice",
+        "s16_s7_1_note": null
+      }
     }
   ]
 }

@@ -55,6 +55,8 @@ def _b(v: bool) -> str:
 
 
 def _to_cli_args(args: dict[str, Any]) -> list[str]:
+    raw_cap = args.get("proposed_liability_cap_cents")
+    cap_str = "none" if raw_cap is None else str(raw_cap)
     return [
         args["contract_date"],
         args["liability_category"],
@@ -79,7 +81,7 @@ def _to_cli_args(args: dict[str, Any]) -> list[str]:
         str(args.get("reasonable_inspection_days", 14)),
         _b(args.get("had_reasonable_opportunity_to_examine", True)),
         str(args.get("claim_amount_cents", 0)),
-        str(args.get("proposed_liability_cap_cents", 0)),
+        cap_str,
     ]
 
 
@@ -129,6 +131,7 @@ def test_cap26_cap71_boundary_and_fuzz_parity(lean_bin: Path) -> None:
     rng = random.Random(26_71_2026)
     dates = ["1990-11-30", "1990-12-01", "1994-10-21", "2026-06-01", "2026-12-26"]
     cents = [0, 1, 99, 1_000_000, 10_000_000, 50_000_000]
+    opt_caps: list[int | None] = [None, 0, 1, 99, 1_000_000, 10_000_000, 50_000_000]
     days = [0, 1, 13, 14, 15, 365]
     inspection_days = [1, 2, 13, 14, 15, 365]
     for _ in range(48):
@@ -157,7 +160,7 @@ def test_cap26_cap71_boundary_and_fuzz_parity(lean_bin: Path) -> None:
                 "reasonable_inspection_days": rng.choice(inspection_days),
                 "had_reasonable_opportunity_to_examine": rng.choice([False, True]),
                 "claim_amount_cents": rng.choice(cents),
-                "proposed_liability_cap_cents": rng.choice(cents),
+                "proposed_liability_cap_cents": rng.choice(opt_caps),
             }
         )
 

@@ -479,6 +479,72 @@ def test_cap71_review_v2_edges_and_zero_inspection_window() -> None:
     assert r_evasion_notice["s17_2_foreign_law_exempt"] is False
     assert r_evasion_notice["exemption_outcome"] == "void_unreasonable"
 
+    # 9. Omitted proposed_liability_cap_cents (None) does NOT trigger excluded_by_effective_term.
+    r_uncapped = execute_tool(
+        TOOL,
+        _base(
+            liability_category="sogo_s15_description",
+            party_role="b2b_non_consumer",
+            reasonableness_test_satisfied=True,
+            claim_amount_cents=15_000_000,
+            proposed_liability_cap_cents=None,
+        ),
+    )
+    assert r_uncapped["proposed_liability_cap_cents"] is None
+    assert r_uncapped["capped_liability_cents"] == 15_000_000
+    assert r_uncapped["effective_exclusion_cents"] == 0
+    assert r_uncapped["buyer_may_reject_goods"] is True
+    assert r_uncapped["remedy_mode"] == "reject_and_damages"
+
+    # 10. no_sogo_implied_term takes priority BEFORE s. 16 international supply exemption.
+    r_no_sogo_intl = execute_tool(
+        TOOL,
+        _base(
+            liability_category="sogo_s16_quality_fitness",
+            party_role="b2b_non_consumer",
+            defect_drawn_to_attention_or_examined=True,
+            parties_different_states=True,
+            has_cross_border_carriage_or_offer_delivery=True,
+            claim_amount_cents=20_000_000,
+            proposed_liability_cap_cents=5_000_000,
+        ),
+    )
+    assert r_no_sogo_intl["cap71_applies"] is False
+    assert r_no_sogo_intl["exemption_outcome"] == "no_sogo_implied_term"
+    assert r_no_sogo_intl["exemption_effective"] is False
+    assert r_no_sogo_intl["capped_liability_cents"] == 0
+    assert r_no_sogo_intl["effective_exclusion_cents"] == 0
+
+    # 11. Inactive s. 17(2) evasion flag (foreign_law_clause_selected=False) does NOT suppress s. 17(1).
+    r_s17_1_decoupled = execute_tool(
+        TOOL,
+        _base(
+            liability_category="sogo_s16_quality_fitness",
+            party_role="consumer",
+            proper_law_is_hk_only_by_choice=True,
+            foreign_law_clause_selected=False,
+            foreign_law_evasion_or_hk_consumer=True,
+        ),
+    )
+    assert r_s17_1_decoupled["s17_anti_evasion_triggered"] is False
+    assert r_s17_1_decoupled["s17_1_hk_choice_disapplies_ss7_to_12"] is True
+    assert r_s17_1_decoupled["exemption_outcome"] == "exempt_s17_1_hk_choice"
+
+    # 12. International supply + death/PI carries concise s16_s7_1_note.
+    r_intl_pi = execute_tool(
+        TOOL,
+        _base(
+            liability_category="death_personal_injury_negligence",
+            party_role="b2b_non_consumer",
+            parties_different_states=True,
+            has_cross_border_carriage_or_offer_delivery=True,
+        ),
+    )
+    assert r_intl_pi["exemption_outcome"] == "void_absolute"
+    assert isinstance(r_intl_pi["s16_s7_1_note"], str)
+    assert "s. 16(1)" in r_intl_pi["s16_s7_1_note"]
+    assert r_s17_1_decoupled["s16_s7_1_note"] is None
+
 
 def test_cap71_claim_cap_boundary_and_monotonicity() -> None:
     cap = 5_000_000

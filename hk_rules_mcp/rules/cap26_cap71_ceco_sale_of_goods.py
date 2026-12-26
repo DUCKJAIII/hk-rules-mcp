@@ -214,11 +214,11 @@ _PROPERTIES: dict[str, Any] = {
         "description": "Gross claim amount in integer HK cents.",
     },
     "proposed_liability_cap_cents": {
-        "type": "integer",
+        "type": ["integer", "null"],
         "minimum": 0,
         "maximum": MAX_AMOUNT_CENTS,
-        "default": 0,
-        "description": "Proposed contractual cap on liability in integer HK cents (0 means total exclusion).",
+        "default": None,
+        "description": "Optional contractual cap on liability in integer HK cents (0 means total exclusion; omit or pass null when no cap is specified).",
     },
 }
 
@@ -349,7 +349,7 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
     unknown = arguments.keys() - _ALLOWED_KEYS
     if unknown:
         raise ValueError(f"Unknown argument(s): {', '.join(sorted(unknown))}")
-    if any(value is None for value in arguments.values()):
+    if any(value is None for key, value in arguments.items() if key != "proposed_liability_cap_cents"):
         raise ValueError("Omit unused fields instead of passing null.")
 
     facts = load_fact_json(FACT_FILE)
@@ -404,9 +404,13 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
     claim_amount_cents = req_int(
         arguments, "claim_amount_cents", default=0, min_val=0, max_val=MAX_AMOUNT_CENTS
     )
-    proposed_liability_cap_cents = req_int(
-        arguments, "proposed_liability_cap_cents", default=0, min_val=0, max_val=MAX_AMOUNT_CENTS
-    )
+    raw_cap = arguments.get("proposed_liability_cap_cents")
+    if raw_cap is None:
+        proposed_liability_cap_cents: int | None = None
+    else:
+        proposed_liability_cap_cents = req_int(
+            arguments, "proposed_liability_cap_cents", min_val=0, max_val=MAX_AMOUNT_CENTS
+        )
 
     if liability_category in ("sogo_s14_title", "sogo_s15_description", "sogo_s17_sample"):
         sogo_implied_term_applies = is_goods_supply_contract
@@ -418,6 +422,8 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
         )
     else:
         sogo_implied_term_applies = False
+
+    no_sogo_before_scope = (liability_category in SOGO_CATEGORIES) and (not sogo_implied_term_applies)
 
     cap71_in_force = contract_date >= facts["cap71_commencement_date"]
     is_international_supply_contract = (
@@ -446,12 +452,12 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
         and (not foreign_law_evasion_or_hk_consumer)
         and (not is_non_contractual_notice)
     )
-    # Cap. 71 s. 17(1) disapplies ss. 7-12 only for the proper law of a contract (s. 15 & notices unaffected).
+    # Cap. 71 s. 17(1) disapplies ss. 7-12 only for HK law chosen as proper law of a contract (s. 15 & notices unaffected).
+    # Inactive s. 17(2) evasion flag (when foreign_law_clause_selected=False) does not suppress s. 17(1).
     s17_1_hk_choice_disapplies_ss7_to_12 = (
         cap71_in_force
         and proper_law_is_hk_only_by_choice
         and (not foreign_law_clause_selected)
-        and (not foreign_law_evasion_or_hk_consumer)
         and (not is_non_contractual_notice)
         and (liability_category != "consumer_arbitration_predispute")
     )
@@ -472,13 +478,22 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
 
     cap71_applies = (
         cap71_in_force
+        and (not no_sogo_before_scope)
         and (not s17_1_hk_choice_disapplies_ss7_to_12)
         and (not s17_2_foreign_law_exempt)
         and (not schedule1_applies_to_section)
         and (not s16_exempt_applies)
     )
 
-    if not cap71_in_force:
+    if no_sogo_before_scope:
+        exemption_outcome = "no_sogo_implied_term"
+        controlling_section = _no_sogo_section(
+            liability_category=liability_category,
+            is_goods_supply_contract=is_goods_supply_contract,
+            seller_in_course_of_business=seller_in_course_of_business,
+        )
+        reasonableness_required = False
+    elif not cap71_in_force:
         exemption_outcome = "pre_commencement_common_law"
         controlling_section = "Cap. 26 s. 57 / common law"
         reasonableness_required = False
@@ -516,13 +531,12 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
     if no_sogo_term:
         capped_liability_cents = 0
         effective_exclusion_cents = 0
-    else:
-        capped_liability_cents = (
-            min(claim_amount_cents, proposed_liability_cap_cents)
-            if exemption_effective
-            else claim_amount_cents
-        )
+    elif exemption_effective and proposed_liability_cap_cents is not None:
+        capped_liability_cents = min(claim_amount_cents, proposed_liability_cap_cents)
         effective_exclusion_cents = claim_amount_cents - capped_liability_cents
+    else:
+        capped_liability_cents = claim_amount_cents
+        effective_exclusion_cents = 0
 
     s37_lapse_of_time_met = (
         is_goods_supply_contract
@@ -535,7 +549,10 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
         and (buyer_intimated_acceptance or buyer_inconsistent_act or s37_lapse_of_time_met)
     )
     totally_excluded_by_effective_term = (
-        sogo_implied_term_applies and exemption_effective and (proposed_liability_cap_cents == 0)
+        sogo_implied_term_applies
+        and exemption_effective
+        and (proposed_liability_cap_cents is not None)
+        and (proposed_liability_cap_cents == 0)
     )
     buyer_may_reject_goods = (
         sogo_implied_term_applies
@@ -547,9 +564,24 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
     elif totally_excluded_by_effective_term:
         remedy_mode = "excluded_by_effective_term"
     elif buyer_may_reject_goods:
-        remedy_mode = "reject_with_capped_damages" if exemption_effective else "reject_and_damages"
+        remedy_mode = (
+            "reject_with_capped_damages"
+            if (exemption_effective and proposed_liability_cap_cents is not None)
+            else "reject_and_damages"
+        )
     else:
         remedy_mode = "damages_only_warranty"
+
+    s16_s7_1_note = (
+        "Cap. 71 s. 16(1) refers to ordinance limits on contract terms generally, "
+        "whereas HKSAR DoJ guidance treats s. 7(1) negligence death/PI as non-excludable; "
+        "modeled as non-excludable."
+        if (
+            is_international_supply_contract
+            and liability_category == "death_personal_injury_negligence"
+        )
+        else None
+    )
 
     return {
         "ok": True,
@@ -582,6 +614,7 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
         "s37_deemed_accepted": s37_deemed_accepted,
         "buyer_may_reject_goods": buyer_may_reject_goods,
         "remedy_mode": remedy_mode,
+        "s16_s7_1_note": s16_s7_1_note,
         "lean_theorems": list(LEAN_THEOREMS),
         "fact_provenance": [fact_pin_for(FACT_FILE)],
     }
