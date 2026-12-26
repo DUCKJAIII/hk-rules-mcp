@@ -1,0 +1,9 @@
+{
+  "file": "facts/cap571i_cap571h_client_money_securities.json",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap571I",
+  "authority_class": "hksar_statute",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2026-12-26",
+  "sha256": "5d461f328194516254d2a3960f44dc0e3016b5df82d263bcc61d3089ba2d51e4",
+  "bytes": 1878
+}
