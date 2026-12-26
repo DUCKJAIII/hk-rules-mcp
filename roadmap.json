@@ -2377,6 +2377,114 @@
       "source_hint": "https://www.elegislation.gov.hk/hk/cap609"
     },
     {
+      "id": "cap362_tdo_penalties_enforcement",
+      "pillar": "public_gates",
+      "cap": "Cap. 362",
+      "effective": "2013-07-19",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "mcp_tool": "hk_cap362_tdo_eval",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "title_en": "Cap. 362 Trade Descriptions Ordinance: Unfair Trade Practices, Carve-Outs, s. 18/s. 19 Limits & s. 36 Civil Damages",
+      "title_zh": "第 362 章《商品說明條例》：不良營商手法、豁免範圍、第 18/19 條刑罰與檢控時限及第 36 條民事申索",
+      "summary_en": "Evaluates Cap. 362 Trade Descriptions Ordinance scope across the 2013-07-19 fair trading commencement (s. 7 goods vs s. 7A services and ss. 13E-13I unfair trade practices), Sch. 3 exempt persons (acting in professional capacity: exempt from s. 7A and ss. 13E-13I only, not s. 7 goods), s. 2(4) immovable property and Sch. 4 excluded financial products (Cap. 41/155/485/571), s. 16E concurrent jurisdiction routing (OFCA_CA for Cap. 106/562 licensees directly providing telecom/broadcasting services vs CED), s. 19 dual prosecution time-bar min(offence + 3y, discovery + 1y) with Feb 29 clamping, s. 18 penalty ceilings (HK$500k/60m indictment vs HK$100k/24m summary), s. 30L/30M/30N undertaking bar flag (SJ-consented, not withdrawn), and s. 36 civil damages (contracting-out void, 6-year limitation, SCT/DC/CFI forum hint routed by 2018-12-03 Cap. 338/336 limits).",
+      "summary_zh": "評估第 362 章《商品說明條例》在 2013-07-19 公平營商修訂生效前後的適用範圍（第 7 條貨品與第 7A 條服務及第 13E–13I 條不良營商手法）、附表 3 豁免人士（限專業身份行事且僅豁免第 7A 及 13E–13I 條，不豁免第 7 條貨品）、第 2(4) 條不動產及附表 4 豁除金融產品（第 41／155／485／571 章）、第 16E 條共同管轄權分流（第 106／562 章持牌人直接提供電訊／廣播服務由通訊辦處理，其餘由海關處理）、第 19 條雙軌檢控時限（犯案後 3 年與發現後 1 年取較早者，閏日自動調整）、第 18 條最高刑罰（公訴 HK$50 萬／監禁 60 個月；簡易 HK$10 萬／24 個月）、第 30L／30M／30N 條書面承諾阻卻檢控標記（須律政司司長書面同意且未撤回）及第 36 條民事損害賠償（不得藉合約排除、6 年時限及按 2018-12-03 第 338／336 章限額分流審裁處／區院／原訟庭）。",
+      "trap_en": "LLMs miss the 2013-07-19 boundary separating pre-amendment s. 7 goods from s. 7A services and ss. 13E-13I unfair practices, drop the 1-year-from-discovery arm under s. 19, forget OFCA_CA concurrent jurisdiction over Cap. 106/562 licensees, or overlook s. 36(3) voidness of contracting-out clauses.",
+      "trap_zh": "大模型常忽略 2013-07-19 前僅涵蓋第 7 條貨品而不涵蓋第 7A 條服務及第 13E–13I 條不良營商手法的分界、漏計第 19 條自發現日起計 1 年的較短檢控時限、忘記通訊事務管理局對第 106／562 章持牌人的共同管轄權，或忽略第 36(3) 條禁止合約排除民事申索權。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap362",
+      "candidate_slugs": [
+        "hk_tdo_unfair_trade_eval",
+        "hk_cap362_prosecution_limit_eval"
+      ]
+    },
+    {
+      "id": "cap588_afrc_pie_gates",
+      "pillar": "accounting",
+      "cap": "Cap. 588",
+      "effective": "2022-10-01",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "mcp_tool": "hk_cap588_afrc_pie_eval",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "candidate_slugs": [
+        "hk_cap588_afrc_eval",
+        "hk_afrc_pie_levy_eval"
+      ],
+      "title_en": "Cap. 588 AFRC PIE Auditor & CPA Disciplinary Ceilings, Review Windows & Schedule 7 Levies",
+      "title_zh": "《會計及財務匯報局條例》（第 588 章）公眾利益實體核數師及會計師紀律罰款上限、覆核限期及附表 7 徵費",
+      "summary_en": "Evaluates Cap. 588 effective-date routing (2019-10-01 PIE regime, 2022-01-01 Sch. 7 levies, 2022-10-01 expanded CPA/practice-unit regime), s. 37D(3)(b)(iv) / s. 37E max(HK$10M, 3x profit/loss avoided) and s. 37CA(2)(b) HK$500k penalty ceilings, s. 37M / s. 37Q 21-day Review Tribunal windows (s. 37R good-cause extension), and Sch. 7 levies (0.00015% per side tx levy, 4.2% PIE listing fee levy, HK$2,000 flat or HK$6,155*N + 0.147%*TR auditor levy).",
+      "summary_zh": "評估第 588 章生效日期分流（2019-10-01 公眾利益實體制度、2022-01-01 附表 7 徵費、2022-10-01 擴大會計師／執業單位制度）、第 37D(3)(b)(iv) 及第 37E 條（HK$1,000 萬或 3 倍利潤／避免損失較高者）與第 37CA(2)(b) 條（HK$500,000）罰款上限、第 37M 及第 37Q 條 21 日覆核限期（第 37R 條良好因由延期），以及附表 7 徵費公式。",
+      "trap_en": "LLMs confuse the s. 37CA(2)(b) HK$500k non-PIE CPA ceiling with the s. 37D(3)(b)(iv) max(HK$10M, 3x) PIE auditor ceiling, misdate the 2022-01-01 Schedule 7 levies vs 2022-10-01 expanded AFRC regime, or omit the HK$2,000 flat auditor levy when N=0.",
+      "trap_zh": "大模型常混淆第 37CA(2)(b) 條 HK$500,000 非 PIE 會計師上限與第 37D(3)(b)(iv) 條 HK$1,000 萬或 3 倍 PIE 核數師上限，錯配 2022-01-01 徵費與 2022-10-01 擴大制度生效日，或漏計 N=0 時 HK$2,000 定額徵費。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap588"
+    },
+    {
+      "id": "cap155s_banking_exposure_capital",
+      "pillar": "securities",
+      "cap": "Cap. 155 & Cap. 155S",
+      "effective": "2026-01-01",
+      "status": "live",
+      "mcp_tool": "hk_cap155s_banking_exposure_eval",
+      "tier": "Tier 3 · Lean 4",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "title_en": "Cap. 155 Sch. 7 Banking Tiers & Cap. 155S Exposure Limits Rules (Part 2 / Part 7 / Part 8)",
+      "title_zh": "第 155 章附表 7 銀行三級發牌門檻及第 155S 章《銀行業（風險承擔限度）規則》（第 2／7／8 部）",
+      "summary_en": "Evaluates Cap. 155 three-tier AI paid-up share capital and deposit/maturity floors (Licensed Bank HK$300M, RLB HK$100M / >=HK$500k, DTC HK$25M / >=HK$100k & >=3 months) and Cap. 155S Tier 1 concentration limits: Part 7 r. 44 single counterparty 25% vs local G-SIB-to-G-SIB 15%, Part 2 r. 11 equity exposure 25%, and Part 8 r. 87 connected-party limits (15% ACPE, 5% ACNPE, and ASCP natural-person cap routed by 2026-01-01 L.N. 152 of 2025 r. 34: flat HK$10M pre-2026 vs min(HK$20M, 5% Tier 1) from 2026-01-01).",
+      "summary_zh": "評估第 155 章銀行三級認可機構繳足股本及存款／年期門檻（持牌銀行 HK$3 億、有限制牌照銀行 HK$1 億／存款不少於 HK$50 萬、接受存款公司 HK$2,500 萬／存款不少於 HK$10 萬及年期不少於 3 個月），以及第 155S 章一級資本風險承擔上限：第 7 部第 44 條單一交易對手 25% 對比本地 G-SIB 對 G-SIB 15%、第 2 部第 11 條股權 25%，及第 8 部第 87 條關連方限額（15% ACPE、5% ACNPE，及按 2026-01-01 L.N. 152 of 2025 第 34 條路由之單一關連自然人 ASCP 上限：2026 年前定額 HK$1,000 萬，2026 年起 HK$2,000 萬及一級資本 5% 較低者）。",
+      "trap_en": "LLMs apply the general 25% large exposure limit to local G-SIB-to-G-SIB exposures (capped at 15% under r. 44(2)), omit the 2026-01-01 L.N. 152 of 2025 r. 34 change of the r. 87(c) ASCP cap from flat HK$10M to min(HK$20M, 5% Tier 1), or conflate RLB HK$500k deposit floors with DTC 3-month maturity rules.",
+      "trap_zh": "大模型常對本地 G-SIB 對 G-SIB 風險承擔誤用 25% 一般上限（第 44(2) 條實為 15%）、忽略 2026-01-01 L.N. 152 of 2025 第 34 條將第 87(c) 條 ASCP 上限由定額 HK$1,000 萬改為 HK$2,000 萬及一級資本 5% 較低者，或混淆有限制牌照銀行與接受存款公司的存款門檻。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap155S",
+      "candidate_slugs": [
+        "hk_cap155s_banking_eval",
+        "hk_cap155_ai_tier_eval"
+      ]
+    },
+    {
+      "id": "cap159_solicitors_accounts_admission",
+      "pillar": "public_gates",
+      "cap": "Cap. 159, 159A, 159F, 159H, 159J & 159W",
+      "effective": "1997-07-01",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "title_en": "Cap. 159 Legal Practitioners Accountant's Report (6m), Trainee/Admission Gates & 15-Point CPD",
+      "title_zh": "第 159 章法律執業者會計師報告（6 個月）、實習與執業資格門檻及每年 15 分 CPD",
+      "summary_en": "Evaluates Cap. 159A r. 8 Accountant's Report 6-month delivery deadline and >=12-month period (with cessation/initial exceptions), Cap. 159F r. 10(6)-(6A) 6-year client account record retention in Hong Kong, Cap. 159J 24-month trainee solicitor contract (r. 9A max 6-month prior-work reduction, r. 9(3) max 12-month secondment), s. 6(6)/6(6A)/6(6B) unconditional PC gates, Cap. 159H r. 4A office supervision, s. 20(1) 5-year trainee principal gate, and Cap. 159W r. 5 15 annual CPD points.",
+      "summary_zh": "評估第 159A 章第 8 條會計師報告 6 個月遞交期限及不少於 12 個月會計期（含結業及首次報告例外）、第 159F 章第 10(6)-(6A) 條香港 6 年客戶帳目紀錄保存、第 159J 章 24 個月實習律師合約（第 9A 條最多減免 6 個月、第 9(3) 條最多借調 12 個月）、第 6(6)/6(6A)/6(6B) 條無條件執業證書門檻、第 159H 章第 4A 條辦事處監管、第 20(1) 條 5 年實習主事人門檻及第 159W 章每年 15 分 CPD 義務。",
+      "trap_en": "LLMs confuse the Cap. 159J r. 9A 6-month max prior-work reduction with the r. 9(3) 12-month secondment cap, omit the s. 6(6B) mandatory practice management course, or confuse the 2-year s. 6(6)/r. 4A threshold with the 5-year s. 20(1) trainee principal threshold.",
+      "trap_zh": "大模型常混淆第 159J 章第 9A 條最多減免 6 個月與第 9(3) 條最多借調 12 個月、漏計第 6(6B) 條強制執業管理課程，或混淆第 6(6)/第 4A 條 2 年門檻與第 20(1) 條 5 年實習主事人門檻。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap159",
+      "candidate_slugs": [
+        "hk_cap159_accountants_report_eval",
+        "hk_solicitors_cpd_eval"
+      ],
+      "mcp_tool": "hk_cap159_solicitors_gates_eval"
+    },
+    {
       "id": "cap528_copyright_duration",
       "pillar": "corporate",
       "cap": "Cap. 528 ss. 17-21 & Sch. 2",

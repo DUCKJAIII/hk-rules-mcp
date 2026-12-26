@@ -1,0 +1,9 @@
+{
+  "file": "facts/cap588_afrc_pie_gates.json",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap588",
+  "authority_class": "hksar_statute",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2026-12-26",
+  "sha256": "5204f3f4010cb9273c3e609e99cdec558fc01e501a8d0e3e60d37ad6db121269",
+  "bytes": 1493
+}

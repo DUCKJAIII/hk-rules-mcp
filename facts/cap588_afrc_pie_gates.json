@@ -1,0 +1,34 @@
+{
+  "module": "cap588_afrc_pie_gates",
+  "ordinance_ref": "Accounting and Financial Reporting Council Ordinance (Cap. 588) ss. 37CA, 37D, 37E, 37M, 37Q, 37R & Schedule 7",
+  "cutoffs": {
+    "pie_regime_effective_date": "2019-10-01",
+    "sch7_levies_effective_date": "2022-01-01",
+    "expanded_cpa_regime_effective_date": "2022-10-01"
+  },
+  "disciplinary_ceilings": {
+    "pie_auditor_base_ceiling_cents": 1000000000,
+    "pie_auditor_profit_multiplier": 3,
+    "cpa_non_pie_ceiling_cents": 50000000
+  },
+  "review_tribunal": {
+    "specified_period_days": 21,
+    "extension_standard": "good_cause"
+  },
+  "schedule_7_levies": {
+    "securities_tx_levy_num": 15,
+    "securities_tx_levy_den": 10000000,
+    "pie_listing_levy_num": 42,
+    "pie_listing_levy_den": 1000,
+    "pie_auditor_flat_zero_cents": 200000,
+    "pie_auditor_per_engagement_cents": 615500,
+    "pie_auditor_remuneration_num": 147,
+    "pie_auditor_remuneration_den": 100000
+  },
+  "source_notes": {
+    "s37ca_2_b": "CPA misconduct ceiling HK$500,000 for professional persons and practice units from 2022-10-01.",
+    "s37d_3_b_iv_and_s37e": "PIE auditor and RRP misconduct ceiling max(HK$10M, 3x profit gained or loss avoided) from 2019-10-01.",
+    "s37m_s37q_s37r": "21-day Review Tribunal period from day after notice issued; extension requires good cause.",
+    "sch7_levies": "From 2022-01-01: 0.00015% per side tx levy; 4.2% PIE listing fee levy; auditor levy HK$2,000 if N=0 else HK$6,155*N + 0.147%*TR."
+  }
+}
