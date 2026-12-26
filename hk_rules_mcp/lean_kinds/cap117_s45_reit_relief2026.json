@@ -1,0 +1,14 @@
+{
+  "HKRules.Rules.Cap117.S45ReitRelief2026.reit_already_listed_always_excluded": "general_property",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.reit_duty_conservation": "general_property",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.reit_residential_always_excluded": "general_property",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.reit_spv_95pct_cliff": "general_property",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.s45_bill3_admits_non_share_capital_at_75pct": "general_property",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.s45_bill3_relaxes_threshold_monotone": "general_property",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.s45_bill3_threshold_is_7500": "general_property",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.s45_clawback_triggers_before_anniversary": "general_property",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.s45_duty_conservation": "general_property",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.s45_legacy_requires_share_capital": "general_property",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.s45_legacy_threshold_is_9000": "general_property",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.s45_third_party_arrangement_blocks_relief": "general_property"
+}

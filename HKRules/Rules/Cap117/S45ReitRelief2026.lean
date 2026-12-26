@@ -1,0 +1,744 @@
+/-
+  HKRules.Rules.Cap117.S45ReitRelief2026
+  Clean-room formalization of Hong Kong Stamp Duty Ordinance (Cap. 117)
+  2026-27 Budget extensions:
+  - s. 45 intra-group relief: enacted pre-2026-02-25 legacy 90% issued share capital
+    regime vs. Stamp Duty (Amendment) (No. 3) Bill 2026 proposed retrospective
+    2026-02-25 75% associating-interest regime (separate legal personality,
+    beneficial interest or voting rights), 2-year clawback, 30-day adjudication
+    and cessation notification windows, and s. 45(7) Level 2 fine (HK$5,000).
+  - Proposed REIT non-residential stamp duty waiver (LC Paper CB(1)1365/2026(06),
+    briefed 2026-11-06, not yet enacted): prospective SEHK listings, non-residential
+    properties or SPVs with >= 95% non-residential assets, residential excluded,
+    6-month listing deadline, and 2-year holding/listing clawback period.
+-/
+
+import HKRules.Kernel.EffectiveDate
+import HKRules.Kernel.Json
+import HKRules.Rules.Cap117.StampingRollover
+
+namespace HKRules.Rules.Cap117.S45ReitRelief2026
+
+open HKRules.Kernel.EffectiveDate
+open HKRules.Kernel.Json
+open HKRules.Rules.Cap117.StampingRollover
+
+/-- Canonical rule identifier matching `hk_rules_mcp/rules/cap117_s45_reit_relief_2026.py`. -/
+def ruleId : String := "cap117.s45_reit_relief_2026"
+
+/-- Verification tier emitted by the Lean 4 kernel-verified evaluator. -/
+def verificationTier : String := "tier3_lean4_proved"
+
+/-- Statutory scope note matching Python receipt output. -/
+def statutoryScopeNote : String :=
+  "Cap. 117 s. 45 post-2026-02-25 reflects Stamp Duty (Amendment) (No. 3) Bill 2026 " ++
+  "(pending enactment; retrospective effective date 2026-02-25). REIT waiver reflects " ++
+  "LC Paper CB(1)1365/2026(06) (legislative proposal, bill targeted H1 2027, not yet enacted). " ++
+  "Cap. 112 UFE funds-of-one, digital assets, precious metals and commodities are covered by " ++
+  "hk_ufe_fund_eval."
+
+/-- Retrospective cutoff for Stamp Duty (Amendment) (No. 3) Bill 2026: 25 February 2026. -/
+def s45Bill3Cutoff : YMD :=
+  { year := 2026, month := 2, day := 25 }
+
+/-- LegCo Panel on Financial Affairs briefing date for REIT waiver proposal: 6 November 2026. -/
+def reitProposalCutoff : YMD :=
+  { year := 2026, month := 11, day := 6 }
+
+/-- Basis-point denominator (`10,000` bps = `100%`). -/
+def bpsDenom : Nat := 10000
+
+/-- Pre-2026-02-25 enacted s. 45 minimum issued share capital threshold (`90%`). -/
+def s45LegacyThresholdBps : Nat := 9000
+
+/-- Stamp Duty (Amendment) (No. 3) Bill 2026 minimum associating interest threshold (`75%`). -/
+def s45Bill3ThresholdBps : Nat := 7500
+
+/-- Standard stamping / adjudication submission window (`30` calendar days). -/
+def s45AdjudicationWindowDays : Nat := 30
+
+/-- s. 45(5A) cessation clawback period (`2` years). -/
+def s45ClawbackYears : Nat := 2
+
+/-- s. 45(5A) cessation notification window (`30` calendar days). -/
+def s45CessationNotificationDays : Nat := 30
+
+/-- s. 45(7) / Cap. 221 Sch. 8 Level 2 statutory maximum fine (`HK$5,000` = `500,000` cents). -/
+def s45Level2FineCents : Nat := 500000
+
+/-- Proposed REIT SPV minimum non-residential property share (`95%`). -/
+def reitSpvMinNonResidentialBps : Nat := 9500
+
+/-- Proposed REIT listing deadline after transfer (`6` months). -/
+def reitListingDeadlineMonths : Nat := 6
+
+/-- Proposed REIT post-listing holding / listing maintenance period (`2` years). -/
+def reitHoldingYears : Nat := 2
+
+/-- Upper cent bound enforced at the CLI/API boundary (`10^15`). -/
+def maxCentsBound : Nat := 1000000000000000
+
+/-- Exported Lean 4 theorem names embedded in Proof-Carrying JSON receipts. -/
+def leanTheorems : List String := [
+  "HKRules.Rules.Cap117.S45ReitRelief2026.s45_legacy_threshold_is_9000",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.s45_bill3_threshold_is_7500",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.s45_bill3_relaxes_threshold_monotone",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.s45_legacy_requires_share_capital",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.s45_third_party_arrangement_blocks_relief",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.s45_bill3_admits_non_share_capital_at_75pct",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.s45_clawback_triggers_before_anniversary",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.s45_duty_conservation",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.reit_residential_always_excluded",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.reit_already_listed_always_excluded",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.reit_spv_95pct_cliff",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.reit_duty_conservation"
+]
+
+/-- Evaluation mode enum. -/
+inductive EvalMode where
+  | s45IntraGroup
+  | reitListingWaiver
+  deriving Repr, DecidableEq
+
+def EvalMode.toSlug : EvalMode → String
+  | .s45IntraGroup => "s45_intra_group"
+  | .reitListingWaiver => "reit_listing_waiver"
+
+/-- Asset class enum for proposed REIT listing waiver. -/
+inductive ReitAssetKind where
+  | directNonResidentialProperty
+  | spvShares
+  | residentialProperty
+  deriving Repr, DecidableEq
+
+def ReitAssetKind.toSlug : ReitAssetKind → String
+  | .directNonResidentialProperty => "direct_non_residential_property"
+  | .spvShares => "spv_shares"
+  | .residentialProperty => "residential_property"
+
+/-- Format `YMD` as strict 10-character `YYYY-MM-DD`. -/
+private def pad2 (n : Nat) : String :=
+  if n < 10 then s!"0{n}" else toString n
+
+def formatYMD (d : YMD) : String :=
+  s!"{d.year}-{pad2 d.month}-{pad2 d.day}"
+
+/-- Add `years` calendar years clamping Feb 29 to Feb 28 in non-leap years. -/
+def addYearsClamp (d : YMD) (years : Nat) : YMD :=
+  let y := d.year + years
+  let maxD := daysInMonth y d.month
+  { year := y, month := d.month, day := if d.day > maxD then maxD else d.day }
+
+/-- Add `months` calendar months clamping day to target month length. -/
+def addMonthsClamp (d : YMD) (months : Nat) : YMD :=
+  let total := (d.year * 12 + (d.month - 1)) + months
+  let y := total / 12
+  let m := (total % 12) + 1
+  let maxD := daysInMonth y m
+  { year := y, month := m, day := if d.day > maxD then maxD else d.day }
+
+/-- s. 45 association threshold routed strictly by execution date. -/
+def s45ThresholdBps (execDate : YMD) : Nat :=
+  if execDate.toKey < s45Bill3Cutoff.toKey then s45LegacyThresholdBps else s45Bill3ThresholdBps
+
+/-- s. 45 regime label routed strictly by execution date. -/
+def s45RegimeLabel (execDate : YMD) : String :=
+  if execDate.toKey < s45Bill3Cutoff.toKey then "cap117_s45_legacy_90pct" else "cap117_s45_bill3_2026_75pct"
+
+/-- s. 45 legislative status label routed strictly by execution date. -/
+def s45LegislativeStatus (execDate : YMD) : String :=
+  if execDate.toKey < s45Bill3Cutoff.toKey then
+    "enacted"
+  else
+    "bill_pending_enactment_retrospective_20260225"
+
+/-- Whether issued share capital is strictly mandatory (pre-2026-02-25 enacted law). -/
+def s45RequiresIssuedShareCapital (execDate : YMD) : Bool :=
+  decide (execDate.toKey < s45Bill3Cutoff.toKey)
+
+/-- Pure Cap. 117 s. 45 eligibility predicate at instrument execution. -/
+def s45EligibleAtExecution
+    (execDate : YMD)
+    (hasIssuedShareCapital : Bool)
+    (hasSeparateLegalPersonality : Bool)
+    (issuedShareCapitalBps : Nat)
+    (beneficialInterestBps : Nat)
+    (votingRightsBps : Nat)
+    (noThirdPartyArrangement : Bool) : Bool :=
+  if !noThirdPartyArrangement then
+    false
+  else if execDate.toKey < s45Bill3Cutoff.toKey then
+    hasIssuedShareCapital && decide (issuedShareCapitalBps ≥ s45LegacyThresholdBps)
+  else
+    hasSeparateLegalPersonality &&
+      (decide (beneficialInterestBps ≥ s45Bill3ThresholdBps) || decide (votingRightsBps ≥ s45Bill3ThresholdBps))
+
+/-- Pure Cap. 117 s. 45(5A) 2-year clawback trigger predicate. -/
+def s45ClawbackTriggered (eligible : Bool) (execDate : YMD) (cessationDate? : Option YMD) : Bool :=
+  if !eligible then
+    false
+  else
+    match cessationDate? with
+    | none => false
+    | some cess => decide (cess.toKey < (addYearsClamp execDate s45ClawbackYears).toKey)
+
+/-- Pure Cap. 117 s. 45 priority-ordered disqualification reason. -/
+def s45DisqualificationReason
+    (execDate : YMD)
+    (hasIssuedShareCapital : Bool)
+    (hasSeparateLegalPersonality : Bool)
+    (issuedShareCapitalBps : Nat)
+    (beneficialInterestBps : Nat)
+    (votingRightsBps : Nat)
+    (noThirdPartyArrangement : Bool)
+    (clawbackTriggered : Bool) : Option String :=
+  if !noThirdPartyArrangement then
+    some "s45_third_party_arrangement_disqualified"
+  else if execDate.toKey < s45Bill3Cutoff.toKey then
+    if !hasIssuedShareCapital then
+      some "s45_legacy_requires_issued_share_capital"
+    else if issuedShareCapitalBps < s45LegacyThresholdBps then
+      some "s45_below_90pct_share_capital_threshold"
+    else if clawbackTriggered then
+      some "s45_ceased_association_within_2_years_clawback"
+    else
+      none
+  else
+    if !hasSeparateLegalPersonality then
+      some "s45_no_separate_legal_personality"
+    else if beneficialInterestBps < s45Bill3ThresholdBps && votingRightsBps < s45Bill3ThresholdBps then
+      some "s45_below_75pct_associating_interest_threshold"
+    else if clawbackTriggered then
+      some "s45_ceased_association_within_2_years_clawback"
+    else
+      none
+
+/-- Pure REIT waiver eligibility predicate at transfer (LC Paper CB(1)1365/2026(06)). -/
+def reitEligibleAtTransfer (isProspective : Bool) (assetKind : ReitAssetKind) (spvNonResBps : Nat) : Bool :=
+  if !isProspective then
+    false
+  else
+    match assetKind with
+    | .directNonResidentialProperty => true
+    | .spvShares => decide (spvNonResBps ≥ reitSpvMinNonResidentialBps)
+    | .residentialProperty => false
+
+/-- Input bundle for s. 45 intra-group mode. -/
+structure S45Input where
+  executionDate : YMD
+  stampDutyPayableCents : Nat
+  hasIssuedShareCapital : Bool
+  hasSeparateLegalPersonality : Bool
+  issuedShareCapitalBps : Nat
+  beneficialInterestBps : Nat
+  votingRightsBps : Nat
+  noThirdPartyArrangement : Bool
+  cessationDate? : Option YMD
+  notificationDate? : Option YMD
+  deriving Repr
+
+/-- Result bundle for s. 45 intra-group mode. -/
+structure S45Result where
+  regimeLabel : String
+  legislativeStatus : String
+  associationThresholdBps : Nat
+  requiresIssuedShareCapital : Bool
+  eligibleAtExecution : Bool
+  adjudicationDeadlineDate : YMD
+  clawbackEndDate : YMD
+  clawbackTriggered : Bool
+  cessationDate? : Option YMD
+  notificationDueDate? : Option YMD
+  notificationDate? : Option YMD
+  notificationOnTime? : Option Bool
+  level2FineExposed : Bool
+  failureToNotifyMaxFineCents : Nat
+  statutoryDutyRelievedCents : Nat
+  statutoryDutyDueCents : Nat
+  primaryDisqualificationReason? : Option String
+  deriving Repr
+
+/-- Pure evaluator for Cap. 117 s. 45 intra-group stamp duty relief. -/
+def evalS45 (inp : S45Input) : S45Result :=
+  let eligible := s45EligibleAtExecution
+    inp.executionDate
+    inp.hasIssuedShareCapital
+    inp.hasSeparateLegalPersonality
+    inp.issuedShareCapitalBps
+    inp.beneficialInterestBps
+    inp.votingRightsBps
+    inp.noThirdPartyArrangement
+  let adjDue := addDays inp.executionDate s45AdjudicationWindowDays
+  let clawEnd := addYearsClamp inp.executionDate s45ClawbackYears
+  let clawback := s45ClawbackTriggered eligible inp.executionDate inp.cessationDate?
+  let notifDue? : Option YMD :=
+    if clawback then
+      inp.cessationDate?.map (fun c => addDays c s45CessationNotificationDays)
+    else
+      none
+  let notifOnTime? : Option Bool :=
+    match notifDue?, inp.notificationDate? with
+    | some due, some nd => some (decide (nd.toKey ≤ due.toKey))
+    | _, _ => none
+  let level2Exposed := notifOnTime? == some false
+  let maxFine := if clawback then s45Level2FineCents else 0
+  let relieved := if eligible && !clawback then inp.stampDutyPayableCents else 0
+  let due := inp.stampDutyPayableCents - relieved
+  let reason? := s45DisqualificationReason
+    inp.executionDate
+    inp.hasIssuedShareCapital
+    inp.hasSeparateLegalPersonality
+    inp.issuedShareCapitalBps
+    inp.beneficialInterestBps
+    inp.votingRightsBps
+    inp.noThirdPartyArrangement
+    clawback
+  {
+    regimeLabel := s45RegimeLabel inp.executionDate
+    legislativeStatus := s45LegislativeStatus inp.executionDate
+    associationThresholdBps := s45ThresholdBps inp.executionDate
+    requiresIssuedShareCapital := s45RequiresIssuedShareCapital inp.executionDate
+    eligibleAtExecution := eligible
+    adjudicationDeadlineDate := adjDue
+    clawbackEndDate := clawEnd
+    clawbackTriggered := clawback
+    cessationDate? := inp.cessationDate?
+    notificationDueDate? := notifDue?
+    notificationDate? := inp.notificationDate?
+    notificationOnTime? := notifOnTime?
+    level2FineExposed := level2Exposed
+    failureToNotifyMaxFineCents := maxFine
+    statutoryDutyRelievedCents := relieved
+    statutoryDutyDueCents := due
+    primaryDisqualificationReason? := reason?
+  }
+
+/-- Input bundle for proposed REIT listing waiver mode. -/
+structure ReitInput where
+  executionDate : YMD
+  stampDutyPayableCents : Nat
+  isProspectiveSekhListingReit : Bool
+  assetKind : ReitAssetKind
+  spvNonResidentialAssetBps : Nat
+  listingDate? : Option YMD
+  remainsListed2Yr : Bool
+  holdsAssets2Yr : Bool
+  deriving Repr
+
+/-- Result bundle for proposed REIT listing waiver mode. -/
+structure ReitResult where
+  proposalPublishedOnOrAfter : Bool
+  waiverEligibleAtTransfer : Bool
+  listingDeadlineDate : YMD
+  listingDate? : Option YMD
+  listingWithin6m? : Option Bool
+  holdingPeriodEndsDate? : Option YMD
+  clawbackTriggered : Bool
+  statutoryDutyRelievedCents : Nat
+  statutoryDutyDueCents : Nat
+  primaryDisqualificationReason? : Option String
+  deriving Repr
+
+/-- Pure evaluator for proposed REIT non-residential stamp duty waiver. -/
+def evalReit (inp : ReitInput) : ReitResult :=
+  let published := decide (reitProposalCutoff.toKey ≤ inp.executionDate.toKey)
+  let eligible := reitEligibleAtTransfer inp.isProspectiveSekhListingReit inp.assetKind inp.spvNonResidentialAssetBps
+  let listDue := addMonthsClamp inp.executionDate reitListingDeadlineMonths
+  let within6m? := inp.listingDate?.map (fun ld => decide (ld.toKey ≤ listDue.toKey))
+  let holdEnd? := inp.listingDate?.map (fun ld => addYearsClamp ld reitHoldingYears)
+  let missed6m := within6m? == some false
+  let clawback := eligible && (missed6m || !inp.remainsListed2Yr || !inp.holdsAssets2Yr)
+  let relieved := if eligible && !clawback then inp.stampDutyPayableCents else 0
+  let due := inp.stampDutyPayableCents - relieved
+  let reason? : Option String :=
+    if !inp.isProspectiveSekhListingReit then
+      some "reit_not_prospective_sehk_listing"
+    else if inp.assetKind == .residentialProperty then
+      some "reit_residential_property_excluded"
+    else if inp.assetKind == .spvShares && inp.spvNonResidentialAssetBps < reitSpvMinNonResidentialBps then
+      some "reit_spv_below_95pct_non_residential"
+    else if missed6m then
+      some "reit_listing_missed_6_month_deadline"
+    else if !inp.remainsListed2Yr then
+      some "reit_delisted_within_2_years_clawback"
+    else if !inp.holdsAssets2Yr then
+      some "reit_asset_disposed_within_2_years_clawback"
+    else
+      none
+  {
+    proposalPublishedOnOrAfter := published
+    waiverEligibleAtTransfer := eligible
+    listingDeadlineDate := listDue
+    listingDate? := inp.listingDate?
+    listingWithin6m? := within6m?
+    holdingPeriodEndsDate? := holdEnd?
+    clawbackTriggered := clawback
+    statutoryDutyRelievedCents := relieved
+    statutoryDutyDueCents := due
+    primaryDisqualificationReason? := reason?
+  }
+
+/-! ## Kernel-Verified General Properties -/
+
+theorem s45_legacy_threshold_is_9000 (d : YMD) (h : d.toKey < s45Bill3Cutoff.toKey) :
+    s45ThresholdBps d = 9000 := by
+  unfold s45ThresholdBps s45LegacyThresholdBps
+  simp [h]
+
+theorem s45_bill3_threshold_is_7500 (d : YMD) (h : s45Bill3Cutoff.toKey ≤ d.toKey) :
+    s45ThresholdBps d = 7500 := by
+  unfold s45ThresholdBps s45Bill3ThresholdBps
+  have hnot : ¬ (d.toKey < s45Bill3Cutoff.toKey) := by omega
+  simp [hnot]
+
+theorem s45_bill3_relaxes_threshold_monotone
+    (dPre dPost : YMD)
+    (hPre : dPre.toKey < s45Bill3Cutoff.toKey)
+    (hPost : s45Bill3Cutoff.toKey ≤ dPost.toKey) :
+    s45ThresholdBps dPost ≤ s45ThresholdBps dPre := by
+  rw [s45_bill3_threshold_is_7500 dPost hPost, s45_legacy_threshold_is_9000 dPre hPre]
+  decide
+
+theorem s45_legacy_requires_share_capital
+    (d : YMD) (hasSep : Bool) (capBps benBps voteBps : Nat)
+    (hPre : d.toKey < s45Bill3Cutoff.toKey) :
+    s45EligibleAtExecution d false hasSep capBps benBps voteBps true = false := by
+  unfold s45EligibleAtExecution
+  simp [hPre]
+
+theorem s45_third_party_arrangement_blocks_relief
+    (d : YMD) (hasCap hasSep : Bool) (capBps benBps voteBps : Nat) :
+    s45EligibleAtExecution d hasCap hasSep capBps benBps voteBps false = false := by
+  unfold s45EligibleAtExecution
+  simp
+
+theorem s45_bill3_admits_non_share_capital_at_75pct
+    (d : YMD) (capBps benBps voteBps : Nat)
+    (hPost : s45Bill3Cutoff.toKey ≤ d.toKey)
+    (hAssoc : benBps ≥ 7500 ∨ voteBps ≥ 7500) :
+    s45EligibleAtExecution d false true capBps benBps voteBps true = true := by
+  unfold s45EligibleAtExecution s45Bill3ThresholdBps
+  have hnot : ¬ (d.toKey < s45Bill3Cutoff.toKey) := by omega
+  simp [hnot]
+  exact hAssoc
+
+theorem s45_clawback_triggers_before_anniversary
+    (execDate cessDate : YMD)
+    (hBefore : cessDate.toKey < (addYearsClamp execDate 2).toKey) :
+    s45ClawbackTriggered true execDate (some cessDate) = true := by
+  unfold s45ClawbackTriggered s45ClawbackYears
+  simp [hBefore]
+
+theorem s45_duty_conservation (inp : S45Input) :
+    (evalS45 inp).statutoryDutyRelievedCents + (evalS45 inp).statutoryDutyDueCents = inp.stampDutyPayableCents := by
+  unfold evalS45
+  dsimp only
+  split <;> omega
+
+theorem reit_residential_always_excluded (isProspective : Bool) (spvNonResBps : Nat) :
+    reitEligibleAtTransfer isProspective .residentialProperty spvNonResBps = false := by
+  unfold reitEligibleAtTransfer
+  cases isProspective <;> simp
+
+theorem reit_already_listed_always_excluded (assetKind : ReitAssetKind) (spvNonResBps : Nat) :
+    reitEligibleAtTransfer false assetKind spvNonResBps = false := by
+  unfold reitEligibleAtTransfer
+  simp
+
+theorem reit_spv_95pct_cliff (spvNonResBps : Nat) :
+    reitEligibleAtTransfer true .spvShares spvNonResBps = true ↔ spvNonResBps ≥ 9500 := by
+  unfold reitEligibleAtTransfer reitSpvMinNonResidentialBps
+  simp
+
+theorem reit_duty_conservation (inp : ReitInput) :
+    (evalReit inp).statutoryDutyRelievedCents + (evalReit inp).statutoryDutyDueCents = inp.stampDutyPayableCents := by
+  unfold evalReit
+  dsimp only
+  split <;> omega
+
+/-! ## Strict Boundary Parsers -/
+
+private def isAsciiDigit (c : Char) : Bool :=
+  decide ('0' ≤ c && c ≤ '9')
+
+def parseStrictNat (field : String) (s : String) : Except String Nat :=
+  if s.isEmpty then
+    throw s!"Field '{field}' must be a non-empty unsigned integer."
+  else if !s.all isAsciiDigit then
+    throw s!"Field '{field}' must contain ASCII digits only."
+  else if s.length > 1 && s.startsWith "0" then
+    throw s!"Field '{field}' must not contain leading zeros."
+  else
+    match s.toNat? with
+    | some n => .ok n
+    | none => throw s!"Field '{field}' could not be parsed as an integer."
+
+def parseStrictNatIn (field : String) (lo hi : Nat) (s : String) : Except String Nat := do
+  let n ← parseStrictNat field s
+  if n < lo || n > hi then
+    throw s!"Field '{field}' must be between {lo} and {hi}."
+  return n
+
+def parseStrictBool01 (field : String) (s : String) : Except String Bool :=
+  match s with
+  | "0" => .ok false
+  | "1" => .ok true
+  | _ => throw s!"Field '{field}' must be '0' or '1'."
+
+def parseISOStrict (field : String) (s : String) : Except String YMD := do
+  if s.length != 10 then
+    throw s!"Field '{field}' must be an exact 10-character YYYY-MM-DD date."
+  match s.splitOn "-" with
+  | [yStr, mStr, dStr] =>
+    if yStr.length != 4 || mStr.length != 2 || dStr.length != 2 then
+      throw s!"Field '{field}' must be an exact YYYY-MM-DD date."
+    if !(yStr.all isAsciiDigit && mStr.all isAsciiDigit && dStr.all isAsciiDigit) then
+      throw s!"Field '{field}' must contain ASCII digits only."
+    match yStr.toNat?, mStr.toNat?, dStr.toNat? with
+    | some y, some m, some d =>
+      let maxD := daysInMonth y m
+      if y < 1900 || y > 2100 then
+        throw s!"Field '{field}' year must be between 1900 and 2100."
+      if m < 1 || m > 12 || d < 1 || d > maxD then
+        throw s!"Field '{field}' is not a valid calendar date."
+      return { year := y, month := m, day := d }
+    | _, _, _ => throw s!"Field '{field}' could not be parsed as a date."
+  | _ => throw s!"Field '{field}' must be an exact YYYY-MM-DD date."
+
+private def parseOptIso (field : String) (s : String) : Except String (Option YMD) :=
+  if s == "NONE" then .ok none else (some <$> parseISOStrict field s)
+
+private def parseOptBool01 (field : String) (s : String) : Except String (Option Bool) :=
+  if s == "NONE" then .ok none else (some <$> parseStrictBool01 field s)
+
+private def parseOptNatIn (field : String) (lo hi : Nat) (s : String) : Except String (Option Nat) :=
+  if s == "NONE" then .ok none else (some <$> parseStrictNatIn field lo hi s)
+
+private def parseMode (s : String) : Except String EvalMode :=
+  match s with
+  | "s45_intra_group" => .ok .s45IntraGroup
+  | "reit_listing_waiver" => .ok .reitListingWaiver
+  | _ => throw "Field 'mode' must be 's45_intra_group' or 'reit_listing_waiver'."
+
+private def parseOptAssetKind (s : String) : Except String (Option ReitAssetKind) :=
+  match s with
+  | "NONE" => .ok none
+  | "direct_non_residential_property" => .ok (some .directNonResidentialProperty)
+  | "spv_shares" => .ok (some .spvShares)
+  | "residential_property" => .ok (some .residentialProperty)
+  | _ => throw "Field 'asset_kind' must be 'direct_non_residential_property', 'spv_shares', 'residential_property', or 'NONE'."
+
+private def jOptStr : Option String → String
+  | some s => jStr s
+  | none => "null"
+
+private def jOptDate : Option YMD → String
+  | some d => jStr (formatYMD d)
+  | none => "null"
+
+private def jOptBool : Option Bool → String
+  | some b => jBool b
+  | none => "null"
+
+private def jOptNat : Option Nat → String
+  | some n => jNat n
+  | none => "null"
+
+/-- Render exact JSON receipt matching Python `eval_cap117_s45_reit_relief`. -/
+def renderS45Receipt (execDate : YMD) (dutyCents : Nat) (r : S45Result) : String :=
+  jObj [
+    ("ok", jBool true),
+    ("rule_id", jStr ruleId),
+    ("verification_tier", jStr verificationTier),
+    ("mode", jStr EvalMode.s45IntraGroup.toSlug),
+    ("execution_date", jStr (formatYMD execDate)),
+    ("regime_label", jStr r.regimeLabel),
+    ("legislative_status", jStr r.legislativeStatus),
+    ("stamp_duty_payable_cents", jNat dutyCents),
+    ("statutory_duty_relieved_cents", jNat r.statutoryDutyRelievedCents),
+    ("statutory_duty_due_cents", jNat r.statutoryDutyDueCents),
+    ("primary_disqualification_reason", jOptStr r.primaryDisqualificationReason?),
+    ("s45_association_threshold_bps", jOptNat (some r.associationThresholdBps)),
+    ("s45_requires_issued_share_capital", jOptBool (some r.requiresIssuedShareCapital)),
+    ("s45_eligible_at_execution", jOptBool (some r.eligibleAtExecution)),
+    ("s45_adjudication_deadline_date", jOptDate (some r.adjudicationDeadlineDate)),
+    ("s45_clawback_end_date", jOptDate (some r.clawbackEndDate)),
+    ("s45_clawback_triggered", jOptBool (some r.clawbackTriggered)),
+    ("s45_cessation_date", jOptDate r.cessationDate?),
+    ("s45_notification_due_date", jOptDate r.notificationDueDate?),
+    ("s45_notification_date", jOptDate r.notificationDate?),
+    ("s45_notification_on_time", jOptBool r.notificationOnTime?),
+    ("s45_level2_fine_exposed", jOptBool (some r.level2FineExposed)),
+    ("s45_failure_to_notify_max_fine_cents", jOptNat (some r.failureToNotifyMaxFineCents)),
+    ("reit_proposal_published_on_or_after", "null"),
+    ("reit_spv_min_non_residential_bps", "null"),
+    ("reit_waiver_eligible_at_transfer", "null"),
+    ("reit_listing_deadline_date", "null"),
+    ("reit_listing_date", "null"),
+    ("reit_listing_within_6m", "null"),
+    ("reit_holding_period_ends_date", "null"),
+    ("reit_clawback_triggered", "null"),
+    ("statutory_scope_note", jStr statutoryScopeNote),
+    ("lean_theorems", jArr (leanTheorems.map jStr))
+  ]
+
+def renderReitReceipt (execDate : YMD) (dutyCents : Nat) (r : ReitResult) : String :=
+  jObj [
+    ("ok", jBool true),
+    ("rule_id", jStr ruleId),
+    ("verification_tier", jStr verificationTier),
+    ("mode", jStr EvalMode.reitListingWaiver.toSlug),
+    ("execution_date", jStr (formatYMD execDate)),
+    ("regime_label", jStr "cap117_reit_waiver_proposal_cb1_1365_2026"),
+    ("legislative_status", jStr "legislative_proposal_not_yet_enacted"),
+    ("stamp_duty_payable_cents", jNat dutyCents),
+    ("statutory_duty_relieved_cents", jNat r.statutoryDutyRelievedCents),
+    ("statutory_duty_due_cents", jNat r.statutoryDutyDueCents),
+    ("primary_disqualification_reason", jOptStr r.primaryDisqualificationReason?),
+    ("s45_association_threshold_bps", "null"),
+    ("s45_requires_issued_share_capital", "null"),
+    ("s45_eligible_at_execution", "null"),
+    ("s45_adjudication_deadline_date", "null"),
+    ("s45_clawback_end_date", "null"),
+    ("s45_clawback_triggered", "null"),
+    ("s45_cessation_date", "null"),
+    ("s45_notification_due_date", "null"),
+    ("s45_notification_date", "null"),
+    ("s45_notification_on_time", "null"),
+    ("s45_level2_fine_exposed", "null"),
+    ("s45_failure_to_notify_max_fine_cents", "null"),
+    ("reit_proposal_published_on_or_after", jOptBool (some r.proposalPublishedOnOrAfter)),
+    ("reit_spv_min_non_residential_bps", jOptNat (some reitSpvMinNonResidentialBps)),
+    ("reit_waiver_eligible_at_transfer", jOptBool (some r.waiverEligibleAtTransfer)),
+    ("reit_listing_deadline_date", jOptDate (some r.listingDeadlineDate)),
+    ("reit_listing_date", jOptDate r.listingDate?),
+    ("reit_listing_within_6m", jOptBool r.listingWithin6m?),
+    ("reit_holding_period_ends_date", jOptDate r.holdingPeriodEndsDate?),
+    ("reit_clawback_triggered", jOptBool (some r.clawbackTriggered)),
+    ("statutory_scope_note", jStr statutoryScopeNote),
+    ("lean_theorems", jArr (leanTheorems.map jStr))
+  ]
+
+/--
+  `hk-rules cap117-s45-reit-relief-2026 <mode> <execution_date> <stamp_duty_payable_cents>
+  <has_issued_share_capital> <has_separate_legal_personality> <issued_share_capital_bps>
+  <beneficial_interest_bps> <voting_rights_bps> <no_third_party_arrangement>
+  <cessation_date> <notification_date> <is_prospective_sehk_listing_reit> <asset_kind>
+  <spv_non_residential_asset_bps> <listing_date> <remains_listed_2yr> <holds_assets_2yr>`
+  Use literal `NONE` for omitted/inactive optional parameters.
+-/
+def evalCli
+    (modeStr execStr dutyStr
+      hasCapStr hasSepStr capBpsStr benBpsStr voteBpsStr noThirdStr cessStr notifStr
+      prospStr assetStr spvBpsStr listStr remListedStr holdsStr : String) : Except String String := do
+  let mode ← parseMode modeStr
+  let execDate ← parseISOStrict "execution_date" execStr
+  let dutyCents ← parseStrictNatIn "stamp_duty_payable_cents" 0 maxCentsBound dutyStr
+  let hasCap? ← parseOptBool01 "has_issued_share_capital" hasCapStr
+  let hasSep? ← parseOptBool01 "has_separate_legal_personality" hasSepStr
+  let capBps? ← parseOptNatIn "issued_share_capital_bps" 0 bpsDenom capBpsStr
+  let benBps? ← parseOptNatIn "beneficial_interest_bps" 0 bpsDenom benBpsStr
+  let voteBps? ← parseOptNatIn "voting_rights_bps" 0 bpsDenom voteBpsStr
+  let noThird? ← parseOptBool01 "no_third_party_arrangement" noThirdStr
+  let cess? ← parseOptIso "cessation_date" cessStr
+  let notif? ← parseOptIso "notification_date" notifStr
+  let prosp? ← parseOptBool01 "is_prospective_sehk_listing_reit" prospStr
+  let asset? ← parseOptAssetKind assetStr
+  let spvBps? ← parseOptNatIn "spv_non_residential_asset_bps" 0 bpsDenom spvBpsStr
+  let list? ← parseOptIso "listing_date" listStr
+  let remListed? ← parseOptBool01 "remains_listed_2yr" remListedStr
+  let holds? ← parseOptBool01 "holds_assets_2yr" holdsStr
+  match mode with
+  | .s45IntraGroup =>
+    if prosp?.isSome || asset?.isSome || spvBps?.isSome || list?.isSome || remListed?.isSome || holds?.isSome then
+      throw "REIT fields must be omitted/null in 's45_intra_group' mode."
+    let some hasCap := hasCap? | throw "Field 'has_issued_share_capital' is required in 's45_intra_group' mode."
+    let some hasSep := hasSep? | throw "Field 'has_separate_legal_personality' is required in 's45_intra_group' mode."
+    let some noThird := noThird? | throw "Field 'no_third_party_arrangement' is required in 's45_intra_group' mode."
+    let capBps := capBps?.getD 0
+    let benBps := benBps?.getD 0
+    let voteBps := voteBps?.getD 0
+    if !hasCap && capBps > 0 then
+      throw "Contradictory inputs: 'issued_share_capital_bps' cannot be positive when 'has_issued_share_capital' is false."
+    match cess? with
+    | some c =>
+      if c.toKey < execDate.toKey then
+        throw "Chronological error: 'cessation_date' must be on or after 'execution_date'."
+    | none =>
+      if notif?.isSome then
+        throw "Field 'notification_date' requires 'cessation_date' to be provided."
+    match cess?, notif? with
+    | some c, some n =>
+      if n.toKey < c.toKey then
+        throw "Chronological error: 'notification_date' must be on or after 'cessation_date'."
+    | _, _ => pure ()
+    let inp : S45Input := {
+      executionDate := execDate
+      stampDutyPayableCents := dutyCents
+      hasIssuedShareCapital := hasCap
+      hasSeparateLegalPersonality := hasSep
+      issuedShareCapitalBps := capBps
+      beneficialInterestBps := benBps
+      votingRightsBps := voteBps
+      noThirdPartyArrangement := noThird
+      cessationDate? := cess?
+      notificationDate? := notif?
+    }
+    return renderS45Receipt execDate dutyCents (evalS45 inp)
+  | .reitListingWaiver =>
+    if hasCap?.isSome || hasSep?.isSome || capBps?.isSome || benBps?.isSome ||
+        voteBps?.isSome || noThird?.isSome || cess?.isSome || notif?.isSome then
+      throw "s. 45 fields must be omitted/null in 'reit_listing_waiver' mode."
+    let some prosp := prosp? | throw "Field 'is_prospective_sehk_listing_reit' is required in 'reit_listing_waiver' mode."
+    let some asset := asset? | throw "Field 'asset_kind' is required in 'reit_listing_waiver' mode."
+    let some remListed := remListed? | throw "Field 'remains_listed_2yr' is required in 'reit_listing_waiver' mode."
+    let some holds := holds? | throw "Field 'holds_assets_2yr' is required in 'reit_listing_waiver' mode."
+    let spvBps ←
+      match asset with
+      | .spvShares =>
+        match spvBps? with
+        | some v => pure v
+        | none => throw "Field 'spv_non_residential_asset_bps' is required when 'asset_kind' is 'spv_shares'."
+      | _ =>
+        if spvBps?.isSome then
+          throw "Field 'spv_non_residential_asset_bps' must be omitted/null unless 'asset_kind' is 'spv_shares'."
+        pure 0
+    match list? with
+    | some ld =>
+      if ld.toKey < execDate.toKey then
+        throw "Chronological error: 'listing_date' must be on or after 'execution_date'."
+    | none => pure ()
+    let inp : ReitInput := {
+      executionDate := execDate
+      stampDutyPayableCents := dutyCents
+      isProspectiveSekhListingReit := prosp
+      assetKind := asset
+      spvNonResidentialAssetBps := spvBps
+      listingDate? := list?
+      remainsListed2Yr := remListed
+      holdsAssets2Yr := holds
+    }
+    return renderReitReceipt execDate dutyCents (evalReit inp)
+
+private def runCli (args : List String) : IO UInt32 := do
+  match args with
+  | [modeStr, execStr, dutyStr, hasCapStr, hasSepStr, capBpsStr, benBpsStr, voteBpsStr, noThirdStr,
+      cessStr, notifStr, prospStr, assetStr, spvBpsStr, listStr, remListedStr, holdsStr] =>
+    match evalCli modeStr execStr dutyStr hasCapStr hasSepStr capBpsStr benBpsStr voteBpsStr noThirdStr
+        cessStr notifStr prospStr assetStr spvBpsStr listStr remListedStr holdsStr with
+    | .ok out =>
+      IO.println out
+      return 0
+    | .error err =>
+      IO.println (jObj [("ok", jBool false), ("error", jStr err)])
+      return 1
+  | _ =>
+    IO.eprintln "Usage: hk-rules cap117-s45-reit-relief-2026 <mode> <execution_date> <stamp_duty_payable_cents> <has_issued_share_capital> <has_separate_legal_personality> <issued_share_capital_bps> <beneficial_interest_bps> <voting_rights_bps> <no_third_party_arrangement> <cessation_date> <notification_date> <is_prospective_sehk_listing_reit> <asset_kind> <spv_non_residential_asset_bps> <listing_date> <remains_listed_2yr> <holds_assets_2yr>"
+    return 1
+
+/-- Drop-in CLI command table auto-registered by `HKRulesRegistry`. -/
+def cliCommands : List (String × (List String → IO UInt32)) := [
+  ("cap117-s45-reit-relief-2026", runCli)
+]
+
+end HKRules.Rules.Cap117.S45ReitRelief2026
