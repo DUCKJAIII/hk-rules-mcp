@@ -1,4 +1,5 @@
 {
+  "HKRules.Rules.Cap71.CecoSaleOfGoods.cap26_no_sogo_implied_term_coherent": "general_property",
   "HKRules.Rules.Cap71.CecoSaleOfGoods.cap26_s37_examination_gate_and_rejection": "general_property",
   "HKRules.Rules.Cap71.CecoSaleOfGoods.cap71_claim_amount_monotonic": "general_property",
   "HKRules.Rules.Cap71.CecoSaleOfGoods.cap71_commencement_date_routing": "general_property",

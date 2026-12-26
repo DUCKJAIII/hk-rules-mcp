@@ -7,7 +7,6 @@
   "retrieved_date": "2026-12-26",
   "cap71_commencement_date": "1990-12-01",
   "schedule2_factor_count": 5,
-  "default_reasonable_inspection_days": 14,
   "schedule1_excluded_categories": [
     "death_personal_injury_negligence",
     "other_negligence_loss",

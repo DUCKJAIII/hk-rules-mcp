@@ -234,7 +234,7 @@
       }
     },
     {
-      "id": "cap26-cap71-11-s11-3-b2b-quality-reasonable",
+      "id": "cap26-cap71-11-s11-3-b2b-quality-proviso-no-term",
       "source_type": "clean_room_synthetic",
       "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
       "input": {
@@ -247,9 +247,11 @@
         "proposed_liability_cap_cents": 5000000
       },
       "expect": {
-        "exemption_outcome": "enforceable_reasonable",
-        "reasonableness_required": true,
-        "controlling_section": "Cap. 71 s. 11(3) / Cap. 26 s. 16",
+        "exemption_outcome": "no_sogo_implied_term",
+        "exemption_held_void": false,
+        "exemption_effective": true,
+        "reasonableness_required": false,
+        "controlling_section": "Cap. 26 s. 16(2) proviso",
         "sogo_implied_term_applies": false,
         "buyer_may_reject_goods": false,
         "remedy_mode": "not_sogo_goods_term",
@@ -325,14 +327,14 @@
         "contract_date": "2026-06-01",
         "liability_category": "sogo_s17_sample",
         "party_role": "consumer",
-        "proper_law_is_hk_only_by_choice": true,
+        "foreign_law_clause_selected": true,
         "foreign_law_evasion_or_hk_consumer": true,
         "claim_amount_cents": 6000000,
         "proposed_liability_cap_cents": 1000000
       },
       "expect": {
         "s17_anti_evasion_triggered": true,
-        "s17_foreign_law_overrides_cap71": false,
+        "s17_1_hk_choice_disapplies_ss7_to_12": false,
         "cap71_applies": true,
         "exemption_outcome": "void_consumer",
         "controlling_section": "Cap. 71 s. 11(2) / Cap. 26 s. 17",
@@ -359,6 +361,69 @@
         "s37_deemed_accepted": false,
         "buyer_may_reject_goods": true,
         "remedy_mode": "reject_and_damages"
+      }
+    },
+    {
+      "id": "cap26-cap71-17-s17-1-does-not-disapply-s15-arbitration",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "2026-06-01",
+        "liability_category": "consumer_arbitration_predispute",
+        "party_role": "consumer",
+        "proper_law_is_hk_only_by_choice": true,
+        "foreign_law_clause_selected": false,
+        "post_dispute_written_consent": false
+      },
+      "expect": {
+        "s17_1_hk_choice_disapplies_ss7_to_12": false,
+        "s17_anti_evasion_triggered": false,
+        "cap71_applies": true,
+        "exemption_outcome": "void_consumer",
+        "exemption_held_void": true,
+        "controlling_section": "Cap. 71 s. 15"
+      }
+    },
+    {
+      "id": "cap26-cap71-18-domestic-s17-2-non-trigger",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "2026-06-01",
+        "liability_category": "sogo_s16_quality_fitness",
+        "party_role": "consumer",
+        "foreign_law_clause_selected": false,
+        "foreign_law_evasion_or_hk_consumer": true
+      },
+      "expect": {
+        "s17_anti_evasion_triggered": false,
+        "s17_1_hk_choice_disapplies_ss7_to_12": false,
+        "cap71_applies": true,
+        "exemption_outcome": "void_consumer"
+      }
+    },
+    {
+      "id": "cap26-cap71-19-sogo-non-goods-contract-coherent",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "2026-06-01",
+        "liability_category": "sogo_s14_title",
+        "party_role": "b2b_non_consumer",
+        "is_goods_supply_contract": false,
+        "claim_amount_cents": 10000000,
+        "proposed_liability_cap_cents": 2000000
+      },
+      "expect": {
+        "sogo_implied_term_applies": false,
+        "exemption_outcome": "no_sogo_implied_term",
+        "exemption_held_void": false,
+        "exemption_effective": true,
+        "controlling_section": "Not Cap. 26 sale of goods",
+        "buyer_may_reject_goods": false,
+        "remedy_mode": "not_sogo_goods_term",
+        "capped_liability_cents": 2000000,
+        "disallowed_exclusion_cents": 8000000
       }
     }
   ]

@@ -25,6 +25,7 @@ LEAN_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap71.CecoSaleOfGoods.cap71_s15_consumer_arbitration_gate",
     "HKRules.Rules.Cap71.CecoSaleOfGoods.cap71_s16_s17_scope_exemption_and_evasion",
     "HKRules.Rules.Cap71.CecoSaleOfGoods.cap71_schedule1_scope_excludes_ss7_8_9_only",
+    "HKRules.Rules.Cap71.CecoSaleOfGoods.cap26_no_sogo_implied_term_coherent",
     "HKRules.Rules.Cap71.CecoSaleOfGoods.cap26_s37_examination_gate_and_rejection",
     "HKRules.Rules.Cap71.CecoSaleOfGoods.cap71_liability_conservation_and_bounds",
     "HKRules.Rules.Cap71.CecoSaleOfGoods.cap71_claim_amount_monotonic",
@@ -47,6 +48,15 @@ LIABILITY_CATEGORIES: tuple[str, ...] = (
     "consumer_arbitration_predispute",
 )
 
+SOGO_CATEGORIES: frozenset[str] = frozenset(
+    {
+        "sogo_s14_title",
+        "sogo_s15_description",
+        "sogo_s16_quality_fitness",
+        "sogo_s17_sample",
+    }
+)
+
 PARTY_ROLES: tuple[str, ...] = (
     "consumer",
     "b2b_non_consumer",
@@ -67,6 +77,8 @@ VOID_OUTCOMES: frozenset[str] = frozenset(
     {"void_absolute", "void_consumer", "void_unreasonable"}
 )
 
+# Caller-overridable convenience default (Cap. 26 s. 59: "reasonable time" is a question of fact).
+DEFAULT_REASONABLE_INSPECTION_DAYS = 14
 MAX_AMOUNT_CENTS = 10**15
 MAX_DAYS = 36_500
 MAX_SCH2_FACTORS = 5
@@ -120,12 +132,17 @@ _PROPERTIES: dict[str, Any] = {
     "proper_law_is_hk_only_by_choice": {
         "type": "boolean",
         "default": False,
-        "description": "True if HK law governs solely by party choice and foreign law would otherwise govern (Cap. 71 s. 17(1)).",
+        "description": "True if HK law is the proper law solely by party choice and foreign law would otherwise govern (Cap. 71 s. 17(1), disapplies ss. 7-12 only; s. 15 unaffected).",
+    },
+    "foreign_law_clause_selected": {
+        "type": "boolean",
+        "default": False,
+        "description": "True if the contract contains a term applying or purporting to apply foreign (non-HK) governing law (required for Cap. 71 s. 17(2) anti-evasion check).",
     },
     "foreign_law_evasion_or_hk_consumer": {
         "type": "boolean",
         "default": False,
-        "description": "True if foreign law term aims to evade Cap. 71 or consumer is habitually resident in HK with essential steps in HK (s. 17(2)).",
+        "description": "True if a foreign governing-law term aims to evade Cap. 71 or consumer is habitually resident in HK with essential steps in HK (s. 17(2)).",
     },
     "schedule1_category": {
         "type": "string",
@@ -181,8 +198,8 @@ _PROPERTIES: dict[str, Any] = {
         "type": "integer",
         "minimum": 0,
         "maximum": MAX_DAYS,
-        "default": 14,
-        "description": "Caller-supplied factual 'reasonable time' window in integer days (Cap. 26 s. 59: question of fact, default 14).",
+        "default": DEFAULT_REASONABLE_INSPECTION_DAYS,
+        "description": "Caller-supplied factual 'reasonable time' window in integer days (Cap. 26 s. 59: question of fact; non-statutory default 14).",
     },
     "had_reasonable_opportunity_to_examine": {
         "type": "boolean",
@@ -215,9 +232,10 @@ TOOLS: list[dict[str, Any]] = [
             "and Sale of Goods Ordinance (Cap. 26) implied terms and acceptance rules in exact integer HK cents: "
             "s. 7(1) absolute bar on excluding negligence death/personal injury, s. 7(2)/8/9 reasonableness gates, "
             "s. 10 consumer guarantees, s. 11(1)-(3) Cap. 26 title/description/quality/sample controls (consumer vs B2B), "
-            "s. 15 pre-dispute consumer arbitration gate, s. 16 international supply contract scope, "
-            "s. 17 choice-of-law/anti-evasion rules, Schedule 1 exclusions (ss. 7-9 only), and Cap. 26 s. 37 "
-            "deemed acceptance and examination gate."
+            "s. 15 pre-dispute consumer arbitration gate (unaffected by s. 17(1) and Sch. 1), "
+            "s. 16 international supply contract scope (excludes s. 7(1) death/PI and non-contractual notices), "
+            "s. 17(1) HK-law-by-choice carve-out (ss. 7-12 only) and s. 17(2) foreign-law anti-evasion override, "
+            "Schedule 1 exclusions (ss. 7-9 only), and Cap. 26 s. 37 deemed acceptance and examination gate."
         ),
         "inputSchema": {
             "type": "object",
@@ -239,14 +257,43 @@ def _strict_date_iso(arguments: dict[str, Any], key: str) -> str:
     return parsed.isoformat()
 
 
+def _no_sogo_section(
+    *,
+    liability_category: str,
+    is_goods_supply_contract: bool,
+    seller_in_course_of_business: bool,
+) -> str:
+    if not is_goods_supply_contract:
+        return "Not Cap. 26 sale of goods"
+    if liability_category == "sogo_s16_quality_fitness":
+        if not seller_in_course_of_business:
+            return "Cap. 26 s. 16(2) (non-business seller)"
+        return "Cap. 26 s. 16(2) proviso"
+    return "Not Cap. 26 sale of goods"
+
+
 def _route_controlled_clause(
     *,
     liability_category: str,
     party_role: str,
     is_written_standard_terms: bool,
+    is_goods_supply_contract: bool,
+    seller_in_course_of_business: bool,
+    sogo_implied_term_applies: bool,
     reasonableness_test_satisfied: bool,
     post_dispute_written_consent: bool,
 ) -> tuple[str, str, bool]:
+    if liability_category in SOGO_CATEGORIES and not sogo_implied_term_applies:
+        return (
+            "no_sogo_implied_term",
+            _no_sogo_section(
+                liability_category=liability_category,
+                is_goods_supply_contract=is_goods_supply_contract,
+                seller_in_course_of_business=seller_in_course_of_business,
+            ),
+            False,
+        )
+
     if liability_category == "death_personal_injury_negligence":
         if party_role != "private_non_business":
             return ("void_absolute", "Cap. 71 s. 7(1)", False)
@@ -308,7 +355,6 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
 
     facts = load_fact_json(FACT_FILE)
     max_sch2 = int(facts["schedule2_factor_count"])
-    default_days = int(facts["default_reasonable_inspection_days"])
     sch1_excluded = frozenset(facts["schedule1_excluded_categories"])
 
     contract_date = _strict_date_iso(arguments, "contract_date")
@@ -327,6 +373,7 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
         arguments, "has_cross_border_carriage_or_offer_delivery", default=False
     )
     proper_law_is_hk_only_by_choice = req_bool(arguments, "proper_law_is_hk_only_by_choice", default=False)
+    foreign_law_clause_selected = req_bool(arguments, "foreign_law_clause_selected", default=False)
     foreign_law_evasion_or_hk_consumer = req_bool(
         arguments, "foreign_law_evasion_or_hk_consumer", default=False
     )
@@ -346,7 +393,11 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
         arguments, "days_retained_after_delivery", default=0, min_val=0, max_val=MAX_DAYS
     )
     reasonable_inspection_days = req_int(
-        arguments, "reasonable_inspection_days", default=default_days, min_val=0, max_val=MAX_DAYS
+        arguments,
+        "reasonable_inspection_days",
+        default=DEFAULT_REASONABLE_INSPECTION_DAYS,
+        min_val=0,
+        max_val=MAX_DAYS,
     )
     had_reasonable_opportunity_to_examine = req_bool(
         arguments, "had_reasonable_opportunity_to_examine", default=True
@@ -357,6 +408,17 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
     proposed_liability_cap_cents = req_int(
         arguments, "proposed_liability_cap_cents", default=0, min_val=0, max_val=MAX_AMOUNT_CENTS
     )
+
+    if liability_category in ("sogo_s14_title", "sogo_s15_description", "sogo_s17_sample"):
+        sogo_implied_term_applies = is_goods_supply_contract
+    elif liability_category == "sogo_s16_quality_fitness":
+        sogo_implied_term_applies = (
+            is_goods_supply_contract
+            and seller_in_course_of_business
+            and (not defect_drawn_to_attention_or_examined)
+        )
+    else:
+        sogo_implied_term_applies = False
 
     cap71_in_force = contract_date >= facts["cap71_commencement_date"]
     is_international_supply_contract = (
@@ -371,11 +433,17 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
         and (liability_category != "consumer_arbitration_predispute")
         and (liability_category != "death_personal_injury_negligence")
     )
-    s17_anti_evasion_triggered = cap71_in_force and foreign_law_evasion_or_hk_consumer
-    s17_foreign_law_overrides_cap71 = (
+    # Cap. 71 s. 17(2) anti-evasion only applies where a foreign governing-law term is chosen.
+    s17_anti_evasion_triggered = (
+        cap71_in_force and foreign_law_clause_selected and foreign_law_evasion_or_hk_consumer
+    )
+    # Cap. 71 s. 17(1) disapplies ss. 7-12 only (s. 15 consumer arbitration remains unaffected).
+    s17_1_hk_choice_disapplies_ss7_to_12 = (
         cap71_in_force
         and proper_law_is_hk_only_by_choice
+        and (not foreign_law_clause_selected)
         and (not foreign_law_evasion_or_hk_consumer)
+        and (liability_category != "consumer_arbitration_predispute")
     )
     sch1_covered = liability_category in sch1_excluded
     if schedule1_category == "none" or not sch1_covered or not cap71_in_force:
@@ -389,7 +457,7 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
 
     cap71_applies = (
         cap71_in_force
-        and (not s17_foreign_law_overrides_cap71)
+        and (not s17_1_hk_choice_disapplies_ss7_to_12)
         and (not schedule1_applies_to_section)
         and (not s16_exempt_applies)
     )
@@ -398,8 +466,8 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
         exemption_outcome = "pre_commencement_common_law"
         controlling_section = "Cap. 26 s. 57 / common law"
         reasonableness_required = False
-    elif s17_foreign_law_overrides_cap71:
-        exemption_outcome = "exempt_foreign_proper_law"
+    elif s17_1_hk_choice_disapplies_ss7_to_12:
+        exemption_outcome = "exempt_s17_1_hk_choice"
         controlling_section = "Cap. 71 s. 17(1)"
         reasonableness_required = False
     elif schedule1_applies_to_section:
@@ -415,6 +483,9 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
             liability_category=liability_category,
             party_role=party_role,
             is_written_standard_terms=is_written_standard_terms,
+            is_goods_supply_contract=is_goods_supply_contract,
+            seller_in_course_of_business=seller_in_course_of_business,
+            sogo_implied_term_applies=sogo_implied_term_applies,
             reasonableness_test_satisfied=reasonableness_test_satisfied,
             post_dispute_written_consent=post_dispute_written_consent,
         )
@@ -427,17 +498,6 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
         else claim_amount_cents
     )
     disallowed_exclusion_cents = claim_amount_cents - capped_liability_cents
-
-    if liability_category in ("sogo_s14_title", "sogo_s15_description", "sogo_s17_sample"):
-        sogo_implied_term_applies = is_goods_supply_contract
-    elif liability_category == "sogo_s16_quality_fitness":
-        sogo_implied_term_applies = (
-            is_goods_supply_contract
-            and seller_in_course_of_business
-            and (not defect_drawn_to_attention_or_examined)
-        )
-    else:
-        sogo_implied_term_applies = False
 
     s37_lapse_of_time_met = had_reasonable_opportunity_to_examine and (
         days_retained_after_delivery >= reasonable_inspection_days
@@ -464,7 +524,7 @@ def handle_hk_cap26_cap71_ceco_sale_of_goods_eval(arguments: dict[str, Any]) -> 
         "cap71_in_force": cap71_in_force,
         "is_international_supply_contract": is_international_supply_contract,
         "s16_exempt_applies": s16_exempt_applies,
-        "s17_foreign_law_overrides_cap71": s17_foreign_law_overrides_cap71,
+        "s17_1_hk_choice_disapplies_ss7_to_12": s17_1_hk_choice_disapplies_ss7_to_12,
         "s17_anti_evasion_triggered": s17_anti_evasion_triggered,
         "schedule1_applies_to_section": schedule1_applies_to_section,
         "cap71_applies": cap71_applies,

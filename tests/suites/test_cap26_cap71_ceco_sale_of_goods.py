@@ -40,6 +40,7 @@ def _base(**overrides: Any) -> dict[str, Any]:
         "parties_different_states": False,
         "has_cross_border_carriage_or_offer_delivery": False,
         "proper_law_is_hk_only_by_choice": False,
+        "foreign_law_clause_selected": False,
         "foreign_law_evasion_or_hk_consumer": False,
         "schedule1_category": "none",
         "reasonableness_test_satisfied": False,
@@ -210,28 +211,97 @@ def test_cap71_s16_notice_and_s17_choice_of_law_edges() -> None:
     assert r_notice["s16_exempt_applies"] is False
     assert r_notice["exemption_outcome"] == "void_unreasonable"
 
-    # s. 17(1) without evasion disapplies Cap. 71.
+    # s. 17(1) disapplies ss. 7-12 only when HK law applies solely by choice.
     r_s17_1 = execute_tool(
         TOOL,
         _base(
             proper_law_is_hk_only_by_choice=True,
+            foreign_law_clause_selected=False,
             foreign_law_evasion_or_hk_consumer=False,
         ),
     )
-    assert r_s17_1["s17_foreign_law_overrides_cap71"] is True
-    assert r_s17_1["exemption_outcome"] == "exempt_foreign_proper_law"
+    assert r_s17_1["s17_1_hk_choice_disapplies_ss7_to_12"] is True
+    assert r_s17_1["exemption_outcome"] == "exempt_s17_1_hk_choice"
 
-    # s. 17(2) overrides s. 17(1).
+    # s. 17(1) MUST NOT disapply s. 15 consumer pre-dispute arbitration.
+    r_s17_1_s15 = execute_tool(
+        TOOL,
+        _base(
+            liability_category="consumer_arbitration_predispute",
+            party_role="consumer",
+            proper_law_is_hk_only_by_choice=True,
+            foreign_law_clause_selected=False,
+            post_dispute_written_consent=False,
+        ),
+    )
+    assert r_s17_1_s15["s17_1_hk_choice_disapplies_ss7_to_12"] is False
+    assert r_s17_1_s15["cap71_applies"] is True
+    assert r_s17_1_s15["exemption_outcome"] == "void_consumer"
+    assert r_s17_1_s15["controlling_section"] == "Cap. 71 s. 15"
+
+    # s. 17(2) does NOT fire on domestic HK contracts with no foreign governing-law clause.
+    r_dom = execute_tool(
+        TOOL,
+        _base(
+            foreign_law_clause_selected=False,
+            foreign_law_evasion_or_hk_consumer=True,
+        ),
+    )
+    assert r_dom["s17_anti_evasion_triggered"] is False
+    assert r_dom["s17_1_hk_choice_disapplies_ss7_to_12"] is False
+    assert r_dom["exemption_outcome"] == "void_consumer"
+
+    # s. 17(2) fires when foreign governing-law clause is selected with evasion or HK consumer.
     r_s17_2 = execute_tool(
         TOOL,
         _base(
-            proper_law_is_hk_only_by_choice=True,
+            foreign_law_clause_selected=True,
             foreign_law_evasion_or_hk_consumer=True,
         ),
     )
     assert r_s17_2["s17_anti_evasion_triggered"] is True
-    assert r_s17_2["s17_foreign_law_overrides_cap71"] is False
+    assert r_s17_2["s17_1_hk_choice_disapplies_ss7_to_12"] is False
     assert r_s17_2["exemption_outcome"] == "void_consumer"
+
+
+def test_cap26_no_sogo_implied_term_coherent_receipts() -> None:
+    r_non_goods = execute_tool(
+        TOOL,
+        _base(
+            liability_category="sogo_s14_title",
+            party_role="b2b_non_consumer",
+            is_goods_supply_contract=False,
+        ),
+    )
+    assert r_non_goods["sogo_implied_term_applies"] is False
+    assert r_non_goods["exemption_outcome"] == "no_sogo_implied_term"
+    assert r_non_goods["exemption_held_void"] is False
+    assert r_non_goods["controlling_section"] == "Not Cap. 26 sale of goods"
+
+    r_proviso = execute_tool(
+        TOOL,
+        _base(
+            liability_category="sogo_s16_quality_fitness",
+            party_role="consumer",
+            defect_drawn_to_attention_or_examined=True,
+        ),
+    )
+    assert r_proviso["sogo_implied_term_applies"] is False
+    assert r_proviso["exemption_outcome"] == "no_sogo_implied_term"
+    assert r_proviso["exemption_held_void"] is False
+    assert r_proviso["controlling_section"] == "Cap. 26 s. 16(2) proviso"
+
+    r_non_biz = execute_tool(
+        TOOL,
+        _base(
+            liability_category="sogo_s16_quality_fitness",
+            party_role="consumer",
+            seller_in_course_of_business=False,
+        ),
+    )
+    assert r_non_biz["sogo_implied_term_applies"] is False
+    assert r_non_biz["exemption_outcome"] == "no_sogo_implied_term"
+    assert r_non_biz["controlling_section"] == "Cap. 26 s. 16(2) (non-business seller)"
 
 
 def test_cap71_claim_cap_boundary_and_monotonicity() -> None:
