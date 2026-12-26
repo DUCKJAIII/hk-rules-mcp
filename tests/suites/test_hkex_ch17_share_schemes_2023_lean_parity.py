@@ -223,19 +223,20 @@ def test_lean_parity_random_fuzz(lean_bin: Path) -> None:
         if choice == 0:
             is_sp = (gd >= "2023-01-01") and rng.choice([True, False])
             is_ref = rng.choice([True, False])
+            existing = rng.randint(0, issued // 8)
             inp: dict[str, Any] = {
                 "mode": "scheme_mandate",
                 "grant_date": gd,
                 "issued_shares": issued,
                 "treasury_shares": treasury,
-                "existing_scheme_shares_used": rng.randint(0, issued // 8),
+                "existing_scheme_shares_used": existing,
                 "proposed_grant_shares": rng.randint(0, issued // 10),
                 "is_service_provider_grant": is_sp,
                 "is_refreshment": is_ref,
             }
             if is_sp:
                 inp["service_provider_sublimit_shares"] = rng.randint(0, issued // 7)
-                inp["service_provider_shares_used"] = rng.randint(0, issued // 12)
+                inp["service_provider_shares_used"] = rng.randint(0, existing)
             if is_ref:
                 inp["last_mandate_date"] = rng.choice(["2019-05-01", "2020-02-29", "2022-01-01"])
                 inp["pro_rata_issue_unchanged_pct"] = rng.choice([True, False])
@@ -269,6 +270,7 @@ def test_lean_parity_random_fuzz(lean_bin: Path) -> None:
             is_dir = rng.choice([True, False])
             months = rng.choice([0, 6, 11, 12, 24])
             exc = rng.choice(VESTING_EXCEPTIONS)
+            doc_permits = rng.choice([True, False])
             inp = {
                 "mode": "vesting_period",
                 "grant_date": gd,
@@ -279,9 +281,9 @@ def test_lean_parity_random_fuzz(lean_bin: Path) -> None:
                 "is_director_or_senior_management": is_dir,
                 "vesting_months": months,
                 "vesting_exception": exc,
-                "scheme_document_permits_exception": rng.choice([True, False]),
+                "scheme_document_permits_exception": doc_permits,
             }
-            if gd >= "2023-01-01" and months < 12 and cat == "employee_participant" and exc != "none" and is_dir:
+            if gd >= "2023-01-01" and months < 12 and cat == "employee_participant" and exc != "none" and doc_permits and is_dir:
                 inp["remuneration_committee_view_disclosed"] = rng.choice([True, False])
         _assert_parity(lean_bin, inp)
 
@@ -293,6 +295,8 @@ def test_lean_cli_rejects_leading_zeros_and_whitespace(lean_bin: Path) -> None:
         ["hkex-ch17-share-schemes", "individual_cap_12m", "2025-05-01", "01000", "0", "0", "1"],
         ["hkex-ch17-share-schemes", "individual_cap_12m", "2025-05-01", "1000", "00", "0", "1"],
         ["hkex-ch17-share-schemes", "individual_cap_12m", "2024-06-10", "1000", "10", "0", "1"],
+        # service_provider_shares_used > existing_scheme_shares_used
+        ["hkex-ch17-share-schemes", "scheme_mandate", "2025-05-01", "1000", "0", "10", "1", "true", "50", "11", "false", "2023-01-01", "false", "false"],
     ]
     for args in bad_invocations:
         proc = subprocess.run([str(lean_bin), *args], check=False, text=True, capture_output=True, timeout=10)

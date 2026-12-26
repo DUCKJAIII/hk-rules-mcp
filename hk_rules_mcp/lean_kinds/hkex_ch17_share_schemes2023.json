@@ -1,6 +1,7 @@
 {
   "HKRules.Rules.HKEX.Ch17ShareSchemes2023.connected_2023_removes_hk5m_exemption": "general_property",
   "HKRules.Rules.HKEX.Ch17ShareSchemes2023.connected_legacy_hk5m_conjunctive": "general_property",
+  "HKRules.Rules.HKEX.Ch17ShareSchemes2023.connected_named_disclosure_mandatory": "general_property",
   "HKRules.Rules.HKEX.Ch17ShareSchemes2023.individual_cap_1pct_exact_and_monotone": "general_property",
   "HKRules.Rules.HKEX.Ch17ShareSchemes2023.mandate_proposed_monotone": "general_property",
   "HKRules.Rules.HKEX.Ch17ShareSchemes2023.mandate_refresh_3y_vs_pro_rata_no_indep": "general_property",
