@@ -1,0 +1,580 @@
+/-
+  HKRules.Rules.Litigation.ArbitrationO22
+  Clean-room formalization of Hong Kong Arbitration Ordinance (Cap. 609)
+  procedural deadlines, RHC Cap. 4A O. 73 r. 10(6) enforcement set-aside,
+  and RHC/RDC Order 22 rr. 23-24 sanctioned offer windows, cost triggers,
+  and integer-cent ACT/365 enhanced-interest ceilings.
+  Pure integer arithmetic only; zero non-integer numeric types or unproven assumptions.
+-/
+
+import HKRules.Kernel.EffectiveDate
+import HKRules.Kernel.ClaimAudit
+import HKRules.Kernel.Json
+import HKRules.Rules.Cap117.StampingRollover
+
+namespace HKRules.Rules.Litigation.ArbitrationO22
+
+open HKRules.Kernel.EffectiveDate
+open HKRules.Kernel.ClaimAudit
+open HKRules.Kernel.Json
+open HKRules.Rules.Cap117.StampingRollover
+
+/-! ## Statutory Constants -/
+
+def cap609Cutoff : YMD := { year := 2011, month := 6, day := 1 }
+def o22CjrCutoff : YMD := { year := 2009, month := 4, day := 2 }
+def lastAllowedDate : YMD := { year := 2099, month := 12, day := 31 }
+
+def maxCents : Nat := 100000000000000
+def maxDays : Nat := 36500
+def maxRateBps : Nat := 5000
+def defaultJudgmentRateBps : Nat := 800
+def enhancedUpliftBps : Nat := 1000
+def acceptanceWindowDays : Nat := 28
+def bpsDenominator : Nat := 10000
+def daysPerYear : Nat := 365
+
+def ruleIdArb : String := "cap609.arbitration_deadlines"
+def ruleIdO22 : String := "rhc_rdc_o22.sanctioned_offer"
+
+/-! ## Theorem Name Lists -/
+
+def arbLeanTheorems : List String := [
+  "HKRules.Rules.Litigation.ArbitrationO22.cap609_add_months_day_le_days_in_month",
+  "HKRules.Rules.Litigation.ArbitrationO22.cap609_add_months_year_month_exact",
+  "HKRules.Rules.Litigation.ArbitrationO22.cap609_action_deadline_positive",
+  "HKRules.Rules.Litigation.ArbitrationO22.cap609_set_aside_uses_three_months",
+  "HKRules.Rules.Litigation.ArbitrationO22.cap609_sch2_requires_opt_in",
+  "HKRules.Rules.Litigation.ArbitrationO22.cap609_on_time_iff_filing_le_deadline"
+]
+
+def o22LeanTheorems : List String := [
+  "HKRules.Rules.Litigation.ArbitrationO22.o22_leave_required_iff_lt_28",
+  "HKRules.Rules.Litigation.ArbitrationO22.o22_plaintiff_trigger_iff_ge",
+  "HKRules.Rules.Litigation.ArbitrationO22.o22_defendant_trigger_iff_le",
+  "HKRules.Rules.Litigation.ArbitrationO22.o22_defendant_never_gets_judgment_interest",
+  "HKRules.Rules.Litigation.ArbitrationO22.o22_untriggered_zero_interest",
+  "HKRules.Rules.Litigation.ArbitrationO22.o22_enhanced_interest_monotone_principal",
+  "HKRules.Rules.Litigation.ArbitrationO22.o22_enhanced_interest_monotone_days",
+  "HKRules.Rules.Litigation.ArbitrationO22.o22_enhanced_interest_monotone_rate",
+  "HKRules.Rules.Litigation.ArbitrationO22.o22_enhanced_rate_cap_when_triggered"
+]
+
+/-! ## Calendar Helper -/
+
+def addMonths (d : YMD) (months : Nat) : YMD :=
+  let idx := d.year * 12 + (d.month - 1) + months
+  let year := idx / 12
+  let month := idx % 12 + 1
+  { year := year, month := month, day := min d.day (daysInMonth year month) }
+
+/-! ## Cap. 609 / RHC O. 73 Procedural Deadlines -/
+
+inductive ActionType where
+  | challengeArbitratorTribunal
+  | challengeArbitratorCourt
+  | challengeJurisdictionCourt
+  | awardCorrectionAdditional
+  | setAsideAward
+  | setAsideEnforcementOrder
+  | sch2QuestionOfLawAppeal
+  deriving Repr, DecidableEq
+
+def ActionType.toSlug : ActionType → String
+  | .challengeArbitratorTribunal => "challenge_arbitrator_tribunal"
+  | .challengeArbitratorCourt => "challenge_arbitrator_court"
+  | .challengeJurisdictionCourt => "challenge_jurisdiction_court"
+  | .awardCorrectionAdditional => "award_correction_additional"
+  | .setAsideAward => "set_aside_award"
+  | .setAsideEnforcementOrder => "set_aside_enforcement_order"
+  | .sch2QuestionOfLawAppeal => "sch2_question_of_law_appeal"
+
+def parseActionType : String → Option ActionType
+  | "challenge_arbitrator_tribunal" => some .challengeArbitratorTribunal
+  | "challenge_arbitrator_court" => some .challengeArbitratorCourt
+  | "challenge_jurisdiction_court" => some .challengeJurisdictionCourt
+  | "award_correction_additional" => some .awardCorrectionAdditional
+  | "set_aside_award" => some .setAsideAward
+  | "set_aside_enforcement_order" => some .setAsideEnforcementOrder
+  | "sch2_question_of_law_appeal" => some .sch2QuestionOfLawAppeal
+  | _ => none
+
+def actionLimitValue : ActionType → Nat
+  | .challengeArbitratorTribunal => 15
+  | .challengeArbitratorCourt => 30
+  | .challengeJurisdictionCourt => 30
+  | .awardCorrectionAdditional => 30
+  | .setAsideAward => 3
+  | .setAsideEnforcementOrder => 14
+  | .sch2QuestionOfLawAppeal => 30
+
+def actionLimitUnit : ActionType → String
+  | .setAsideAward => "months"
+  | _ => "days"
+
+def actionStatutoryRef : ActionType → String
+  | .challengeArbitratorTribunal => "Cap. 609 s. 26 (Art. 13(2))"
+  | .challengeArbitratorCourt => "Cap. 609 s. 26 (Art. 13(3))"
+  | .challengeJurisdictionCourt => "Cap. 609 s. 34 (Art. 16(3))"
+  | .awardCorrectionAdditional => "Cap. 609 s. 69 (Art. 33)"
+  | .setAsideAward => "Cap. 609 s. 81 (Art. 34(3))"
+  | .setAsideEnforcementOrder => "Cap. 4A O. 73 r. 10(6)"
+  | .sch2QuestionOfLawAppeal => "Cap. 609 Sch. 2 s. 6; Cap. 4A O. 73 r. 5(2)"
+
+def actionAvailable (a : ActionType) (sch2OptedIn : Bool) : Bool :=
+  match a with
+  | .sch2QuestionOfLawAppeal => sch2OptedIn
+  | _ => true
+
+def deadlineForAction (a : ActionType) (eventDate : YMD) : YMD :=
+  match a with
+  | .setAsideAward => addMonths eventDate 3
+  | other => addDays eventDate (actionLimitValue other)
+
+structure ArbDeadlineResult where
+  actionType : ActionType
+  statutoryRef : String
+  eventDate : YMD
+  filingDate? : Option YMD
+  sch2OptedIn : Bool
+  available : Bool
+  limitValue : Nat
+  limitUnit : String
+  deadlineDate? : Option YMD
+  onTime? : Option Bool
+  daysRemainingOrOverdue? : Option Int
+  reasonCode : String
+  deriving Repr, DecidableEq
+
+def evalArbDeadlinesCore
+    (a : ActionType)
+    (eventDate : YMD)
+    (filingDate? : Option YMD)
+    (sch2OptedIn : Bool) : ArbDeadlineResult :=
+  let avail := actionAvailable a sch2OptedIn
+  if !avail then
+    {
+      actionType := a
+      statutoryRef := actionStatutoryRef a
+      eventDate := eventDate
+      filingDate? := filingDate?
+      sch2OptedIn := sch2OptedIn
+      available := false
+      limitValue := actionLimitValue a
+      limitUnit := actionLimitUnit a
+      deadlineDate? := none
+      onTime? := none
+      daysRemainingOrOverdue? := none
+      reasonCode := "sch2_not_opted_in"
+    }
+  else
+    let dl := deadlineForAction a eventDate
+    let (onTime?, delta?) :=
+      match filingDate? with
+      | none => (none, none)
+      | some f =>
+        let diff : Int := Int.ofNat (toDayNum dl) - Int.ofNat (toDayNum f)
+        (some (decide (f.toKey ≤ dl.toKey)), some diff)
+    {
+      actionType := a
+      statutoryRef := actionStatutoryRef a
+      eventDate := eventDate
+      filingDate? := filingDate?
+      sch2OptedIn := sch2OptedIn
+      available := true
+      limitValue := actionLimitValue a
+      limitUnit := actionLimitUnit a
+      deadlineDate? := some dl
+      onTime? := onTime?
+      daysRemainingOrOverdue? := delta?
+      reasonCode := "eligible"
+    }
+
+/-! ## RHC / RDC Order 22 Sanctioned Offers -/
+
+inductive CourtKind where
+  | highCourt
+  | districtCourt
+  deriving Repr, DecidableEq
+
+def CourtKind.toSlug : CourtKind → String
+  | .highCourt => "high_court"
+  | .districtCourt => "district_court"
+
+def parseCourtKind : String → Option CourtKind
+  | "high_court" => some .highCourt
+  | "district_court" => some .districtCourt
+  | _ => none
+
+inductive OfferorKind where
+  | plaintiffOffer
+  | defendantOffer
+  deriving Repr, DecidableEq
+
+def OfferorKind.toSlug : OfferorKind → String
+  | .plaintiffOffer => "plaintiff_offer"
+  | .defendantOffer => "defendant_offer"
+
+def parseOfferorKind : String → Option OfferorKind
+  | "plaintiff_offer" => some .plaintiffOffer
+  | "defendant_offer" => some .defendantOffer
+  | _ => none
+
+def o22StatutoryRef (court : CourtKind) (offeror : OfferorKind) : String :=
+  match court, offeror with
+  | .highCourt, .plaintiffOffer => "Cap. 4A O. 22 r. 24"
+  | .highCourt, .defendantOffer => "Cap. 4A O. 22 r. 23"
+  | .districtCourt, .plaintiffOffer => "Cap. 336H O. 22 r. 24"
+  | .districtCourt, .defendantOffer => "Cap. 336H O. 22 r. 23"
+
+def courtLeaveRequired (daysBeforeTrial : Nat) : Bool :=
+  decide (daysBeforeTrial < acceptanceWindowDays)
+
+def offerTriggered (offeror : OfferorKind) (offerCents judgmentCents : Nat) : Bool :=
+  match offeror with
+  | .plaintiffOffer => decide (judgmentCents ≥ offerCents)
+  | .defendantOffer => decide (judgmentCents ≤ offerCents)
+
+def enhancedRateBpsCap (triggered : Bool) (judgmentRateBps : Nat) : Nat :=
+  if triggered then judgmentRateBps + enhancedUpliftBps else 0
+
+def enhancedInterestCeilingCents (principalCents judgmentRateBps daysPostExpiry : Nat) : Nat :=
+  (principalCents * (judgmentRateBps + enhancedUpliftBps) * daysPostExpiry) / (bpsDenominator * daysPerYear)
+
+structure O22Result where
+  court : CourtKind
+  offeror : OfferorKind
+  statutoryRef : String
+  offerDate : YMD
+  latestAcceptanceDate : YMD
+  daysBeforeTrial : Nat
+  courtLeaveRequiredToAccept : Bool
+  offerCents : Nat
+  judgmentCents : Nat
+  triggered : Bool
+  indemnityCostsEligible : Bool
+  judgmentRateBps : Nat
+  enhancedRateBpsCap : Nat
+  daysPostExpiry : Nat
+  costsPrincipalCents : Nat
+  enhancedInterestOnJudgmentCents : Nat
+  enhancedInterestOnCostsCents : Nat
+  totalEnhancedInterestCeilingCents : Nat
+  deriving Repr, DecidableEq
+
+def evalO22Core
+    (court : CourtKind)
+    (offeror : OfferorKind)
+    (offerDate : YMD)
+    (offerCents judgmentCents daysBeforeTrial judgmentRateBps daysPostExpiry costsPrincipalCents : Nat) :
+    O22Result :=
+  let latestAcc := addDays offerDate acceptanceWindowDays
+  let leaveReq := courtLeaveRequired daysBeforeTrial
+  let trig := offerTriggered offeror offerCents judgmentCents
+  let rateCap := enhancedRateBpsCap trig judgmentRateBps
+  let intJudgment :=
+    match offeror with
+    | .plaintiffOffer =>
+      if trig then enhancedInterestCeilingCents judgmentCents judgmentRateBps daysPostExpiry else 0
+    | .defendantOffer => 0
+  let intCosts :=
+    if trig then enhancedInterestCeilingCents costsPrincipalCents judgmentRateBps daysPostExpiry else 0
+  {
+    court := court
+    offeror := offeror
+    statutoryRef := o22StatutoryRef court offeror
+    offerDate := offerDate
+    latestAcceptanceDate := latestAcc
+    daysBeforeTrial := daysBeforeTrial
+    courtLeaveRequiredToAccept := leaveReq
+    offerCents := offerCents
+    judgmentCents := judgmentCents
+    triggered := trig
+    indemnityCostsEligible := trig
+    judgmentRateBps := judgmentRateBps
+    enhancedRateBpsCap := rateCap
+    daysPostExpiry := daysPostExpiry
+    costsPrincipalCents := costsPrincipalCents
+    enhancedInterestOnJudgmentCents := intJudgment
+    enhancedInterestOnCostsCents := intCosts
+    totalEnhancedInterestCeilingCents := intJudgment + intCosts
+  }
+
+/-! ## General Property Theorems -/
+
+theorem cap609_cutoff_order : o22CjrCutoff.toKey < cap609Cutoff.toKey := by
+  decide
+
+theorem cap609_add_months_day_le_days_in_month (d : YMD) (months : Nat) :
+    (addMonths d months).day ≤ daysInMonth (addMonths d months).year (addMonths d months).month := by
+  simp only [addMonths]
+  exact Nat.min_le_right _ _
+
+theorem cap609_add_months_year_month_exact (d : YMD) (months : Nat) (hm : 1 ≤ d.month) :
+    (addMonths d months).year * 12 + ((addMonths d months).month - 1) =
+      d.year * 12 + (d.month - 1) + months := by
+  simp only [addMonths]
+  omega
+
+theorem cap609_action_deadline_positive (a : ActionType) :
+    0 < actionLimitValue a := by
+  cases a <;> decide
+
+theorem cap609_set_aside_uses_three_months (d : YMD) :
+    deadlineForAction .setAsideAward d = addMonths d 3 := by
+  rfl
+
+theorem cap609_sch2_requires_opt_in (d : YMD) (f : Option YMD) :
+    (evalArbDeadlinesCore .sch2QuestionOfLawAppeal d f false).available = false ∧
+      (evalArbDeadlinesCore .sch2QuestionOfLawAppeal d f false).deadlineDate? = none := by
+  simp [evalArbDeadlinesCore, actionAvailable]
+
+theorem cap609_on_time_iff_filing_le_deadline
+    (a : ActionType) (e f : YMD) (optIn : Bool)
+    (h : actionAvailable a optIn = true) :
+    (evalArbDeadlinesCore a e (some f) optIn).onTime? =
+      some (decide (f.toKey ≤ (deadlineForAction a e).toKey)) := by
+  simp [evalArbDeadlinesCore, h]
+
+theorem o22_leave_required_iff_lt_28 (daysBeforeTrial : Nat) :
+    courtLeaveRequired daysBeforeTrial = decide (daysBeforeTrial < 28) := by
+  rfl
+
+theorem o22_plaintiff_trigger_iff_ge (offerCents judgmentCents : Nat) :
+    offerTriggered .plaintiffOffer offerCents judgmentCents = decide (judgmentCents ≥ offerCents) := by
+  rfl
+
+theorem o22_defendant_trigger_iff_le (offerCents judgmentCents : Nat) :
+    offerTriggered .defendantOffer offerCents judgmentCents = decide (judgmentCents ≤ offerCents) := by
+  rfl
+
+theorem o22_defendant_never_gets_judgment_interest
+    (court : CourtKind) (offerDate : YMD)
+    (offerCents judgmentCents daysBeforeTrial rateBps daysPost costsCents : Nat) :
+    (evalO22Core court .defendantOffer offerDate offerCents judgmentCents
+      daysBeforeTrial rateBps daysPost costsCents).enhancedInterestOnJudgmentCents = 0 := by
+  rfl
+
+theorem o22_untriggered_zero_interest
+    (court : CourtKind) (offeror : OfferorKind) (offerDate : YMD)
+    (offerCents judgmentCents daysBeforeTrial rateBps daysPost costsCents : Nat)
+    (h : offerTriggered offeror offerCents judgmentCents = false) :
+    (evalO22Core court offeror offerDate offerCents judgmentCents
+      daysBeforeTrial rateBps daysPost costsCents).totalEnhancedInterestCeilingCents = 0 := by
+  cases offeror <;> simp [evalO22Core, h]
+
+theorem o22_enhanced_interest_monotone_principal
+    (p1 p2 rateBps days : Nat) (h : p1 ≤ p2) :
+    enhancedInterestCeilingCents p1 rateBps days ≤ enhancedInterestCeilingCents p2 rateBps days := by
+  unfold enhancedInterestCeilingCents
+  apply Nat.div_le_div_right
+  apply Nat.mul_le_mul_right
+  exact Nat.mul_le_mul_right _ h
+
+theorem o22_enhanced_interest_monotone_days
+    (p rateBps d1 d2 : Nat) (h : d1 ≤ d2) :
+    enhancedInterestCeilingCents p rateBps d1 ≤ enhancedInterestCeilingCents p rateBps d2 := by
+  unfold enhancedInterestCeilingCents
+  apply Nat.div_le_div_right
+  exact Nat.mul_le_mul_left _ h
+
+theorem o22_enhanced_interest_monotone_rate
+    (p r1 r2 days : Nat) (h : r1 ≤ r2) :
+    enhancedInterestCeilingCents p r1 days ≤ enhancedInterestCeilingCents p r2 days := by
+  unfold enhancedInterestCeilingCents
+  apply Nat.div_le_div_right
+  apply Nat.mul_le_mul_right
+  apply Nat.mul_le_mul_left
+  omega
+
+theorem o22_enhanced_rate_cap_when_triggered (rateBps : Nat) :
+    enhancedRateBpsCap true rateBps = rateBps + 1000 := by
+  rfl
+
+/-! ## Strict CLI Parsers & JSON Helpers -/
+
+private def jInt (n : Int) : String :=
+  toString n
+
+private def jOptStr : Option String → String
+  | some s => jStr s
+  | none => "null"
+
+private def jOptBool : Option Bool → String
+  | some b => jBool b
+  | none => "null"
+
+private def jOptInt : Option Int → String
+  | some n => jInt n
+  | none => "null"
+
+private def jOptYmd : Option YMD → String
+  | some d => jStr d.toISO
+  | none => "null"
+
+private def isAllDigits (s : String) : Bool :=
+  !s.isEmpty && s.toList.all Char.isDigit
+
+private def parseNatStrict (field s : String) (lo hi : Nat) : Except String Nat :=
+  if !isAllDigits s then
+    .error s!"Invalid integer for {field}: {s}"
+  else if s.length > 1 && s.startsWith "0" then
+    .error s!"Leading zeros disallowed for {field}: {s}"
+  else
+    match s.toNat? with
+    | some n =>
+      if n ≥ lo && n ≤ hi then .ok n
+      else .error s!"{field} out of range [{lo}, {hi}]: {n}"
+    | none => .error s!"Invalid integer for {field}: {s}"
+
+private def parseOptNatStrict (field s : String) (lo hi : Nat) : Except String (Option Nat) :=
+  if s == "-" then .ok none
+  else do
+    let n ← parseNatStrict field s lo hi
+    .ok (some n)
+
+private def parseBoolStrict (field s : String) : Except String Bool :=
+  match s with
+  | "true" => .ok true
+  | "false" => .ok false
+  | _ => .error s!"Invalid boolean for {field}: {s}"
+
+private def parseOptBoolStrict (field s : String) : Except String (Option Bool) :=
+  if s == "-" then .ok none
+  else do
+    let b ← parseBoolStrict field s
+    .ok (some b)
+
+private def parseIsoStrict (field s : String) (loKey hiKey : Nat) : Except String YMD :=
+  match parseISO s with
+  | none => .error s!"Invalid ISO date for {field}: {s}"
+  | some d =>
+    if d.toISO != s then
+      .error s!"{field} must use canonical YYYY-MM-DD: {s}"
+    else if d.toKey < loKey || d.toKey > hiKey then
+      .error s!"{field} out of range: {s}"
+    else
+      .ok d
+
+private def parseOptIsoStrict (field s : String) (loKey hiKey : Nat) : Except String (Option YMD) :=
+  if s == "-" then .ok none
+  else do
+    let d ← parseIsoStrict field s loKey hiKey
+    .ok (some d)
+
+/--
+  CLI (arbitration_deadlines):
+  `hk-rules cap609-arb-o22 arbitration_deadlines <action_type> <event_date> <filing_date|-> <sch2_opted_in|->`
+-/
+private def evalArbCli (args : List String) : Except String String :=
+  match args with
+  | [actionStr, eventStr, filingStr, optInStr] => do
+    let action ←
+      match parseActionType actionStr with
+      | some v => .ok v
+      | none => .error s!"Invalid action_type: {actionStr}"
+    let eventDate ← parseIsoStrict "event_date" eventStr cap609Cutoff.toKey lastAllowedDate.toKey
+    let filingDate? ← parseOptIsoStrict "filing_date" filingStr cap609Cutoff.toKey lastAllowedDate.toKey
+    match filingDate? with
+    | some f =>
+      if f.toKey < eventDate.toKey then
+        throw "filing_date must be on or after event_date."
+    | none => pure ()
+    let optIn? ← parseOptBoolStrict "sch2_opted_in" optInStr
+    let r := evalArbDeadlinesCore action eventDate filingDate? (optIn?.getD false)
+    .ok (jObj [
+      ("ok", jBool true),
+      ("mode", jStr "arbitration_deadlines"),
+      ("rule_id", jStr ruleIdArb),
+      ("action_type", jStr r.actionType.toSlug),
+      ("statutory_ref", jStr r.statutoryRef),
+      ("event_date", jStr r.eventDate.toISO),
+      ("filing_date", jOptYmd r.filingDate?),
+      ("sch2_opted_in", jBool r.sch2OptedIn),
+      ("available", jBool r.available),
+      ("limit_value", jNat r.limitValue),
+      ("limit_unit", jStr r.limitUnit),
+      ("deadline_date", jOptYmd r.deadlineDate?),
+      ("on_time", jOptBool r.onTime?),
+      ("days_remaining_or_overdue", jOptInt r.daysRemainingOrOverdue?),
+      ("reason_code", jStr r.reasonCode),
+      ("verification_tier", jStr VerificationTier.tier3Lean4Proved.toSlug),
+      ("lean_theorems", jArr (arbLeanTheorems.map jStr))
+    ])
+  | _ => .error "Usage: hk-rules cap609-arb-o22 arbitration_deadlines <action_type> <event_date> <filing_date|-> <sch2_opted_in|->"
+
+/--
+  CLI (sanctioned_offer_o22):
+  `hk-rules cap609-arb-o22 sanctioned_offer_o22 <offeror> <court|-> <offer_date> <offer_cents> <judgment_cents> <days_before_trial> <judgment_rate_bps|-> <days_post_expiry|-> <costs_principal_cents|->`
+-/
+private def evalO22Cli (args : List String) : Except String String :=
+  match args with
+  | [offerorStr, courtStr, offerDateStr, offerCentsStr, judgCentsStr, daysBeforeStr, rateBpsStr, daysPostStr, costsStr] => do
+    let offeror ←
+      match parseOfferorKind offerorStr with
+      | some v => .ok v
+      | none => .error s!"Invalid offeror: {offerorStr}"
+    let court ←
+      if courtStr == "-" then .ok CourtKind.highCourt
+      else
+        match parseCourtKind courtStr with
+        | some v => .ok v
+        | none => .error s!"Invalid court: {courtStr}"
+    let offerDate ← parseIsoStrict "offer_date" offerDateStr o22CjrCutoff.toKey lastAllowedDate.toKey
+    let offerCents ← parseNatStrict "offer_cents" offerCentsStr 0 maxCents
+    let judgCents ← parseNatStrict "judgment_cents" judgCentsStr 0 maxCents
+    let daysBefore ← parseNatStrict "days_before_trial" daysBeforeStr 0 maxDays
+    let rateBps? ← parseOptNatStrict "judgment_rate_bps" rateBpsStr 0 maxRateBps
+    let daysPost? ← parseOptNatStrict "days_post_expiry" daysPostStr 0 maxDays
+    let costs? ← parseOptNatStrict "costs_principal_cents" costsStr 0 maxCents
+    let r := evalO22Core court offeror offerDate offerCents judgCents daysBefore
+      (rateBps?.getD defaultJudgmentRateBps) (daysPost?.getD 0) (costs?.getD 0)
+    .ok (jObj [
+      ("ok", jBool true),
+      ("mode", jStr "sanctioned_offer_o22"),
+      ("rule_id", jStr ruleIdO22),
+      ("court", jStr r.court.toSlug),
+      ("offeror", jStr r.offeror.toSlug),
+      ("statutory_ref", jStr r.statutoryRef),
+      ("offer_date", jStr r.offerDate.toISO),
+      ("latest_acceptance_date", jStr r.latestAcceptanceDate.toISO),
+      ("acceptance_window_days", jNat acceptanceWindowDays),
+      ("days_before_trial", jNat r.daysBeforeTrial),
+      ("court_leave_required_to_accept", jBool r.courtLeaveRequiredToAccept),
+      ("offer_cents", jNat r.offerCents),
+      ("judgment_cents", jNat r.judgmentCents),
+      ("triggered", jBool r.triggered),
+      ("indemnity_costs_eligible", jBool r.indemnityCostsEligible),
+      ("judgment_rate_bps", jNat r.judgmentRateBps),
+      ("enhanced_rate_bps_cap", jNat r.enhancedRateBpsCap),
+      ("days_post_expiry", jNat r.daysPostExpiry),
+      ("costs_principal_cents", jNat r.costsPrincipalCents),
+      ("enhanced_interest_on_judgment_cents", jNat r.enhancedInterestOnJudgmentCents),
+      ("enhanced_interest_on_costs_cents", jNat r.enhancedInterestOnCostsCents),
+      ("total_enhanced_interest_ceiling_cents", jNat r.totalEnhancedInterestCeilingCents),
+      ("verification_tier", jStr VerificationTier.tier3Lean4Proved.toSlug),
+      ("lean_theorems", jArr (o22LeanTheorems.map jStr))
+    ])
+  | _ => .error "Usage: hk-rules cap609-arb-o22 sanctioned_offer_o22 <offeror> <court|-> <offer_date> <offer_cents> <judgment_cents> <days_before_trial> <judgment_rate_bps|-> <days_post_expiry|-> <costs_principal_cents|->"
+
+def evalCap609ArbO22Cli (args : List String) : Except String String :=
+  match args with
+  | "arbitration_deadlines" :: rest => evalArbCli rest
+  | "sanctioned_offer_o22" :: rest => evalO22Cli rest
+  | _ => .error "Usage: hk-rules cap609-arb-o22 <arbitration_deadlines|sanctioned_offer_o22> ..."
+
+private def runCap609ArbO22Cli (args : List String) : IO UInt32 := do
+  match evalCap609ArbO22Cli args with
+  | .ok body =>
+    IO.println body
+    return 0
+  | .error err =>
+    IO.println (jObj [("ok", jBool false), ("error", jStr err)])
+    return 1
+
+/-- Drop-in CLI command table auto-registered by `HKRulesRegistry`. -/
+def cliCommands : List (String × (List String → IO UInt32)) := [
+  ("cap609-arb-o22", runCap609ArbO22Cli)
+]
+
+end HKRules.Rules.Litigation.ArbitrationO22

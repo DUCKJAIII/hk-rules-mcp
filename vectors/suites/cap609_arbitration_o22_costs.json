@@ -1,0 +1,266 @@
+{
+  "vectors": [
+    {
+      "id": "cap609_synth_01_challenge_arbitrator_tribunal_15d_on_time",
+      "source_type": "clean_room_synthetic",
+      "summary": "Challenge to arbitrator before tribunal (Cap. 609 s. 26 / Art. 13(2)) filed on day 15 is on time.",
+      "tool": "hk_cap609_arbitration_o22_eval",
+      "input": {
+        "mode": "arbitration_deadlines",
+        "action_type": "challenge_arbitrator_tribunal",
+        "event_date": "2026-03-01",
+        "filing_date": "2026-03-16"
+      },
+      "expect": {
+        "available": true,
+        "limit_value": 15,
+        "limit_unit": "days",
+        "deadline_date": "2026-03-16",
+        "on_time": true,
+        "days_remaining_or_overdue": 0,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap609_synth_02_challenge_arbitrator_court_30d_overdue",
+      "source_type": "clean_room_synthetic",
+      "summary": "Court review of rejected arbitrator challenge (Cap. 609 s. 26 / Art. 13(3)) filed on day 31 is 1 day overdue.",
+      "tool": "hk_cap609_arbitration_o22_eval",
+      "input": {
+        "mode": "arbitration_deadlines",
+        "action_type": "challenge_arbitrator_court",
+        "event_date": "2026-03-01",
+        "filing_date": "2026-04-01"
+      },
+      "expect": {
+        "limit_value": 30,
+        "limit_unit": "days",
+        "deadline_date": "2026-03-31",
+        "on_time": false,
+        "days_remaining_or_overdue": -1
+      }
+    },
+    {
+      "id": "cap609_synth_03_challenge_jurisdiction_court_30d",
+      "source_type": "clean_room_synthetic",
+      "summary": "Preliminary jurisdiction ruling challenge (Cap. 609 s. 34 / Art. 16(3)) carries a 30-day deadline.",
+      "tool": "hk_cap609_arbitration_o22_eval",
+      "input": {
+        "mode": "arbitration_deadlines",
+        "action_type": "challenge_jurisdiction_court",
+        "event_date": "2026-05-10"
+      },
+      "expect": {
+        "available": true,
+        "limit_value": 30,
+        "limit_unit": "days",
+        "deadline_date": "2026-06-09",
+        "on_time": null,
+        "days_remaining_or_overdue": null
+      }
+    },
+    {
+      "id": "cap609_synth_04_award_correction_additional_30d",
+      "source_type": "clean_room_synthetic",
+      "summary": "Slip-rule correction/interpretation or additional award request (Cap. 609 s. 69 / Art. 33) filed on day 25 has 5 days left.",
+      "tool": "hk_cap609_arbitration_o22_eval",
+      "input": {
+        "mode": "arbitration_deadlines",
+        "action_type": "award_correction_additional",
+        "event_date": "2026-04-01",
+        "filing_date": "2026-04-26"
+      },
+      "expect": {
+        "limit_value": 30,
+        "deadline_date": "2026-05-01",
+        "on_time": true,
+        "days_remaining_or_overdue": 5
+      }
+    },
+    {
+      "id": "cap609_synth_05_set_aside_award_3_months_clamped",
+      "source_type": "clean_room_synthetic",
+      "summary": "Set-aside award application (Cap. 609 s. 81 / Art. 34(3)) received 2025-11-30 clamps 3 calendar months to 2026-02-28.",
+      "tool": "hk_cap609_arbitration_o22_eval",
+      "input": {
+        "mode": "arbitration_deadlines",
+        "action_type": "set_aside_award",
+        "event_date": "2025-11-30",
+        "filing_date": "2026-02-28"
+      },
+      "expect": {
+        "limit_value": 3,
+        "limit_unit": "months",
+        "deadline_date": "2026-02-28",
+        "on_time": true,
+        "days_remaining_or_overdue": 0
+      }
+    },
+    {
+      "id": "cap609_synth_06_set_aside_enforcement_order_14d",
+      "source_type": "clean_room_synthetic",
+      "summary": "Application to set aside ex parte leave to enforce (RHC O. 73 r. 10(6)) has a 14-day domestic deadline.",
+      "tool": "hk_cap609_arbitration_o22_eval",
+      "input": {
+        "mode": "arbitration_deadlines",
+        "action_type": "set_aside_enforcement_order",
+        "event_date": "2026-06-01",
+        "filing_date": "2026-06-16"
+      },
+      "expect": {
+        "limit_value": 14,
+        "limit_unit": "days",
+        "deadline_date": "2026-06-15",
+        "on_time": false,
+        "days_remaining_or_overdue": -1
+      }
+    },
+    {
+      "id": "cap609_synth_07_sch2_appeal_unavailable_without_opt_in",
+      "source_type": "clean_room_synthetic",
+      "summary": "Schedule 2 s. 6 question-of-law appeal is unavailable when sch2_opted_in is false.",
+      "tool": "hk_cap609_arbitration_o22_eval",
+      "input": {
+        "mode": "arbitration_deadlines",
+        "action_type": "sch2_question_of_law_appeal",
+        "event_date": "2026-07-01",
+        "sch2_opted_in": false
+      },
+      "expect": {
+        "available": false,
+        "deadline_date": null,
+        "on_time": null,
+        "reason_code": "sch2_not_opted_in"
+      }
+    },
+    {
+      "id": "cap609_synth_08_sch2_appeal_opted_in_30d",
+      "source_type": "clean_room_synthetic",
+      "summary": "Schedule 2 s. 6 question-of-law appeal with opt-in true carries a 30-day deadline (RHC O. 73 r. 5(2)).",
+      "tool": "hk_cap609_arbitration_o22_eval",
+      "input": {
+        "mode": "arbitration_deadlines",
+        "action_type": "sch2_question_of_law_appeal",
+        "event_date": "2026-07-01",
+        "filing_date": "2026-07-31",
+        "sch2_opted_in": true
+      },
+      "expect": {
+        "available": true,
+        "deadline_date": "2026-07-31",
+        "on_time": true,
+        "days_remaining_or_overdue": 0,
+        "reason_code": "eligible"
+      }
+    },
+    {
+      "id": "cap609_o22_synth_09_plaintiff_offer_equal_triggers_r24",
+      "source_type": "clean_room_synthetic",
+      "summary": "High Court plaintiff sanctioned offer equal to judgment triggers O. 22 r. 24 indemnity costs and enhanced interest ceiling.",
+      "tool": "hk_cap609_arbitration_o22_eval",
+      "input": {
+        "mode": "sanctioned_offer_o22",
+        "offeror": "plaintiff_offer",
+        "court": "high_court",
+        "offer_date": "2026-01-10",
+        "offer_cents": 100000000,
+        "judgment_cents": 100000000,
+        "days_before_trial": 28,
+        "judgment_rate_bps": 800,
+        "days_post_expiry": 365,
+        "costs_principal_cents": 20000000
+      },
+      "expect": {
+        "statutory_ref": "Cap. 4A O. 22 r. 24",
+        "latest_acceptance_date": "2026-02-07",
+        "court_leave_required_to_accept": false,
+        "triggered": true,
+        "indemnity_costs_eligible": true,
+        "enhanced_rate_bps_cap": 1800,
+        "enhanced_interest_on_judgment_cents": 18000000,
+        "enhanced_interest_on_costs_cents": 3600000,
+        "total_enhanced_interest_ceiling_cents": 21600000
+      }
+    },
+    {
+      "id": "cap609_o22_synth_10_plaintiff_offer_not_beaten",
+      "source_type": "clean_room_synthetic",
+      "summary": "Plaintiff sanctioned offer 1 cent above judgment does not trigger O. 22 r. 24.",
+      "tool": "hk_cap609_arbitration_o22_eval",
+      "input": {
+        "mode": "sanctioned_offer_o22",
+        "offeror": "plaintiff_offer",
+        "offer_date": "2026-01-10",
+        "offer_cents": 100000000,
+        "judgment_cents": 99999999,
+        "days_before_trial": 27,
+        "days_post_expiry": 100,
+        "costs_principal_cents": 10000000
+      },
+      "expect": {
+        "court": "high_court",
+        "court_leave_required_to_accept": true,
+        "triggered": false,
+        "indemnity_costs_eligible": false,
+        "enhanced_rate_bps_cap": 0,
+        "enhanced_interest_on_judgment_cents": 0,
+        "enhanced_interest_on_costs_cents": 0,
+        "total_enhanced_interest_ceiling_cents": 0
+      }
+    },
+    {
+      "id": "cap609_o22_synth_11_defendant_offer_equal_triggers_r23_dc",
+      "source_type": "clean_room_synthetic",
+      "summary": "District Court defendant sanctioned offer equal to judgment triggers Cap. 336H O. 22 r. 23 with costs interest only.",
+      "tool": "hk_cap609_arbitration_o22_eval",
+      "input": {
+        "mode": "sanctioned_offer_o22",
+        "offeror": "defendant_offer",
+        "court": "district_court",
+        "offer_date": "2026-02-01",
+        "offer_cents": 50000000,
+        "judgment_cents": 50000000,
+        "days_before_trial": 60,
+        "judgment_rate_bps": 800,
+        "days_post_expiry": 100,
+        "costs_principal_cents": 10000000
+      },
+      "expect": {
+        "statutory_ref": "Cap. 336H O. 22 r. 23",
+        "latest_acceptance_date": "2026-03-01",
+        "court_leave_required_to_accept": false,
+        "triggered": true,
+        "indemnity_costs_eligible": true,
+        "enhanced_rate_bps_cap": 1800,
+        "enhanced_interest_on_judgment_cents": 0,
+        "enhanced_interest_on_costs_cents": 493150,
+        "total_enhanced_interest_ceiling_cents": 493150
+      }
+    },
+    {
+      "id": "cap609_o22_synth_12_defendant_offer_beaten_by_1_cent",
+      "source_type": "clean_room_synthetic",
+      "summary": "Judgment 1 cent above defendant sanctioned offer does not trigger O. 22 r. 23.",
+      "tool": "hk_cap609_arbitration_o22_eval",
+      "input": {
+        "mode": "sanctioned_offer_o22",
+        "offeror": "defendant_offer",
+        "court": "high_court",
+        "offer_date": "2026-02-01",
+        "offer_cents": 50000000,
+        "judgment_cents": 50000001,
+        "days_before_trial": 45,
+        "days_post_expiry": 100,
+        "costs_principal_cents": 10000000
+      },
+      "expect": {
+        "triggered": false,
+        "indemnity_costs_eligible": false,
+        "enhanced_rate_bps_cap": 0,
+        "enhanced_interest_on_judgment_cents": 0,
+        "enhanced_interest_on_costs_cents": 0,
+        "total_enhanced_interest_ceiling_cents": 0
+      }
+    }
+  ]
+}
