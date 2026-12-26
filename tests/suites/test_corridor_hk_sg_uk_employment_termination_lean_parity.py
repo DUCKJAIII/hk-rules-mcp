@@ -58,6 +58,8 @@ def _assert_parity(inp: dict[str, Any], label: str) -> None:
         "rule_id",
         "verification_tier",
         "lean_theorems",
+        "schedule_covered_from",
+        "schedule_covered_until",
         "schedule_coverage_complete",
         "commencement_date",
         "notice_date",
@@ -66,6 +68,9 @@ def _assert_parity(inp: dict[str, Any], label: str) -> None:
         "complete_service_years",
     ):
         assert py[key] == lean[key], f"{label}: mismatch on {key}: py={py[key]!r} lean={lean[key]!r}"
+
+    assert py.get("schedule_coverage_warning") == lean.get("schedule_coverage_warning"), f"{label}: schedule_coverage_warning"
+    assert py.get("holiday_coverage_complete") == lean.get("holiday_coverage_complete"), f"{label}: holiday_coverage_complete"
 
     for key in ("currency", "minor_unit"):
         assert py["hk"][key] == lean["hk"][key], f"{label}: hk.{key}"
@@ -78,15 +83,19 @@ def _assert_parity(inp: dict[str, Any], label: str) -> None:
         "verification_tier",
     ):
         assert py["hk"]["notice"][key] == lean["hk"]["notice"][key], f"{label}: hk.notice.{key}"
+    assert py["hk"]["notice"].get("holiday_coverage_complete") == lean["hk"]["notice"].get("holiday_coverage_complete"), f"{label}: hk.notice.holiday_coverage_complete"
     for key in (
         "payment_type",
         "qualifying_service_met",
+        "payment_eligible",
         "total_sp_lsp_cents",
+        "formula_total_sp_lsp_cents",
         "pre_transition_cents",
         "post_transition_cents",
         "ermc_offset_cents",
         "ervc_offset_cents",
         "net_employer_cash_payable_cents",
+        "formula_net_employer_cash_payable_cents",
         "ermc_retained_by_employee_cents",
         "cap_390k_applied",
     ):
@@ -131,7 +140,8 @@ def _assert_parity(inp: dict[str, Any], label: str) -> None:
     ):
         assert py["uk"][key] == lean["uk"][key], f"{label}: uk.{key}"
 
-    assert py["comparison"]["redundancy_eligibility"]["hk_eligible"] == lean["hk_eligible"]
+    assert py["comparison"]["redundancy_eligibility"]["hk_redundancy_eligible"] == lean["hk_redundancy_eligible"]
+    assert py["comparison"]["redundancy_eligibility"]["hk_lsp_eligible"] == lean["hk_lsp_eligible"]
 
 
 def _require_bin() -> None:
@@ -197,3 +207,54 @@ def test_lean_parity_rejects_noncanonical_dates() -> None:
     }
     proc = subprocess.run([str(BIN), *_cli_args(inp)], capture_output=True, text=True, check=False)
     assert proc.returncode != 0
+
+
+def test_lean_parity_rejects_invalid_agreed_notice_bounds() -> None:
+    _require_bin()
+    for length, unit in ((0, "weeks"), (0, "months"), (105, "weeks"), (25, "months"), (367, "days")):
+        inp = {
+            "commencement_date": "2025-05-01",
+            "termination_date": "2026-06-30",
+            "employee_dob": "1990-01-01",
+            "terminating_party": "employer",
+            "hk_termination_monthly_wage_cents": 2250000,
+            "uk_weekly_pay_pence": 90000,
+            "agreed_notice_length": length,
+            "agreed_notice_unit": unit,
+        }
+        proc = subprocess.run([str(BIN), *_cli_args(inp)], capture_output=True, text=True, check=False)
+        assert proc.returncode != 0, f"Lean should reject {length} {unit}"
+
+
+def test_lean_parity_probation_cross_boundary_and_2024_holidays() -> None:
+    _require_bin()
+    _assert_parity(
+        {
+            "commencement_date": "2026-06-01",
+            "notice_date": "2026-06-20",
+            "termination_date": "2026-07-05",
+            "employee_dob": "1995-03-10",
+            "terminating_party": "employer",
+            "on_probation": True,
+            "has_continuous_contract": True,
+            "dismissal_reason": "redundancy",
+            "hk_termination_monthly_wage_cents": 2000000,
+            "uk_weekly_pay_pence": 60000,
+        },
+        "probation_cross_boundary",
+    )
+    _assert_parity(
+        {
+            "commencement_date": "2024-01-01",
+            "notice_date": "2024-03-01",
+            "termination_date": "2024-03-15",
+            "employee_dob": "1994-05-01",
+            "terminating_party": "employer",
+            "on_probation": True,
+            "has_continuous_contract": True,
+            "dismissal_reason": "redundancy",
+            "hk_termination_monthly_wage_cents": 2000000,
+            "uk_weekly_pay_pence": 60000,
+        },
+        "holiday_cov_2024",
+    )
