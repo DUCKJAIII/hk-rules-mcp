@@ -85,6 +85,8 @@ def test_cap639_set_aside_window_boundary_sweep() -> None:
         "order_type": "maintenance_related",
         "effective_date": "2025-01-01",
         "application_date": "2025-02-01",
+        "has_non_compliance": True,
+        "first_non_compliance_date": "2025-01-15",
         "maintenance_default_cents": 100000,
         "notice_served_date": "2025-02-01",
     }
@@ -120,7 +122,7 @@ def test_cap639_part2_vs_part3_set_aside_and_parallel_bars() -> None:
     )
     assert p2_set_aside["reapplication_barred_after_set_aside"] is False
     assert p2_set_aside["parallel_hk_proceedings_barred"] is False
-    assert p2_set_aside["setting_aside_grounds_count"] == 6
+    assert p2_set_aside["setting_aside_grounds_count"] == 9
 
     p3_set_aside = execute_tool(
         TOOL,
@@ -134,6 +136,73 @@ def test_cap639_part2_vs_part3_set_aside_and_parallel_bars() -> None:
     assert p3_set_aside["reapplication_barred_after_set_aside"] is True
     assert p3_set_aside["parallel_hk_proceedings_barred"] is False
     assert p3_set_aside["setting_aside_grounds_count"] == 3
+
+    p3_pre_comm = execute_tool(
+        TOOL,
+        {
+            "order_type": "divorce_certificate",
+            "effective_date": "2022-02-14",
+            "application_date": "2022-03-01",
+            "set_aside_granted": True,
+        },
+    )
+    assert p3_pre_comm["reapplication_barred_after_set_aside"] is False
+
+    p3_ineff = execute_tool(
+        TOOL,
+        {
+            "order_type": "divorce_certificate",
+            "effective_date": "2025-01-01",
+            "application_date": "2025-02-01",
+            "is_effective_in_mainland": False,
+            "set_aside_granted": True,
+        },
+    )
+    assert p3_ineff["reapplication_barred_after_set_aside"] is False
+
+
+def test_cap639_s28_common_law_bar_scope() -> None:
+    out_of_time = execute_tool(
+        TOOL,
+        {
+            "order_type": "maintenance_related",
+            "effective_date": "2024-01-10",
+            "application_date": "2026-03-01",
+            "has_non_compliance": True,
+            "first_non_compliance_date": "2024-02-29",
+            "leave_granted": False,
+            "maintenance_default_cents": 25000000,
+        },
+    )
+    assert out_of_time["registration_or_recognition_eligible"] is False
+    assert out_of_time["common_law_recovery_barred"] is True
+
+    pre_comm = execute_tool(
+        TOOL,
+        {
+            "order_type": "maintenance_related",
+            "effective_date": "2022-02-14",
+            "application_date": "2022-03-01",
+            "has_non_compliance": True,
+            "first_non_compliance_date": "2022-02-20",
+            "maintenance_default_cents": 100000,
+        },
+    )
+    assert pre_comm["common_law_recovery_barred"] is False
+
+    ineff = execute_tool(
+        TOOL,
+        {
+            "order_type": "maintenance_related",
+            "effective_date": "2025-01-01",
+            "application_date": "2025-02-01",
+            "is_effective_in_mainland": False,
+            "has_non_compliance": True,
+            "first_non_compliance_date": "2025-01-15",
+            "maintenance_default_cents": 100000,
+        },
+    )
+    assert ineff["common_law_recovery_barred"] is False
 
 
 def test_cap639_days_remaining_monotone_across_year_rollover() -> None:
@@ -181,6 +250,13 @@ def test_cap639_days_remaining_monotone_across_year_rollover() -> None:
             "order_type": "status_related",
             "effective_date": "2025-01-01",
             "application_date": "2025-02-01",
+            "maintenance_default_cents": 100,
+        },
+        {
+            "order_type": "maintenance_related",
+            "effective_date": "2025-01-01",
+            "application_date": "2025-02-01",
+            "has_non_compliance": False,
             "maintenance_default_cents": 100,
         },
         {

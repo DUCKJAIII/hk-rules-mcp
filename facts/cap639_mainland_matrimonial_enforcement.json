@@ -37,12 +37,13 @@
   },
   "setting_aside": {
     "default_window_days": 14,
+    "default_window_days_note": "Configurable default convention; Cap. 639 ss. 14 and 31 direct the District Court to specify the setting-aside period in the order or notice.",
     "min_window_days": 1,
     "max_window_days": 365,
-    "part2_grounds_count": 6,
+    "part2_grounds_count": 9,
     "part3_grounds_count": 3,
-    "part2_ref": "Cap. 639 ss. 14-16",
-    "part3_ref": "Cap. 639 ss. 31-33"
+    "part2_ref": "Cap. 639 ss. 14-16 (s. 16(1)(a)-(i))",
+    "part3_ref": "Cap. 639 ss. 31-33 (s. 33(1))"
   },
   "parallel_proceedings": {
     "restriction_ref": "Cap. 639 ss. 26-28",

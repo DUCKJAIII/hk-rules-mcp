@@ -43,7 +43,7 @@
         "registration_deadline_date": null,
         "within_registration_window": true,
         "registration_or_recognition_eligible": true,
-        "setting_aside_grounds_count": 6,
+        "setting_aside_grounds_count": 9,
         "set_aside_deadline_date": "2025-06-24",
         "set_aside_window_expired": true,
         "days_remaining_to_set_aside": 0,
@@ -109,7 +109,7 @@
         "enforcement_or_recognition_ready": false,
         "status_code": "out_of_time_needs_leave",
         "parallel_hk_proceedings_barred": false,
-        "common_law_recovery_barred": false,
+        "common_law_recovery_barred": true,
         "enforceable_maintenance_cents": 0
       }
     },
@@ -204,6 +204,8 @@
         "order_type": "maintenance_related",
         "effective_date": "2025-01-01",
         "application_date": "2025-02-01",
+        "has_non_compliance": true,
+        "first_non_compliance_date": "2025-01-15",
         "maintenance_default_cents": 5000000,
         "notice_served_date": "2025-02-10",
         "as_of_date": "2025-03-10",
@@ -303,6 +305,8 @@
         "effective_date": "2025-07-01",
         "application_date": "2025-08-01",
         "is_effective_in_mainland": false,
+        "has_non_compliance": true,
+        "first_non_compliance_date": "2025-07-15",
         "maintenance_default_cents": 8000000
       },
       "expect": {

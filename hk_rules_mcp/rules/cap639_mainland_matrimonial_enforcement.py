@@ -59,10 +59,11 @@ TOOLS: list[dict[str, Any]] = [
             "registration/recognition gates before the District Court (distinct from CFI under Cap. 645): "
             "care-related (Sch. 2 Part 1), status-related (Sch. 2 Part 2), maintenance-related "
             "(Sch. 2 Part 3) orders, and Mainland divorce certificates (Part 3 ss. 29-34). "
-            "Computes the 2-year non-compliance registration window (s. 9), default 14-day "
-            "court-specified setting-aside period (ss. 14-16 / 31-33), enforcement hold, "
-            "s. 16(2) child best-interests flag, s. 27 parallel-proceedings bar (with Cap. 192 "
-            "Part IIA carve-out), s. 28 common-law bar, and s. 34 re-application bar."
+            "Computes the 2-year non-compliance registration window (s. 9), court-specified setting-aside "
+            "period (ss. 14-16 / 31-33; configurable 14-day default convention, 1..365), enforcement hold, "
+            "s. 16(1)(a)-(i) (9 grounds) vs s. 33(1) (3 grounds), s. 16(2) child best-interests flag, "
+            "s. 27 parallel-proceedings bar (with Cap. 192 Part IIA carve-out), s. 28 common-law "
+            "recovery bar, and s. 34 re-application bar."
         ),
         "inputSchema": {
             "type": "object",
@@ -118,7 +119,7 @@ TOOLS: list[dict[str, Any]] = [
                     "minimum": MIN_SET_ASIDE_DAYS,
                     "maximum": MAX_SET_ASIDE_DAYS,
                     "default": DEFAULT_SET_ASIDE_DAYS,
-                    "description": "Court-specified setting-aside period in days (ss. 14/31; default 14).",
+                    "description": "Court-specified setting-aside period in days (Cap. 639 ss. 14/31 direct the Court to specify the period; 14 is a configurable default convention).",
                 },
                 "as_of_date": {
                     "type": "string",
@@ -245,6 +246,9 @@ def _evaluate(arguments: dict[str, Any]) -> dict[str, Any]:
     if maintenance_default_cents > 0 and order_type != "maintenance_related":
         raise ValueError("Field 'maintenance_default_cents' must be 0 unless order_type is 'maintenance_related'.")
 
+    if maintenance_default_cents > 0 and not has_non_compliance:
+        raise ValueError("Field 'maintenance_default_cents' must be 0 when has_non_compliance is false.")
+
     if subject_to_2yr_window and has_non_compliance:
         if first_nc_dt is None:
             raise ValueError("Field 'first_non_compliance_date' is required when has_non_compliance is true.")
@@ -294,11 +298,11 @@ def _evaluate(arguments: dict[str, Any]) -> dict[str, Any]:
     )
 
     ready = eligible and (not set_aside_granted) and (not set_aside_pending) and set_aside_window_expired
-    reapplication_barred = (part == "part_3") and set_aside_granted
+    reapplication_barred = (part == "part_3") and regime_in_force and is_effective and set_aside_granted
     carved_out = cap192_carveout_enabled and is_cap192_part_iia
     parallel_barred = (part == "part_2") and eligible and (not set_aside_granted) and (not carved_out)
     common_law_barred = (
-        (part == "part_2") and (order_type == "maintenance_related") and eligible and (not set_aside_granted)
+        (part == "part_2") and (order_type == "maintenance_related") and regime_in_force and is_effective
     )
     enforceable_maintenance_cents = (
         maintenance_default_cents if (order_type == "maintenance_related" and ready) else 0

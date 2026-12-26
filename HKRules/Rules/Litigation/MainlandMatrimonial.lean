@@ -48,8 +48,8 @@ def defaultSetAsideDays : Nat := 14
 def minSetAsideDays : Nat := 1
 def maxSetAsideDays : Nat := 365
 
-/-- Count of statutory setting-aside grounds under Part 2 (s. 16) vs Part 3 (s. 33). -/
-def part2GroundsCount : Nat := 6
+/-- Count of statutory setting-aside grounds under Part 2 (s. 16(1)(a)-(i)) vs Part 3 (s. 33(1)). -/
+def part2GroundsCount : Nat := 9
 def part3GroundsCount : Nat := 3
 
 /-- Validation bounds matching `facts/cap639_mainland_matrimonial_enforcement.json`. -/
@@ -260,10 +260,10 @@ def evalCap639 (inp : Cap639Input) : Cap639Result :=
     | some dl =>
       if inp.asOfDate.toKey ≤ dl.toKey then toOrdinal dl - toOrdinal inp.asOfDate else 0
   let ready := evalReady inp
-  let reappBarred := (part == "part_3") && inp.setAsideGranted
+  let reappBarred := (part == "part_3") && regimeInForce && inp.isEffectiveInMainland && inp.setAsideGranted
   let parallelBarred := (part == "part_2") && eligible && !inp.setAsideGranted && !inp.isCap192PartIIAClaim
   let commonLawBarred :=
-    (part == "part_2") && (inp.orderType == .maintenanceRelated) && eligible && !inp.setAsideGranted
+    (part == "part_2") && (inp.orderType == .maintenanceRelated) && regimeInForce && inp.isEffectiveInMainland
   let enfMaint :=
     if inp.orderType == .maintenanceRelated && ready then inp.maintenanceDefaultCents else 0
   let statusCode :=
@@ -377,12 +377,15 @@ theorem parallel_bar_carves_out_cap192_part_iia (inp : Cap639Input) :
     unfold evalCap639
     simp [hSet]
 
-/-- The s. 34 re-application bar applies iff a Part 3 Mainland divorce certificate recognition order is set aside. -/
+/-- The s. 34 re-application bar applies iff a qualifying post-commencement effective Part 3 divorce certificate order is set aside. -/
 theorem reapplication_bar_iff_part3_set_aside (inp : Cap639Input) :
     (evalCap639 inp).reapplicationBarredAfterSetAside = true ↔
-      inp.orderType = .divorceCertificate ∧ inp.setAsideGranted = true := by
+      inp.orderType = .divorceCertificate ∧
+        inp.effectiveDate.toKey ≥ commencementCutoffKey ∧
+        inp.isEffectiveInMainland = true ∧
+        inp.setAsideGranted = true := by
   unfold evalCap639 OrderType.statutoryPart
-  cases inp.orderType <;> cases inp.setAsideGranted <;> simp
+  cases inp.orderType <;> simp [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
 
 /-- Enforceable maintenance cents never exceed default cents, and equal 0 unless maintenance-related and ready. -/
 theorem enforceable_maintenance_le_and_zero_unless_ready (inp : Cap639Input) :
@@ -708,6 +711,8 @@ def evalCap639Cli
   let minor ← parseStrictBool01 "minor_under_18_involved" minorStr
   if maintCents > 0 && orderType != .maintenanceRelated then
     throw "Field 'maintenance_default_cents' must be 0 unless order_type is 'maintenance_related'."
+  if maintCents > 0 && !hasNc then
+    throw "Field 'maintenance_default_cents' must be 0 when has_non_compliance is false."
   let subj2Yr := orderType.windowMonths > 0
   if subj2Yr && hasNc then
     match firstNcOpt with

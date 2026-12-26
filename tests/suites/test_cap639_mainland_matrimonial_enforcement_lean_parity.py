@@ -129,7 +129,11 @@ def test_cap639_fuzz_lean_parity(lean_bin: Path) -> None:
         first_nc = rng.choice(["2024-02-29", "2024-03-01", "2025-01-15"]) if has_nc else None
         if first_nc is not None and first_nc < eff_date:
             first_nc = eff_date
-        maint = rng.choice([0, 1, 500_000, MAX_AMOUNT_CENTS]) if order_type == "maintenance_related" else 0
+        maint = (
+            rng.choice([0, 1, 500_000, MAX_AMOUNT_CENTS])
+            if (order_type == "maintenance_related" and has_nc)
+            else 0
+        )
         notice = rng.choice([None, app_date, "2025-12-25" if app_date <= "2025-12-25" else app_date])
         as_of = rng.choice([None, app_date, "2026-01-08" if app_date <= "2026-01-08" else "2026-07-01", "2027-01-01"])
         pend = rng.choice([True, False])
@@ -178,6 +182,17 @@ def test_cap639_fuzz_lean_parity(lean_bin: Path) -> None:
 def test_cap639_cli_strict_parser_rejects_malformed(lean_bin: Path, idx: int, bad_value: str) -> None:
     args = _cli_args({})
     args[idx] = bad_value
+    code, payload = _run_lean(lean_bin, args)
+    assert code == 1
+    assert payload["ok"] is False
+
+
+def test_cap639_cli_rejects_maintenance_default_without_non_compliance(lean_bin: Path) -> None:
+    args = _cli_args({
+        "order_type": "maintenance_related",
+        "has_non_compliance": False,
+        "maintenance_default_cents": 100,
+    })
     code, payload = _run_lean(lean_bin, args)
     assert code == 1
     assert payload["ok"] is False
