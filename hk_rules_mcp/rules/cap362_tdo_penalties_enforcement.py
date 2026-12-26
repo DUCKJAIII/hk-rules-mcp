@@ -25,6 +25,7 @@ LEAN_THEOREMS = (
     "HKRules.Rules.Commercial.TradeDescriptions.addYears_month_end_clamp",
     "HKRules.Rules.Commercial.TradeDescriptions.addYears_monotone_years",
     "HKRules.Rules.Commercial.TradeDescriptions.pre_2013_goods_only_in_scope",
+    "HKRules.Rules.Commercial.TradeDescriptions.sch3_does_not_exempt_s7_goods",
     "HKRules.Rules.Commercial.TradeDescriptions.sch3_exclusion_takes_precedence_and_zeroes_penalties",
     "HKRules.Rules.Commercial.TradeDescriptions.sch4_exclusion_blocks_scope_and_zeroes_penalties",
     "HKRules.Rules.Commercial.TradeDescriptions.regulator_routing_exact",
@@ -37,10 +38,12 @@ LEAN_THEOREMS = (
 )
 STATUTORY_CUTOFFS = {
     "cap362_unfair_trade_practices_commencement": "2013-07-19",
+    "cap338_cap336_civil_forum_limits_2018": "2018-12-03",
 }
 
 ORDINANCE_FROM = dt.date(1981, 4, 1)
 FAIR_TRADING_CUTOFF = dt.date(2013, 7, 19)
+CIVIL_FORUM_2018_CUTOFF = dt.date(2018, 12, 3)
 LAST_ALLOWED_DATE = dt.date(2099, 12, 31)
 MAX_LOSS_CENTS = 10_000_000_000_000
 
@@ -74,7 +77,7 @@ EXEMPT_PERSONS = (
 )
 EXCLUDED_PRODUCTS = (
     "none",
-    "immovable_property_cap621_cap511",
+    "immovable_property_s2_4",
     "banking_cap155",
     "sfc_cap571",
     "insurance_cap41",
@@ -105,9 +108,13 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Cap. 362 Trade Descriptions Ordinance evaluator: 2013-07-19 fair trading "
             "commencement gate (s. 7 goods vs s. 7A services / ss. 13E-13I unfair practices), "
-            "Sch. 3 exempt persons & Sch. 4 / s. 2(4) excluded products, s. 16E/s. 16BA regulator "
-            "routing (OFCA_CA vs CED), s. 19 dual prosecution time-bar min(offence+3y, discovery+1y), "
-            "s. 18 penalty ceilings, s. 30L undertaking flag, and s. 36 civil damages."
+            "Sch. 3 exempt persons (acting in professional capacity; exempt from s. 7A and ss. 13E-13I "
+            "only, not s. 7 goods), s. 2(4) immovable property, Sch. 4 financial products "
+            "(Cap. 41/155/485/571), s. 16E concurrent jurisdiction routing (OFCA_CA for Cap. 106/562 "
+            "licensees directly providing telecom/broadcasting services vs CED), s. 19 dual "
+            "prosecution time-bar min(offence+3y, discovery+1y), s. 18 penalty ceilings, "
+            "s. 30L/30M/30N undertaking bar flag (SJ-consented, not withdrawn), and s. 36 civil "
+            "damages with 2018-12-03 Cap. 338/336 forum limits."
         ),
         "inputSchema": {
             "type": "object",
@@ -124,16 +131,25 @@ TOOLS: list[dict[str, Any]] = [
                 "exempt_person_category": {
                     "type": "string",
                     "enum": list(EXEMPT_PERSONS),
-                    "description": "Schedule 3 exempt regulated professional category (default 'none').",
+                    "description": (
+                        "Schedule 3 exempt professional category acting in professional capacity "
+                        "(exempt from s. 7A & ss. 13E-13I only, not s. 7 goods; default 'none')."
+                    ),
                 },
                 "excluded_product_category": {
                     "type": "string",
                     "enum": list(EXCLUDED_PRODUCTS),
-                    "description": "Schedule 4 / s. 2(4) excluded product category (default 'none').",
+                    "description": (
+                        "s. 2(4) immovable property ('immovable_property_s2_4') or Schedule 4 "
+                        "excluded financial product (Cap. 41/155/485/571; default 'none')."
+                    ),
                 },
                 "is_telecom_or_broadcasting_licensee": {
                     "type": "boolean",
-                    "description": "True for Cap. 106 telecom or Cap. 562 broadcasting licensees (default false).",
+                    "description": (
+                        "True when s. 16E applies: Cap. 106/562 licensee practice directly connected "
+                        "with providing telecom/broadcasting services (standalone goods go to CED; default false)."
+                    ),
                 },
                 "discovery_date": {
                     "type": "string",
@@ -150,7 +166,10 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "undertaking_accepted_s30l": {
                     "type": "boolean",
-                    "description": "True if a written undertaking under s. 30L was accepted (default false).",
+                    "description": (
+                        "True if an SJ-consented s. 30L written undertaking was accepted and not "
+                        "withdrawn under s. 30N (triggers s. 30M bar; default false)."
+                    ),
                 },
                 "civil_claim_loss_cents": {
                     "type": "integer",
@@ -270,14 +289,18 @@ def eval_cap362_tdo(
     off_years = int(facts["s19_prosecution_limit_from_offence_years"])
     disc_years = int(facts["s19_prosecution_limit_from_discovery_years"])
     s36_years = int(facts["s36_civil_limitation_years"])
+    pre2018_sct_max = int(facts["civil_forum_pre_2018_sct_max_cents"])
+    pre2018_dc_max = int(facts["civil_forum_pre_2018_dc_max_cents"])
     sct_max = int(facts["civil_forum_sct_max_cents"])
     dc_max = int(facts["civil_forum_dc_max_cents"])
 
     fair_trading_in_force = off_d >= FAIR_TRADING_CUTOFF
     conduct_in_force = fair_trading_in_force or (checked_conduct == "false_td_goods")
 
-    if checked_exempt != "none":
+    if checked_exempt != "none" and checked_conduct != "false_td_goods":
         exclusion_reason: str | None = f"sch3_exempt_person:{checked_exempt}"
+    elif checked_excluded == "immovable_property_s2_4":
+        exclusion_reason = "s2_4_immovable_property"
     elif checked_excluded != "none":
         exclusion_reason = f"sch4_excluded_product:{checked_excluded}"
     elif not conduct_in_force:
@@ -323,9 +346,14 @@ def eval_cap362_tdo(
 
     civil_forum_hint: str | None = None
     if s36_available and loss_cents is not None:
-        if loss_cents <= sct_max:
+        forum_date = filing_d if filing_d is not None else accrual_d
+        if forum_date < CIVIL_FORUM_2018_CUTOFF:
+            sct_limit, dc_limit = pre2018_sct_max, pre2018_dc_max
+        else:
+            sct_limit, dc_limit = sct_max, dc_max
+        if loss_cents <= sct_limit:
             civil_forum_hint = "SCT"
-        elif loss_cents <= dc_max:
+        elif loss_cents <= dc_limit:
             civil_forum_hint = "DC"
         else:
             civil_forum_hint = "CFI"

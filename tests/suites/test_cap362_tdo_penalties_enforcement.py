@@ -76,6 +76,7 @@ def test_cap362_statutes_pack_and_zero_floats() -> None:
         manifest = execute_tool("hk_rules_manifest", {"pack": "statutes"})
         assert "hk_cap362_tdo_eval" in manifest["tools"]
         assert manifest["active_statutory_cutoffs"]["cap362_unfair_trade_practices_commencement"] == "2013-07-19"
+        assert manifest["active_statutory_cutoffs"]["cap338_cap336_civil_forum_limits_2018"] == "2018-12-03"
     finally:
         RATE_LIMITER.configure(limit_rpm=None)
 
@@ -103,20 +104,46 @@ def test_cap362_commencement_and_conduct_sweep() -> None:
 
 def test_cap362_exclusions_and_regulator_sweep() -> None:
     for exempt in ("cpa", "solicitor", "barrister", "doctor", "dentist", "estate_agent", "other_sch3_exempt"):
-        res = execute_tool(
+        # Sch. 3 does NOT exempt s. 7 (false_td_goods)
+        goods_res = execute_tool(
             "hk_cap362_tdo_eval",
             {
                 "offence_date": "2025-01-01",
                 "conduct_type": "false_td_goods",
                 "exempt_person_category": exempt,
+            },
+        )
+        assert goods_res["in_tdo_scope"] is True
+        assert goods_res["exclusion_reason"] is None
+        assert goods_res["s18_max_fine_cents"] == 10_000_000
+
+        # Sch. 3 DOES exempt s. 7A / ss. 13E-13I (when acting in professional capacity)
+        svc_res = execute_tool(
+            "hk_cap362_tdo_eval",
+            {
+                "offence_date": "2025-01-01",
+                "conduct_type": "false_td_services",
+                "exempt_person_category": exempt,
                 "excluded_product_category": "insurance_cap41",
             },
         )
-        assert res["in_tdo_scope"] is False
-        assert res["exclusion_reason"] == f"sch3_exempt_person:{exempt}"
-        assert res["s18_max_fine_cents"] == 0
+        assert svc_res["in_tdo_scope"] is False
+        assert svc_res["exclusion_reason"] == f"sch3_exempt_person:{exempt}"
+        assert svc_res["s18_max_fine_cents"] == 0
 
-    for prod in ("immovable_property_cap621_cap511", "banking_cap155", "sfc_cap571", "insurance_cap41", "mpf_cap485"):
+    # s. 2(4) immovable property is separate from Schedule 4
+    s24_res = execute_tool(
+        "hk_cap362_tdo_eval",
+        {
+            "offence_date": "2025-01-01",
+            "conduct_type": "false_td_services",
+            "excluded_product_category": "immovable_property_s2_4",
+        },
+    )
+    assert s24_res["in_tdo_scope"] is False
+    assert s24_res["exclusion_reason"] == "s2_4_immovable_property"
+
+    for prod in ("banking_cap155", "sfc_cap571", "insurance_cap41", "mpf_cap485"):
         res = execute_tool(
             "hk_cap362_tdo_eval",
             {
@@ -157,7 +184,27 @@ def test_cap362_s19_and_s36_boundary_sweeps() -> None:
         assert res["s19_prosecution_deadline"] == "2025-06-15"
         assert res["prosecution_time_barred"] is expected_barred
 
-    # s. 36 forum cliffs (HK$75,000 and HK$3,000,000)
+    # s. 36 forum cliffs: pre-2018-12-03 (HK$50k / HK$1M) and post-2018-12-03 (HK$75k / HK$3M)
+    for loss_cents, expected_forum in (
+        (0, "SCT"),
+        (4_999_999, "SCT"),
+        (5_000_000, "SCT"),
+        (5_000_001, "DC"),
+        (99_999_999, "DC"),
+        (100_000_000, "DC"),
+        (100_000_001, "CFI"),
+    ):
+        res = execute_tool(
+            "hk_cap362_tdo_eval",
+            {
+                "offence_date": "2017-01-01",
+                "conduct_type": "misleading_omission",
+                "civil_claim_loss_cents": loss_cents,
+                "civil_filing_date": "2018-12-02",
+            },
+        )
+        assert res["civil_forum_hint"] == expected_forum
+
     for loss_cents, expected_forum in (
         (0, "SCT"),
         (7_499_999, "SCT"),
@@ -170,9 +217,10 @@ def test_cap362_s19_and_s36_boundary_sweeps() -> None:
         res = execute_tool(
             "hk_cap362_tdo_eval",
             {
-                "offence_date": "2024-01-01",
+                "offence_date": "2017-01-01",
                 "conduct_type": "misleading_omission",
                 "civil_claim_loss_cents": loss_cents,
+                "civil_filing_date": "2018-12-03",
             },
         )
         assert res["civil_forum_hint"] == expected_forum

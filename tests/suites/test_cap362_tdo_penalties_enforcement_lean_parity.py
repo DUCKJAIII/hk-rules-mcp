@@ -111,7 +111,7 @@ def _assert_lean_reject(lean_bin: Path, args: list[str], label: str) -> None:
 
 
 def test_theorem_kinds_registered() -> None:
-    assert len(LEAN_THEOREMS) == 12
+    assert len(LEAN_THEOREMS) == 13
     for fq in LEAN_THEOREMS:
         assert LEAN_THEOREM_KINDS.get(fq) == GENERAL_PROPERTY, f"Expected general_property for {fq}"
 
@@ -132,12 +132,33 @@ def test_boundary_and_cutoff_parity(lean_bin: Path) -> None:
                     {"offence_date": off, "conduct_type": conduct, "conviction_mode": conv},
                     f"cutoff-{off}-{conduct}-{conv}",
                 )
-    for loss in (0, 7_499_999, 7_500_000, 7_500_001, 299_999_999, 300_000_000, 300_000_001, 10_000_000_000_000):
-        _assert_parity(
-            lean_bin,
-            {"offence_date": "2025-03-01", "conduct_type": "wrongly_accepting_payment", "civil_claim_loss_cents": loss},
-            f"forum-{loss}",
-        )
+    for forum_date in ("2018-12-02", "2018-12-03"):
+        for loss in (
+            0,
+            4_999_999,
+            5_000_000,
+            5_000_001,
+            7_499_999,
+            7_500_000,
+            7_500_001,
+            99_999_999,
+            100_000_000,
+            100_000_001,
+            299_999_999,
+            300_000_000,
+            300_000_001,
+            10_000_000_000_000,
+        ):
+            _assert_parity(
+                lean_bin,
+                {
+                    "offence_date": "2017-03-01",
+                    "conduct_type": "wrongly_accepting_payment",
+                    "civil_claim_loss_cents": loss,
+                    "civil_filing_date": forum_date,
+                },
+                f"forum-{forum_date}-{loss}",
+            )
 
 
 def test_randomized_differential_fuzz(lean_bin: Path) -> None:

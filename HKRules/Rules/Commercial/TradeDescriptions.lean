@@ -4,13 +4,19 @@
   - Effective-date routing: 1981-04-01 ordinance commencement (s. 7 goods only) and
     2013-07-19 fair trading amendments (s. 7A services, ss. 13E-13I unfair trade
     practices, s. 36 civil action for damages)
-  - Schedule 3 exempt persons and Schedule 4 / s. 2(4) excluded product carve-outs
-  - s. 16E / s. 16BA concurrent jurisdiction regulator routing (OFCA_CA vs CED)
+  - Schedule 3 exempt persons (acting in professional capacity: exempt from s. 7A and
+    ss. 13E-13I only, NOT s. 7 goods)
+  - s. 2(4) immovable property carve-out (distinct from Schedule 4)
+  - Schedule 4 excluded financial products (Cap. 41, Cap. 155, Cap. 485, Cap. 571)
+  - s. 16E concurrent jurisdiction regulator routing (OFCA_CA for Cap. 106/562 telecom
+    and broadcasting licensees directly providing those services; CED otherwise)
   - s. 19 dual prosecution limitation: min(offence + 3y, discovery + 1y) with Feb 29 clamping
   - s. 18 penalty ceilings (indictment HK$500k / 60m vs summary HK$100k / 24m)
-  - s. 30L civil compliance undertaking flag
+  - s. 30L/30M/30N civil compliance undertaking bar (SJ-consented s. 30L undertaking
+    not withdrawn under s. 30N bars investigation/prosecution under s. 30M)
   - s. 36 civil damages availability, contracting-out voidness, 6-year limitation,
-    and monetary forum hint (SCT <= HK$75k, DC <= HK$3M, CFI > HK$3M)
+    and monetary forum hint routed by 2018-12-03 Judiciary revision (Cap. 338/336):
+    pre-2018-12-03 SCT <= HK$50k / DC <= HK$1M; from 2018-12-03 SCT <= HK$75k / DC <= HK$3M
 -/
 
 import HKRules.Kernel.EffectiveDate
@@ -25,6 +31,7 @@ open HKRules.Kernel.Json
 
 def ordinanceFrom : YMD := { year := 1981, month := 4, day := 1 }
 def fairTradingCutoff : YMD := { year := 2013, month := 7, day := 19 }
+def civilForum2018Cutoff : YMD := { year := 2018, month := 12, day := 3 }
 def lastAllowedDate : YMD := { year := 2099, month := 12, day := 31 }
 
 def indictmentMaxFineCents : Nat := 50000000
@@ -36,6 +43,8 @@ def s19OffenceYears : Nat := 3
 def s19DiscoveryYears : Nat := 1
 def s36LimitationYears : Nat := 6
 
+def pre2018SctMaxCents : Nat := 5000000
+def pre2018DcMaxCents : Nat := 100000000
 def sctMaxCents : Nat := 7500000
 def dcMaxCents : Nat := 300000000
 def maxLossCents : Nat := 10000000000000
@@ -46,6 +55,7 @@ def leanTheorems : List String := [
   "HKRules.Rules.Commercial.TradeDescriptions.addYears_month_end_clamp",
   "HKRules.Rules.Commercial.TradeDescriptions.addYears_monotone_years",
   "HKRules.Rules.Commercial.TradeDescriptions.pre_2013_goods_only_in_scope",
+  "HKRules.Rules.Commercial.TradeDescriptions.sch3_does_not_exempt_s7_goods",
   "HKRules.Rules.Commercial.TradeDescriptions.sch3_exclusion_takes_precedence_and_zeroes_penalties",
   "HKRules.Rules.Commercial.TradeDescriptions.sch4_exclusion_blocks_scope_and_zeroes_penalties",
   "HKRules.Rules.Commercial.TradeDescriptions.regulator_routing_exact",
@@ -133,7 +143,7 @@ def parseExemptPerson? (s : String) : Option ExemptPerson :=
 
 inductive ExcludedProduct where
   | none
-  | immovablePropertyCap621Cap511
+  | immovablePropertyS24
   | bankingCap155
   | sfcCap571
   | insuranceCap41
@@ -142,7 +152,7 @@ inductive ExcludedProduct where
 
 def ExcludedProduct.toSlug : ExcludedProduct → String
   | .none => "none"
-  | .immovablePropertyCap621Cap511 => "immovable_property_cap621_cap511"
+  | .immovablePropertyS24 => "immovable_property_s2_4"
   | .bankingCap155 => "banking_cap155"
   | .sfcCap571 => "sfc_cap571"
   | .insuranceCap41 => "insurance_cap41"
@@ -151,7 +161,7 @@ def ExcludedProduct.toSlug : ExcludedProduct → String
 def parseExcludedProduct? (s : String) : Option ExcludedProduct :=
   [
     ExcludedProduct.none,
-    .immovablePropertyCap621Cap511,
+    .immovablePropertyS24,
     .bankingCap155,
     .sfcCap571,
     .insuranceCap41,
@@ -211,13 +221,15 @@ def addYears (d : YMD) (years : Nat) : YMD :=
 def routeRegulator (isTelecomOrBroadcasting : Bool) : Regulator :=
   if isTelecomOrBroadcasting then .ofcaCa else .ced
 
-def routeCivilForum (lossCents : Nat) : CivilForum :=
-  if lossCents ≤ sctMaxCents then .sct
-  else if lossCents ≤ dcMaxCents then .dc
+def routeCivilForum (lossCents : Nat) (forumDate : YMD) : CivilForum :=
+  let (sctLimit, dcLimit) :=
+    if forumDate.toKey < civilForum2018Cutoff.toKey then
+      (pre2018SctMaxCents, pre2018DcMaxCents)
+    else
+      (sctMaxCents, dcMaxCents)
+  if lossCents ≤ sctLimit then .sct
+  else if lossCents ≤ dcLimit then .dc
   else .cfi
-
-def minDate (a b : YMD) : YMD :=
-  if b.toKey < a.toKey then b else a
 
 /-! ## Core Evaluator -/
 
@@ -263,8 +275,10 @@ def evalTdo (inp : TdoInput) : TdoResult :=
   let fairTradingInForce := decide (fairTradingCutoff.toKey ≤ inp.offenceDate.toKey)
   let conductInForce := fairTradingInForce || (inp.conductType == .falseTdGoods)
   let exclusionReason? : Option String :=
-    if inp.exemptPerson != .none then
+    if inp.exemptPerson != .none && inp.conductType != .falseTdGoods then
       some s!"sch3_exempt_person:{inp.exemptPerson.toSlug}"
+    else if inp.excludedProduct == .immovablePropertyS24 then
+      some "s2_4_immovable_property"
     else if inp.excludedProduct != .none then
       some s!"sch4_excluded_product:{inp.excludedProduct.toSlug}"
     else if !conductInForce then
@@ -299,8 +313,9 @@ def evalTdo (inp : TdoInput) : TdoResult :=
     match civDeadline?, inp.civilFilingDate? with
     | some cd, some f => some (decide (cd.toKey < f.toKey))
     | _, _ => none
+  let forumDate := inp.civilFilingDate?.getD accrual
   let forum? :=
-    if s36Ok then inp.civilClaimLossCents?.map routeCivilForum else none
+    if s36Ok then inp.civilClaimLossCents?.map (fun loss => routeCivilForum loss forumDate) else none
   {
     fairTradingRegimeInForce := fairTradingInForce
     conductInForce := conductInForce
@@ -368,7 +383,7 @@ theorem addYears_monotone_years (d : YMD) (k₁ k₂ : Nat) (h : k₁ ≤ k₂) 
   · have hLt : d.year + k₁ < d.year + k₂ := by omega
     omega
 
-/-- Before `2013-07-19`, only `s. 7` goods conduct is in scope (absent Sch. 3/4 exclusions),
+/-- Before `2013-07-19`, only `s. 7` goods conduct is in scope (absent s. 2(4)/Sch. 4 exclusions),
     while `s. 7A` / `ss. 13E-13I` conduct is excluded and `s. 36` civil action is unavailable. -/
 theorem pre_2013_goods_only_in_scope (inp : TdoInput)
     (hPre : inp.offenceDate.toKey < fairTradingCutoff.toKey)
@@ -390,10 +405,18 @@ theorem pre_2013_goods_only_in_scope (inp : TdoInput)
     have hBeq : (inp.conductType == .falseTdGoods) = false := beq_false_of_ne hNotGoods
     simp [evalTdo, hFt, hNoP, hNoProd, hBeq]
 
-/-- Any Schedule 3 exempt person takes precedence over other checks, excludes TDO scope,
-    disables s. 36, and zeroes s. 18 penalties. -/
+/-- Schedule 3 does NOT exempt `s. 7` (`false_td_goods`), even for listed regulated professionals. -/
+theorem sch3_does_not_exempt_s7_goods (inp : TdoInput)
+    (hGoods : inp.conductType = .falseTdGoods)
+    (hNoProd : inp.excludedProduct = .none) :
+    (evalTdo inp).inTdoScope = true ∧ (evalTdo inp).exclusionReason? = none := by
+  simp [evalTdo, hGoods, hNoProd]
+
+/-- Any Schedule 3 exempt person acting in professional capacity on non-`s. 7` conduct
+    (`s. 7A`, `ss. 13E-13I`) is excluded from TDO scope, with zeroed s. 18 penalties and no s. 36 right. -/
 theorem sch3_exclusion_takes_precedence_and_zeroes_penalties (inp : TdoInput)
-    (hEx : inp.exemptPerson ≠ .none) :
+    (hEx : inp.exemptPerson ≠ .none)
+    (hNotGoods : inp.conductType ≠ .falseTdGoods) :
     let r := evalTdo inp
     r.inTdoScope = false ∧
       r.exclusionReason? = some s!"sch3_exempt_person:{inp.exemptPerson.toSlug}" ∧
@@ -402,13 +425,15 @@ theorem sch3_exclusion_takes_precedence_and_zeroes_penalties (inp : TdoInput)
       r.s36Available = false ∧
       r.contractingOutVoid = false := by
   have hNe : (inp.exemptPerson != .none) = true := bne_iff_ne.mpr hEx
-  simp [evalTdo, hNe]
+  have hNg : (inp.conductType != .falseTdGoods) = true := bne_iff_ne.mpr hNotGoods
+  simp [evalTdo, hNe, hNg]
 
-/-- Any Schedule 4 / s. 2(4) excluded product (when not a Sch. 3 exempt person) excludes TDO scope,
-    disables s. 36, and zeroes s. 18 penalties. -/
+/-- Any Schedule 4 excluded financial product (`Cap. 41/155/485/571`) excludes TDO scope,
+    disables s. 36, and zeroes s. 18 penalties (distinct from `s. 2(4)` immovable property). -/
 theorem sch4_exclusion_blocks_scope_and_zeroes_penalties (inp : TdoInput)
-    (hNoP : inp.exemptPerson = .none)
-    (hProd : inp.excludedProduct ≠ .none) :
+    (hNoSch3 : inp.exemptPerson = .none ∨ inp.conductType = .falseTdGoods)
+    (hProd : inp.excludedProduct ≠ .none)
+    (hNotS24 : inp.excludedProduct ≠ .immovablePropertyS24) :
     let r := evalTdo inp
     r.inTdoScope = false ∧
       r.exclusionReason? = some s!"sch4_excluded_product:{inp.excludedProduct.toSlug}" ∧
@@ -417,9 +442,13 @@ theorem sch4_exclusion_blocks_scope_and_zeroes_penalties (inp : TdoInput)
       r.s36Available = false ∧
       r.contractingOutVoid = false := by
   have hNe : (inp.excludedProduct != .none) = true := bne_iff_ne.mpr hProd
-  simp [evalTdo, hNoP, hNe]
+  have hS24 : (inp.excludedProduct == .immovablePropertyS24) = false := beq_false_of_ne hNotS24
+  rcases hNoSch3 with hNoP | hGoods
+  · simp [evalTdo, hNoP, hNe, hS24]
+  · simp [evalTdo, hGoods, hNe, hS24]
 
-/-- Concurrent jurisdiction routing: telecom/broadcasting licensees route to `OFCA_CA`, all others to `CED`. -/
+/-- Under s. 16E, telecom/broadcasting licensees (for directly connected services) route to `OFCA_CA`,
+    and all other traders to `CED`. -/
 theorem regulator_routing_exact (inp : TdoInput) :
     ((evalTdo inp).regulator = .ofcaCa ↔ inp.isTelecomOrBroadcasting = true) ∧
       ((evalTdo inp).regulator = .ced ↔ inp.isTelecomOrBroadcasting = false) := by
@@ -540,7 +569,9 @@ theorem s18_indictment_strictly_dominates_summary (inp : TdoInput)
         (evalTdo { inp with convictionMode := .indictment }).maxFineCents ∧
       (evalTdo { inp with convictionMode := .summary }).maxImprisonmentMonths <
         (evalTdo { inp with convictionMode := .indictment }).maxImprisonmentMonths := by
-  have hNone : (if inp.exemptPerson != .none then some s!"sch3_exempt_person:{inp.exemptPerson.toSlug}"
+  have hNone : (if inp.exemptPerson != .none && inp.conductType != .falseTdGoods
+      then some s!"sch3_exempt_person:{inp.exemptPerson.toSlug}"
+      else if inp.excludedProduct == .immovablePropertyS24 then some "s2_4_immovable_property"
       else if inp.excludedProduct != .none then some s!"sch4_excluded_product:{inp.excludedProduct.toSlug}"
       else if !(decide (fairTradingCutoff.toKey ≤ inp.offenceDate.toKey) || (inp.conductType == .falseTdGoods))
       then some "pre_2013_07_19_commencement" else none).isNone = true := by
@@ -548,40 +579,73 @@ theorem s18_indictment_strictly_dominates_summary (inp : TdoInput)
   simp only [evalTdo, hNone, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   decide
 
-/-- Under s. 30L, an accepted written undertaking precludes prosecution iff the conduct is in TDO scope. -/
+/-- Under s. 30L/30M/30N, an accepted SJ-consented written undertaking (not withdrawn under s. 30N)
+    bars prosecution under s. 30M iff the conduct is in TDO scope. -/
 theorem s30l_undertaking_precludes_iff_in_scope (inp : TdoInput) :
     (evalTdo inp).s30lPrecludesProsecution = true ↔
       (evalTdo inp).inTdoScope = true ∧ inp.undertakingAcceptedS30l = true := by
   simp [evalTdo]
 
 /-- Whenever s. 36 applies, contracting out is void, limitation is 6 years from accrual,
-    and monetary forum hints follow exact SCT (<= HK$75k), DC (<= HK$3M), CFI (> HK$3M) bounds. -/
+    and monetary forum hints follow the 2018-12-03 Judiciary cutoff (Cap. 338/336):
+    pre-2018-12-03 (HK$50k SCT / HK$1M DC), from 2018-12-03 (HK$75k SCT / HK$3M DC). -/
 theorem s36_contracting_out_void_and_forum_tiers (inp : TdoInput) (loss : Nat)
     (hS36 : (evalTdo inp).s36Available = true)
     (hLoss : inp.civilClaimLossCents? = some loss) :
     let r := evalTdo inp
+    let forumDate := inp.civilFilingDate?.getD (inp.civilAccrualDate?.getD inp.offenceDate)
     r.contractingOutVoid = true ∧
       r.civilLimitationDeadline? = some (addYears (inp.civilAccrualDate?.getD inp.offenceDate) s36LimitationYears) ∧
-      (loss ≤ sctMaxCents → r.civilForumHint? = some .sct) ∧
-      (sctMaxCents < loss ∧ loss ≤ dcMaxCents → r.civilForumHint? = some .dc) ∧
-      (dcMaxCents < loss → r.civilForumHint? = some .cfi) := by
+      (forumDate.toKey < civilForum2018Cutoff.toKey →
+        (loss ≤ pre2018SctMaxCents → r.civilForumHint? = some .sct) ∧
+        (pre2018SctMaxCents < loss ∧ loss ≤ pre2018DcMaxCents → r.civilForumHint? = some .dc) ∧
+        (pre2018DcMaxCents < loss → r.civilForumHint? = some .cfi)) ∧
+      (civilForum2018Cutoff.toKey ≤ forumDate.toKey →
+        (loss ≤ sctMaxCents → r.civilForumHint? = some .sct) ∧
+        (sctMaxCents < loss ∧ loss ≤ dcMaxCents → r.civilForumHint? = some .dc) ∧
+        (dcMaxCents < loss → r.civilForumHint? = some .cfi)) := by
   have hS36' : (decide (fairTradingCutoff.toKey ≤ inp.offenceDate.toKey) &&
-      (if inp.exemptPerson != .none then some s!"sch3_exempt_person:{inp.exemptPerson.toSlug}"
+      (if inp.exemptPerson != .none && inp.conductType != .falseTdGoods
+       then some s!"sch3_exempt_person:{inp.exemptPerson.toSlug}"
+       else if inp.excludedProduct == .immovablePropertyS24 then some "s2_4_immovable_property"
        else if inp.excludedProduct != .none then some s!"sch4_excluded_product:{inp.excludedProduct.toSlug}"
        else if !(decide (fairTradingCutoff.toKey ≤ inp.offenceDate.toKey) || (inp.conductType == .falseTdGoods))
        then some "pre_2013_07_19_commencement" else none).isNone) = true := by
     simpa [evalTdo] using hS36
   simp only [evalTdo, hS36', ↓reduceIte, hLoss, Option.map_some, true_and]
-  refine ⟨?_, ?_, ?_⟩
-  · intro h
-    simp [routeCivilForum, h]
-  · rintro ⟨h1, h2⟩
-    have hNot1 : ¬ loss ≤ sctMaxCents := by omega
-    simp [routeCivilForum, hNot1, h2]
-  · intro h
-    have hNot1 : ¬ loss ≤ sctMaxCents := by unfold sctMaxCents dcMaxCents at *; omega
-    have hNot2 : ¬ loss ≤ dcMaxCents := by unfold sctMaxCents dcMaxCents at *; omega
-    simp [routeCivilForum, hNot1, hNot2]
+  refine ⟨?_, ?_⟩
+  · intro hPre
+    have hRf : routeCivilForum loss (inp.civilFilingDate?.getD (inp.civilAccrualDate?.getD inp.offenceDate)) =
+        if loss ≤ pre2018SctMaxCents then .sct else if loss ≤ pre2018DcMaxCents then .dc else .cfi := by
+      unfold routeCivilForum
+      rw [if_pos hPre]
+    refine ⟨?_, ?_, ?_⟩
+    · intro h
+      rw [hRf, if_pos h]
+    · rintro ⟨h1, h2⟩
+      have hNot1 : ¬ loss ≤ pre2018SctMaxCents := by unfold pre2018SctMaxCents pre2018DcMaxCents at *; omega
+      rw [hRf, if_neg hNot1, if_pos h2]
+    · intro h
+      have hNot1 : ¬ loss ≤ pre2018SctMaxCents := by unfold pre2018SctMaxCents pre2018DcMaxCents at *; omega
+      have hNot2 : ¬ loss ≤ pre2018DcMaxCents := by unfold pre2018SctMaxCents pre2018DcMaxCents at *; omega
+      rw [hRf, if_neg hNot1, if_neg hNot2]
+  · intro hPost
+    have hNotPre : ¬ (inp.civilFilingDate?.getD (inp.civilAccrualDate?.getD inp.offenceDate)).toKey <
+        civilForum2018Cutoff.toKey := by omega
+    have hRf : routeCivilForum loss (inp.civilFilingDate?.getD (inp.civilAccrualDate?.getD inp.offenceDate)) =
+        if loss ≤ sctMaxCents then .sct else if loss ≤ dcMaxCents then .dc else .cfi := by
+      unfold routeCivilForum
+      rw [if_neg hNotPre]
+    refine ⟨?_, ?_, ?_⟩
+    · intro h
+      rw [hRf, if_pos h]
+    · rintro ⟨h1, h2⟩
+      have hNot1 : ¬ loss ≤ sctMaxCents := by unfold sctMaxCents dcMaxCents at *; omega
+      rw [hRf, if_neg hNot1, if_pos h2]
+    · intro h
+      have hNot1 : ¬ loss ≤ sctMaxCents := by unfold sctMaxCents dcMaxCents at *; omega
+      have hNot2 : ¬ loss ≤ dcMaxCents := by unfold sctMaxCents dcMaxCents at *; omega
+      rw [hRf, if_neg hNot1, if_neg hNot2]
 
 /-! ## Strict CLI Parser & Entry Point -/
 

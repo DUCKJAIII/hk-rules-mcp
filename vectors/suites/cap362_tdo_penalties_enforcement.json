@@ -47,7 +47,7 @@
       "id": "cap362_2013_commencement_misleading_omission_indictment",
       "tool": "hk_cap362_tdo_eval",
       "source_type": "clean_room_synthetic",
-      "summary": "On 2013-07-19, s. 13E misleading omission carries HK$500k/60m indictment ceiling and s. 36 remedy.",
+      "summary": "On 2013-07-19, s. 13E carries HK$500k/60m ceiling; HK$75k claim pre-2018-12-03 routes to DC.",
       "input": {
         "offence_date": "2013-07-19",
         "conduct_type": "misleading_omission",
@@ -63,6 +63,27 @@
         "s36_available": true,
         "contracting_out_void": true,
         "s36_civil_limitation_deadline": "2019-07-19",
+        "civil_forum_hint": "DC"
+      }
+    },
+    {
+      "id": "cap362_sch3_cpa_s7_goods_not_exempt",
+      "tool": "hk_cap362_tdo_eval",
+      "source_type": "clean_room_synthetic",
+      "summary": "Schedule 3 does not exempt s. 7 false trade descriptions on physical goods.",
+      "input": {
+        "offence_date": "2025-05-01",
+        "conduct_type": "false_td_goods",
+        "exempt_person_category": "cpa",
+        "conviction_mode": "summary",
+        "civil_claim_loss_cents": 7500000
+      },
+      "expect": {
+        "in_tdo_scope": true,
+        "exclusion_reason": null,
+        "s18_max_fine_cents": 10000000,
+        "s18_max_imprisonment_months": 24,
+        "s36_available": true,
         "civil_forum_hint": "SCT"
       }
     },
@@ -109,19 +130,36 @@
       }
     },
     {
-      "id": "cap362_sch4_immovable_property_cap621_cap511",
+      "id": "cap362_s2_4_immovable_property",
       "tool": "hk_cap362_tdo_eval",
       "source_type": "clean_room_synthetic",
-      "summary": "Immovable property excluded product (Cap. 621/511) routes out of TDO scope.",
+      "summary": "Under s. 2(4) immovable property is not a product (separate from Schedule 4).",
       "input": {
         "offence_date": "2025-08-01",
         "conduct_type": "bait_and_switch",
-        "excluded_product_category": "immovable_property_cap621_cap511"
+        "excluded_product_category": "immovable_property_s2_4"
       },
       "expect": {
         "in_tdo_scope": false,
-        "exclusion_reason": "sch4_excluded_product:immovable_property_cap621_cap511",
+        "exclusion_reason": "s2_4_immovable_property",
         "s36_available": false
+      }
+    },
+    {
+      "id": "cap362_pre_2018_civil_forum_cap336_cfi",
+      "tool": "hk_cap362_tdo_eval",
+      "source_type": "clean_room_synthetic",
+      "summary": "Filing before 2018-12-03 over HK$1M routes to CFI under pre-revision Cap. 336 limits.",
+      "input": {
+        "offence_date": "2017-03-01",
+        "conduct_type": "misleading_omission",
+        "civil_claim_loss_cents": 100000001,
+        "civil_filing_date": "2018-12-02"
+      },
+      "expect": {
+        "s36_available": true,
+        "civil_forum_hint": "CFI",
+        "civil_time_barred": false
       }
     },
     {
