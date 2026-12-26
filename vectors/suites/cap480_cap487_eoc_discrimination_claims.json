@@ -422,6 +422,7 @@
       "expect": {
         "ok": true,
         "eoc_complaint_pending": true,
+        "eoc_toll_eligible": true,
         "eoc_disregarded_days": 731,
         "base_court_deadline_date": "2025-01-10",
         "adjusted_court_deadline_date": "2027-01-11",
@@ -430,6 +431,104 @@
         "eoc_toll_saved_claim": true,
         "timely_for_district_court": true,
         "eoc_disregard_section": "s. 80(2A)"
+      }
+    },
+    {
+      "id": "eoc_synth_15_late_complaint_post_24m_no_toll",
+      "source_type": "clean_room_synthetic",
+      "summary": "EOC complaint lodged after the 24-month District Court deadline does not trigger tolling or resurrect a time-barred claim.",
+      "tool": "hk_eoc_discrimination_claims_eval",
+      "input": {
+        "ordinance": "sdo_cap480",
+        "claim_basis": "direct_discrimination",
+        "assessment_date": "2024-09-01",
+        "act_date": "2022-01-10",
+        "employee_count": 20,
+        "eoc_complaint_filed": true,
+        "eoc_complaint_date": "2024-02-01",
+        "eoc_disposed": true,
+        "eoc_disposal_date": "2024-08-01",
+        "court_proceedings_filed": false,
+        "acted_in_course_of_employment": true,
+        "has_written_policy": false,
+        "has_staff_training": false,
+        "has_grievance_mechanism": false,
+        "took_prompt_remedial_action": false
+      },
+      "expect": {
+        "ok": true,
+        "eoc_within_12m_window": false,
+        "eoc_toll_eligible": false,
+        "eoc_disregarded_days": 0,
+        "base_court_deadline_date": "2024-01-10",
+        "adjusted_court_deadline_date": "2024-01-10",
+        "court_within_24m_adjusted_limit": false,
+        "eoc_toll_saved_claim": false,
+        "timely_for_district_court": false
+      }
+    },
+    {
+      "id": "eoc_synth_16_post_filing_disposal_clamped",
+      "source_type": "clean_room_synthetic",
+      "summary": "When court proceedings are filed before EOC disposal, disregarded conciliation days are clamped at court_filing_date.",
+      "tool": "hk_eoc_discrimination_claims_eval",
+      "input": {
+        "ordinance": "ddo_cap487",
+        "claim_basis": "direct_discrimination",
+        "assessment_date": "2024-07-01",
+        "act_date": "2022-01-10",
+        "employee_count": 20,
+        "eoc_complaint_filed": true,
+        "eoc_complaint_date": "2022-04-10",
+        "eoc_disposed": true,
+        "eoc_disposal_date": "2024-06-10",
+        "court_proceedings_filed": true,
+        "court_filing_date": "2024-03-10",
+        "acted_in_course_of_employment": true,
+        "has_written_policy": false,
+        "has_staff_training": false,
+        "has_grievance_mechanism": false,
+        "took_prompt_remedial_action": false
+      },
+      "expect": {
+        "ok": true,
+        "eoc_toll_eligible": true,
+        "eoc_disregarded_days": 700,
+        "base_court_deadline_date": "2024-01-10",
+        "adjusted_court_deadline_date": "2025-12-10",
+        "court_within_24m_unadjusted_limit": false,
+        "court_within_24m_adjusted_limit": true,
+        "eoc_toll_saved_claim": true
+      }
+    },
+    {
+      "id": "eoc_synth_17_rdo_pre_commencement_no_grace_no_exemption",
+      "source_type": "clean_room_synthetic",
+      "summary": "Cap. 602 act dated 2009-07-09 (1 day before commencement 2009-07-10) yields ordinance_in_force=false, grace_active=false, exemption_valid=false.",
+      "tool": "hk_eoc_discrimination_claims_eval",
+      "input": {
+        "ordinance": "rdo_cap602",
+        "claim_basis": "direct_discrimination",
+        "assessment_date": "2010-01-01",
+        "act_date": "2009-07-09",
+        "employee_count": 5,
+        "exemption_claimed": "rdo_small_employer_transitional",
+        "eoc_complaint_filed": false,
+        "court_proceedings_filed": false,
+        "acted_in_course_of_employment": true,
+        "has_written_policy": false,
+        "has_staff_training": false,
+        "has_grievance_mechanism": false,
+        "took_prompt_remedial_action": false
+      },
+      "expect": {
+        "ok": true,
+        "ordinance_in_force": false,
+        "claim_basis_covered": false,
+        "rdo_small_employer_grace_active": false,
+        "exemption_is_caller_asserted": false,
+        "exemption_valid": false,
+        "substantive_claim_actionable": false
       }
     }
   ]

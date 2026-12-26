@@ -132,6 +132,33 @@ def test_2020_and_2021_amendment_cutoffs() -> None:
 
 
 def test_rdo_small_employer_headcount_and_date_sweep() -> None:
+    r_pre = execute_tool(
+        TOOL,
+        _base(
+            ordinance="rdo_cap602",
+            act_date="2009-07-09",
+            assessment_date="2010-01-01",
+            employee_count=5,
+            exemption_claimed="rdo_small_employer_transitional",
+        ),
+    )
+    assert r_pre["ordinance_in_force"] is False
+    assert r_pre["rdo_small_employer_grace_active"] is False
+    assert r_pre["exemption_valid"] is False
+
+    r_goq_pre = execute_tool(
+        TOOL,
+        _base(
+            ordinance="sdo_cap480",
+            act_date="1996-12-19",
+            assessment_date="1997-01-01",
+            exemption_claimed="goq",
+        ),
+    )
+    assert r_goq_pre["ordinance_in_force"] is False
+    assert r_goq_pre["exemption_is_caller_asserted"] is True
+    assert r_goq_pre["exemption_valid"] is False
+
     r5 = execute_tool(
         TOOL,
         _base(
@@ -232,17 +259,31 @@ def test_http_422_validation() -> None:
         _base(act_date="2026-01-16", assessment_date="2026-01-15"),
         _base(act_end_date="2025-06-14", act_date="2025-06-15"),
         _base(employee_count=-1),
+        _base(employee_count=10_000_001),
+        _base(employee_count="5"),
+        _base(employee_count=5.0),
         _base(employee_count=True),
+        _base(assessment_date="1899-12-31"),
+        _base(assessment_date="2101-01-01"),
+        _base(act_date="2025-06-15", act_end_date="2026-01-16", assessment_date="2026-01-15"),
         _base(eoc_complaint_filed=True),  # missing eoc_complaint_date
         _base(eoc_complaint_filed=False, eoc_complaint_date="2025-07-01"),
         _base(eoc_complaint_filed=False, eoc_disposed=True),
+        _base(eoc_complaint_filed=False, eoc_disposal_date="2025-09-01"),
         _base(eoc_complaint_filed=True, eoc_complaint_date="2025-06-14"),  # before act_date
+        _base(eoc_complaint_filed=True, eoc_complaint_date="2026-01-16"),  # after assessment_date
         _base(eoc_complaint_filed=True, eoc_complaint_date="2025-08-01", eoc_disposed=True),  # missing disposal date
         _base(
             eoc_complaint_filed=True,
             eoc_complaint_date="2025-08-01",
             eoc_disposed=True,
             eoc_disposal_date="2025-07-31",
+        ),
+        _base(
+            eoc_complaint_filed=True,
+            eoc_complaint_date="2025-08-01",
+            eoc_disposed=True,
+            eoc_disposal_date="2026-01-16",
         ),
         _base(
             eoc_complaint_filed=True,
@@ -254,6 +295,12 @@ def test_http_422_validation() -> None:
         _base(court_proceedings_filed=False, court_filing_date="2025-08-01"),
         _base(court_proceedings_filed=True, court_filing_date="2025-06-14"),
         _base(court_proceedings_filed=True, court_filing_date="2026-01-16"),
+        _base(
+            eoc_complaint_filed=True,
+            eoc_complaint_date="2025-09-01",
+            court_proceedings_filed=True,
+            court_filing_date="2025-08-01",
+        ),
         _base(unknown_field=1),
         _base(exemption_claimed=None),
         {k: v for k, v in _base().items() if k != "has_written_policy"},
