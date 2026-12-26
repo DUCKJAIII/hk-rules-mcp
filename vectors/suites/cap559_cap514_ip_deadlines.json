@@ -3,18 +3,20 @@
     {
       "id": "ip_synth_01_tm_renewal_on_time_2_classes",
       "source_type": "clean_room_synthetic",
-      "summary": "2-class trade mark filed 2016-03-15 renewed on exact expiry date 2026-03-15 (cycle 1): HK$2,670 + HK$1,340 = HK$4,010.",
+      "summary": "2-class trade mark filed 2016-03-15 renewed on exact expiry date 2026-03-14 (day before 10th anniversary, Cap. 559 s. 49(1)): HK$2,670 + HK$1,340 = HK$4,010.",
       "tool": "hk_cap559_cap514_ip_eval",
       "input": {
         "mode": "trademark_renewal",
         "filing_date": "2016-03-15",
-        "action_date": "2026-03-15",
+        "action_date": "2026-03-14",
         "class_count": 2,
         "renewal_cycle": 1
       },
       "expect": {
         "status": "on_time",
-        "expiry_date": "2026-03-15",
+        "renewal_window_open": "2025-09-14",
+        "expiry_date": "2026-03-14",
+        "grace_deadline": "2026-09-14",
         "total_fee_cents": 401000,
         "verification_tier": "tier3_lean4_proved"
       }
@@ -22,16 +24,17 @@
     {
       "id": "ip_synth_02_tm_renewal_late_grace_boundary",
       "source_type": "clean_room_synthetic",
-      "summary": "1-class trade mark filed 2016-03-15 renewed on last day of 6-month grace period (2026-09-15): HK$2,670 + HK$500 surcharge.",
+      "summary": "1-class trade mark filed 2016-03-15 (expiry 2026-03-14) renewed on last day of 6-month grace period (2026-09-14): HK$2,670 + HK$500 surcharge.",
       "tool": "hk_cap559_cap514_ip_eval",
       "input": {
         "mode": "trademark_renewal",
         "filing_date": "2016-03-15",
-        "action_date": "2026-09-15"
+        "action_date": "2026-09-14"
       },
       "expect": {
         "status": "late_grace",
-        "grace_deadline": "2026-09-15",
+        "expiry_date": "2026-03-14",
+        "grace_deadline": "2026-09-14",
         "base_fee_cents": 267000,
         "surcharge_cents": 50000,
         "total_fee_cents": 317000,
@@ -41,16 +44,18 @@
     {
       "id": "ip_synth_03_tm_restoration_window_r35",
       "source_type": "clean_room_synthetic",
-      "summary": "1-class trade mark filed 2016-03-15 restored 1 day after grace ends (2026-09-16) within 6 months of removal (Cap. 559A r. 35): HK$4,000.",
+      "summary": "1-class trade mark filed 2016-03-15 (grace 2026-09-14) removed on 2026-10-01 and restored on 2027-04-01 within 6 months of actual removal (Cap. 559A r. 35): HK$4,000.",
       "tool": "hk_cap559_cap514_ip_eval",
       "input": {
         "mode": "trademark_renewal",
         "filing_date": "2016-03-15",
-        "action_date": "2026-09-16"
+        "action_date": "2027-04-01",
+        "removal_date": "2026-10-01"
       },
       "expect": {
         "status": "restoration_window",
-        "restoration_deadline": "2027-03-15",
+        "removal_date": "2026-10-01",
+        "restoration_deadline": "2027-04-01",
         "requires_just_circumstances": true,
         "total_fee_cents": 400000,
         "verification_tier": "tier3_lean4_proved"
@@ -59,15 +64,17 @@
     {
       "id": "ip_synth_04_tm_removed_irrecoverable",
       "source_type": "clean_room_synthetic",
-      "summary": "Trade mark filed 2016-03-15 attempting restoration on 2027-03-16 (1 day after 12m post-expiry deadline) is irrecoverably removed.",
+      "summary": "Trade mark filed 2016-03-15 with removal_date 2026-09-14 attempting restoration on 2027-03-15 (1 day after 6m post-removal deadline) is irrecoverably removed.",
       "tool": "hk_cap559_cap514_ip_eval",
       "input": {
         "mode": "trademark_renewal",
         "filing_date": "2016-03-15",
-        "action_date": "2027-03-16"
+        "action_date": "2027-03-15",
+        "removal_date": "2026-09-14"
       },
       "expect": {
         "status": "removed_irrecoverable",
+        "restoration_deadline": "2027-03-14",
         "total_fee_cents": 0,
         "verification_tier": "tier3_lean4_proved"
       }

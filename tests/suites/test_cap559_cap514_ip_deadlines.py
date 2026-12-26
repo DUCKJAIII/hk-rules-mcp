@@ -30,7 +30,6 @@ def test_fact_pin_and_clean_room_invariants() -> None:
     assert "covered_until" not in facts
     assert "coverage_kind" not in facts
 
-    # Zero floats and no subprocess in rule plugin
     tree = ast.parse(RULE_PATH.read_text(encoding="utf-8"), filename=str(RULE_PATH))
     for node in ast.walk(tree):
         assert not (isinstance(node, ast.Constant) and isinstance(node.value, float))
@@ -54,19 +53,20 @@ def test_all_suite_vectors() -> None:
             assert res[key] == expected, f"{v['id']}: {key} expected {expected!r}, got {res[key]!r}"
 
 
-def test_trademark_renewal_boundary_sweep() -> None:
-    # Filing 2016-03-15 -> open 2025-09-15, expiry 2026-03-15, grace 2026-09-15, restore 2027-03-15
+def test_trademark_renewal_boundary_sweep_and_removal_date() -> None:
+    # Cap. 559 s. 49(1): filing 2016-03-15 -> expiry 2026-03-14 (day before 10th anniversary)
+    # open 2025-09-14, grace 2026-09-14; with explicit removal_date=2026-09-14 -> restore 2027-03-14
     cases = [
-        ("2025-09-14", "too_early", 0, 0, 0),
-        ("2025-09-15", "on_time", 267_000, 0, 267_000),
-        ("2026-03-15", "on_time", 267_000, 0, 267_000),
-        ("2026-03-16", "late_grace", 267_000, 50_000, 317_000),
-        ("2026-09-15", "late_grace", 267_000, 50_000, 317_000),
-        ("2026-09-16", "restoration_window", 400_000, 0, 400_000),
-        ("2027-03-15", "restoration_window", 400_000, 0, 400_000),
-        ("2027-03-16", "removed_irrecoverable", 0, 0, 0),
+        ("2025-09-13", "too_early", 0, 0, 0, "tier3_lean4_proved"),
+        ("2025-09-14", "on_time", 267_000, 0, 267_000, "tier3_lean4_proved"),
+        ("2026-03-14", "on_time", 267_000, 0, 267_000, "tier3_lean4_proved"),
+        ("2026-03-15", "late_grace", 267_000, 50_000, 317_000, "tier3_lean4_proved"),
+        ("2026-09-14", "late_grace", 267_000, 50_000, 317_000, "tier3_lean4_proved"),
+        ("2026-09-15", "restoration_window", 400_000, 0, 400_000, "tier1_official_vectors"),
+        ("2027-03-14", "restoration_window", 400_000, 0, 400_000, "tier1_official_vectors"),
+        ("2027-03-15", "removed_irrecoverable", 0, 0, 0, "tier1_official_vectors"),
     ]
-    for action_date, exp_status, exp_base, exp_sur, exp_tot in cases:
+    for action_date, exp_status, exp_base, exp_sur, exp_tot, exp_tier in cases:
         res = execute_tool(
             TOOL,
             {
@@ -76,11 +76,34 @@ def test_trademark_renewal_boundary_sweep() -> None:
             },
         )
         assert res["status"] == exp_status, action_date
+        assert res["expiry_date"] == "2026-03-14"
         assert res["base_fee_cents"] == exp_base
         assert res["surcharge_cents"] == exp_sur
         assert res["total_fee_cents"] == exp_tot
+        assert res["verification_tier"] == exp_tier, action_date
+        if exp_tier == "tier1_official_vectors":
+            assert res["lean_theorems"] == []
+            assert "removal_date" in res["caveat"]
+        else:
+            assert res["lean_theorems"]
+            assert "caveat" not in res
 
-    # Multi-class monotonicity and cycle 2 (20 years)
+    # Supplying explicit actual removal_date keeps post-grace evaluations at Tier 3
+    res_rm = execute_tool(
+        TOOL,
+        {
+            "mode": "trademark_renewal",
+            "filing_date": "2016-03-15",
+            "action_date": "2027-04-01",
+            "removal_date": "2026-10-01",
+        },
+    )
+    assert res_rm["status"] == "restoration_window"
+    assert res_rm["restoration_deadline"] == "2027-04-01"
+    assert res_rm["verification_tier"] == "tier3_lean4_proved"
+    assert "caveat" not in res_rm
+
+    # Multi-class monotonicity and cycle 2 (20 years -> day before 20th anniversary)
     prev = 0
     for cc in (1, 2, 5, 45):
         res = execute_tool(
@@ -88,19 +111,18 @@ def test_trademark_renewal_boundary_sweep() -> None:
             {
                 "mode": "trademark_renewal",
                 "filing_date": "2006-03-15",
-                "action_date": "2026-03-15",
+                "action_date": "2026-03-14",
                 "class_count": cc,
                 "renewal_cycle": 2,
             },
         )
-        assert res["expiry_date"] == "2026-03-15"
+        assert res["expiry_date"] == "2026-03-14"
         assert res["total_fee_cents"] == 267_000 + (cc - 1) * 134_000
         assert res["total_fee_cents"] > prev
         prev = res["total_fee_cents"]
 
 
 def test_trademark_deadlines_boundary_sweep() -> None:
-    # Opposition 3m (2026-04-10) and +2m extension (2026-06-10)
     assert execute_tool(
         TOOL,
         {"mode": "trademark_deadlines", "deadline_kind": "opposition", "anchor_date": "2026-01-10", "action_date": "2026-04-10"},
@@ -130,7 +152,6 @@ def test_trademark_deadlines_boundary_sweep() -> None:
         },
     )["status"] == "out_of_time"
 
-    # Non-use revocation 3y boundary
     assert execute_tool(
         TOOL,
         {"mode": "trademark_deadlines", "deadline_kind": "non_use_revocation", "anchor_date": "2023-05-01", "action_date": "2026-05-01"},
@@ -140,7 +161,6 @@ def test_trademark_deadlines_boundary_sweep() -> None:
         {"mode": "trademark_deadlines", "deadline_kind": "non_use_revocation", "anchor_date": "2023-05-01", "action_date": "2026-05-02"},
     )["status"] == "revocation_eligible"
 
-    # Paris priority 6m month-end clamping
     assert execute_tool(
         TOOL,
         {"mode": "trademark_deadlines", "deadline_kind": "paris_priority", "anchor_date": "2026-01-31", "action_date": "2026-07-31"},
@@ -151,8 +171,7 @@ def test_trademark_deadlines_boundary_sweep() -> None:
     )["status"] == "priority_lost"
 
 
-def test_patent_renewal_bands_and_boundaries() -> None:
-    # Standard patent fee bands across years 4..20
+def test_patent_renewal_bands_boundaries_and_grant_date() -> None:
     expected_fees = {
         4: 45_000,
         10: 45_000,
@@ -176,8 +195,39 @@ def test_patent_renewal_bands_and_boundaries() -> None:
         assert res["status"] == "on_time"
         assert res["base_fee_cents"] == fee
         assert res["total_fee_cents"] == fee
+        assert res["verification_tier"] == "tier3_lean4_proved"
 
-    # Standard year 4 window sweep (filing 2023-06-01 -> open 2026-03-01, due 2026-06-01, grace 2026-12-01, restore 2027-12-01)
+    # Delayed grant_date steps down to Tier 1 with caveat
+    res_delayed = execute_tool(
+        TOOL,
+        {
+            "mode": "patent_renewal",
+            "patent_kind": "standard",
+            "filing_date": "2020-06-01",
+            "action_date": "2025-06-01",
+            "renewal_year": 6,
+            "grant_date": "2024-07-01",
+        },
+    )
+    assert res_delayed["verification_tier"] == "tier1_official_vectors"
+    assert res_delayed["lean_theorems"] == []
+    assert "grant_date" in res_delayed["caveat"]
+
+    # Timely grant_date (<= year 3 and <= due date) stays Tier 3
+    res_timely = execute_tool(
+        TOOL,
+        {
+            "mode": "patent_renewal",
+            "patent_kind": "standard",
+            "filing_date": "2020-06-01",
+            "action_date": "2025-06-01",
+            "renewal_year": 6,
+            "grant_date": "2022-12-01",
+        },
+    )
+    assert res_timely["verification_tier"] == "tier3_lean4_proved"
+    assert "caveat" not in res_timely
+
     for act, exp_status, exp_tot in [
         ("2026-02-28", "too_early", 0),
         ("2026-03-01", "on_time", 45_000),
@@ -201,7 +251,6 @@ def test_patent_renewal_bands_and_boundaries() -> None:
         assert res["status"] == exp_status, act
         assert res["total_fee_cents"] == exp_tot, act
 
-    # Short-term patent window sweep (filing 2022-05-10 -> due 2026-05-10, grace 2026-11-10, restore 2027-11-10)
     for act, exp_status, exp_tot in [
         ("2026-02-09", "too_early", 0),
         ("2026-02-10", "on_time", 108_000),
@@ -226,7 +275,6 @@ def test_patent_renewal_bands_and_boundaries() -> None:
 
 
 def test_patent_deadlines_boundaries() -> None:
-    # Request to record (6m)
     assert execute_tool(
         TOOL,
         {"mode": "patent_deadlines", "deadline_kind": "request_to_record", "anchor_date": "2026-01-15", "action_date": "2026-07-15"},
@@ -236,7 +284,6 @@ def test_patent_deadlines_boundaries() -> None:
         {"mode": "patent_deadlines", "deadline_kind": "request_to_record", "anchor_date": "2026-01-15", "action_date": "2026-07-16"},
     )["status"] == "out_of_time"
 
-    # Stage 2 grant uses later of anchor & secondary_anchor (either order)
     res_a = execute_tool(
         TOOL,
         {
@@ -262,7 +309,6 @@ def test_patent_deadlines_boundaries() -> None:
     assert res_b["effective_anchor_date"] == "2026-03-10"
     assert res_b["status"] == "timely"
 
-    # Paris priority 12m leap-day clamping
     assert execute_tool(
         TOOL,
         {"mode": "patent_deadlines", "deadline_kind": "paris_priority", "anchor_date": "2024-02-29", "action_date": "2025-02-28"},
@@ -273,22 +319,28 @@ def test_patent_deadlines_boundaries() -> None:
     )["status"] == "priority_lost"
 
 
-def test_http_422_bad_inputs() -> None:
+def test_http_422_bad_inputs_including_whitespace() -> None:
     RATE_LIMITER.configure(limit_rpm=200)
     client = TestClient(app)
     try:
         bad_payloads = [
             {"mode": "invalid"},
             {"mode": "trademark_renewal", "filing_date": "2026-05-01", "action_date": "2026-04-30"},
+            {"mode": "trademark_renewal", "filing_date": "2026-01-01 ", "action_date": "2026-02-01"},
+            {"mode": "trademark_renewal", "filing_date": " 2026-01-01", "action_date": "2026-02-01"},
+            {"mode": "trademark_renewal", "filing_date": "2026-01-01\n", "action_date": "2026-02-01"},
+            {"mode": "trademark_renewal", "filing_date": "2016-03-15", "action_date": "2026-09-15", "removal_date": "2026-09-13"},
             {"mode": "trademark_renewal", "filing_date": "2026-01-01", "action_date": "2026-02-01", "class_count": 46},
             {"mode": "trademark_renewal", "filing_date": "2026-01-01", "action_date": "2026-02-01", "renewal_cycle": 0},
             {"mode": "trademark_renewal", "filing_date": "2026-01-01", "action_date": "2026-02-01", "patent_kind": "standard"},
             {"mode": "trademark_deadlines", "deadline_kind": "paris_priority", "anchor_date": "2026-01-01", "action_date": "2026-02-01", "extension_granted": True},
             {"mode": "patent_renewal", "patent_kind": "standard", "filing_date": "2020-01-01", "action_date": "2025-01-01"},
             {"mode": "patent_renewal", "patent_kind": "standard", "filing_date": "2020-01-01", "action_date": "2025-01-01", "renewal_year": 3},
+            {"mode": "patent_renewal", "patent_kind": "standard", "filing_date": "2020-01-01", "action_date": "2025-01-01", "renewal_year": 6, "grant_date": "2019-12-31"},
             {"mode": "patent_renewal", "patent_kind": "short_term", "filing_date": "2020-01-01", "action_date": "2025-01-01", "renewal_year": 6},
             {"mode": "patent_deadlines", "deadline_kind": "paris_priority", "anchor_date": "2026-01-01", "secondary_anchor_date": "2026-02-01", "action_date": "2026-03-01"},
             {"mode": "patent_deadlines", "deadline_kind": "request_to_record", "anchor_date": "2026-02-01", "action_date": "2026-01-31"},
+            {"mode": "patent_deadlines", "deadline_kind": "request_to_record", "anchor_date": "2026-01-01", "action_date": "2026-02-01 "},
         ]
         for payload in bad_payloads:
             resp = client.post(f"/v1/eval/{TOOL}", json=payload)

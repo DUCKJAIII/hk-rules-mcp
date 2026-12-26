@@ -1,14 +1,18 @@
 {
+  "HKRules.Rules.IP.TradeMarksPatents.evalPatentDeadline_grant_secondary_monotone": "general_property",
+  "HKRules.Rules.IP.TradeMarksPatents.evalPatentDeadline_paris_ge_tm_paris": "general_property",
+  "HKRules.Rules.IP.TradeMarksPatents.evalPatentRenewal_fee_total_eq": "general_property",
+  "HKRules.Rules.IP.TradeMarksPatents.evalPatentRenewal_tier_stepdown_honesty": "general_property",
+  "HKRules.Rules.IP.TradeMarksPatents.evalPatentRenewal_window_order": "general_property",
+  "HKRules.Rules.IP.TradeMarksPatents.evalTmDeadline_non_use_partition": "general_property",
+  "HKRules.Rules.IP.TradeMarksPatents.evalTmDeadline_opposition_ext_monotone": "general_property",
+  "HKRules.Rules.IP.TradeMarksPatents.evalTmRenewal_expiry_is_day_before_anniversary": "general_property",
+  "HKRules.Rules.IP.TradeMarksPatents.evalTmRenewal_fee_total_eq": "general_property",
+  "HKRules.Rules.IP.TradeMarksPatents.evalTmRenewal_restoration_exceeds_late_fee": "general_property",
+  "HKRules.Rules.IP.TradeMarksPatents.evalTmRenewal_tier_stepdown_honesty": "general_property",
   "HKRules.Rules.IP.TradeMarksPatents.ip_add_months_monotone": "general_property",
-  "HKRules.Rules.IP.TradeMarksPatents.ip_paris_priority_patent_longer_than_tm": "general_property",
   "HKRules.Rules.IP.TradeMarksPatents.ip_statutory_constants_verified": "kernel_checked_example",
-  "HKRules.Rules.IP.TradeMarksPatents.patent_grant_deadline_uses_max_anchor": "general_property",
   "HKRules.Rules.IP.TradeMarksPatents.patent_short_term_fee_exceeds_max_standard": "kernel_checked_example",
   "HKRules.Rules.IP.TradeMarksPatents.patent_standard_fee_band_monotone": "general_property",
-  "HKRules.Rules.IP.TradeMarksPatents.patent_window_order": "general_property",
-  "HKRules.Rules.IP.TradeMarksPatents.tm_non_use_revocation_exclusive_of_protected": "general_property",
-  "HKRules.Rules.IP.TradeMarksPatents.tm_opposition_extension_never_shortens": "general_property",
-  "HKRules.Rules.IP.TradeMarksPatents.tm_renewal_fee_class_monotone": "general_property",
-  "HKRules.Rules.IP.TradeMarksPatents.tm_renewal_window_order": "general_property",
-  "HKRules.Rules.IP.TradeMarksPatents.tm_restoration_strictly_exceeds_late_renewal": "general_property"
+  "HKRules.Rules.IP.TradeMarksPatents.tm_renewal_fee_class_monotone": "general_property"
 }

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from calendar import monthrange
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from hk_rules_mcp.rules import fact_pin_for, load_fact_json, req_bool, req_enum, req_int, req_iso_date
@@ -14,6 +14,7 @@ FACT_FILE = "facts/cap559_cap514_ip_deadlines.json"
 
 FIRST_DATE = "1990-01-01"
 LAST_DATE = "2099-12-31"
+TIER1 = "tier1_official_vectors"
 TIER3 = "tier3_lean4_proved"
 
 MODES = (
@@ -27,30 +28,31 @@ PATENT_KINDS = ("standard", "short_term")
 PATENT_DEADLINE_KINDS = ("request_to_record", "request_for_registration_grant", "paris_priority")
 
 TM_RENEWAL_THEOREMS: tuple[str, ...] = (
-    "HKRules.Rules.IP.TradeMarksPatents.ip_add_months_monotone",
-    "HKRules.Rules.IP.TradeMarksPatents.tm_renewal_window_order",
+    "HKRules.Rules.IP.TradeMarksPatents.evalTmRenewal_expiry_is_day_before_anniversary",
+    "HKRules.Rules.IP.TradeMarksPatents.evalTmRenewal_tier_stepdown_honesty",
+    "HKRules.Rules.IP.TradeMarksPatents.evalTmRenewal_fee_total_eq",
+    "HKRules.Rules.IP.TradeMarksPatents.evalTmRenewal_restoration_exceeds_late_fee",
     "HKRules.Rules.IP.TradeMarksPatents.tm_renewal_fee_class_monotone",
-    "HKRules.Rules.IP.TradeMarksPatents.tm_restoration_strictly_exceeds_late_renewal",
     "HKRules.Rules.IP.TradeMarksPatents.ip_statutory_constants_verified",
 )
 TM_DEADLINE_THEOREMS: tuple[str, ...] = (
-    "HKRules.Rules.IP.TradeMarksPatents.ip_add_months_monotone",
-    "HKRules.Rules.IP.TradeMarksPatents.tm_opposition_extension_never_shortens",
-    "HKRules.Rules.IP.TradeMarksPatents.tm_non_use_revocation_exclusive_of_protected",
-    "HKRules.Rules.IP.TradeMarksPatents.ip_paris_priority_patent_longer_than_tm",
+    "HKRules.Rules.IP.TradeMarksPatents.evalTmDeadline_opposition_ext_monotone",
+    "HKRules.Rules.IP.TradeMarksPatents.evalTmDeadline_non_use_partition",
+    "HKRules.Rules.IP.TradeMarksPatents.evalPatentDeadline_paris_ge_tm_paris",
     "HKRules.Rules.IP.TradeMarksPatents.ip_statutory_constants_verified",
 )
 PATENT_RENEWAL_THEOREMS: tuple[str, ...] = (
-    "HKRules.Rules.IP.TradeMarksPatents.ip_add_months_monotone",
+    "HKRules.Rules.IP.TradeMarksPatents.evalPatentRenewal_tier_stepdown_honesty",
+    "HKRules.Rules.IP.TradeMarksPatents.evalPatentRenewal_fee_total_eq",
+    "HKRules.Rules.IP.TradeMarksPatents.evalPatentRenewal_window_order",
     "HKRules.Rules.IP.TradeMarksPatents.patent_standard_fee_band_monotone",
     "HKRules.Rules.IP.TradeMarksPatents.patent_short_term_fee_exceeds_max_standard",
-    "HKRules.Rules.IP.TradeMarksPatents.patent_window_order",
     "HKRules.Rules.IP.TradeMarksPatents.ip_statutory_constants_verified",
 )
 PATENT_DEADLINE_THEOREMS: tuple[str, ...] = (
+    "HKRules.Rules.IP.TradeMarksPatents.evalPatentDeadline_grant_secondary_monotone",
+    "HKRules.Rules.IP.TradeMarksPatents.evalPatentDeadline_paris_ge_tm_paris",
     "HKRules.Rules.IP.TradeMarksPatents.ip_add_months_monotone",
-    "HKRules.Rules.IP.TradeMarksPatents.patent_grant_deadline_uses_max_anchor",
-    "HKRules.Rules.IP.TradeMarksPatents.ip_paris_priority_patent_longer_than_tm",
     "HKRules.Rules.IP.TradeMarksPatents.ip_statutory_constants_verified",
 )
 
@@ -61,6 +63,7 @@ _FIELDS: dict[str, dict[str, Any]] = {
         "action_date": {**_DAY, "description": "Date renewal or restoration request is filed."},
         "class_count": {"type": "integer", "minimum": 1, "maximum": 45, "description": "Number of Nice classes (default 1)."},
         "renewal_cycle": {"type": "integer", "minimum": 1, "maximum": 20, "description": "10-year renewal cycle number (1 = year 10, default 1)."},
+        "removal_date": {**_DAY, "description": "Optional actual removal date published by the Registrar (Cap. 559A r. 34). Required for Tier 3 post-grace restoration evaluations."},
     },
     "trademark_deadlines": {
         "deadline_kind": {"type": "string", "enum": list(TM_DEADLINE_KINDS), "description": "opposition, non_use_revocation, or paris_priority."},
@@ -73,6 +76,7 @@ _FIELDS: dict[str, dict[str, Any]] = {
         "filing_date": {**_DAY, "description": "Deemed filing date (standard) or filing date (short-term)."},
         "action_date": {**_DAY, "description": "Date renewal fee or restoration request (Form P12) is filed."},
         "renewal_year": {"type": "integer", "minimum": 4, "maximum": 20, "description": "Maintenance year being renewed: 4..20 for standard; 5 (or omit) for short_term."},
+        "grant_date": {**_DAY, "description": "Optional patent grant date. Delayed grants (post-year-3 standard or grant after due date) step down to Tier 1."},
     },
     "patent_deadlines": {
         "deadline_kind": {"type": "string", "enum": list(PATENT_DEADLINE_KINDS), "description": "request_to_record, request_for_registration_grant, or paris_priority."},
@@ -93,10 +97,11 @@ TOOLS: list[dict[str, Any]] = [
         "name": TOOL,
         "description": (
             "Hong Kong Cap. 559 Trade Marks & Cap. 514 Patents statutory deadlines, renewals, and official IPD fees "
-            "(integer HK cents). Supports trademark_renewal (10y cycle, 6m grace, 6m restoration), trademark_deadlines "
-            "(3m+2m opposition, 3y non-use revocation s. 52(2)(a), 6m Paris priority s. 41), patent_renewal (standard 20y "
-            "annual years 4-20, short-term 8y 4y+4y, 6m grace, 18m restoration), and patent_deadlines (6m record s. 15, "
-            "6m grant s. 23 using later anchor, 12m Paris priority ss. 98/110)."
+            "(integer HK cents). Supports trademark_renewal (10y cycle expiring the day before the 10th anniversary per "
+            "s. 49(1), 6m grace, 6m restoration from removal_date), trademark_deadlines (3m+2m opposition, 3y non-use "
+            "revocation s. 52(2)(a), 6m Paris priority s. 41), patent_renewal (standard 20y annual years 4-20, "
+            "short-term 8y 4y+4y, 6m grace, 18m restoration, optional grant_date), and patent_deadlines (6m record "
+            "s. 15, 6m grant s. 23 using later anchor, 12m Paris priority ss. 98/110)."
         ),
         "inputSchema": {
             "type": "object",
@@ -117,7 +122,11 @@ TOOLS: list[dict[str, Any]] = [
 
 def _req_bounded_date(arguments: dict[str, Any], field: str) -> date:
     raw = arguments.get(field)
+    if not isinstance(raw, str):
+        raise ValueError(f"{field} must be a strict YYYY-MM-DD string.")
     day = req_iso_date(raw, field)
+    if raw != day.isoformat():
+        raise ValueError(f"{field} must use strict YYYY-MM-DD with no surrounding whitespace.")
     if not (FIRST_DATE <= raw <= LAST_DATE):
         raise ValueError(f"{field} must use YYYY-MM-DD between {FIRST_DATE} and {LAST_DATE}.")
     return day
@@ -127,6 +136,14 @@ def _add_months(day: date, months: int) -> date:
     if months < 0:
         raise ValueError("months must be non-negative")
     index = day.year * 12 + (day.month - 1) + months
+    year, month = index // 12, index % 12 + 1
+    return date(year, month, min(day.day, monthrange(year, month)[1]))
+
+
+def _sub_months(day: date, months: int) -> date:
+    if months < 0:
+        raise ValueError("months must be non-negative")
+    index = day.year * 12 + (day.month - 1) - months
     year, month = index // 12, index % 12 + 1
     return date(year, month, min(day.day, monthrange(year, month)[1]))
 
@@ -147,10 +164,26 @@ def _eval_trademark_renewal(args: dict[str, Any], facts: dict[str, Any]) -> dict
     restore_months = tm["restoration_after_removal_months"]
 
     total_term = term_months * renewal_cycle
-    window_open = _add_months(filing, total_term - open_before)
-    expiry = _add_months(filing, total_term)
-    grace_deadline = _add_months(filing, total_term + grace_months)
-    restoration_deadline = _add_months(filing, total_term + grace_months + restore_months)
+    # Cap. 559 s. 49(1): initial 10-year term begins on filing_date and expires the day before the 10th anniversary.
+    expiry = _add_months(filing, total_term) - timedelta(days=1)
+    window_open = _sub_months(expiry, open_before)
+    grace_deadline = _add_months(expiry, grace_months)
+
+    removal_date = _req_bounded_date(args, "removal_date") if "removal_date" in args else None
+    if removal_date is not None and removal_date < grace_deadline:
+        raise ValueError("removal_date must not precede grace_deadline (Cap. 559A r. 34).")
+    restoration_anchor = removal_date if removal_date is not None else grace_deadline
+    restoration_deadline = _add_months(restoration_anchor, restore_months)
+
+    stepdown = removal_date is None and action > grace_deadline
+    tier = TIER1 if stepdown else TIER3
+    theorems = [] if stepdown else list(TM_RENEWAL_THEOREMS)
+    caveat: str | None = (
+        "removal_date was omitted; restoration_deadline assumes removal on grace_deadline, whereas "
+        "Cap. 559A r. 35 runs 6 months from the actual date of removal published under r. 34."
+        if stepdown
+        else None
+    )
 
     addl_classes = class_count - 1
     if action < window_open:
@@ -184,11 +217,12 @@ def _eval_trademark_renewal(args: dict[str, Any], facts: dict[str, Any]) -> dict
         section_ref = "Cap. 559A rr. 34-35"
         requires_just = False
 
-    return {
+    res: dict[str, Any] = {
         "rule_id": "cap559.trademark_renewal",
         "regime_applied": "cap559_cap559a_renewal_restoration",
         "filing_date": filing.isoformat(),
         "action_date": action.isoformat(),
+        "removal_date": removal_date.isoformat() if removal_date is not None else None,
         "class_count": class_count,
         "renewal_cycle": renewal_cycle,
         "renewal_window_open": window_open.isoformat(),
@@ -201,9 +235,12 @@ def _eval_trademark_renewal(args: dict[str, Any], facts: dict[str, Any]) -> dict
         "surcharge_cents": surcharge,
         "total_fee_cents": base_fee + surcharge,
         "section_ref": section_ref,
-        "verification_tier": TIER3,
-        "lean_theorems": list(TM_RENEWAL_THEOREMS),
+        "verification_tier": tier,
+        "lean_theorems": theorems,
     }
+    if caveat is not None:
+        res["caveat"] = caveat
+    return res
 
 
 def _eval_trademark_deadlines(args: dict[str, Any], facts: dict[str, Any]) -> dict[str, Any]:
@@ -275,6 +312,9 @@ def _eval_patent_renewal(args: dict[str, Any], facts: dict[str, Any]) -> dict[st
     action = _req_bounded_date(args, "action_date")
     if action < filing:
         raise ValueError("action_date must not precede filing_date.")
+    grant_date = _req_bounded_date(args, "grant_date") if "grant_date" in args else None
+    if grant_date is not None and grant_date < filing:
+        raise ValueError("grant_date must not precede filing_date.")
 
     if patent_kind == "standard":
         if "renewal_year" not in args:
@@ -304,6 +344,18 @@ def _eval_patent_renewal(args: dict[str, Any], facts: dict[str, Any]) -> dict[st
     grace_deadline = _add_months(filing, due_months + pat["grace_after_due_months"])
     # Under Cap. 514 s. 40(1) (and s. 127 for short-term), 18 months runs from date patent ceased to have effect (due_date).
     restoration_deadline = _add_months(filing, due_months + pat["restoration_after_lapse_months"])
+
+    delayed_grant = grant_date is not None and (
+        grant_date > due_date or (patent_kind == "standard" and grant_date > _add_months(filing, 36))
+    )
+    tier = TIER1 if delayed_grant else TIER3
+    theorems = [] if delayed_grant else list(PATENT_RENEWAL_THEOREMS)
+    caveat: str | None = (
+        "grant_date falls after the due date or after year 3 for a standard patent; Cap. 514 s. 39(2) "
+        "post-grant renewal timing and s. 33 pre-grant maintenance fee rules may override the standard schedule."
+        if delayed_grant
+        else None
+    )
 
     if action < window_open:
         status = "too_early"
@@ -341,12 +393,13 @@ def _eval_patent_renewal(args: dict[str, Any], facts: dict[str, Any]) -> dict[st
         section_ref = restore_section
         requires_all_care = False
 
-    return {
+    res: dict[str, Any] = {
         "rule_id": "cap514.patent_renewal",
         "regime_applied": f"cap514_{patent_kind}_renewal",
         "patent_kind": patent_kind,
         "filing_date": filing.isoformat(),
         "action_date": action.isoformat(),
+        "grant_date": grant_date.isoformat() if grant_date is not None else None,
         "renewal_year": renewal_year,
         "renewal_window_open": window_open.isoformat(),
         "due_date": due_date.isoformat(),
@@ -360,9 +413,12 @@ def _eval_patent_renewal(args: dict[str, Any], facts: dict[str, Any]) -> dict[st
         "restoration_app_fee_cents": restore_app_fee,
         "total_fee_cents": base_fee + surcharge + restore_app_fee,
         "section_ref": section_ref,
-        "verification_tier": TIER3,
-        "lean_theorems": list(PATENT_RENEWAL_THEOREMS),
+        "verification_tier": tier,
+        "lean_theorems": theorems,
     }
+    if caveat is not None:
+        res["caveat"] = caveat
+    return res
 
 
 def _eval_patent_deadlines(args: dict[str, Any], facts: dict[str, Any]) -> dict[str, Any]:

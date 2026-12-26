@@ -2,24 +2,28 @@
   HKRules.Rules.IP.TradeMarksPatents
   Clean-room formalization of Hong Kong Trade Marks Ordinance (Cap. 559 & Cap. 559A)
   and Patents Ordinance (Cap. 514 & Cap. 514C) statutory deadlines, renewals, and fees:
-  - Cap. 559 / 559A: 10y renewal cycle (6m open window, 6m late grace, 6m restoration
-    after removal = 12m post-expiry), class-based renewal/restoration fees, 3m opposition
-    (+ once-only 2m extension), 3y non-use revocation (s. 52(2)(a)), 6m Paris priority (s. 41).
+  - Cap. 559 / 559A: 10y renewal cycle expiring the day before the 10th anniversary (s. 49(1)),
+    6m pre-expiry open window (r. 32), 6m late grace (r. 32(3)), 6m restoration from actual
+    removal_date (rr. 34-35, Tier 1 step-down if omitted post-grace), class-based fees,
+    3m opposition (+ once-only 2m extension), 3y non-use revocation (s. 52(2)(a)), 6m Paris priority (s. 41).
   - Cap. 514 / 514C: standard patent 20y max (annual years 4..20 across 3 fee bands,
-    3m open window, 6m late grace, 18m restoration from lapse), short-term patent 8y max
-    (single renewal after year 4), stage 1 record (6m, s. 15(1)), stage 2 registration/grant
-    (6m from later of grant / HK publication, s. 23(1)), 12m Paris priority (ss. 98, 110).
+    3m open window, 6m late grace, 18m restoration from lapse, optional grant_date with
+    Tier 1 step-down on delayed grant), short-term patent 8y max (single renewal after year 4),
+    stage 1 record (6m, s. 15(1)), stage 2 registration/grant (6m from later of grant / HK
+    publication, s. 23(1)), 12m Paris priority (ss. 98, 110).
 -/
 
 import HKRules.Kernel.EffectiveDate
 import HKRules.Kernel.ClaimAudit
 import HKRules.Kernel.Json
+import HKRules.Rules.Cap117.StampingRollover
 
 namespace HKRules.Rules.IP.TradeMarksPatents
 
 open HKRules.Kernel.EffectiveDate
 open HKRules.Kernel.ClaimAudit
 open HKRules.Kernel.Json
+open HKRules.Rules.Cap117.StampingRollover
 
 /-! ## Statutory Constants -/
 
@@ -65,37 +69,38 @@ def patentLateSurchargeCents : Nat := 27000
 def patentRestorationAppFeeCents : Nat := 40500
 
 def tmRenewalTheorems : List String := [
-  "HKRules.Rules.IP.TradeMarksPatents.ip_add_months_monotone",
-  "HKRules.Rules.IP.TradeMarksPatents.tm_renewal_window_order",
+  "HKRules.Rules.IP.TradeMarksPatents.evalTmRenewal_expiry_is_day_before_anniversary",
+  "HKRules.Rules.IP.TradeMarksPatents.evalTmRenewal_tier_stepdown_honesty",
+  "HKRules.Rules.IP.TradeMarksPatents.evalTmRenewal_fee_total_eq",
+  "HKRules.Rules.IP.TradeMarksPatents.evalTmRenewal_restoration_exceeds_late_fee",
   "HKRules.Rules.IP.TradeMarksPatents.tm_renewal_fee_class_monotone",
-  "HKRules.Rules.IP.TradeMarksPatents.tm_restoration_strictly_exceeds_late_renewal",
   "HKRules.Rules.IP.TradeMarksPatents.ip_statutory_constants_verified"
 ]
 
 def tmDeadlineTheorems : List String := [
-  "HKRules.Rules.IP.TradeMarksPatents.ip_add_months_monotone",
-  "HKRules.Rules.IP.TradeMarksPatents.tm_opposition_extension_never_shortens",
-  "HKRules.Rules.IP.TradeMarksPatents.tm_non_use_revocation_exclusive_of_protected",
-  "HKRules.Rules.IP.TradeMarksPatents.ip_paris_priority_patent_longer_than_tm",
+  "HKRules.Rules.IP.TradeMarksPatents.evalTmDeadline_opposition_ext_monotone",
+  "HKRules.Rules.IP.TradeMarksPatents.evalTmDeadline_non_use_partition",
+  "HKRules.Rules.IP.TradeMarksPatents.evalPatentDeadline_paris_ge_tm_paris",
   "HKRules.Rules.IP.TradeMarksPatents.ip_statutory_constants_verified"
 ]
 
 def patentRenewalTheorems : List String := [
-  "HKRules.Rules.IP.TradeMarksPatents.ip_add_months_monotone",
+  "HKRules.Rules.IP.TradeMarksPatents.evalPatentRenewal_tier_stepdown_honesty",
+  "HKRules.Rules.IP.TradeMarksPatents.evalPatentRenewal_fee_total_eq",
+  "HKRules.Rules.IP.TradeMarksPatents.evalPatentRenewal_window_order",
   "HKRules.Rules.IP.TradeMarksPatents.patent_standard_fee_band_monotone",
   "HKRules.Rules.IP.TradeMarksPatents.patent_short_term_fee_exceeds_max_standard",
-  "HKRules.Rules.IP.TradeMarksPatents.patent_window_order",
   "HKRules.Rules.IP.TradeMarksPatents.ip_statutory_constants_verified"
 ]
 
 def patentDeadlineTheorems : List String := [
+  "HKRules.Rules.IP.TradeMarksPatents.evalPatentDeadline_grant_secondary_monotone",
+  "HKRules.Rules.IP.TradeMarksPatents.evalPatentDeadline_paris_ge_tm_paris",
   "HKRules.Rules.IP.TradeMarksPatents.ip_add_months_monotone",
-  "HKRules.Rules.IP.TradeMarksPatents.patent_grant_deadline_uses_max_anchor",
-  "HKRules.Rules.IP.TradeMarksPatents.ip_paris_priority_patent_longer_than_tm",
   "HKRules.Rules.IP.TradeMarksPatents.ip_statutory_constants_verified"
 ]
 
-/-! ## Calendar Helper -/
+/-! ## Calendar Helpers -/
 
 /-- Add `months` calendar months to `d`, clamping the day to the target month length. -/
 def addMonths (d : YMD) (months : Nat) : YMD :=
@@ -104,7 +109,18 @@ def addMonths (d : YMD) (months : Nat) : YMD :=
   let month := index % 12 + 1
   { year := year, month := month, day := min d.day (daysInMonth year month) }
 
-/-! ## Fee & Deadline Helpers -/
+/-- Subtract `months` calendar months from `d`, clamping the day to the target month length. -/
+def subMonths (d : YMD) (months : Nat) : YMD :=
+  let index := d.year * 12 + (d.month - 1) - months
+  let year := index / 12
+  let month := index % 12 + 1
+  { year := year, month := month, day := min d.day (daysInMonth year month) }
+
+/-- Previous calendar day using Hinnant day-number bijection from Cap. 117. -/
+def subOneDay (d : YMD) : YMD :=
+  fromDayNum (toDayNum d - 1)
+
+/-! ## Fee & Date Helpers -/
 
 def tmRenewalFeeCents (classCount : Nat) : Nat :=
   tmRenewalFirstClassCents + (classCount - 1) * tmRenewalAdditionalClassCents
@@ -125,6 +141,10 @@ def maxYmd (a b : YMD) : YMD :=
 
 def minYmd (a b : YMD) : YMD :=
   if a.toKey ≤ b.toKey then a else b
+
+/-- Calendar validity predicate for `YMD` used in cross-anchor monotonicity proofs. -/
+def isValidYmd (d : YMD) : Prop :=
+  1 ≤ d.month ∧ d.month ≤ 12 ∧ 1 ≤ d.day ∧ d.day ≤ daysInMonth d.year d.month
 
 /-! ## Domain Types -/
 
@@ -211,6 +231,7 @@ def parsePatentDeadlineKind : String → Option PatentDeadlineKind
 structure TmRenewalResult where
   filingDate : YMD
   actionDate : YMD
+  removalDate? : Option YMD
   classCount : Nat
   renewalCycle : Nat
   windowOpen : YMD
@@ -223,49 +244,41 @@ structure TmRenewalResult where
   surchargeCents : Nat
   totalFeeCents : Nat
   sectionRef : String
+  verificationTier : VerificationTier
   deriving Repr, DecidableEq
 
-def evalTmRenewal (filing action : YMD) (classCount renewalCycle : Nat) : TmRenewalResult :=
+def evalTmRenewal
+    (filing action : YMD)
+    (classCount renewalCycle : Nat)
+    (removal? : Option YMD := none) : TmRenewalResult :=
   let totalTerm := tmTermMonths * renewalCycle
-  let windowOpen := addMonths filing (totalTerm - tmRenewalOpenBeforeMonths)
-  let expiry := addMonths filing totalTerm
-  let grace := addMonths filing (totalTerm + tmGraceMonths)
-  let restore := addMonths filing (totalTerm + tmGraceMonths + tmRestorationAfterRemovalMonths)
+  -- Cap. 559 s. 49(1): 10-year term begins on filingDate and expires the day before the 10th anniversary.
+  let expiry := subOneDay (addMonths filing totalTerm)
+  let windowOpen := subMonths expiry tmRenewalOpenBeforeMonths
+  let grace := addMonths expiry tmGraceMonths
+  let restorationAnchor := removal?.getD grace
+  let restore := addMonths restorationAnchor tmRestorationAfterRemovalMonths
   let ak := action.toKey
-  if ak < windowOpen.toKey then
-    { filingDate := filing, actionDate := action, classCount := classCount,
-      renewalCycle := renewalCycle, windowOpen := windowOpen, expiryDate := expiry,
-      graceDeadline := grace, restorationDeadline := restore, status := .tooEarly,
-      requiresJust := false, baseFeeCents := 0, surchargeCents := 0, totalFeeCents := 0,
-      sectionRef := "Cap. 559A r. 32" }
-  else if ak ≤ expiry.toKey then
-    let base := tmRenewalFeeCents classCount
-    { filingDate := filing, actionDate := action, classCount := classCount,
-      renewalCycle := renewalCycle, windowOpen := windowOpen, expiryDate := expiry,
-      graceDeadline := grace, restorationDeadline := restore, status := .onTime,
-      requiresJust := false, baseFeeCents := base, surchargeCents := 0, totalFeeCents := base,
-      sectionRef := "Cap. 559 ss. 49-50; Cap. 559A r. 32" }
-  else if ak ≤ grace.toKey then
-    let base := tmRenewalFeeCents classCount
-    { filingDate := filing, actionDate := action, classCount := classCount,
-      renewalCycle := renewalCycle, windowOpen := windowOpen, expiryDate := expiry,
-      graceDeadline := grace, restorationDeadline := restore, status := .lateGrace,
-      requiresJust := false, baseFeeCents := base, surchargeCents := tmLateSurchargeCents,
-      totalFeeCents := base + tmLateSurchargeCents,
-      sectionRef := "Cap. 559 s. 50; Cap. 559A r. 32(3)" }
-  else if ak ≤ restore.toKey then
-    let base := tmRestorationFeeCents classCount
-    { filingDate := filing, actionDate := action, classCount := classCount,
-      renewalCycle := renewalCycle, windowOpen := windowOpen, expiryDate := expiry,
-      graceDeadline := grace, restorationDeadline := restore, status := .restorationWindow,
-      requiresJust := true, baseFeeCents := base, surchargeCents := 0, totalFeeCents := base,
-      sectionRef := "Cap. 559 s. 50; Cap. 559A rr. 34-35" }
-  else
-    { filingDate := filing, actionDate := action, classCount := classCount,
-      renewalCycle := renewalCycle, windowOpen := windowOpen, expiryDate := expiry,
-      graceDeadline := grace, restorationDeadline := restore, status := .removedIrrecoverable,
-      requiresJust := false, baseFeeCents := 0, surchargeCents := 0, totalFeeCents := 0,
-      sectionRef := "Cap. 559A rr. 34-35" }
+  let stepdown := removal?.isNone && decide (grace.toKey < ak)
+  let tier : VerificationTier := if stepdown then .tier1OfficialVectors else .tier3Lean4Proved
+  let branch : TmRenewalStatus × Bool × Nat × Nat × String :=
+    if ak < windowOpen.toKey then
+      (.tooEarly, false, 0, 0, "Cap. 559A r. 32")
+    else if ak ≤ expiry.toKey then
+      (.onTime, false, tmRenewalFeeCents classCount, 0, "Cap. 559 ss. 49-50; Cap. 559A r. 32")
+    else if ak ≤ grace.toKey then
+      (.lateGrace, false, tmRenewalFeeCents classCount, tmLateSurchargeCents, "Cap. 559 s. 50; Cap. 559A r. 32(3)")
+    else if ak ≤ restore.toKey then
+      (.restorationWindow, true, tmRestorationFeeCents classCount, 0, "Cap. 559 s. 50; Cap. 559A rr. 34-35")
+    else
+      (.removedIrrecoverable, false, 0, 0, "Cap. 559A rr. 34-35")
+  { filingDate := filing, actionDate := action, removalDate? := removal?,
+    classCount := classCount, renewalCycle := renewalCycle,
+    windowOpen := windowOpen, expiryDate := expiry, graceDeadline := grace,
+    restorationDeadline := restore, status := branch.1, requiresJust := branch.2.1,
+    baseFeeCents := branch.2.2.1, surchargeCents := branch.2.2.2.1,
+    totalFeeCents := branch.2.2.1 + branch.2.2.2.1,
+    sectionRef := branch.2.2.2.2, verificationTier := tier }
 
 def tmOppositionEffectiveDeadline (anchor : YMD) (extGranted : Bool) : YMD :=
   if extGranted then addMonths anchor (tmOppositionMonths + tmOppositionExtMonths)
@@ -323,6 +336,7 @@ structure PatentRenewalResult where
   patentKind : PatentKind
   filingDate : YMD
   actionDate : YMD
+  grantDate? : Option YMD
   renewalYear : Nat
   windowOpen : YMD
   dueDate : YMD
@@ -336,9 +350,20 @@ structure PatentRenewalResult where
   restorationAppFeeCents : Nat
   totalFeeCents : Nat
   sectionRef : String
+  verificationTier : VerificationTier
   deriving Repr, DecidableEq
 
-def evalPatentRenewal (pk : PatentKind) (filing action : YMD) (renewalYear : Nat) : PatentRenewalResult :=
+def isDelayedPatentGrant (pk : PatentKind) (filing dueDate : YMD) (grantDate? : Option YMD) : Bool :=
+  match grantDate? with
+  | none => false
+  | some gd =>
+    decide (dueDate.toKey < gd.toKey) || (pk == .standard && decide ((addMonths filing 36).toKey < gd.toKey))
+
+def evalPatentRenewal
+    (pk : PatentKind)
+    (filing action : YMD)
+    (renewalYear : Nat)
+    (grantDate? : Option YMD := none) : PatentRenewalResult :=
   let dueMonths := (renewalYear - 1) * 12
   let windowOpen := addMonths filing (dueMonths - patentRenewalOpenBeforeMonths)
   let dueDate := addMonths filing dueMonths
@@ -356,40 +381,28 @@ def evalPatentRenewal (pk : PatentKind) (filing action : YMD) (renewalYear : Nat
   let restoreSec := match pk with
     | .standard => "Cap. 514 s. 40(1); Cap. 514C Sch. 2"
     | .shortTerm => "Cap. 514 ss. 127, 40(1); Cap. 514C Sch. 2"
+  let delayed := isDelayedPatentGrant pk filing dueDate grantDate?
+  let tier : VerificationTier := if delayed then .tier1OfficialVectors else .tier3Lean4Proved
   let ak := action.toKey
-  if ak < windowOpen.toKey then
-    { patentKind := pk, filingDate := filing, actionDate := action, renewalYear := renewalYear,
-      windowOpen := windowOpen, dueDate := dueDate, graceDeadline := grace,
-      restorationDeadline := restore, maxTermDate := maxTerm, status := .tooEarly,
-      requiresAllCare := false, baseFeeCents := 0, surchargeCents := 0,
-      restorationAppFeeCents := 0, totalFeeCents := 0, sectionRef := baseSec }
-  else if ak ≤ dueDate.toKey then
-    { patentKind := pk, filingDate := filing, actionDate := action, renewalYear := renewalYear,
-      windowOpen := windowOpen, dueDate := dueDate, graceDeadline := grace,
-      restorationDeadline := restore, maxTermDate := maxTerm, status := .onTime,
-      requiresAllCare := false, baseFeeCents := fee, surchargeCents := 0,
-      restorationAppFeeCents := 0, totalFeeCents := fee, sectionRef := baseSec }
-  else if ak ≤ grace.toKey then
-    { patentKind := pk, filingDate := filing, actionDate := action, renewalYear := renewalYear,
-      windowOpen := windowOpen, dueDate := dueDate, graceDeadline := grace,
-      restorationDeadline := restore, maxTermDate := maxTerm, status := .lateGrace,
-      requiresAllCare := false, baseFeeCents := fee, surchargeCents := patentLateSurchargeCents,
-      restorationAppFeeCents := 0, totalFeeCents := fee + patentLateSurchargeCents,
-      sectionRef := baseSec }
-  else if ak ≤ restore.toKey then
-    { patentKind := pk, filingDate := filing, actionDate := action, renewalYear := renewalYear,
-      windowOpen := windowOpen, dueDate := dueDate, graceDeadline := grace,
-      restorationDeadline := restore, maxTermDate := maxTerm, status := .restorationWindow,
-      requiresAllCare := true, baseFeeCents := fee, surchargeCents := patentLateSurchargeCents,
-      restorationAppFeeCents := patentRestorationAppFeeCents,
-      totalFeeCents := fee + patentLateSurchargeCents + patentRestorationAppFeeCents,
-      sectionRef := restoreSec }
-  else
-    { patentKind := pk, filingDate := filing, actionDate := action, renewalYear := renewalYear,
-      windowOpen := windowOpen, dueDate := dueDate, graceDeadline := grace,
-      restorationDeadline := restore, maxTermDate := maxTerm, status := .lapsedIrrecoverable,
-      requiresAllCare := false, baseFeeCents := 0, surchargeCents := 0,
-      restorationAppFeeCents := 0, totalFeeCents := 0, sectionRef := restoreSec }
+  let branch : PatentRenewalStatus × Bool × Nat × Nat × Nat × String :=
+    if ak < windowOpen.toKey then
+      (.tooEarly, false, 0, 0, 0, baseSec)
+    else if ak ≤ dueDate.toKey then
+      (.onTime, false, fee, 0, 0, baseSec)
+    else if ak ≤ grace.toKey then
+      (.lateGrace, false, fee, patentLateSurchargeCents, 0, baseSec)
+    else if ak ≤ restore.toKey then
+      (.restorationWindow, true, fee, patentLateSurchargeCents, patentRestorationAppFeeCents, restoreSec)
+    else
+      (.lapsedIrrecoverable, false, 0, 0, 0, restoreSec)
+  { patentKind := pk, filingDate := filing, actionDate := action, grantDate? := grantDate?,
+    renewalYear := renewalYear, windowOpen := windowOpen, dueDate := dueDate,
+    graceDeadline := grace, restorationDeadline := restore, maxTermDate := maxTerm,
+    status := branch.1, requiresAllCare := branch.2.1,
+    baseFeeCents := branch.2.2.1, surchargeCents := branch.2.2.2.1,
+    restorationAppFeeCents := branch.2.2.2.2.1,
+    totalFeeCents := branch.2.2.1 + branch.2.2.2.1 + branch.2.2.2.2.1,
+    sectionRef := branch.2.2.2.2.2, verificationTier := tier }
 
 def patentGrantEffectiveAnchor (anchor : YMD) (secondary? : Option YMD) : YMD :=
   match secondary? with
@@ -435,16 +448,12 @@ def evalPatentDeadline
       withinWindow := within, status := if within then "priority_valid" else "priority_lost",
       sectionRef := "Cap. 514 ss. 98, 110" }
 
-/-! ## Formal Proofs (Kernel-Checked, Zero Unproven Axioms) -/
+/-! ## Kernel-Checked Proofs (Zero Unproven Axioms) -/
 
 private theorem daysInMonth_le_31 (y m : Nat) : daysInMonth y m ≤ 31 := by
   unfold daysInMonth
   split <;> try decide
   split <;> decide
-
-/-- Calendar validity predicate for `YMD` used in cross-anchor monotonicity proofs. -/
-def isValidYmd (d : YMD) : Prop :=
-  1 ≤ d.month ∧ d.month ≤ 12 ∧ 1 ≤ d.day ∧ d.day ≤ daysInMonth d.year d.month
 
 /-- Adding at least as many calendar months yields a non-earlier `YMD.toKey`. -/
 theorem ip_add_months_monotone (d : YMD) (m₁ m₂ : Nat) (h : m₁ ≤ m₂) :
@@ -460,108 +469,6 @@ theorem ip_add_months_monotone (d : YMD) (m₁ m₂ : Nat) (h : m₁ ≤ m₂) :
     unfold YMD.toKey
     dsimp only
     omega
-
-/-- Trade mark renewal milestones are monotonically ordered for every cycle `≥ 1`. -/
-theorem tm_renewal_window_order (filing : YMD) (cycle : Nat) (_hCycle : cycle ≥ 1) :
-    let total := tmTermMonths * cycle
-    (addMonths filing (total - tmRenewalOpenBeforeMonths)).toKey ≤ (addMonths filing total).toKey ∧
-      (addMonths filing total).toKey ≤ (addMonths filing (total + tmGraceMonths)).toKey ∧
-      (addMonths filing (total + tmGraceMonths)).toKey ≤
-        (addMonths filing (total + tmGraceMonths + tmRestorationAfterRemovalMonths)).toKey := by
-  dsimp only
-  refine ⟨?_, ?_, ?_⟩
-  · exact ip_add_months_monotone filing _ _ (by omega)
-  · exact ip_add_months_monotone filing _ _ (by omega)
-  · exact ip_add_months_monotone filing _ _ (by omega)
-
-/-- Trade mark renewal and restoration fees are non-decreasing in the number of Nice classes. -/
-theorem tm_renewal_fee_class_monotone (c₁ c₂ : Nat) (h : c₁ ≤ c₂) :
-    tmRenewalFeeCents c₁ ≤ tmRenewalFeeCents c₂ ∧
-      tmRestorationFeeCents c₁ ≤ tmRestorationFeeCents c₂ := by
-  unfold tmRenewalFeeCents tmRestorationFeeCents
-  constructor
-  · have : c₁ - 1 ≤ c₂ - 1 := by omega
-    have := Nat.mul_le_mul_right tmRenewalAdditionalClassCents this
-    omega
-  · have : c₁ - 1 ≤ c₂ - 1 := by omega
-    have := Nat.mul_le_mul_right tmRestorationAdditionalClassCents this
-    omega
-
-/-- Restoration fee (Cap. 559A r. 35) always strictly exceeds late renewal total (HK$830 gap per registration). -/
-theorem tm_restoration_strictly_exceeds_late_renewal (classCount : Nat) :
-    tmLateRenewalTotalCents classCount < tmRestorationFeeCents classCount := by
-  unfold tmLateRenewalTotalCents tmRenewalFeeCents tmRestorationFeeCents
-    tmRenewalFirstClassCents tmRenewalAdditionalClassCents
-    tmLateSurchargeCents tmRestorationFirstClassCents tmRestorationAdditionalClassCents
-  omega
-
-/-- Granting the once-only 2-month opposition extension (Cap. 559A r. 16(4)) never shortens the deadline. -/
-theorem tm_opposition_extension_never_shortens (anchor action : YMD) :
-    (tmOppositionEffectiveDeadline anchor false).toKey ≤
-      (tmOppositionEffectiveDeadline anchor true).toKey ∧
-      (action.toKey ≤ (tmOppositionEffectiveDeadline anchor false).toKey →
-        action.toKey ≤ (tmOppositionEffectiveDeadline anchor true).toKey) := by
-  have hDl : (tmOppositionEffectiveDeadline anchor false).toKey ≤
-      (tmOppositionEffectiveDeadline anchor true).toKey := by
-    unfold tmOppositionEffectiveDeadline tmOppositionMonths tmOppositionExtMonths
-    exact ip_add_months_monotone anchor 3 5 (by decide)
-  exact ⟨hDl, fun hLe => Nat.le_trans hLe hDl⟩
-
-/-- Under Cap. 559 s. 52(2)(a), non-use revocation eligibility is strictly exclusive of the 3-year protected window. -/
-theorem tm_non_use_revocation_exclusive_of_protected (anchor action : YMD) :
-    (tmNonUseStatus anchor action = "protected_non_use_window" ↔
-      action.toKey ≤ (addMonths anchor tmNonUseMonths).toKey) ∧
-      (tmNonUseStatus anchor action = "revocation_eligible" ↔
-        (addMonths anchor tmNonUseMonths).toKey < action.toKey) := by
-  unfold tmNonUseStatus
-  by_cases h : action.toKey ≤ (addMonths anchor tmNonUseMonths).toKey
-  · simp [h, Nat.not_lt.mpr h]
-  · simp [h, Nat.lt_of_not_ge h]
-
-/-- Standard patent annual renewal fee bands (Cap. 514C Sch. 2) are non-decreasing across years 4..20. -/
-theorem patent_standard_fee_band_monotone (y₁ y₂ : Nat) (h : y₁ ≤ y₂) :
-    standardPatentFeeCents y₁ ≤ standardPatentFeeCents y₂ := by
-  unfold standardPatentFeeCents patentStdBand1Cents patentStdBand2Cents patentStdBand3Cents
-  by_cases h1 : y₁ ≤ 10 <;> by_cases h2 : y₂ ≤ 10 <;> simp only [h1, h2, ↓reduceIte]
-  · exact Nat.le_refl _
-  · split <;> omega
-  · omega
-  · split <;> split <;> omega
-
-/-- Short-term patent renewal fee (HK$1,080) strictly exceeds the highest annual standard patent fee (HK$850). -/
-theorem patent_short_term_fee_exceeds_max_standard :
-    standardPatentFeeCents 20 < patentShortTermFeeCents := by
-  decide
-
-/-- Patent renewal milestones are monotonically ordered and within maximum statutory term. -/
-theorem patent_window_order (pk : PatentKind) (filing : YMD) (renewalYear : Nat)
-    (hRange : match pk with
-      | .standard => 4 ≤ renewalYear ∧ renewalYear ≤ 20
-      | .shortTerm => renewalYear = 5) :
-    let dueMonths := (renewalYear - 1) * 12
-    let maxMonths := match pk with
-      | .standard => patentStandardMaxMonths
-      | .shortTerm => patentShortTermMaxMonths
-    (addMonths filing (dueMonths - patentRenewalOpenBeforeMonths)).toKey ≤ (addMonths filing dueMonths).toKey ∧
-      (addMonths filing dueMonths).toKey ≤ (addMonths filing (dueMonths + patentGraceMonths)).toKey ∧
-      (addMonths filing (dueMonths + patentGraceMonths)).toKey ≤
-        (addMonths filing (dueMonths + patentRestorationAfterLapseMonths)).toKey ∧
-      (addMonths filing dueMonths).toKey ≤ (addMonths filing maxMonths).toKey := by
-  dsimp only
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · exact ip_add_months_monotone filing _ _ (by omega)
-  · exact ip_add_months_monotone filing _ _ (by omega)
-  · exact ip_add_months_monotone filing _ _ (by
-      unfold patentGraceMonths patentRestorationAfterLapseMonths; omega)
-  · cases pk with
-    | standard =>
-      have hY : 4 ≤ renewalYear ∧ renewalYear ≤ 20 := hRange
-      dsimp only
-      exact ip_add_months_monotone filing _ _ (by unfold patentStandardMaxMonths; omega)
-    | shortTerm =>
-      have hY : renewalYear = 5 := hRange
-      dsimp only
-      exact ip_add_months_monotone filing _ _ (by unfold patentShortTermMaxMonths; omega)
 
 private theorem addMonths_mono_anchor (a b : YMD) (m : Nat)
     (ha : isValidYmd a) (hb : isValidYmd b) (hab : a.toKey ≤ b.toKey) :
@@ -592,21 +499,213 @@ private theorem addMonths_mono_anchor (a b : YMD) (m : Nat)
     dsimp only
     omega
 
-/-- Under Cap. 514 s. 23(1), supplying the HK publication date never shortens the grant-request deadline. -/
-theorem patent_grant_deadline_uses_max_anchor (anchor secondary : YMD)
-    (ha : isValidYmd anchor) (hs : isValidYmd secondary) :
-    (addMonths anchor patentGrantMonths).toKey ≤
-      (addMonths (patentGrantEffectiveAnchor anchor (some secondary)) patentGrantMonths).toKey := by
-  unfold patentGrantEffectiveAnchor maxYmd
-  by_cases h : anchor.toKey ≥ secondary.toKey
-  · simp [h]
-  · simp only [h, ↓reduceIte]
-    exact addMonths_mono_anchor anchor secondary patentGrantMonths ha hs (by omega)
+/-- Evaluator theorem: `evalTmRenewal` sets `expiryDate` to the day before the 10-year anniversary (Cap. 559 s. 49(1)). -/
+theorem evalTmRenewal_expiry_is_day_before_anniversary
+    (filing action : YMD) (classCount renewalCycle : Nat) (removal? : Option YMD) :
+    (evalTmRenewal filing action classCount renewalCycle removal?).expiryDate =
+      subOneDay (addMonths filing (tmTermMonths * renewalCycle)) := by
+  rfl
 
-/-- Patent Paris priority (12 months, Cap. 514 ss. 98, 110) is never shorter than trade mark Paris priority (6 months, Cap. 559 s. 41). -/
-theorem ip_paris_priority_patent_longer_than_tm (anchor : YMD) :
-    (addMonths anchor tmParisMonths).toKey ≤ (addMonths anchor patentParisMonths).toKey := by
-  exact ip_add_months_monotone anchor tmParisMonths patentParisMonths (by decide)
+/-- Evaluator theorem: `evalTmRenewal` steps down to Tier 1 iff `removal?` is omitted after `graceDeadline`. -/
+theorem evalTmRenewal_tier_stepdown_honesty
+    (filing action : YMD) (classCount renewalCycle : Nat) (removal? : Option YMD) :
+    let r := evalTmRenewal filing action classCount renewalCycle removal?
+    r.verificationTier = .tier1OfficialVectors ↔
+      removal?.isNone = true ∧ r.graceDeadline.toKey < action.toKey := by
+  unfold evalTmRenewal
+  dsimp only
+  cases removal? with
+  | some rm =>
+    simp
+  | none =>
+    by_cases h : (addMonths (subOneDay (addMonths filing (tmTermMonths * renewalCycle))) tmGraceMonths).toKey < action.toKey
+    · simp [h]
+    · simp [h]
+
+/-- Evaluator theorem: `evalTmRenewal` conserves total fee = base + surcharge and requires just circumstances iff restoring. -/
+theorem evalTmRenewal_fee_total_eq
+    (filing action : YMD) (classCount renewalCycle : Nat) (removal? : Option YMD) :
+    let r := evalTmRenewal filing action classCount renewalCycle removal?
+    r.totalFeeCents = r.baseFeeCents + r.surchargeCents ∧
+      (r.status = .restorationWindow ↔ r.requiresJust = true) := by
+  unfold evalTmRenewal
+  dsimp only
+  constructor
+  · rfl
+  · split
+    · simp
+    · split
+      · simp
+      · split
+        · simp
+        · split <;> simp
+
+/-- Trade mark renewal and restoration fees are non-decreasing in the number of Nice classes. -/
+theorem tm_renewal_fee_class_monotone (c₁ c₂ : Nat) (h : c₁ ≤ c₂) :
+    tmRenewalFeeCents c₁ ≤ tmRenewalFeeCents c₂ ∧
+      tmRestorationFeeCents c₁ ≤ tmRestorationFeeCents c₂ := by
+  unfold tmRenewalFeeCents tmRestorationFeeCents
+  constructor
+  · have : c₁ - 1 ≤ c₂ - 1 := by omega
+    have := Nat.mul_le_mul_right tmRenewalAdditionalClassCents this
+    omega
+  · have : c₁ - 1 ≤ c₂ - 1 := by omega
+    have := Nat.mul_le_mul_right tmRestorationAdditionalClassCents this
+    omega
+
+/-- Evaluator theorem: in `evalTmRenewal`, restoration fees strictly exceed late-renewal totals for every class count. -/
+theorem evalTmRenewal_restoration_exceeds_late_fee
+    (filing aLate aRestore : YMD) (classCount cycle : Nat) (rem? : Option YMD)
+    (hLate : (evalTmRenewal filing aLate classCount cycle rem?).status = .lateGrace)
+    (hRestore : (evalTmRenewal filing aRestore classCount cycle rem?).status = .restorationWindow) :
+    (evalTmRenewal filing aLate classCount cycle rem?).totalFeeCents <
+      (evalTmRenewal filing aRestore classCount cycle rem?).totalFeeCents := by
+  unfold evalTmRenewal at hLate hRestore ⊢
+  dsimp only at hLate hRestore ⊢
+  by_cases hL1 : aLate.toKey < (subMonths (subOneDay (addMonths filing (tmTermMonths * cycle))) tmRenewalOpenBeforeMonths).toKey
+  · simp [hL1] at hLate
+  · by_cases hL2 : aLate.toKey ≤ (subOneDay (addMonths filing (tmTermMonths * cycle))).toKey
+    · simp [hL1, hL2] at hLate
+    · by_cases hL3 : aLate.toKey ≤ (addMonths (subOneDay (addMonths filing (tmTermMonths * cycle))) tmGraceMonths).toKey
+      · by_cases hR1 : aRestore.toKey < (subMonths (subOneDay (addMonths filing (tmTermMonths * cycle))) tmRenewalOpenBeforeMonths).toKey
+        · simp [hR1] at hRestore
+        · by_cases hR2 : aRestore.toKey ≤ (subOneDay (addMonths filing (tmTermMonths * cycle))).toKey
+          · simp [hR1, hR2] at hRestore
+          · by_cases hR3 : aRestore.toKey ≤ (addMonths (subOneDay (addMonths filing (tmTermMonths * cycle))) tmGraceMonths).toKey
+            · simp [hR1, hR2, hR3] at hRestore
+            · by_cases hR4 : aRestore.toKey ≤ (addMonths (rem?.getD (addMonths (subOneDay (addMonths filing (tmTermMonths * cycle))) tmGraceMonths)) tmRestorationAfterRemovalMonths).toKey
+              · simp only [hL1, hL2, hL3, hR1, hR2, hR3, hR4, ↓reduceIte]
+                unfold tmRenewalFeeCents tmRestorationFeeCents
+                  tmRenewalFirstClassCents tmRenewalAdditionalClassCents
+                  tmLateSurchargeCents tmRestorationFirstClassCents tmRestorationAdditionalClassCents
+                omega
+              · simp [hR1, hR2, hR3, hR4] at hRestore
+      · by_cases hL4 : aLate.toKey ≤ (addMonths (rem?.getD (addMonths (subOneDay (addMonths filing (tmTermMonths * cycle))) tmGraceMonths)) tmRestorationAfterRemovalMonths).toKey
+        · simp [hL1, hL2, hL3, hL4] at hLate
+        · simp [hL1, hL2, hL3, hL4] at hLate
+
+/-- Evaluator theorem: granting the once-only 2-month opposition extension in `evalTmDeadline` preserves timeliness. -/
+theorem evalTmDeadline_opposition_ext_monotone (anchor action : YMD) :
+    (evalTmDeadline .opposition anchor action false).withinWindow = true →
+      (evalTmDeadline .opposition anchor action true).withinWindow = true := by
+  unfold evalTmDeadline tmOppositionEffectiveDeadline tmOppositionMonths tmOppositionExtMonths
+  dsimp only
+  intro h
+  have hLe : action.toKey ≤ (addMonths anchor 3).toKey := of_decide_eq_true h
+  have hMon := ip_add_months_monotone anchor 3 5 (by decide)
+  exact decide_eq_true (Nat.le_trans hLe hMon)
+
+/-- Evaluator theorem: `evalTmDeadline` non-use revocation statuses partition `withinWindow`. -/
+theorem evalTmDeadline_non_use_partition (anchor action : YMD) (ext : Bool) :
+    let r := evalTmDeadline .nonUseRevocation anchor action ext
+    (r.status = "protected_non_use_window" ↔ r.withinWindow = true) ∧
+      (r.status = "revocation_eligible" ↔ r.withinWindow = false) := by
+  unfold evalTmDeadline tmNonUseStatus
+  dsimp only
+  by_cases h : action.toKey ≤ (addMonths anchor tmNonUseMonths).toKey
+  · simp [h]
+  · simp [h]
+
+/-- Standard patent annual renewal fee bands (Cap. 514C Sch. 2) are non-decreasing across years 4..20. -/
+theorem patent_standard_fee_band_monotone (y₁ y₂ : Nat) (h : y₁ ≤ y₂) :
+    standardPatentFeeCents y₁ ≤ standardPatentFeeCents y₂ := by
+  unfold standardPatentFeeCents patentStdBand1Cents patentStdBand2Cents patentStdBand3Cents
+  by_cases h1 : y₁ ≤ 10 <;> by_cases h2 : y₂ ≤ 10 <;> simp only [h1, h2, ↓reduceIte]
+  · exact Nat.le_refl _
+  · split <;> omega
+  · omega
+  · split <;> split <;> omega
+
+/-- Short-term patent renewal fee (HK$1,080) strictly exceeds the highest annual standard patent fee (HK$850). -/
+theorem patent_short_term_fee_exceeds_max_standard :
+    standardPatentFeeCents 20 < patentShortTermFeeCents := by
+  decide
+
+/-- Evaluator theorem: `evalPatentRenewal` steps down to Tier 1 iff a delayed grant date is present. -/
+theorem evalPatentRenewal_tier_stepdown_honesty
+    (pk : PatentKind) (filing action : YMD) (renewalYear : Nat) (grantDate? : Option YMD) :
+    let r := evalPatentRenewal pk filing action renewalYear grantDate?
+    r.verificationTier = .tier1OfficialVectors ↔
+      isDelayedPatentGrant pk filing r.dueDate grantDate? = true := by
+  unfold evalPatentRenewal
+  dsimp only
+  by_cases h : isDelayedPatentGrant pk filing (addMonths filing ((renewalYear - 1) * 12)) grantDate? = true
+  · simp [h]
+  · simp [h]
+
+/-- Evaluator theorem: `evalPatentRenewal` conserves total fee = base + surcharge + Form P12 fee and requires all reasonable care iff restoring. -/
+theorem evalPatentRenewal_fee_total_eq
+    (pk : PatentKind) (filing action : YMD) (renewalYear : Nat) (grantDate? : Option YMD) :
+    let r := evalPatentRenewal pk filing action renewalYear grantDate?
+    r.totalFeeCents = r.baseFeeCents + r.surchargeCents + r.restorationAppFeeCents ∧
+      (r.status = .restorationWindow ↔ r.requiresAllCare = true) := by
+  unfold evalPatentRenewal
+  dsimp only
+  constructor
+  · rfl
+  · split
+    · simp
+    · split
+      · simp
+      · split
+        · simp
+        · split <;> simp
+
+/-- Evaluator theorem: `evalPatentRenewal` milestones are monotonically ordered and within max statutory term. -/
+theorem evalPatentRenewal_window_order
+    (pk : PatentKind) (filing action : YMD) (renewalYear : Nat) (grantDate? : Option YMD)
+    (hRange : match pk with
+      | .standard => 4 ≤ renewalYear ∧ renewalYear ≤ 20
+      | .shortTerm => renewalYear = 5) :
+    let r := evalPatentRenewal pk filing action renewalYear grantDate?
+    r.windowOpen.toKey ≤ r.dueDate.toKey ∧
+      r.dueDate.toKey ≤ r.graceDeadline.toKey ∧
+      r.graceDeadline.toKey ≤ r.restorationDeadline.toKey ∧
+      r.dueDate.toKey ≤ r.maxTermDate.toKey := by
+  unfold evalPatentRenewal
+  dsimp only
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · exact ip_add_months_monotone filing _ _ (by omega)
+  · exact ip_add_months_monotone filing _ _ (by omega)
+  · exact ip_add_months_monotone filing _ _ (by unfold patentGraceMonths patentRestorationAfterLapseMonths; omega)
+  · cases pk with
+    | standard =>
+      have hY : 4 ≤ renewalYear ∧ renewalYear ≤ 20 := hRange
+      dsimp only
+      exact ip_add_months_monotone filing _ _ (by unfold patentStandardMaxMonths; omega)
+    | shortTerm =>
+      have hY : renewalYear = 5 := hRange
+      dsimp only
+      exact ip_add_months_monotone filing _ _ (by unfold patentShortTermMaxMonths; omega)
+
+/-- Evaluator theorem: supplying `secondary_anchor_date` under Cap. 514 s. 23(1) never turns a timely request untimely. -/
+theorem evalPatentDeadline_grant_secondary_monotone
+    (anchor secondary action : YMD) (ha : isValidYmd anchor) (hs : isValidYmd secondary) :
+    (evalPatentDeadline .requestForRegistrationGrant anchor none action).withinWindow = true →
+      (evalPatentDeadline .requestForRegistrationGrant anchor (some secondary) action).withinWindow = true := by
+  unfold evalPatentDeadline patentGrantEffectiveAnchor
+  dsimp only
+  intro h
+  have hLe : action.toKey ≤ (addMonths anchor patentGrantMonths).toKey := of_decide_eq_true h
+  have hMon : (addMonths anchor patentGrantMonths).toKey ≤
+      (addMonths (maxYmd anchor secondary) patentGrantMonths).toKey := by
+    unfold maxYmd
+    by_cases hCmp : anchor.toKey ≥ secondary.toKey
+    · simp [hCmp]
+    · simp only [hCmp, ↓reduceIte]
+      exact addMonths_mono_anchor anchor secondary patentGrantMonths ha hs (by omega)
+  exact decide_eq_true (Nat.le_trans hLe hMon)
+
+/-- Evaluator theorem: any filing timely under trade mark Paris priority (6m) is timely under patent Paris priority (12m). -/
+theorem evalPatentDeadline_paris_ge_tm_paris (anchor action : YMD) :
+    (evalTmDeadline .parisPriority anchor action false).withinWindow = true →
+      (evalPatentDeadline .parisPriority anchor none action).withinWindow = true := by
+  unfold evalTmDeadline evalPatentDeadline patentGrantEffectiveAnchor
+  dsimp only
+  intro h
+  have hLe : action.toKey ≤ (addMonths anchor tmParisMonths).toKey := of_decide_eq_true h
+  have hMon := ip_add_months_monotone anchor tmParisMonths patentParisMonths (by decide)
+  exact decide_eq_true (Nat.le_trans hLe hMon)
 
 /-- Statutory month counts and IPD fee schedule constants match Cap. 559A & Cap. 514C. -/
 theorem ip_statutory_constants_verified :
@@ -672,6 +771,8 @@ private def parseIsoStrict (field raw : String) : Except String YMD := do
   match parseISO raw with
   | none => throw s!"Invalid calendar date for {field}: {raw}"
   | some d =>
+    if d.toISO != raw then
+      throw s!"Non-canonical ISO date for {field}: {raw}"
     if d.toKey < firstAllowedDate.toKey || d.toKey > lastAllowedDate.toKey then
       throw s!"{field} out of supported range: {raw}"
     .ok d
@@ -688,14 +789,23 @@ private def jOptYmd : Option YMD → String
 
 private def evalTmRenewalCli (args : List String) : Except String String :=
   match args with
-  | [filingStr, actionStr, classStr, cycleStr] => do
+  | [filingStr, actionStr, classStr, cycleStr, removalStr] => do
     let filing ← parseIsoStrict "filing_date" filingStr
     let action ← parseIsoStrict "action_date" actionStr
     if action.toKey < filing.toKey then
       throw "action_date must not precede filing_date."
     let classCount ← (parseOptNatStrict "class_count" classStr 1 tmMaxClasses).map (·.getD 1)
     let cycle ← (parseOptNatStrict "renewal_cycle" cycleStr 1 tmMaxRenewalCycle).map (·.getD 1)
-    let r := evalTmRenewal filing action classCount cycle
+    let removal? ← parseOptIsoStrict "removal_date" removalStr
+    let expiry := subOneDay (addMonths filing (tmTermMonths * cycle))
+    let grace := addMonths expiry tmGraceMonths
+    match removal? with
+    | some rm =>
+      if rm.toKey < grace.toKey then
+        throw "removal_date must not precede grace_deadline (Cap. 559A r. 34)."
+    | none => pure ()
+    let r := evalTmRenewal filing action classCount cycle removal?
+    let theorems := if r.verificationTier == .tier3Lean4Proved then tmRenewalTheorems else []
     .ok (jObj [
       ("ok", jBool true),
       ("mode", jStr "trademark_renewal"),
@@ -703,6 +813,7 @@ private def evalTmRenewalCli (args : List String) : Except String String :=
       ("regime_applied", jStr "cap559_cap559a_renewal_restoration"),
       ("filing_date", jStr r.filingDate.toISO),
       ("action_date", jStr r.actionDate.toISO),
+      ("removal_date", jOptYmd r.removalDate?),
       ("class_count", jNat r.classCount),
       ("renewal_cycle", jNat r.renewalCycle),
       ("renewal_window_open", jStr r.windowOpen.toISO),
@@ -715,10 +826,10 @@ private def evalTmRenewalCli (args : List String) : Except String String :=
       ("surcharge_cents", jNat r.surchargeCents),
       ("total_fee_cents", jNat r.totalFeeCents),
       ("section_ref", jStr r.sectionRef),
-      ("verification_tier", jStr VerificationTier.tier3Lean4Proved.toSlug),
-      ("lean_theorems", jArr (tmRenewalTheorems.map jStr))
+      ("verification_tier", jStr r.verificationTier.toSlug),
+      ("lean_theorems", jArr (theorems.map jStr))
     ])
-  | _ => .error "Usage: cap559-cap514-ip trademark_renewal <filing_date> <action_date> <class_count|-> <renewal_cycle|->"
+  | _ => .error "Usage: cap559-cap514-ip trademark_renewal <filing_date> <action_date> <class_count|-> <renewal_cycle|-> <removal_date|->"
 
 private def evalTmDeadlinesCli (args : List String) : Except String String :=
   match args with
@@ -756,7 +867,7 @@ private def evalTmDeadlinesCli (args : List String) : Except String String :=
 
 private def evalPatentRenewalCli (args : List String) : Except String String :=
   match args with
-  | [pkStr, filingStr, actionStr, yearStr] => do
+  | [pkStr, filingStr, actionStr, yearStr, grantStr] => do
     let pk ← match parsePatentKind pkStr with
       | some v => .ok v
       | none => .error s!"Invalid patent_kind: {pkStr}"
@@ -764,6 +875,12 @@ private def evalPatentRenewalCli (args : List String) : Except String String :=
     let action ← parseIsoStrict "action_date" actionStr
     if action.toKey < filing.toKey then
       throw "action_date must not precede filing_date."
+    let grantDate? ← parseOptIsoStrict "grant_date" grantStr
+    match grantDate? with
+    | some gd =>
+      if gd.toKey < filing.toKey then
+        throw "grant_date must not precede filing_date."
+    | none => pure ()
     let renewalYear ← match pk with
       | .standard =>
         match ← parseOptNatStrict "renewal_year" yearStr patentStandardFirstYear patentStandardLastYear with
@@ -771,7 +888,8 @@ private def evalPatentRenewalCli (args : List String) : Except String String :=
         | none => .error "renewal_year (4..20) is required for standard patents."
       | .shortTerm =>
         (parseOptNatStrict "renewal_year" yearStr patentShortTermRenewalYear patentShortTermRenewalYear).map (·.getD patentShortTermRenewalYear)
-    let r := evalPatentRenewal pk filing action renewalYear
+    let r := evalPatentRenewal pk filing action renewalYear grantDate?
+    let theorems := if r.verificationTier == .tier3Lean4Proved then patentRenewalTheorems else []
     .ok (jObj [
       ("ok", jBool true),
       ("mode", jStr "patent_renewal"),
@@ -780,6 +898,7 @@ private def evalPatentRenewalCli (args : List String) : Except String String :=
       ("patent_kind", jStr r.patentKind.toSlug),
       ("filing_date", jStr r.filingDate.toISO),
       ("action_date", jStr r.actionDate.toISO),
+      ("grant_date", jOptYmd r.grantDate?),
       ("renewal_year", jNat r.renewalYear),
       ("renewal_window_open", jStr r.windowOpen.toISO),
       ("due_date", jStr r.dueDate.toISO),
@@ -793,10 +912,10 @@ private def evalPatentRenewalCli (args : List String) : Except String String :=
       ("restoration_app_fee_cents", jNat r.restorationAppFeeCents),
       ("total_fee_cents", jNat r.totalFeeCents),
       ("section_ref", jStr r.sectionRef),
-      ("verification_tier", jStr VerificationTier.tier3Lean4Proved.toSlug),
-      ("lean_theorems", jArr (patentRenewalTheorems.map jStr))
+      ("verification_tier", jStr r.verificationTier.toSlug),
+      ("lean_theorems", jArr (theorems.map jStr))
     ])
-  | _ => .error "Usage: cap559-cap514-ip patent_renewal <patent_kind> <filing_date> <action_date> <renewal_year|->"
+  | _ => .error "Usage: cap559-cap514-ip patent_renewal <patent_kind> <filing_date> <action_date> <renewal_year|-> <grant_date|->"
 
 private def evalPatentDeadlinesCli (args : List String) : Except String String :=
   match args with
