@@ -1,0 +1,9 @@
+{
+  "file": "facts/cap155l_basel_capital_buffers.json",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap155L",
+  "authority_class": "hksar_statute",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2026-12-26",
+  "sha256": "7620e33bdae3b7602d2b9e47076b077c8ead0651da47c23a34ccb7603b197469",
+  "bytes": 1268
+}
