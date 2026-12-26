@@ -85,7 +85,7 @@ def test_cap155l_vectors_parity(lean_bin: Path) -> None:
 def test_cap155l_boundary_and_fuzz_parity(lean_bin: Path) -> None:
     cases: list[dict[str, Any]] = [
         {
-            "assessment_date": "1900-01-01",
+            "assessment_date": "2015-01-01",
             "cet1_capital_cents": 0,
             "at1_capital_cents": 0,
             "tier2_capital_cents": 0,
@@ -114,7 +114,6 @@ def test_cap155l_boundary_and_fuzz_parity(lean_bin: Path) -> None:
 
     rng = random.Random(155_155_2026)
     dates = [
-        "2014-12-31",
         "2015-01-01",
         "2016-01-01",
         "2017-07-01",
@@ -170,6 +169,8 @@ def test_cap155l_cli_rejects_malformed_inputs(lean_bin: Path) -> None:
         }
     )
     mutations: list[tuple[int, str]] = [
+        (0, "2014-12-31"),
+        (0, "2026-02-29"),
         (0, "2026-1-1"),
         (0, " 2026-01-01"),
         (0, "1899-12-31"),

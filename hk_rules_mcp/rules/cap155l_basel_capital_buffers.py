@@ -57,7 +57,7 @@ _PROPERTIES: dict[str, Any] = {
         "type": "string",
         "format": "date",
         "description": (
-            "Assessment date in YYYY-MM-DD format (1900-01-01 to 2100-12-31). "
+            "Assessment date in YYYY-MM-DD format (2015-01-01 to 2100-12-31; pre-2015 transitional/Basel II regimes are rejected). "
             "Routes Cap. 155L s. 3B (2015-01-01), Part 1B CCoB/buffer phase-in (2016-01-01 to 2019-01-01), "
             "and Part 11 s. 356 output floor phase-in (2025-01-01 to 2030-01-01)."
         ),
@@ -103,7 +103,10 @@ _PROPERTIES: dict[str, Any] = {
         "type": "integer",
         "minimum": 0,
         "maximum": MAX_CCYB_BPS,
-        "description": "Institution-specific Countercyclical Capital Buffer (CCyB) ratio in basis points (0..250; ss. 3N-3R).",
+        "description": (
+            "Institution-specific Countercyclical Capital Buffer (CCyB) ratio in basis points "
+            "(0..250; Cap. 155L ss. 3N-3R and ss. 3O/3Q mandatory reciprocity ceiling of 2.5%)."
+        ),
     },
     "gsib_hla_bucket": {
         "type": "string",
@@ -225,6 +228,10 @@ def handle_hk_cap155l_basel_capital_eval(arguments: dict[str, Any]) -> dict[str,
     )
 
     s3b_in_force = assessment_date >= facts["s3b_commencement_date"]
+    if not s3b_in_force:
+        raise ValueError(
+            "assessment_date must be on or after 2015-01-01 (Cap. 155L s. 3B commencement; pre-2015 regimes are not modeled)."
+        )
     ccob_in_force = assessment_date >= facts["ccob_phase_in_start_date"]
     ccob_full = assessment_date >= facts["ccob_full_date"]
     output_floor_in_force = assessment_date >= facts["output_floor_commencement_date"]
@@ -234,9 +241,7 @@ def handle_hk_cap155l_basel_capital_eval(arguments: dict[str, Any]) -> dict[str,
             "standardized_rwa_cents must be >= 1 when use_internal_models is true on or after 2025-01-01."
         )
 
-    if not s3b_in_force:
-        regime = "pre_s3b_2015"
-    elif not ccob_in_force:
+    if not ccob_in_force:
         regime = "basel3_s3b_minimums_only"
     elif not ccob_full:
         regime = "basel3_ccob_phase_in"
@@ -252,9 +257,9 @@ def handle_hk_cap155l_basel_capital_eval(arguments: dict[str, Any]) -> dict[str,
     output_floor_binding = output_floor_applied and (floored_rwa_cents > actual_rwa_cents)
 
     p1 = facts["pillar1_min_bps"]
-    min_cet1_bps = int(p1["cet1"]) if s3b_in_force else 0
-    min_tier1_bps = int(p1["tier1"]) if s3b_in_force else 0
-    min_total_bps = int(p1["total"]) if s3b_in_force else 0
+    min_cet1_bps = int(p1["cet1"])
+    min_tier1_bps = int(p1["tier1"])
+    min_total_bps = int(p1["total"])
 
     tier1_cents = cet1_cents + at1_cents
     total_cents = tier1_cents + tier2_cents
@@ -263,9 +268,9 @@ def handle_hk_cap155l_basel_capital_eval(arguments: dict[str, Any]) -> dict[str,
     tier1_ratio_bps = (tier1_cents * BPS_DENOM) // effective_rwa_cents
     total_ratio_bps = (total_cents * BPS_DENOM) // effective_rwa_cents
 
-    cet1_min_compliant = (not s3b_in_force) or (cet1_cents * BPS_DENOM >= min_cet1_bps * effective_rwa_cents)
-    tier1_min_compliant = (not s3b_in_force) or (tier1_cents * BPS_DENOM >= min_tier1_bps * effective_rwa_cents)
-    total_min_compliant = (not s3b_in_force) or (total_cents * BPS_DENOM >= min_total_bps * effective_rwa_cents)
+    cet1_min_compliant = cet1_cents * BPS_DENOM >= min_cet1_bps * effective_rwa_cents
+    tier1_min_compliant = tier1_cents * BPS_DENOM >= min_tier1_bps * effective_rwa_cents
+    total_min_compliant = total_cents * BPS_DENOM >= min_total_bps * effective_rwa_cents
     pillar1_compliant = cet1_min_compliant and tier1_min_compliant and total_min_compliant
 
     ccob_tenth_bps = _ccob_tenth_bps(assessment_date, facts)
