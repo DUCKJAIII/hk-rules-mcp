@@ -1,0 +1,9 @@
+{
+  "file": "facts/cap456_cap424_consumer_product_safety.json",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap456",
+  "authority_class": "hksar_statute",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2026-12-26",
+  "sha256": "64c5860883f2b9bc3efa7b1f5db2cc02b4c821a309be343b42f475c0ad3b0ed4",
+  "bytes": 2588
+}
