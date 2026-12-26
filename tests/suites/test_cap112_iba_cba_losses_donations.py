@@ -45,7 +45,7 @@ def _iter_json_strings(node: object) -> list[str]:
 def test_cap112_iba_cba_vectors() -> None:
     doc = json.loads(VECTORS_PATH.read_text(encoding="utf-8"))
     vectors = doc["vectors"]
-    assert len(vectors) >= 10
+    assert len(vectors) >= 12
     seen_ids: set[str] = set()
     for vec in vectors:
         assert vec["id"] not in seen_ids
@@ -133,29 +133,66 @@ def test_cap112_cba_legacy_25y_boundary_sweep(years: int, expected_blocked: bool
     res = execute_tool(
         "hk_cap112_iba_cba_losses_eval",
         {
-            "basis_period_start_date": "2024-03-31",
+            "basis_period_end_date": "2024-03-31",  # YA 2023/24
             "building_type": "cba",
             "years_since_first_use": years,
             "qualifying_cost_cents": 1_000_000_000,
             "residue_before_cents": 500_000_000,
         },
     )
+    assert res["year_of_assessment"] == "2023/24"
     assert res["time_limit_blocked"] is expected_blocked
     assert res["annual_allowance_cents"] == (0 if expected_blocked else 40_000_000)
+
+    for post_date in ("2024-04-01", "2024-12-31", "2025-03-31"):
+        post = execute_tool(
+            "hk_cap112_iba_cba_losses_eval",
+            {
+                "basis_period_end_date": post_date,  # YA 2024/25
+                "building_type": "cba",
+                "years_since_first_use": years,
+                "qualifying_cost_cents": 1_000_000_000,
+                "residue_before_cents": 500_000_000,
+            },
+        )
+        assert post["year_of_assessment"] == "2024/25"
+        assert post["building_limit_abolished"] is True
+        assert post["time_limit_blocked"] is False
+        assert post["annual_allowance_cents"] == 40_000_000
+
+
+def test_cap112_second_hand_pre_and_post_2024() -> None:
+    pre = execute_tool(
+        "hk_cap112_iba_cba_losses_eval",
+        {
+            "basis_period_end_date": "2024-03-31",
+            "building_type": "cba",
+            "is_second_hand_acquisition": True,
+            "years_since_first_use": 15,
+            "qualifying_cost_cents": 2_000_000_000,
+            "residue_after_sale_cents": 500_000_000,
+            "residue_before_cents": 500_000_000,
+        },
+    )
+    assert pre["initial_allowance_cents"] == 0
+    assert pre["annual_allowance_base_cents"] == 500_000_000
+    assert pre["annual_allowance_cents"] == 50_000_000  # 500M / (25 - 15)
 
     post = execute_tool(
         "hk_cap112_iba_cba_losses_eval",
         {
-            "basis_period_start_date": "2024-04-01",
+            "basis_period_end_date": "2024-12-31",
             "building_type": "cba",
-            "years_since_first_use": years,
-            "qualifying_cost_cents": 1_000_000_000,
+            "is_second_hand_acquisition": True,
+            "years_since_first_use": 15,
+            "qualifying_cost_cents": 2_000_000_000,
+            "residue_after_sale_cents": 500_000_000,
             "residue_before_cents": 500_000_000,
         },
     )
-    assert post["building_limit_abolished"] is True
-    assert post["time_limit_blocked"] is False
-    assert post["annual_allowance_cents"] == 40_000_000
+    assert post["initial_allowance_cents"] == 0
+    assert post["annual_allowance_base_cents"] == 500_000_000
+    assert post["annual_allowance_cents"] == 20_000_000  # 4% of 500M
 
 
 @pytest.mark.parametrize(
@@ -166,14 +203,17 @@ def test_cap112_iba_pre1965_50y_boundary_sweep(years: int, expected_blocked: boo
     res = execute_tool(
         "hk_cap112_iba_cba_losses_eval",
         {
-            "basis_period_start_date": "2024-03-31",
+            "basis_period_end_date": "2024-03-31",
             "building_type": "iba",
+            "is_new_construction": True,
             "first_used_before_1965_66": True,
             "years_since_first_use": years,
             "qualifying_cost_cents": 500_000_000,
             "residue_before_cents": 100_000_000,
         },
     )
+    assert res["initial_rate_bps"] == 1000
+    assert res["initial_allowance_cents"] == 50_000_000
     assert res["annual_rate_bps"] == 200
     assert res["legacy_time_limit_years"] == 50
     assert res["time_limit_blocked"] is expected_blocked
@@ -181,23 +221,26 @@ def test_cap112_iba_pre1965_50y_boundary_sweep(years: int, expected_blocked: boo
 
 
 @pytest.mark.parametrize(
-    ("date_str", "expected_bps"),
+    ("date_str", "expected_ya", "expected_bps"),
     [
-        ("2003-03-31", 1000),
-        ("2003-04-01", 2500),
-        ("2008-03-31", 2500),
-        ("2008-04-01", 3500),
+        ("2003-03-31", "2002/03", 1000),
+        ("2003-04-01", "2003/04", 2500),
+        ("2003-12-31", "2003/04", 2500),
+        ("2008-03-31", "2007/08", 2500),
+        ("2008-04-01", "2008/09", 3500),
+        ("2008-12-31", "2008/09", 3500),
     ],
 )
-def test_cap112_donation_cutoff_and_floor_sweeps(date_str: str, expected_bps: int) -> None:
+def test_cap112_donation_ya_cutoff_and_floor_sweeps(date_str: str, expected_ya: str, expected_bps: int) -> None:
     res = execute_tool(
         "hk_cap112_iba_cba_losses_eval",
         {
-            "basis_period_start_date": date_str,
+            "basis_period_end_date": date_str,
             "assessable_profits_before_donations_cents": 100_000_000,
             "charitable_donations_cents": 40_000_000,
         },
     )
+    assert res["year_of_assessment"] == expected_ya
     assert res["donation_cap_bps"] == expected_bps
     assert res["deductible_donation_cents"] == (100_000_000 * expected_bps) // 10_000
 
@@ -205,7 +248,7 @@ def test_cap112_donation_cutoff_and_floor_sweeps(date_str: str, expected_bps: in
         floor_res = execute_tool(
             "hk_cap112_iba_cba_losses_eval",
             {
-                "basis_period_start_date": date_str,
+                "basis_period_end_date": date_str,
                 "assessable_profits_before_donations_cents": 100_000_000,
                 "charitable_donations_cents": amt,
             },
@@ -214,23 +257,45 @@ def test_cap112_donation_cutoff_and_floor_sweeps(date_str: str, expected_bps: in
         assert floor_res["deductible_donation_cents"] == (amt if met else 0)
 
 
+def test_cap112_s61b_pending_flag_preserves_bf_loss() -> None:
+    res = execute_tool(
+        "hk_cap112_iba_cba_losses_eval",
+        {
+            "basis_period_end_date": "2026-03-31",
+            "assessable_profits_before_donations_cents": 100_000_000,
+            "brought_forward_loss_cents": 80_000_000,
+            "shareholding_change_dominant_tax_purpose": True,
+        },
+    )
+    assert res["s61b_anti_avoidance_flagged"] is True
+    assert res["s61b_disallowed_setoff_pending"] is True
+    assert res["loss_set_off_cents"] == 0
+    assert res["net_chargeable_profits_cents"] == 100_000_000
+    assert res["loss_carried_forward_cents"] == 80_000_000
+
+
 def test_cap112_iba_cba_http_422_bad_inputs() -> None:
     RATE_LIMITER.configure(limit_rpm=200)
     client = TestClient(app)
     try:
         bad_payloads = [
-            {"basis_period_start_date": " 2025-04-01"},
-            {"basis_period_start_date": "2025-04-01 "},
-            {"basis_period_start_date": "2025-02-29"},
-            {"basis_period_start_date": "1899-12-31"},
-            {"basis_period_start_date": "2025-04-01", "building_type": "residential"},
-            {"basis_period_start_date": "2025-04-01", "years_since_first_use": -1},
-            {"basis_period_start_date": "2025-04-01", "years_since_first_use": 201},
-            {"basis_period_start_date": "2025-04-01", "charitable_donations_cents": -100},
-            {"basis_period_start_date": "2025-04-01", "qualifying_cost_cents": 10**15 + 1},
-            {"basis_period_start_date": "2025-04-01", "is_disposed": "yes"},
-            {"basis_period_start_date": "2025-04-01", "years_since_first_use": True},
-            {"basis_period_start_date": "2025-04-01", "qualifying_cost_cents": 1.5},
+            {"basis_period_end_date": " 2025-03-31"},
+            {"basis_period_end_date": "2025-03-31 "},
+            {"basis_period_end_date": "2025-02-29"},
+            {"basis_period_end_date": "1899-12-31"},
+            {"basis_period_end_date": "2025-03-31", "building_type": "residential"},
+            {"basis_period_end_date": "2025-03-31", "years_since_first_use": -1},
+            {"basis_period_end_date": "2025-03-31", "years_since_first_use": 201},
+            {"basis_period_end_date": "2025-03-31", "charitable_donations_cents": -100},
+            {"basis_period_end_date": "2025-03-31", "qualifying_cost_cents": 10**15 + 1},
+            {"basis_period_end_date": "2025-03-31", "is_disposed": "yes"},
+            {"basis_period_end_date": "2025-03-31", "years_since_first_use": True},
+            {"basis_period_end_date": "2025-03-31", "qualifying_cost_cents": 1.5},
+            {
+                "basis_period_end_date": "2025-03-31",
+                "assessable_profits_before_donations_cents": 100,
+                "current_year_loss_cents": 1,
+            },
         ]
         for payload in bad_payloads:
             resp = client.post("/v1/eval/hk_cap112_iba_cba_losses_eval", json=payload)

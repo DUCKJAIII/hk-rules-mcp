@@ -24,12 +24,14 @@ TOOL = "hk_cap112_iba_cba_losses_eval"
 PYTHON_ONLY_KEYS = {"fact_provenance", "lean_theorem_kinds"}
 
 DEFAULTS: dict[str, Any] = {
-    "basis_period_start_date": "2025-04-01",
+    "basis_period_end_date": "2026-03-31",
     "building_type": "cba",
     "is_new_construction": False,
+    "is_second_hand_acquisition": False,
     "first_used_before_1965_66": False,
     "years_since_first_use": 0,
     "qualifying_cost_cents": 0,
+    "residue_after_sale_cents": 0,
     "residue_before_cents": 0,
     "prior_allowances_granted_cents": 0,
     "is_disposed": False,
@@ -107,33 +109,41 @@ def test_cap112_iba_cba_vectors_lean_parity(lean_bin: Path) -> None:
 def test_cap112_iba_cba_fuzz_lean_parity(lean_bin: Path) -> None:
     rng = random.Random(11234)
     dates = [
-        "1999-04-01",
+        "1999-12-31",
         "2003-03-31",
         "2003-04-01",
+        "2003-12-31",
         "2008-03-31",
         "2008-04-01",
-        "2023-04-01",
+        "2008-12-31",
         "2024-03-31",
         "2024-04-01",
-        "2025-04-01",
+        "2024-12-31",
+        "2025-03-31",
+        "2026-03-31",
     ]
-    for _ in range(50):
+    for _ in range(60):
+        profit_case = rng.choice([True, False])
+        profits = rng.choice([0, 9_999, 10_000, 100_000_000, MAX_CENTS_BOUND]) if profit_case else 0
+        cy_loss = 0 if profit_case else rng.choice([0, 5_000_000, 25_000_000])
         _assert_parity(
             lean_bin,
-            basis_period_start_date=rng.choice(dates),
+            basis_period_end_date=rng.choice(dates),
             building_type=rng.choice(["iba", "cba"]),
             is_new_construction=rng.choice([True, False]),
+            is_second_hand_acquisition=rng.choice([True, False]),
             first_used_before_1965_66=rng.choice([True, False]),
-            years_since_first_use=rng.choice([0, 1, 24, 25, 26, 49, 50, 51, 80, MAX_YEARS_SINCE_FIRST_USE]),
+            years_since_first_use=rng.choice([0, 1, 15, 24, 25, 26, 49, 50, 51, 80, MAX_YEARS_SINCE_FIRST_USE]),
             qualifying_cost_cents=rng.choice([0, 9999, 10000, 10001, 500_000_000, MAX_CENTS_BOUND]),
+            residue_after_sale_cents=rng.choice([0, 10000, 500_000_000, MAX_CENTS_BOUND]),
             residue_before_cents=rng.choice([0, 1, 50_000_000, 500_000_000, MAX_CENTS_BOUND]),
             prior_allowances_granted_cents=rng.choice([0, 10_000_000, 400_000_000, MAX_CENTS_BOUND]),
             is_disposed=rng.choice([True, False]),
             disposal_proceeds_cents=rng.choice([0, 50_000_000, 500_000_000, 1_500_000_000, MAX_CENTS_BOUND]),
-            assessable_profits_before_donations_cents=rng.choice([0, 9_999, 10_000, 100_000_000, MAX_CENTS_BOUND]),
+            assessable_profits_before_donations_cents=profits,
             charitable_donations_cents=rng.choice([0, 9_999, 10_000, 10_001, 35_000_000, 50_000_000]),
             brought_forward_loss_cents=rng.choice([0, 1, 40_000_000, 120_000_000]),
-            current_year_loss_cents=rng.choice([0, 5_000_000, 25_000_000]),
+            current_year_loss_cents=cy_loss,
             shareholding_change_dominant_tax_purpose=rng.choice([True, False]),
         )
 
@@ -141,26 +151,36 @@ def test_cap112_iba_cba_fuzz_lean_parity(lean_bin: Path) -> None:
 @pytest.mark.parametrize(
     ("idx", "bad_value"),
     [
-        (0, " 2025-04-01"),
-        (0, "2025-04-01 "),
+        (0, " 2026-03-31"),
+        (0, "2026-03-31 "),
         (0, "2025-02-29"),
         (0, "1899-12-31"),
         (1, "residential"),
         (1, "IBA"),
         (2, "2"),
-        (2, "true"),
-        (4, "01"),
-        (4, str(MAX_YEARS_SINCE_FIRST_USE + 1)),
-        (5, "-0"),
-        (5, " 100"),
-        (5, "100 "),
-        (5, str(MAX_CENTS_BOUND + 1)),
-        (14, "yes"),
+        (3, "true"),
+        (5, "01"),
+        (5, str(MAX_YEARS_SINCE_FIRST_USE + 1)),
+        (6, "-0"),
+        (6, " 100"),
+        (6, "100 "),
+        (6, str(MAX_CENTS_BOUND + 1)),
+        (16, "yes"),
     ],
 )
 def test_cap112_iba_cba_cli_strict_parser_rejects_malformed(lean_bin: Path, idx: int, bad_value: str) -> None:
     args = _cli_args({})
     args[idx] = bad_value
+    code, payload = _run_lean(lean_bin, args)
+    assert code == 1
+    assert payload["ok"] is False
+
+
+def test_cap112_iba_cba_cli_rejects_profit_and_loss_conflict(lean_bin: Path) -> None:
+    args = _cli_args({
+        "assessable_profits_before_donations_cents": 100,
+        "current_year_loss_cents": 1,
+    })
     code, payload = _run_lean(lean_bin, args)
     assert code == 1
     assert payload["ok"] is False
