@@ -19,7 +19,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any
 
-from hk_rules_mcp.rules import fact_pin_for, load_fact_json, req_bool, req_enum, req_int
+from hk_rules_mcp.rules import fact_pin_for, load_fact_json, req_bool, req_enum, req_int, req_iso_date
 
 PACK = "statutes"
 FACT_FILE = "facts/cap622_directors_loans_fair_dealing.json"
@@ -45,6 +45,7 @@ STATUTORY_CUTOFFS: dict[str, str] = {
 }
 
 LEAN_THEOREMS: tuple[str, ...] = (
+    "HKRules.Rules.Cap622.DirectorsLoansFairDealing.withinBpsCap_iff_le_floorBpsCap",
     "HKRules.Rules.Cap622.DirectorsLoansFairDealing.s505_within_iff_floor_cap",
     "HKRules.Rules.Cap622.DirectorsLoansFairDealing.s505_monotone_in_amount",
     "HKRules.Rules.Cap622.DirectorsLoansFairDealing.s505_private_non_loan_outside_scope",
@@ -272,22 +273,13 @@ def _req_strict_iso_date(arguments: dict[str, Any], key: str) -> dt.date:
     raw = arguments.get(key)
     if not isinstance(raw, str):
         raise ValueError(f"{key} must be a strict YYYY-MM-DD string.")
-    if raw != raw.strip():
-        raise ValueError(f"{key} must not contain leading or trailing whitespace.")
-    if len(raw) != 10 or raw[4] != "-" or raw[7] != "-":
-        raise ValueError(f"{key} must match strict canonical YYYY-MM-DD.")
-    parts = (raw[0:4], raw[5:7], raw[8:10])
-    if not all(p.isascii() and p.isdigit() for p in parts):
-        raise ValueError(f"{key} must contain ASCII digits only in YYYY-MM-DD.")
-    y, m, d = int(parts[0]), int(parts[1]), int(parts[2])
-    if y < 1900 or y > 2100:
-        raise ValueError(f"{key} year must be between 1900 and 2100.")
-    try:
-        parsed = dt.date(y, m, d)
-    except ValueError as exc:
-        raise ValueError(f"{key} is not a valid calendar date: {raw}") from exc
-    if parsed.isoformat() != raw:
-        raise ValueError(f"{key} must match canonical YYYY-MM-DD.")
+    if raw != raw.strip() or len(raw) != 10 or not raw.isascii():
+        raise ValueError(
+            f"{key} must match strict canonical ASCII YYYY-MM-DD without surrounding whitespace."
+        )
+    parsed = req_iso_date(raw, key)
+    if parsed.year < 1900 or parsed.year > 2100 or parsed.isoformat() != raw:
+        raise ValueError(f"{key} must be a valid canonical YYYY-MM-DD date between 1900 and 2100.")
     return parsed
 
 
@@ -319,6 +311,10 @@ def handle_hk_cap622_directors_loans_fair_dealing_eval(arguments: dict[str, Any]
     cutoff_date = dt.date.fromisoformat(cutoff_iso)
     regime = "cap32_legacy" if tx_date < cutoff_date else "cap622_current"
     is_legacy = regime == "cap32_legacy"
+    if is_legacy and mode in ("loss_of_office_s521_s525", "service_contract_s534_s535"):
+        raise ValueError(
+            f"transaction_date must be >= {cutoff_iso} for Cap. 622 mode {mode!r}."
+        )
 
     # Defaults for shared output fields.
     company_type = "not_applicable"
@@ -353,8 +349,12 @@ def handle_hk_cap622_directors_loans_fair_dealing_eval(arguments: dict[str, Any]
         tx_amount = _req_bounded_int(arguments, "transaction_amount_cents", max_val=MAX_AMOUNT_CENTS)
         existing_cents = _req_bounded_int(arguments, "existing_relevant_cents", max_val=MAX_AMOUNT_CENTS, default=0)
         has_fs = req_bool(arguments, "has_relevant_financial_statements", default=True)
-        net_assets = _req_bounded_int(arguments, "net_assets_cents", max_val=MAX_AMOUNT_CENTS, default=0)
-        called_up = _req_bounded_int(arguments, "called_up_share_capital_cents", max_val=MAX_AMOUNT_CENTS, default=0)
+        if has_fs:
+            net_assets = _req_bounded_int(arguments, "net_assets_cents", max_val=MAX_AMOUNT_CENTS)
+            called_up = _req_bounded_int(arguments, "called_up_share_capital_cents", max_val=MAX_AMOUNT_CENTS, default=0)
+        else:
+            net_assets = _req_bounded_int(arguments, "net_assets_cents", max_val=MAX_AMOUNT_CENTS, default=0)
+            called_up = _req_bounded_int(arguments, "called_up_share_capital_cents", max_val=MAX_AMOUNT_CENTS)
         prior_approval = req_bool(arguments, "prior_member_approval", default=False)
 
         # s. 500 covers loans to directors or controlled bodies corporate for ALL companies.
@@ -377,7 +377,12 @@ def handle_hk_cap622_directors_loans_fair_dealing_eval(arguments: dict[str, Any]
         compliant = (not member_approval_required) or prior_approval
         statutory_section = str(cfg["legacy_sections"] if is_legacy else cfg["sections"])
         if not prohibited_without_exception:
-            statutory_section = f"{statutory_section} (private company outside ss. 501-503)"
+            scope_note = (
+                "private company outside legacy quasi-loan/credit scope"
+                if is_legacy
+                else "private company outside ss. 501-503"
+            )
+            statutory_section = f"{statutory_section} ({scope_note})"
         if not compliant:
             civil_consequence = str(
                 cfg["civil_consequence_legacy"] if is_legacy else cfg["civil_consequence_current"]
@@ -403,9 +408,16 @@ def handle_hk_cap622_directors_loans_fair_dealing_eval(arguments: dict[str, Any]
         tx_amount = _req_bounded_int(arguments, "transaction_amount_cents", max_val=MAX_AMOUNT_CENTS)
         existing_cents = _req_bounded_int(arguments, "existing_relevant_cents", max_val=MAX_AMOUNT_CENTS, default=0)
         has_fs = req_bool(arguments, "has_relevant_financial_statements", default=True)
-        net_assets = _req_bounded_int(arguments, "net_assets_cents", max_val=MAX_AMOUNT_CENTS, default=0)
-        called_up = _req_bounded_int(arguments, "called_up_share_capital_cents", max_val=MAX_AMOUNT_CENTS, default=0)
-        property_value = _req_bounded_int(arguments, "property_value_cents", max_val=MAX_AMOUNT_CENTS, default=0)
+        if has_fs:
+            net_assets = _req_bounded_int(arguments, "net_assets_cents", max_val=MAX_AMOUNT_CENTS)
+            called_up = _req_bounded_int(arguments, "called_up_share_capital_cents", max_val=MAX_AMOUNT_CENTS, default=0)
+        else:
+            net_assets = _req_bounded_int(arguments, "net_assets_cents", max_val=MAX_AMOUNT_CENTS, default=0)
+            called_up = _req_bounded_int(arguments, "called_up_share_capital_cents", max_val=MAX_AMOUNT_CENTS)
+        if is_legacy and exception_type == "home_loan_s509":
+            property_value = _req_bounded_int(arguments, "property_value_cents", max_val=MAX_AMOUNT_CENTS)
+        else:
+            property_value = _req_bounded_int(arguments, "property_value_cents", max_val=MAX_AMOUNT_CENTS, default=0)
         prior_approval = req_bool(arguments, "prior_member_approval", default=False)
 
         reference_base_cents = net_assets if has_fs else called_up
@@ -424,7 +436,7 @@ def handle_hk_cap622_directors_loans_fair_dealing_eval(arguments: dict[str, Any]
                 prop_bps = int(cfg["legacy_home_loan_property_value_cap_bps"])
                 property_value_cap_applies = True
                 property_value_cap_cents = (property_value * prop_bps) // denom
-                within_property_value_cap = tx_amount * denom <= property_value * prop_bps
+                within_property_value_cap = aggregate_amount_cents * denom <= property_value * prop_bps
             else:
                 property_value_cap_applies = False
                 property_value_cap_cents = 0
@@ -450,7 +462,12 @@ def handle_hk_cap622_directors_loans_fair_dealing_eval(arguments: dict[str, Any]
         member_approval_required = prohibited_without_exception and not within_exemption
         compliant = (not member_approval_required) or prior_approval
         if not prohibited_without_exception:
-            statutory_section = f"{statutory_section} (private company outside s. 503)"
+            scope_note = (
+                "private company outside legacy credit scope"
+                if is_legacy
+                else "private company outside s. 503"
+            )
+            statutory_section = f"{statutory_section} ({scope_note})"
         if not compliant:
             civil_consequence = str(
                 cfg["civil_consequence_legacy"] if is_legacy else cfg["civil_consequence_current"]
@@ -494,13 +511,16 @@ def handle_hk_cap622_directors_loans_fair_dealing_eval(arguments: dict[str, Any]
         cfg = facts["service_contract_s534_s535"]
         guaranteed_months = _req_bounded_int(arguments, "guaranteed_term_months", max_val=MAX_TERM_MONTHS)
         is_further = req_bool(arguments, "is_further_contract", default=False)
-        existing_unexpired = _req_bounded_int(arguments, "existing_unexpired_months", max_val=MAX_TERM_MONTHS, default=0)
         months_before_expiry = _req_bounded_int(arguments, "months_before_expiry", max_val=MAX_TERM_MONTHS, default=0)
         pursuant_right = req_bool(arguments, "pursuant_to_existing_right", default=False)
         prior_approval = req_bool(arguments, "prior_member_approval", default=False)
 
         statutory_section = str(cfg["sections"])
         early_threshold = int(cfg["early_renewal_threshold_months"])
+        if is_further and months_before_expiry > early_threshold:
+            existing_unexpired = _req_bounded_int(arguments, "existing_unexpired_months", max_val=MAX_TERM_MONTHS)
+        else:
+            existing_unexpired = _req_bounded_int(arguments, "existing_unexpired_months", max_val=MAX_TERM_MONTHS, default=0)
         early_renewal_aggregation_applied = (
             is_further and (not pursuant_right) and (months_before_expiry > early_threshold)
         )
