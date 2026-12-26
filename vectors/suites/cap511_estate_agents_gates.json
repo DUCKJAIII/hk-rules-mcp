@@ -284,6 +284,67 @@
         "all_gates_compliant": false
       },
       "tool": "hk_cap511_estate_agents_eval"
+    },
+    {
+      "id": "cap511d_s49_excludes_non_local_exempt_none",
+      "tool": "hk_cap511_estate_agents_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Cap. 511B-exempt unlicensed non-local operator is ineligible for Cap. 511 s. 49 / Cap. 511D s. 3 EAA dispute determination even with mutual consent and claim under HK$300,000.",
+      "input": {
+        "activity_scope": "non_local_only",
+        "licence_type": "none",
+        "non_local_disclaimer_stated": true,
+        "property_type": "outside_hk",
+        "commission_claim_cents": 10000000,
+        "both_parties_consent_eaa_dispute": true
+      },
+      "expect": {
+        "cap511b_exemption_applies": true,
+        "can_sue_for_commission_s45": true,
+        "commission_within_s49_cap": true,
+        "eaa_dispute_determination_eligible_s49": false
+      }
+    },
+    {
+      "id": "cap511d_s49_excludes_supervised_salesperson_s",
+      "tool": "hk_cap511_estate_agents_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Supervised S-licence salesperson is ineligible for Cap. 511 s. 49 / Cap. 511D s. 3 EAA dispute determination (reserved for licensed estate agents).",
+      "input": {
+        "activity_scope": "local_hk",
+        "licence_type": "salesperson_s",
+        "is_independent_principal": false,
+        "has_licensed_supervisor": true,
+        "property_type": "hk_residential",
+        "commission_claim_cents": 10000000,
+        "both_parties_consent_eaa_dispute": true
+      },
+      "expect": {
+        "licence_sufficient": true,
+        "unlicensed_criminal_exposure_s55": false,
+        "commission_within_s49_cap": true,
+        "eaa_dispute_determination_eligible_s49": false
+      }
+    },
+    {
+      "id": "cap511_s16_s55_unsupervised_salesperson_s",
+      "tool": "hk_cap511_estate_agents_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "S-licence salesperson acting without a licensed supervisor triggers s. 55 criminal exposure (HK$500,000 / 24 months).",
+      "input": {
+        "activity_scope": "local_hk",
+        "licence_type": "salesperson_s",
+        "is_independent_principal": false,
+        "has_licensed_supervisor": false,
+        "property_type": "hk_residential"
+      },
+      "expect": {
+        "licence_sufficient": false,
+        "unlicensed_criminal_exposure_s55": true,
+        "max_criminal_fine_s55_cents": 50000000,
+        "max_criminal_imprisonment_s55_months": 24,
+        "all_gates_compliant": false
+      }
     }
   ]
 }

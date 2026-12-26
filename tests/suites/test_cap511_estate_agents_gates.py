@@ -120,6 +120,50 @@ def test_cap511c_vendor_landlord_signing_boundary(wd: int, expected: bool) -> No
         assert res["agency_form_compliant"] is expected
 
 
+def test_cap511_s49_excludes_unlicensed_exempt_and_salesperson() -> None:
+    for payload in (
+        {
+            "activity_scope": "non_local_only",
+            "licence_type": "none",
+            "non_local_disclaimer_stated": True,
+            "property_type": "outside_hk",
+            "commission_claim_cents": 10_000_000,
+            "both_parties_consent_eaa_dispute": True,
+        },
+        {
+            "activity_scope": "local_hk",
+            "licence_type": "salesperson_s",
+            "is_independent_principal": False,
+            "has_licensed_supervisor": True,
+            "property_type": "hk_residential",
+            "commission_claim_cents": 10_000_000,
+            "both_parties_consent_eaa_dispute": True,
+        },
+    ):
+        res = execute_tool(TOOL, payload)
+        assert res["can_sue_for_commission_s45"] is True
+        assert res["commission_within_s49_cap"] is True
+        assert res["eaa_dispute_determination_eligible_s49"] is False
+
+
+def test_cap511_unsupervised_s_licence_triggers_s55_exposure() -> None:
+    res = execute_tool(
+        TOOL,
+        {
+            "activity_scope": "local_hk",
+            "licence_type": "salesperson_s",
+            "is_independent_principal": False,
+            "has_licensed_supervisor": False,
+            "property_type": "hk_residential",
+        },
+    )
+    assert res["licence_sufficient"] is False
+    assert res["unlicensed_criminal_exposure_s55"] is True
+    assert res["max_criminal_fine_s55_cents"] == 50_000_000
+    assert res["max_criminal_imprisonment_s55_months"] == 24
+    assert res["all_gates_compliant"] is False
+
+
 def test_cap511_http_422_bad_inputs() -> None:
     RATE_LIMITER.configure(limit_rpm=200)
     client = TestClient(app)

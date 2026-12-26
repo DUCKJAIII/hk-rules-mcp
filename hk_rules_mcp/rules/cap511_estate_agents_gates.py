@@ -191,7 +191,8 @@ def eval_cap511_estate_agents(arguments: dict[str, Any]) -> dict[str, Any]:
         spob_compliant = True
 
     unlicensed_exposure = (not cap511b_exemption_applies) and (
-        (licence_type == "none") or (is_s_licence and is_independent_principal)
+        (licence_type == "none")
+        or (is_s_licence and (is_independent_principal or (not has_licensed_supervisor)))
     )
     max_crim_fine = s55_max_fine if unlicensed_exposure else 0
     max_crim_impr = s55_max_impr if unlicensed_exposure else 0
@@ -233,7 +234,7 @@ def eval_cap511_estate_agents(arguments: dict[str, Any]) -> dict[str, Any]:
     dual_agency_disclosure_compliant = (not (is_hk_res and is_dual_agency)) or (dual_written and dual_comm)
     can_sue_s45 = licence_sufficient and ((not is_hk_res) or agency_agreement_signed)
     comm_within_s49 = commission_claim_cents <= s49_cap
-    eaa_dispute_eligible_s49 = can_sue_s45 and comm_within_s49 and both_consent
+    eaa_dispute_eligible_s49 = is_e_licence and can_sue_s45 and comm_within_s49 and both_consent
 
     # 3. Record retention (Cap. 511C ss. 8, 12(4))
     retention_compliant = retained_months >= min_ret_months

@@ -171,8 +171,9 @@ def evalSpobCompliant
     true
 
 def evalUnlicensedExposure
-    (scope : ActivityScope) (lic : LicenceType) (independent disclaimer : Bool) : Bool :=
-  (!cap511bExemptionApplies scope disclaimer) && ((lic == .none) || (isSLicence lic && independent))
+    (scope : ActivityScope) (lic : LicenceType) (independent supervisor disclaimer : Bool) : Bool :=
+  (!cap511bExemptionApplies scope disclaimer) &&
+    ((lic == .none) || (isSLicence lic && (independent || !supervisor)))
 
 def evalFitAndProperAdverse (lic : LicenceType) (bankrupt corpBankruptDir : Bool) : Bool :=
   match lic with
@@ -253,11 +254,11 @@ theorem cap511_e_licence_satisfies_licence_sufficiency
   simp [evalLicenceSufficient, hE]
 
 theorem cap511_s55_exposure_iff_unlicensed_or_independent_s
-    (scope : ActivityScope) (lic : LicenceType) (independent disclaimer : Bool) :
-    evalUnlicensedExposure scope lic independent disclaimer = true ↔
+    (scope : ActivityScope) (lic : LicenceType) (independent supervisor disclaimer : Bool) :
+    evalUnlicensedExposure scope lic independent supervisor disclaimer = true ↔
       cap511bExemptionApplies scope disclaimer = false ∧
-        (lic = .none ∨ (lic = .salespersonS ∧ independent = true)) := by
-  cases scope <;> cases lic <;> cases independent <;> cases disclaimer <;>
+        (lic = .none ∨ (lic = .salespersonS ∧ (independent = true ∨ supervisor = false))) := by
+  cases scope <;> cases lic <;> cases independent <;> cases supervisor <;> cases disclaimer <;>
     simp [evalUnlicensedExposure, cap511bExemptionApplies, isSLicence]
 
 theorem cap511a_spob_compliant_requires_all_offices_displayed_and_managed
@@ -293,12 +294,12 @@ theorem cap511_s45_bar_without_licence_or_signed_res_form
   cases licOk <;> cases signed <;> simp [evalCanSueS45]
 
 theorem cap511_s49_dispute_cap_300k_and_consent
-    (canSue consent : Bool) (claimCents : Nat) :
-    (canSue && evalS49WithinCap claimCents && consent) = true ↔
-      canSue = true ∧ claimCents ≤ 30000000 ∧ consent = true := by
-  cases canSue <;> cases consent <;>
-    simp [evalS49WithinCap, s49CommissionCapCents]
-  exact ⟨of_decide_eq_true, decide_eq_true⟩
+    (lic : LicenceType) (canSue consent : Bool) (claimCents : Nat) :
+    (isELicence lic && canSue && evalS49WithinCap claimCents && consent) = true ↔
+      isELicence lic = true ∧ canSue = true ∧ claimCents ≤ 30000000 ∧ consent = true := by
+  cases lic <;> cases canSue <;> cases consent <;>
+    simp [isELicence, evalS49WithinCap, s49CommissionCapCents]
+  all_goals exact ⟨of_decide_eq_true, decide_eq_true⟩
 
 theorem cap511c_retention_36_months_exact_boundary (months : Nat) :
     evalRetentionCompliant months = true ↔ months ≥ 36 := by
@@ -431,7 +432,7 @@ def evalCap511 (inp : Cap511Input) : Except String String := do
   let spobOk := evalSpobCompliant spobReq inp.placesOfBusinessCount inp.validSpobCount
     inp.spobDisplayedAtAllOffices inp.hasOfficeManagerPerPlace
   let exposure := evalUnlicensedExposure inp.activityScope inp.licenceType
-    inp.isIndependentPrincipal inp.nonLocalDisclaimerStated
+    inp.isIndependentPrincipal inp.hasLicensedSupervisor inp.nonLocalDisclaimerStated
   let maxCrimFine := if exposure then s55MaxCriminalFineCents else 0
   let maxCrimImpr := if exposure then s55MaxCriminalImprisonmentMonths else 0
   let fitAdverse := evalFitAndProperAdverse inp.licenceType
@@ -448,7 +449,7 @@ def evalCap511 (inp : Cap511Input) : Except String String := do
     inp.dualAgencyWrittenDisclosureSigned inp.dualAgencyOtherPartyCommissionDisclosed
   let canSue := evalCanSueS45 licOk inp.propertyType inp.agencyAgreementSigned
   let s49Within := evalS49WithinCap inp.commissionClaimCents
-  let s49Eligible := canSue && s49Within && inp.bothPartiesConsentEaaDispute
+  let s49Eligible := isELicence inp.licenceType && canSue && s49Within && inp.bothPartiesConsentEaaDispute
 
   let retOk := evalRetentionCompliant inp.retainedMonths
   let fineOk := evalFineWithinS30 inp.proposedDisciplinaryFineCents

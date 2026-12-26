@@ -110,6 +110,36 @@ def test_cap511_vectors_lean_parity(lean_bin: Path) -> None:
         _assert_parity(lean_bin, v["input"])
 
 
+def test_cap511_s49_and_s55_edge_cases_lean_parity(lean_bin: Path) -> None:
+    for payload in (
+        {
+            "activity_scope": "non_local_only",
+            "licence_type": "none",
+            "non_local_disclaimer_stated": True,
+            "property_type": "outside_hk",
+            "commission_claim_cents": 10_000_000,
+            "both_parties_consent_eaa_dispute": True,
+        },
+        {
+            "activity_scope": "local_hk",
+            "licence_type": "salesperson_s",
+            "is_independent_principal": False,
+            "has_licensed_supervisor": True,
+            "property_type": "hk_residential",
+            "commission_claim_cents": 10_000_000,
+            "both_parties_consent_eaa_dispute": True,
+        },
+        {
+            "activity_scope": "local_hk",
+            "licence_type": "salesperson_s",
+            "is_independent_principal": False,
+            "has_licensed_supervisor": False,
+            "property_type": "hk_residential",
+        },
+    ):
+        _assert_parity(lean_bin, payload)
+
+
 def test_cap511_randomized_differential_sweep(lean_bin: Path) -> None:
     rng = random.Random(511)
     for _ in range(40):
