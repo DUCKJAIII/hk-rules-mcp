@@ -2510,6 +2510,33 @@
         "hk_ia_intermediary_cpd_eval"
       ],
       "mcp_tool": "hk_cap41_rbc_intermediary_eval"
+    },
+    {
+      "id": "cap615_tcsp_dpms_licensing_gates",
+      "pillar": "public_gates",
+      "cap": "Cap. 615 Part 5A & Part 5C",
+      "effective": "2023-04-01",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "title_en": "Cap. 615 Part 5A TCSP & Part 5C DPMS Registration and Cash Cliff Gates",
+      "title_zh": "第 615 章第 5A 部 TCSP 牌照及第 5C 部 DPMS 註冊與現金交易門檻",
+      "summary_en": "Evaluates Cap. 615 Part 5A TCSP (eff. 2018-03-01) licensing gates (s. 53O 3-year validity, s. 53K >=60-day renewal window, s. 53W 1-month change notification, s. 53F HK$100k/6m offence, s. 53Z HK$500k + HK$10k/day disciplinary cap) and Part 5C DPMS (eff. 2023-04-01, transitional end 2023-12-31) Category A vs Category B gates (HK$120k cash cliff, s. 53ZUQ Cat B 3-year/60-day renewal, s. 53ZVA 1-month change notice, s. 53ZUE HK$100k/6m offence, s. 53ZVE vs s. 53ZVF HK$500k + HK$10k/day disciplinary cap).",
+      "summary_zh": "評估第 615 章第 5A 部信託或公司服務提供者（2018-03-01 生效）牌照門檻（第 53O 條 3 年有效期、第 53K 條屆滿前不少於 60 日續期、第 53W 條 1 個月變更通知、第 53F 條無牌最高罰款 HK$100,000 及監禁 6 個月、第 53Z 條紀律處分上限 HK$500,000 加每日 HK$10,000），以及第 5C 部貴金屬及寶石交易商（2023-04-01 生效，過渡期至 2023-12-31）A 類與 B 類註冊門檻（HK$120,000 現金門檻、第 53ZUQ 條 B 類 3 年／60 日續期、第 53ZVA 條 1 個月變更通知、第 53ZUE 條無註冊罪行及第 53ZVE／53ZVF 條紀律處分上限）。",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "trap_en": "LLMs treat DPMS Category A as allowing cash transactions at or above HK$120,000, apply a 3-year expiry/60-day renewal cycle to Category A, allow transitional deemed-registrant status after 2023-12-31 or for post-commencement entrants, or impose s. 53ZVF pecuniary penalties on Category A registrants instead of s. 53ZVE.",
+      "trap_zh": "大模型常誤認 DPMS A 類註冊可進行 HK$120,000 或以上現金交易、誤對 A 類套用 3 年有效期／60 日續期、於 2023-12-31 後或對新入場者仍適用過渡期當作註冊豁免，或對 A 類誤套第 53ZVF 條罰款權力。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap615",
+      "candidate_slugs": [
+        "hk_tcsp_licence_eval",
+        "hk_dpms_cash_cliff_eval"
+      ],
+      "mcp_tool": "hk_cap615_tcsp_dpms_eval"
     }
   ]
 }
