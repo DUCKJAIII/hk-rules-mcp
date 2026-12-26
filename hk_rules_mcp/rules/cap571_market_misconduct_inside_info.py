@@ -22,6 +22,7 @@ VERIFICATION_TIER = "tier3_lean4_proved"
 STATUTORY_CUTOFFS = {
     "cap571_sfo_commencement": "2003-04-01",
     "cap571_part_xiva_inside_info": "2013-01-01",
+    "cap571_s303_criminal_disgorgement": "2015-07-10",
 }
 
 CAP571_MM_LEAN_THEOREMS: tuple[str, ...] = (
@@ -32,6 +33,7 @@ CAP571_MM_LEAN_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.SFC.MarketMisconductInsideInfo.s300_fraudulent_device_criminal_only",
     "HKRules.Rules.SFC.MarketMisconductInsideInfo.s303_indictment_strictly_exceeds_summary",
     "HKRules.Rules.SFC.MarketMisconductInsideInfo.s303_disgorgement_capped_at_gain_and_no_mmt_fine",
+    "HKRules.Rules.SFC.MarketMisconductInsideInfo.pre_2015_s300_no_disgorgement",
     "HKRules.Rules.SFC.MarketMisconductInsideInfo.part_xiva_pre_2013_not_in_force",
     "HKRules.Rules.SFC.MarketMisconductInsideInfo.s307d_2_safe_harbour_requires_both_confidentiality_limbs",
     "HKRules.Rules.SFC.MarketMisconductInsideInfo.s307d_1_enactment_order_independent_of_confidentiality",
@@ -46,6 +48,7 @@ CAP571_MM_LEAN_THEOREMS: tuple[str, ...] = (
 _FACTS = load_fact_json(FACT_FILE)
 SFO_COMMENCEMENT_DATE = _FACTS["sfo_commencement_date"]
 PART_XIVA_EFFECTIVE_DATE = _FACTS["part_xiva_effective_date"]
+CRIMINAL_DISGORGEMENT_EFFECTIVE_DATE = _FACTS["criminal_disgorgement_effective_date"]
 MIN_DATE = _FACTS["min_date"]
 MAX_DATE = _FACTS["max_date"]
 MAX_AMOUNT_CENTS = _FACTS["max_amount_cents"]
@@ -150,7 +153,7 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "string",
                     "enum": list(SAFE_HARBOUR_CLAIMS),
                     "default": "none",
-                    "description": "For inside_info_part_xiva: s. 307D(1), s. 307D(2)(c)(i)-(iii), or s. 307E waiver.",
+                    "description": "For inside_info_part_xiva: s. 307D(1) or s. 307D(2)(c)(i)-(iv) (incl. s. 307E waiver, all requiring s. 307D(2)(a)/(b) confidentiality).",
                 },
                 "reasonable_precautions_taken": {
                     "type": "boolean",
@@ -165,7 +168,7 @@ TOOLS: list[dict[str, Any]] = [
                 "sfc_waiver_granted": {
                     "type": "boolean",
                     "default": False,
-                    "description": "For inside_info_part_xiva: whether SFC granted a s. 307E waiver.",
+                    "description": "For inside_info_part_xiva: whether SFC granted a s. 307E(1) waiver under s. 307D(2)(c)(iv) (assumes compliance with any s. 307E(2) conditions).",
                 },
                 "respondent_role": {
                     "type": "string",
@@ -231,6 +234,7 @@ def _base_receipt(mode: str, event_date_iso: str, sfo_in_force: bool, part_xiva_
         "double_jeopardy_bar_section": None,
         "can_institute_mmt_civil": False,
         "can_institute_criminal": False,
+        "criminal_disgorgement_available": False,
         "dual_track_simultaneous_permitted": False,
         "civil_section": None,
         "criminal_section": None,
@@ -301,6 +305,8 @@ def handle_hk_cap571_market_misconduct_eval(arguments: dict[str, Any]) -> dict[s
         can_mmt = mmt_exists and (prior == "none")
         can_crim = sfo_in_force and (prior == "none")
         can_either = can_mmt or can_crim
+        crim_disg_avail = can_crim and (event_date_iso >= CRIMINAL_DISGORGEMENT_EFFECTIVE_DATE)
+        disg_avail = can_mmt or crim_disg_avail
         pen = CRIMINAL_PENALTIES_S303[conviction_mode]
         out.update(
             {
@@ -310,12 +316,13 @@ def handle_hk_cap571_market_misconduct_eval(arguments: dict[str, Any]) -> dict[s
                 "double_jeopardy_bar_section": dj_sec,
                 "can_institute_mmt_civil": can_mmt,
                 "can_institute_criminal": can_crim,
+                "criminal_disgorgement_available": crim_disg_avail,
                 "civil_section": civ_sec,
                 "criminal_section": crim_sec,
                 "max_criminal_fine_cents": pen["max_fine_cents"] if can_crim else 0,
                 "max_imprisonment_months": pen["max_imprisonment_months"] if can_crim else 0,
                 "max_mmt_regulatory_fine_cents": 0,
-                "max_disgorgement_cents": gain_cents if can_either else 0,
+                "max_disgorgement_cents": gain_cents if disg_avail else 0,
                 "max_disqualification_years": MAX_DISQUALIFICATION_YEARS if can_either else 0,
                 "max_cold_shoulder_years": MAX_COLD_SHOULDER_YEARS if can_either else 0,
                 "penalty_section": pen["section"] if can_crim else None,
@@ -338,10 +345,10 @@ def handle_hk_cap571_market_misconduct_eval(arguments: dict[str, Any]) -> dict[s
             sh_valid = False
         elif sh_claim == "enactment_or_court_order_s307d_1":
             sh_valid = True
-        elif sh_claim in SAFE_HARBOURS_REQ_CONF:
-            sh_valid = precautions and conf_preserved
+        elif sh_claim == "sfc_waiver_s307e":
+            sh_valid = precautions and conf_preserved and waiver_granted
         else:
-            sh_valid = waiver_granted
+            sh_valid = precautions and conf_preserved
         sh_sec = SAFE_HARBOUR_SECTIONS[sh_claim] if sh_valid else None
         disc_req = part_xiva_in_force and is_inside and (not sh_valid)
         fine_elig = disc_req and (role not in PART_XIVA_FINE_EXEMPT_ROLES)
@@ -359,6 +366,8 @@ def handle_hk_cap571_market_misconduct_eval(arguments: dict[str, Any]) -> dict[s
                 "penalty_section": PART_XIVA_SANCTION_SECTION if disc_req else None,
             }
         )
+        if sh_claim == "sfc_waiver_s307e":
+            out["notes"] = "Assumes compliance with any s. 307E(2) waiver conditions."
         return out
 
     # mode == "short_selling_s170"

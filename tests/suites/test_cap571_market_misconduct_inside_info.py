@@ -111,6 +111,30 @@ def test_effective_date_boundaries() -> None:
         assert res["s307b_disclosure_required"] is expected
         assert res["max_mmt_regulatory_fine_cents"] == (800_000_000 if expected else 0)
 
+    # Ord. No. 6 of 2014 Part 5 (L.N. 95 of 2015) criminal disgorgement cutoff: 2015-07-10
+    for d, expected in [("2015-07-09", False), ("2015-07-10", True), ("2015-07-11", True)]:
+        res_s300 = execute_tool(
+            TOOL,
+            _dual(
+                event_date=d,
+                offence_type="fraudulent_deceptive_device",
+                estimated_gain_or_loss_avoided_cents=50_000_000,
+            ),
+        )
+        assert res_s300["criminal_disgorgement_available"] is expected
+        assert res_s300["max_disgorgement_cents"] == (50_000_000 if expected else 0)
+        res_id = execute_tool(
+            TOOL,
+            _dual(
+                event_date=d,
+                offence_type="insider_dealing",
+                estimated_gain_or_loss_avoided_cents=50_000_000,
+            ),
+        )
+        assert res_id["criminal_disgorgement_available"] is expected
+        # Pre-2015 parallel offence retains MMT disgorgement under s. 257(1)(d)
+        assert res_id["max_disgorgement_cents"] == 50_000_000
+
 
 def test_dual_track_exhaustive_matrix() -> None:
     for off in OFFENCE_TYPES:
@@ -170,8 +194,23 @@ def test_part_xiva_safe_harbours_and_roles() -> None:
                 elif sh in SAFE_HARBOURS_REQ_CONF:
                     assert res["safe_harbour_requires_confidentiality"] is True
                     assert res["safe_harbour_valid"] is (prec and conf)
+                    if sh == "sfc_waiver_s307e":
+                        assert "s. 307E(2)" in res["notes"]
                 else:
                     assert res["safe_harbour_valid"] is True
+
+    # s. 307E waiver without grant fails even when precautions and confidentiality hold
+    res_no_grant = execute_tool(
+        TOOL,
+        _xiva(
+            safe_harbour_claim="sfc_waiver_s307e",
+            reasonable_precautions_taken=True,
+            confidentiality_preserved=True,
+            sfc_waiver_granted=False,
+        ),
+    )
+    assert res_no_grant["safe_harbour_requires_confidentiality"] is True
+    assert res_no_grant["safe_harbour_valid"] is False
 
     for role in RESPONDENT_ROLES:
         res = execute_tool(TOOL, _xiva(respondent_role=role))

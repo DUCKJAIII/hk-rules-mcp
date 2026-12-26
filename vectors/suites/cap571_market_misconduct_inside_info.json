@@ -268,6 +268,7 @@
         "respondent_role": "non_director_officer"
       },
       "expect": {
+        "safe_harbour_requires_confidentiality": true,
         "safe_harbour_valid": false,
         "s307b_disclosure_required": true,
         "regulatory_fine_eligible": false,
@@ -359,6 +360,99 @@
         "max_criminal_fine_cents": 0,
         "max_imprisonment_months": 0,
         "penalty_section": null
+      }
+    },
+    {
+      "id": "cap571_mm_synth_17_s307d_2c_iv_waiver_leaked",
+      "source_type": "clean_room_synthetic",
+      "summary": "SFC s. 307E(1) waiver under s. 307D(2)(c)(iv) collapses if s. 307D(2)(b) confidentiality is lost.",
+      "tool": "hk_cap571_market_misconduct_eval",
+      "input": {
+        "mode": "inside_info_part_xiva",
+        "event_date": "2026-06-20",
+        "is_inside_information": true,
+        "safe_harbour_claim": "sfc_waiver_s307e",
+        "reasonable_precautions_taken": true,
+        "confidentiality_preserved": false,
+        "sfc_waiver_granted": true,
+        "respondent_role": "listed_corporation"
+      },
+      "expect": {
+        "safe_harbour_requires_confidentiality": true,
+        "safe_harbour_valid": false,
+        "safe_harbour_section": null,
+        "s307b_disclosure_required": true,
+        "regulatory_fine_eligible": true,
+        "max_mmt_regulatory_fine_cents": 800000000,
+        "penalty_section": "s.307N"
+      }
+    },
+    {
+      "id": "cap571_mm_synth_18_s307d_2c_iv_waiver_valid",
+      "source_type": "clean_room_synthetic",
+      "summary": "SFC s. 307E(1) waiver under s. 307D(2)(c)(iv) holds when both precautions and confidentiality are preserved (s. 307E(2) conditions assumed complied with).",
+      "tool": "hk_cap571_market_misconduct_eval",
+      "input": {
+        "mode": "inside_info_part_xiva",
+        "event_date": "2026-06-20",
+        "is_inside_information": true,
+        "safe_harbour_claim": "sfc_waiver_s307e",
+        "reasonable_precautions_taken": true,
+        "confidentiality_preserved": true,
+        "sfc_waiver_granted": true,
+        "respondent_role": "director"
+      },
+      "expect": {
+        "safe_harbour_requires_confidentiality": true,
+        "safe_harbour_valid": true,
+        "safe_harbour_section": "s.307D(2)(c)(iv)/s.307E",
+        "s307b_disclosure_required": false,
+        "max_mmt_regulatory_fine_cents": 0,
+        "max_disqualification_years": 0
+      }
+    },
+    {
+      "id": "cap571_mm_synth_19_pre2015_s300_no_disgorgement",
+      "source_type": "clean_room_synthetic",
+      "summary": "Before Ord. No. 6 of 2014 Part 5 commenced on 2015-07-10 (L.N. 95 of 2015), criminal-only s. 300 had no criminal or MMT disgorgement power.",
+      "tool": "hk_cap571_market_misconduct_eval",
+      "input": {
+        "mode": "dual_track_misconduct",
+        "event_date": "2015-07-09",
+        "offence_type": "fraudulent_deceptive_device",
+        "prior_proceeding": "none",
+        "conviction_mode": "indictment",
+        "estimated_gain_or_loss_avoided_cents": 50000000
+      },
+      "expect": {
+        "sfo_in_force": true,
+        "mmt_civil_track_exists": false,
+        "can_institute_criminal": true,
+        "criminal_disgorgement_available": false,
+        "max_disgorgement_cents": 0,
+        "max_criminal_fine_cents": 1000000000
+      }
+    },
+    {
+      "id": "cap571_mm_synth_20_post2015_s300_disgorgement",
+      "source_type": "clean_room_synthetic",
+      "summary": "On or after 2015-07-10 (Ord. No. 6 of 2014 Part 5, L.N. 95 of 2015), s. 303(2) criminal disgorgement is available for s. 300.",
+      "tool": "hk_cap571_market_misconduct_eval",
+      "input": {
+        "mode": "dual_track_misconduct",
+        "event_date": "2015-07-10",
+        "offence_type": "fraudulent_deceptive_device",
+        "prior_proceeding": "none",
+        "conviction_mode": "indictment",
+        "estimated_gain_or_loss_avoided_cents": 50000000
+      },
+      "expect": {
+        "sfo_in_force": true,
+        "mmt_civil_track_exists": false,
+        "can_institute_criminal": true,
+        "criminal_disgorgement_available": true,
+        "max_disgorgement_cents": 50000000,
+        "max_criminal_fine_cents": 1000000000
       }
     }
   ]

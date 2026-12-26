@@ -5,6 +5,7 @@
   "retrieved_date": "2026-12-26",
   "sfo_commencement_date": "2003-04-01",
   "part_xiva_effective_date": "2013-01-01",
+  "criminal_disgorgement_effective_date": "2015-07-10",
   "min_date": "1900-01-01",
   "max_date": "2100-12-31",
   "max_amount_cents": 100000000000000,
@@ -85,12 +86,13 @@
     "incomplete_proposal_s307d_2c_i": "s.307D(2)(c)(i)",
     "trade_secret_s307d_2c_ii": "s.307D(2)(c)(ii)",
     "liquidity_support_s307d_2c_iii": "s.307D(2)(c)(iii)",
-    "sfc_waiver_s307e": "s.307E"
+    "sfc_waiver_s307e": "s.307D(2)(c)(iv)/s.307E"
   },
   "safe_harbours_requiring_confidentiality": [
     "incomplete_proposal_s307d_2c_i",
     "trade_secret_s307d_2c_ii",
-    "liquidity_support_s307d_2c_iii"
+    "liquidity_support_s307d_2c_iii",
+    "sfc_waiver_s307e"
   ],
   "s170_exemption_sections": {
     "good_faith_belief_s170_3a": "s.170(3)(a)",

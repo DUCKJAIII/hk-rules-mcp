@@ -6,8 +6,12 @@
     s. 303(1)(a)/(b) penalty ceilings (HK$10M/10y indictment, HK$1M/3y summary),
     and s. 283 / s. 307 mutual exclusivity bars
   - Part XIVA inside-information disclosure obligation (s. 307B, eff. 2013-01-01),
-    s. 307D(1) / s. 307D(2)(c)(i)-(iii) / s. 307E safe harbours, and s. 307N
-    HK$8M regulatory fine ceiling (listed corporation, director, or chief executive)
+    s. 307D(1) / s. 307D(2)(c)(i)-(iv) (incl. s. 307E(1) waiver; assumes s. 307E(2)
+    waiver-condition compliance) safe harbours, and s. 307N HK$8M regulatory fine
+    ceiling (listed corporation, director, or chief executive)
+  - s. 303(2) criminal disgorgement power gated on 2015-07-10 commencement
+    (Securities and Futures (Amendment) Ordinance 2014, Ord. No. 6 of 2014, Part 5;
+    L.N. 95 of 2015)
   - s. 170 naked short-selling ban on recognized stock markets, s. 170(3)(a)/(e)
     statutory exemptions, and s. 170(4) Level 6 (HK$100,000) / 2y penalty
   - Strict CLI parser rejecting leading zeros, ASCII/Unicode whitespace, and invalid dates
@@ -28,6 +32,7 @@ open HKRules.Kernel.Json
 def ruleId : String := "sfo.cap571.market_misconduct_inside_info"
 def sfoCutoff : YMD := { year := 2003, month := 4, day := 1 }
 def partXivaCutoff : YMD := { year := 2013, month := 1, day := 1 }
+def criminalDisgorgementCutoff : YMD := { year := 2015, month := 7, day := 10 }
 def firstAllowedDate : YMD := { year := 1900, month := 1, day := 1 }
 def lastAllowedDate : YMD := { year := 2100, month := 12, day := 31 }
 def maxAmountCents : Nat := 100000000000000
@@ -51,6 +56,7 @@ def marketMisconductLeanTheorems : List String := [
   "HKRules.Rules.SFC.MarketMisconductInsideInfo.s300_fraudulent_device_criminal_only",
   "HKRules.Rules.SFC.MarketMisconductInsideInfo.s303_indictment_strictly_exceeds_summary",
   "HKRules.Rules.SFC.MarketMisconductInsideInfo.s303_disgorgement_capped_at_gain_and_no_mmt_fine",
+  "HKRules.Rules.SFC.MarketMisconductInsideInfo.pre_2015_s300_no_disgorgement",
   "HKRules.Rules.SFC.MarketMisconductInsideInfo.part_xiva_pre_2013_not_in_force",
   "HKRules.Rules.SFC.MarketMisconductInsideInfo.s307d_2_safe_harbour_requires_both_confidentiality_limbs",
   "HKRules.Rules.SFC.MarketMisconductInsideInfo.s307d_1_enactment_order_independent_of_confidentiality",
@@ -154,6 +160,7 @@ def SafeHarbourClaim.requiresConfidentiality : SafeHarbourClaim → Bool
   | .incompleteProposal => true
   | .tradeSecret => true
   | .liquiditySupport => true
+  | .sfcWaiver => true
   | _ => false
 
 def SafeHarbourClaim.section : SafeHarbourClaim → Option String
@@ -162,7 +169,7 @@ def SafeHarbourClaim.section : SafeHarbourClaim → Option String
   | .incompleteProposal => some "s.307D(2)(c)(i)"
   | .tradeSecret => some "s.307D(2)(c)(ii)"
   | .liquiditySupport => some "s.307D(2)(c)(iii)"
-  | .sfcWaiver => some "s.307E"
+  | .sfcWaiver => some "s.307D(2)(c)(iv)/s.307E"
 
 def parseSafeHarbourClaim : String → Option SafeHarbourClaim
   | "none" => some .none
@@ -235,6 +242,7 @@ structure EvalResult where
   doubleJeopardyBarSection : Option String
   canInstituteMmtCivil : Bool
   canInstituteCriminal : Bool
+  criminalDisgorgementAvailable : Bool
   dualTrackSimultaneousPermitted : Bool
   civilSection : Option String
   criminalSection : Option String
@@ -275,6 +283,8 @@ def evalCore (inp : EvalInput) : EvalResult :=
     let canMmt := mmtExists && (inp.priorProceeding == .none)
     let canCrim := sfoInForce && (inp.priorProceeding == .none)
     let canEither := canMmt || canCrim
+    let crimDisgAvail := canCrim && decide (inp.eventDate.toKey ≥ criminalDisgorgementCutoff.toKey)
+    let disgAvail := canMmt || crimDisgAvail
     let crimFine :=
       if canCrim then
         match inp.convictionMode with
@@ -304,6 +314,7 @@ def evalCore (inp : EvalInput) : EvalResult :=
       doubleJeopardyBarSection := djSec
       canInstituteMmtCivil := canMmt
       canInstituteCriminal := canCrim
+      criminalDisgorgementAvailable := crimDisgAvail
       dualTrackSimultaneousPermitted := false
       civilSection := civSec
       criminalSection := crimSec
@@ -319,7 +330,7 @@ def evalCore (inp : EvalInput) : EvalResult :=
       maxCriminalFineCents := crimFine
       maxImprisonmentMonths := crimMonths
       maxMmtRegulatoryFineCents := 0
-      maxDisgorgementCents := if canEither then inp.estimatedGainOrLossAvoidedCents else 0
+      maxDisgorgementCents := if disgAvail then inp.estimatedGainOrLossAvoidedCents else 0
       maxDisqualificationYears := if canEither then maxDisqualificationYears else 0
       maxColdShoulderYears := if canEither then maxColdShoulderYears else 0
       penaltySection := penSec
@@ -334,7 +345,8 @@ def evalCore (inp : EvalInput) : EvalResult :=
         | .enactmentOrCourtOrder => true
         | .incompleteProposal | .tradeSecret | .liquiditySupport =>
           inp.reasonablePrecautionsTaken && inp.confidentialityPreserved
-        | .sfcWaiver => inp.sfcWaiverGranted
+        | .sfcWaiver =>
+          inp.reasonablePrecautionsTaken && inp.confidentialityPreserved && inp.sfcWaiverGranted
     let shSec := if shValid then inp.safeHarbourClaim.section else Option.none
     let discReq := partXivaInForce && inp.isInsideInformation && !shValid
     let fineElig := discReq && (inp.respondentRole != .nonDirectorOfficer)
@@ -351,6 +363,7 @@ def evalCore (inp : EvalInput) : EvalResult :=
       doubleJeopardyBarSection := Option.none
       canInstituteMmtCivil := false
       canInstituteCriminal := false
+      criminalDisgorgementAvailable := false
       dualTrackSimultaneousPermitted := false
       civilSection := Option.none
       criminalSection := Option.none
@@ -387,6 +400,7 @@ def evalCore (inp : EvalInput) : EvalResult :=
       doubleJeopardyBarSection := Option.none
       canInstituteMmtCivil := false
       canInstituteCriminal := false
+      criminalDisgorgementAvailable := false
       dualTrackSimultaneousPermitted := false
       civilSection := Option.none
       criminalSection := Option.none
@@ -474,6 +488,15 @@ theorem s303_disgorgement_capped_at_gain_and_no_mmt_fine (inp : EvalInput)
   · simp
   · split <;> omega
 
+theorem pre_2015_s300_no_disgorgement (inp : EvalInput)
+    (hM : inp.mode = .dualTrackMisconduct)
+    (hOff : inp.offenceType = .fraudulentDeceptiveDevice)
+    (hPre : inp.eventDate.toKey < criminalDisgorgementCutoff.toKey) :
+    (evalCore inp).criminalDisgorgementAvailable = false ∧
+      (evalCore inp).maxDisgorgementCents = 0 := by
+  have hNotGe : ¬(inp.eventDate.toKey ≥ criminalDisgorgementCutoff.toKey) := by omega
+  simp [evalCore, hM, hOff, OffenceType.civilSection, hNotGe]
+
 theorem part_xiva_pre_2013_not_in_force (inp : EvalInput)
     (hPre : inp.eventDate.toKey < partXivaCutoff.toKey) :
     (evalCore inp).partXivaInForce = false ∧
@@ -486,10 +509,11 @@ theorem s307d_2_safe_harbour_requires_both_confidentiality_limbs (inp : EvalInpu
     (hM : inp.mode = .insideInfoPartXiva)
     (hSh : inp.safeHarbourClaim = .incompleteProposal ∨
       inp.safeHarbourClaim = .tradeSecret ∨
-      inp.safeHarbourClaim = .liquiditySupport)
+      inp.safeHarbourClaim = .liquiditySupport ∨
+      inp.safeHarbourClaim = .sfcWaiver)
     (hLeak : inp.reasonablePrecautionsTaken = false ∨ inp.confidentialityPreserved = false) :
     (evalCore inp).safeHarbourValid = false := by
-  rcases hSh with hSh | hSh | hSh <;> rcases hLeak with hL | hL <;>
+  rcases hSh with hSh | hSh | hSh | hSh <;> rcases hLeak with hL | hL <;>
     simp [evalCore, hM, hSh, hL]
 
 theorem s307d_1_enactment_order_independent_of_confidentiality (inp : EvalInput)
@@ -503,9 +527,11 @@ theorem s307d_1_enactment_order_independent_of_confidentiality (inp : EvalInput)
 theorem s307e_waiver_requires_grant (inp : EvalInput)
     (hM : inp.mode = .insideInfoPartXiva)
     (hIn : inp.eventDate.toKey ≥ partXivaCutoff.toKey)
-    (hSh : inp.safeHarbourClaim = .sfcWaiver) :
+    (hSh : inp.safeHarbourClaim = .sfcWaiver)
+    (hPrec : inp.reasonablePrecautionsTaken = true)
+    (hConf : inp.confidentialityPreserved = true) :
     (evalCore inp).safeHarbourValid = inp.sfcWaiverGranted := by
-  simp [evalCore, hM, hIn, hSh]
+  simp [evalCore, hM, hIn, hSh, hPrec, hConf]
 
 theorem s307n_fine_never_exceeds_8m_and_zero_imprisonment (inp : EvalInput)
     (hM : inp.mode = .insideInfoPartXiva) :
@@ -633,6 +659,7 @@ def resultToJson (r : EvalResult) : String :=
     ("double_jeopardy_bar_section", jOptStr r.doubleJeopardyBarSection),
     ("can_institute_mmt_civil", jBool r.canInstituteMmtCivil),
     ("can_institute_criminal", jBool r.canInstituteCriminal),
+    ("criminal_disgorgement_available", jBool r.criminalDisgorgementAvailable),
     ("dual_track_simultaneous_permitted", jBool r.dualTrackSimultaneousPermitted),
     ("civil_section", jOptStr r.civilSection),
     ("criminal_section", jOptStr r.criminalSection),
