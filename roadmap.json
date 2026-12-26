@@ -2402,6 +2402,33 @@
         "hk_tdo_unfair_trade_eval",
         "hk_cap362_prosecution_limit_eval"
       ]
+    },
+    {
+      "id": "cap588_afrc_pie_gates",
+      "pillar": "accounting",
+      "cap": "Cap. 588",
+      "effective": "2022-10-01",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "mcp_tool": "hk_cap588_afrc_pie_eval",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "candidate_slugs": [
+        "hk_cap588_afrc_eval",
+        "hk_afrc_pie_levy_eval"
+      ],
+      "title_en": "Cap. 588 AFRC PIE Auditor & CPA Disciplinary Ceilings, Review Windows & Schedule 7 Levies",
+      "title_zh": "《會計及財務匯報局條例》（第 588 章）公眾利益實體核數師及會計師紀律罰款上限、覆核限期及附表 7 徵費",
+      "summary_en": "Evaluates Cap. 588 effective-date routing (2019-10-01 PIE regime, 2022-01-01 Sch. 7 levies, 2022-10-01 expanded CPA/practice-unit regime), s. 37D(3)(b)(iv) / s. 37E max(HK$10M, 3x profit/loss avoided) and s. 37CA(2)(b) HK$500k penalty ceilings, s. 37M / s. 37Q 21-day Review Tribunal windows (s. 37R good-cause extension), and Sch. 7 levies (0.00015% per side tx levy, 4.2% PIE listing fee levy, HK$2,000 flat or HK$6,155*N + 0.147%*TR auditor levy).",
+      "summary_zh": "評估第 588 章生效日期分流（2019-10-01 公眾利益實體制度、2022-01-01 附表 7 徵費、2022-10-01 擴大會計師／執業單位制度）、第 37D(3)(b)(iv) 及第 37E 條（HK$1,000 萬或 3 倍利潤／避免損失較高者）與第 37CA(2)(b) 條（HK$500,000）罰款上限、第 37M 及第 37Q 條 21 日覆核限期（第 37R 條良好因由延期），以及附表 7 徵費公式。",
+      "trap_en": "LLMs confuse the s. 37CA(2)(b) HK$500k non-PIE CPA ceiling with the s. 37D(3)(b)(iv) max(HK$10M, 3x) PIE auditor ceiling, misdate the 2022-01-01 Schedule 7 levies vs 2022-10-01 expanded AFRC regime, or omit the HK$2,000 flat auditor levy when N=0.",
+      "trap_zh": "大模型常混淆第 37CA(2)(b) 條 HK$500,000 非 PIE 會計師上限與第 37D(3)(b)(iv) 條 HK$1,000 萬或 3 倍 PIE 核數師上限，錯配 2022-01-01 徵費與 2022-10-01 擴大制度生效日，或漏計 N=0 時 HK$2,000 定額徵費。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap588"
     }
   ]
 }

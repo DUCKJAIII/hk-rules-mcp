@@ -1,0 +1,16 @@
+{
+  "HKRules.Rules.Accounting.AfrcPieGates.cap588_cutoff_order": "kernel_checked_example",
+  "HKRules.Rules.Accounting.AfrcPieGates.cpa_ceiling_strictly_below_pie_floor": "general_property",
+  "HKRules.Rules.Accounting.AfrcPieGates.cpa_regime_active_iff_on_or_after_2022": "general_property",
+  "HKRules.Rules.Accounting.AfrcPieGates.penalty_excess_zero_iff_within_ceiling": "general_property",
+  "HKRules.Rules.Accounting.AfrcPieGates.pie_auditor_levy_positive_exceeds_flat_min": "general_property",
+  "HKRules.Rules.Accounting.AfrcPieGates.pie_auditor_levy_zero_engagements_flat_2000": "general_property",
+  "HKRules.Rules.Accounting.AfrcPieGates.pie_ceiling_ge_10m_and_ge_3x_benefit": "general_property",
+  "HKRules.Rules.Accounting.AfrcPieGates.pie_ceiling_monotone_in_benefit": "general_property",
+  "HKRules.Rules.Accounting.AfrcPieGates.pie_ceiling_multiplier_binding_iff": "general_property",
+  "HKRules.Rules.Accounting.AfrcPieGates.pie_regime_active_iff_on_or_after_2019": "general_property",
+  "HKRules.Rules.Accounting.AfrcPieGates.pre_2019_no_afrc_jurisdiction": "general_property",
+  "HKRules.Rules.Accounting.AfrcPieGates.review_21_day_exact_window": "general_property",
+  "HKRules.Rules.Accounting.AfrcPieGates.sch7_levies_inactive_before_2022": "general_property",
+  "HKRules.Rules.Accounting.AfrcPieGates.securities_tx_levy_both_sides_double_per_side": "general_property"
+}
