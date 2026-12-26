@@ -2537,6 +2537,33 @@
       "trap_en": "LLMs apply the 70-year term of the UK, EU or US, end the period on the anniversary instead of 31 December, extend computer-generated works on release, or apply life + 50 to a pre-1997 photograph or published film.",
       "trap_zh": "大模型常誤用英國、歐盟或美國的 70 年期限、以周年日而非 12 月 31 日為屆滿日、因發表而延長電腦產生作品的期限，或將死後 50 年套用於 1997 年前的照片或已發表影片。",
       "source_hint": "https://www.elegislation.gov.hk/hk/cap528"
+    },
+    {
+      "id": "cap219_conveyancing_title_root_15yr",
+      "pillar": "property",
+      "cap": "Cap. 219",
+      "effective": "1988-06-03",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "title_en": "Cap. 219 Conveyancing 15-Year Good Root of Title, Deed Formalities & Execution Presumptions",
+      "title_zh": "第 219 章《物業轉易及財產條例》15 年妥善業權根源、契據手續及簽立推定",
+      "summary_en": "Evaluates Cap. 219 s. 13 proof of title (25-year regime from 1984-11-01; 15-year good root of title from 1988-06-03, including young Government lease ultimate root), s. 3(1)-(2) written land-contract bar and equitable part-performance / court-sale saving, s. 4(1)-(2) deed requirement vs <=36-month short-lease carve-out and statutory exemptions, and ss. 23/23A (eff. 2003-05-09) rebuttable and 15-year conclusive corporate execution presumptions.",
+      "summary_zh": "評估第 219 章第 13 條業權證明（1984-11-01 起 25 年；1988-06-03 起 15 年妥善業權根源，含不足 15 年政府租契）、第 3(1)-(2) 條土地合約書面規定及部分履行／法院售賣例外、第 4(1)-(2) 條契據要求與 36 個月以下租契及其他法定豁免，以及第 23/23A 條（2003-05-09 生效）可推翻及 15 年不可推翻法團簽立推定。",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "trap_en": "LLMs apply the 15-year s. 13 period before 1988-06-03, accept confirmatory assignments or assents as standalone roots, omit the no-premium or best-rent limb of the s. 4(2)(d) 3-year lease carve-out, or treat the s. 23A(2) 15-year corporate execution presumption as rebuttable by contrary proof.",
+      "trap_zh": "大模型常於 1988-06-03 前誤用 15 年業權期、將確認轉讓契或授權移轉書當作獨立妥善業權根源、漏查第 4(2)(d) 條三年租契豁免的無地價／最佳租金條件，或誤將第 23A(2) 條 15 年法團簽立推定當作可被相反證據推翻。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap219",
+      "candidate_slugs": [
+        "hk_cap219_good_root_eval",
+        "hk_cap219_deed_formalities_eval"
+      ],
+      "mcp_tool": "hk_cap219_title_root_eval"
     }
   ]
 }
