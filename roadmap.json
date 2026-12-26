@@ -2699,6 +2699,34 @@
         "hk_cap553_exclusions_eval"
       ],
       "mcp_tool": "hk_cap553_eto_esignature_eval"
+    },
+    {
+      "id": "cap112_iba_cba_losses_donations",
+      "pillar": "tax",
+      "cap": "Cap. 112 ss. 33A-36, 16D, 26C, 19C & 61B",
+      "effective": "2024-04-01",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "mcp_tool": "hk_cap112_iba_cba_losses_eval",
+      "candidate_slugs": [
+        "hk_iba_cba_eval",
+        "hk_charitable_donations_eval",
+        "hk_tax_loss_s19c_eval"
+      ],
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "title_en": "Cap. 112 IBA/CBA Building Allowances (2024/25 Limit Removal), Charitable Donations & s. 19C Tax Losses",
+      "title_zh": "第 112 章工業及商業建築物免稅額（2024/25 取消申索年期上限）、認可慈善捐款及第 19C 條稅務虧損",
+      "summary_en": "Evaluates Cap. 112 ss. 33A-36 Industrial and Commercial Building Allowances (routed by HK Year of Assessment from basis period end date; IBA 20% initial from YA 1965/66 or 10% pre-1965/66 + 4% annual or legacy 2% pre-1965/66; CBA 4% annual; second-hand residue-after-sale base; YA 2024/25 abolition of 25y/50y claiming limits; s. 35 balancing allowance/charge capped at prior allowances granted with no IA/AA on disposal), s. 16D/s. 26C approved charitable donations (HK$100 aggregate floor, 10%/25%/35% YA cap routing, no carry-forward), and ss. 19C/61B indefinite trade loss carry-forward (no group loss relief; s. 61B disallowed set-off flag preserving unutilised losses).",
+      "summary_zh": "評估第 112 章第 33A 至 36 條工業及商業建築物免稅額（按評稅基期結束日所屬香港課稅年度路由；工業建築物 1965/66 起 20% 或之前 10% 初期免稅額加 4% 或 1965/66 前舊制 2% 年免稅額；商業建築物 4% 年免稅額；二手物業按售後餘額計算；2024/25 課稅年度起取消 25 年／50 年申索年期上限；第 35 條結餘調整以過往免稅額為上限且出售年度不批初期／年免稅額）、第 16D/26C 條認可慈善捐款（HK$100 下限、10%/25%/35% 課稅年度上限及不可結轉），以及第 19C/61B 條無限期業務虧損結轉（無集團虧損寬免；第 61B 條拒予抵銷並保留未動用虧損）。",
+      "trap_en": "LLMs route YA-effective amendments by basis period start date instead of Year of Assessment, apply 20% IA to pre-1965/66 IBA (it was 10%), base second-hand allowances on original cost instead of residue after sale, keep enforcing repealed 25y/50y limits in YA 2024/25+, or erase unutilised losses under s. 61B.",
+      "trap_zh": "大模型常以評稅基期開始日而非課稅年度路由修訂、對 1965/66 前工業建築物誤用 20% 初期免稅額（實為 10%）、以原建造成本而非售後餘額計算二手物業免稅額、於 2024/25 起仍套用 25 年／50 年上限，或於第 61B 條下誤刪未動用虧損餘額。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap112"
     }
   ]
 }
