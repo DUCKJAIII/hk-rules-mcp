@@ -324,6 +324,30 @@
         "lockup_ok": true,
         "is_compliant": true
       }
+    },
+    {
+      "id": "hkex_mandates_15_repurchase_10_06_3_b_ignores_3a_carveout",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_hkex_equity_mandates_eval",
+      "description": "MB LR 10.06(3)(b) post-resale on-Exchange repurchase within 30d is NOT cleared by automatic 10.06(3)(a) carve-out flag (prior Exchange approval required).",
+      "input": {
+        "action_date": "2025-05-15",
+        "action_type": "repurchase",
+        "issued_shares": 500000,
+        "treasury_shares": 0,
+        "action_shares": 10000,
+        "price_cents": 500,
+        "five_day_avg_close_cents": 500,
+        "days_since_last_treasury_resale": 15,
+        "moratorium_carveout": true
+      },
+      "expect": {
+        "benchmark_price_basis": "5d_avg_close",
+        "moratorium_rule": "mb_lr_10_06_3_b",
+        "moratorium_carveout": true,
+        "moratorium_triggered": true,
+        "is_compliant": false
+      }
     }
   ]
 }

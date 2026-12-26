@@ -54,6 +54,7 @@ def mandatesLeanTheorems : List String := [
   "HKRules.Rules.Securities.EquityMandatesTreasury.repurchase_105pct_price_strict_lt_sound",
   "HKRules.Rules.Securities.EquityMandatesTreasury.issue_or_resale_20pct_discount_strict_gt_sound",
   "HKRules.Rules.Securities.EquityMandatesTreasury.moratorium_30d_blocks_without_carveout",
+  "HKRules.Rules.Securities.EquityMandatesTreasury.moratorium_10_06_3_b_ignores_auto_carveout",
   "HKRules.Rules.Securities.EquityMandatesTreasury.moratorium_day31_clears",
   "HKRules.Rules.Securities.EquityMandatesTreasury.moratorium_carveout_clears",
   "HKRules.Rules.Securities.EquityMandatesTreasury.lockup_first_6m_bans_any_disposal",
@@ -114,6 +115,7 @@ structure MandatesResult where
   withinMandate : Bool
   priceCents : Nat
   benchmarkPriceCents : Nat
+  benchmarkPriceBasis : String
   discountBpsFloor : Nat
   priceCapOk : Bool
   moratoriumRule : String
@@ -173,15 +175,17 @@ def MandatesInput.receipt (inp : MandatesInput) : MandatesResult :=
   let limit := (base * capBps) / bpsScale
   let totalUsed := inp.priorMandateUsedShares + inp.actionShares
   let within := decide (totalUsed ≤ limit)
-  let (bench, discBps, priceOk, rawMora, moraRule) : Nat × Nat × Bool × Bool × String :=
+  let (bench, benchBasis, discBps, priceOk, _rawMora, moraRule, moraTrig) :
+      Nat × String × Nat × Bool × Bool × String × Bool :=
     match inp.actionType with
     | .repurchase =>
       let b := inp.fiveDayAvgCloseCents
       let pOk := decide (inp.priceCents * bpsScale < repurchasePriceCapBps * b)
       let rm := regimeActive && decide (inp.daysSinceLastTreasuryResale ≤ moratoriumDays)
       let mr := if rm then "mb_lr_10_06_3_b" else "none"
-      (b, 0, pOk, rm, mr)
-    | .generalIssue | .treasuryResale =>
+      -- Automatic 10.06(3)(a) carve-outs do not clear 10.06(3)(b) post-resale on-Exchange repurchases.
+      (b, "5d_avg_close", 0, pOk, rm, mr, rm)
+    | .generalIssue =>
       let b := Nat.max inp.fiveDayAvgCloseCents inp.agreementDateCloseCents
       let minFactor := bpsScale - placingDiscountCapBps
       let pOk := decide (minFactor * b < inp.priceCents * bpsScale)
@@ -190,8 +194,17 @@ def MandatesInput.receipt (inp : MandatesInput) : MandatesResult :=
         else ((b - inp.priceCents) * bpsScale) / b
       let rm := decide (inp.daysSinceLastRepurchase ≤ moratoriumDays)
       let mr := if rm then "mb_lr_10_06_3_a" else "none"
-      (b, db, pOk, rm, mr)
-  let moraTrig := rawMora && !inp.moratoriumCarveout
+      (b, "max(5d_avg_close, agreement_date_close)", db, pOk, rm, mr, rm && !inp.moratoriumCarveout)
+    | .treasuryResale =>
+      let b := Nat.max inp.fiveDayAvgCloseCents inp.agreementDateCloseCents
+      let minFactor := bpsScale - placingDiscountCapBps
+      let pOk := decide (minFactor * b < inp.priceCents * bpsScale)
+      let db :=
+        if b ≤ inp.priceCents then 0
+        else ((b - inp.priceCents) * bpsScale) / b
+      let rm := decide (inp.daysSinceLastRepurchase ≤ moratoriumDays)
+      let mr := if rm then "mb_lr_10_06_3_a" else "none"
+      (b, "max(5d_avg_close, prior_trading_day_close)", db, pOk, rm, mr, rm && !inp.moratoriumCarveout)
   let (lPhase, lOk) : String × Bool :=
     if !inp.controllingShareholderIpoAction then
       ("not_applicable", true)
@@ -219,6 +232,7 @@ def MandatesInput.receipt (inp : MandatesInput) : MandatesResult :=
     withinMandate := within
     priceCents := inp.priceCents
     benchmarkPriceCents := bench
+    benchmarkPriceBasis := benchBasis
     discountBpsFloor := discBps
     priceCapOk := priceOk
     moratoriumRule := moraRule
@@ -397,7 +411,7 @@ theorem moratorium_30d_blocks_without_carveout
         simp only [decide_eq_true_iff]; exact hPost
       have hD : decide (inp.daysSinceLastTreasuryResale ≤ moratoriumDays) = true := by
         simp only [decide_eq_true_iff]; exact hDays
-      simp [hAct, hR, hD, hNoCarve]
+      simp [hAct, hR, hD]
     · exact absurd hAct hNe
   | generalIssue =>
     rcases hWindow with ⟨hEq, _, _⟩ | ⟨_, hDays⟩
@@ -413,6 +427,23 @@ theorem moratorium_30d_blocks_without_carveout
       have hD : decide (inp.daysSinceLastRepurchase ≤ moratoriumDays) = true := by
         simp only [decide_eq_true_iff]; exact hDays
       simp [hAct, hD, hNoCarve]
+
+/-- MB LR 10.06(3)(b): post-2024-06-11 on-Exchange repurchase within 30 days of a treasury
+    resale is NOT cleared by the automatic 10.06(3)(a) carve-out flag (requires prior Exchange approval). -/
+theorem moratorium_10_06_3_b_ignores_auto_carveout
+    (inp : MandatesInput) (r : MandatesResult)
+    (h : evalMandates inp = .ok r)
+    (hRep : inp.actionType = .repurchase)
+    (hPost : treasuryCutoffDate.toKey ≤ inp.actionDate.toKey)
+    (hDays : inp.daysSinceLastTreasuryResale ≤ moratoriumDays) :
+    r.moratoriumRule = "mb_lr_10_06_3_b" ∧ r.moratoriumTriggered = true ∧ r.isCompliant = false := by
+  obtain ⟨_, rfl⟩ := (eval_ok_iff inp r).mp h
+  unfold MandatesInput.receipt
+  have hR : decide (treasuryCutoffDate.toKey ≤ inp.actionDate.toKey) = true := by
+    simp only [decide_eq_true_iff]; exact hPost
+  have hD : decide (inp.daysSinceLastTreasuryResale ≤ moratoriumDays) = true := by
+    simp only [decide_eq_true_iff]; exact hDays
+  simp [hRep, hR, hD]
 
 /-- Past day 30, the applicable MB LR 10.06(3) moratorium never triggers. -/
 theorem moratorium_day31_clears
@@ -446,14 +477,19 @@ theorem moratorium_day31_clears
         simp only [decide_eq_false_iff_not]; omega
       simp [hAct, hF]
 
-/-- An MB LR 10.06(3) carve-out always clears the moratorium trigger. -/
+/-- An automatic MB LR 10.06(3)(a) carve-out clears the post-repurchase moratorium
+    for new issues and treasury resales (not 10.06(3)(b) post-resale repurchases). -/
 theorem moratorium_carveout_clears
     (inp : MandatesInput) (r : MandatesResult)
     (h : evalMandates inp = .ok r)
+    (hNotRep : inp.actionType ≠ .repurchase)
     (hCarve : inp.moratoriumCarveout = true) :
     r.moratoriumTriggered = false := by
   obtain ⟨_, rfl⟩ := (eval_ok_iff inp r).mp h
-  cases hAct : inp.actionType <;> unfold MandatesInput.receipt <;> simp [hAct, hCarve]
+  cases hAct : inp.actionType with
+  | repurchase => exact absurd hAct hNotRep
+  | generalIssue => unfold MandatesInput.receipt; simp [hAct, hCarve]
+  | treasuryResale => unfold MandatesInput.receipt; simp [hAct, hCarve]
 
 /-- MB LR 10.07(1)(a): any positive disposal during months 0..5 fails the first 6-month ban. -/
 theorem lockup_first_6m_bans_any_disposal
@@ -553,6 +589,7 @@ def renderMandatesJson (r : MandatesResult) : String :=
     ("within_mandate", jBool r.withinMandate),
     ("price_cents", jNat r.priceCents),
     ("benchmark_price_cents", jNat r.benchmarkPriceCents),
+    ("benchmark_price_basis", jStr r.benchmarkPriceBasis),
     ("discount_bps_floor", jNat r.discountBpsFloor),
     ("price_cap_ok", jBool r.priceCapOk),
     ("moratorium_rule", jStr r.moratoriumRule),

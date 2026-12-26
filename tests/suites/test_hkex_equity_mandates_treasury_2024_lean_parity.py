@@ -43,6 +43,7 @@ PARITY_FIELDS: tuple[str, ...] = (
     "within_mandate",
     "price_cents",
     "benchmark_price_cents",
+    "benchmark_price_basis",
     "discount_bps_floor",
     "price_cap_ok",
     "moratorium_rule",
@@ -143,12 +144,23 @@ def test_lean_parity_boundary_sweeps(lean_bin: Path) -> None:
 
 def test_lean_parity_seeded_fuzz(lean_bin: Path) -> None:
     rng = random.Random(380)
-    for _ in range(150):
-        pre = rng.random() < 0.25
-        year = rng.choice([2023, 2024]) if pre else rng.choice([2024, 2025, 2026])
-        month = rng.randint(1, 5) if (pre and year == 2024) else (rng.randint(7, 12) if (not pre and year == 2024) else rng.randint(1, 12))
-        day = rng.randint(1, 28)
-        action_date = f"{year}-{month:02d}-{day:02d}"
+    for i in range(160):
+        # Explicitly cover June 2024 around the 2024-06-11 effective cutoff.
+        if i < 20:
+            action_date = rng.choice(["2024-06-01", "2024-06-09", "2024-06-10", "2024-06-11", "2024-06-12", "2024-06-30"])
+            pre = action_date < "2024-06-11"
+        else:
+            pre = rng.random() < 0.25
+            year = rng.choice([2023, 2024]) if pre else rng.choice([2024, 2025, 2026])
+            month = (
+                rng.randint(1, 6) if (pre and year == 2024)
+                else (rng.randint(6, 12) if (not pre and year == 2024) else rng.randint(1, 12))
+            )
+            day = (
+                rng.randint(1, 10) if (year == 2024 and month == 6 and pre)
+                else (rng.randint(11, 30) if (year == 2024 and month == 6 and not pre) else rng.randint(1, 28))
+            )
+            action_date = f"{year}-{month:02d}-{day:02d}"
         action_type = rng.choice(["repurchase", "general_issue"]) if pre else rng.choice(["repurchase", "general_issue", "treasury_resale"])
         issued = rng.randint(1, 10**9)
         treasury = 0 if pre else rng.randint(0, min(issued - 1, issued // 2))

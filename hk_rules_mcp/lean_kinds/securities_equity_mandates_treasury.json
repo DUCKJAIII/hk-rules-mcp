@@ -5,6 +5,7 @@
   "HKRules.Rules.Securities.EquityMandatesTreasury.lockup_months_6_to_11_requires_control_retention": "general_property",
   "HKRules.Rules.Securities.EquityMandatesTreasury.mandate_base_excl_treasury_monotone": "general_property",
   "HKRules.Rules.Securities.EquityMandatesTreasury.mandate_limit_cross_mult_iff": "general_property",
+  "HKRules.Rules.Securities.EquityMandatesTreasury.moratorium_10_06_3_b_ignores_auto_carveout": "general_property",
   "HKRules.Rules.Securities.EquityMandatesTreasury.moratorium_30d_blocks_without_carveout": "general_property",
   "HKRules.Rules.Securities.EquityMandatesTreasury.moratorium_carveout_clears": "general_property",
   "HKRules.Rules.Securities.EquityMandatesTreasury.moratorium_day31_clears": "general_property",

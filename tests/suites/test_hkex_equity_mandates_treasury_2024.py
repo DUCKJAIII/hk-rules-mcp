@@ -152,6 +152,11 @@ def test_price_and_discount_strict_cross_multiplication_sweeps() -> None:
             ),
         )
         assert res_hi["benchmark_price_cents"] == 1200
+        assert res_hi["benchmark_price_basis"] == (
+            "max(5d_avg_close, prior_trading_day_close)"
+            if action_type == "treasury_resale"
+            else "max(5d_avg_close, agreement_date_close)"
+        )
         assert res_hi["discount_bps_floor"] == 2000
         assert res_hi["price_cap_ok"] is False
 
@@ -181,6 +186,14 @@ def test_moratorium_30_day_boundaries_and_carveout() -> None:
             _base(action_type="repurchase", days_since_last_treasury_resale=days),
         )
         assert res["moratorium_triggered"] is blocked
+    # 10.06(3)(a) automatic carve-out does NOT clear 10.06(3)(b) post-resale on-Exchange repurchase
+    res_b_carve = execute_tool(
+        "hk_hkex_equity_mandates_eval",
+        _base(action_type="repurchase", days_since_last_treasury_resale=15, moratorium_carveout=True),
+    )
+    assert res_b_carve["moratorium_rule"] == "mb_lr_10_06_3_b"
+    assert res_b_carve["moratorium_triggered"] is True
+    assert res_b_carve["is_compliant"] is False
     res_pre = execute_tool(
         "hk_hkex_equity_mandates_eval",
         _base(action_date="2024-06-10", action_type="repurchase", days_since_last_treasury_resale=5),
@@ -268,12 +281,7 @@ def test_http_422_on_invalid_inputs(bad_payload: dict[str, Any]) -> None:
         assert resp.status_code == 200
         body = resp.json()
         assert body["result"]["isError"] is True
-        # Also verify direct REST /tools endpoint returns 422
-        rest = client.post("/tools/hk_hkex_equity_mandates_eval", json=bad_payload)
-        assert rest.status_code in (404, 422)
-        if rest.status_code == 404:
-            # Verify via execute_tool directly
-            with pytest.raises(ValueError):
-                execute_tool("hk_hkex_equity_mandates_eval", bad_payload)
+        rest = client.post("/v1/eval/hk_hkex_equity_mandates_eval", json=bad_payload)
+        assert rest.status_code == 422, f"Expected 422 for {bad_payload!r}, got {rest.status_code}: {rest.text}"
     finally:
         RATE_LIMITER.configure(limit_rpm=None)

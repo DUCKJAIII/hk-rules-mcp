@@ -27,6 +27,7 @@ LEAN_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Securities.EquityMandatesTreasury.repurchase_105pct_price_strict_lt_sound",
     "HKRules.Rules.Securities.EquityMandatesTreasury.issue_or_resale_20pct_discount_strict_gt_sound",
     "HKRules.Rules.Securities.EquityMandatesTreasury.moratorium_30d_blocks_without_carveout",
+    "HKRules.Rules.Securities.EquityMandatesTreasury.moratorium_10_06_3_b_ignores_auto_carveout",
     "HKRules.Rules.Securities.EquityMandatesTreasury.moratorium_day31_clears",
     "HKRules.Rules.Securities.EquityMandatesTreasury.moratorium_carveout_clears",
     "HKRules.Rules.Securities.EquityMandatesTreasury.lockup_first_6m_bans_any_disposal",
@@ -68,9 +69,11 @@ TOOLS: list[dict[str, Any]] = [
             "(zero floats): pre- vs. post-2024-06-11 repurchase treatment, 10% buy-back "
             "mandate, 20% general issue/treasury-resale mandate (ex-treasury base), "
             "strict < 105% 5-day average repurchase price cap (10.06(2)(a)), strict < 20% "
-            "placing/resale discount cap (13.36(5)/(5A)), 30-day post-repurchase and "
-            "post-resale moratoriums (10.06(3)), and controlling shareholder IPO lock-up "
-            "(10.07: 6m full disposal ban + 6m >= 30% control retention)."
+            "placing/resale discount cap (13.36(5)/(5A) — prior trading day close for "
+            "on-market treasury resale), 30-day post-repurchase (10.06(3)(a), automatic "
+            "carve-outs apply) and post-resale on-Exchange repurchase (10.06(3)(b), "
+            "prior Exchange approval required) moratoriums, and controlling shareholder "
+            "IPO lock-up (10.07: 6m full disposal ban + 6m >= 30% control retention)."
         ),
         "inputSchema": {
             "type": "object",
@@ -127,7 +130,12 @@ TOOLS: list[dict[str, Any]] = [
                     "minimum": 0,
                     "maximum": MAX_PRICE_CENTS,
                     "default": 0,
-                    "description": "Agreement-date closing price in integer HKD cents (0 to use 5-day average only).",
+                    "description": (
+                        "Agreement-date closing price for general_issue (13.36(5)), or "
+                        "closing price on the trading day immediately prior to resale for "
+                        "on-market treasury_resale (13.36(5A)), in integer HKD cents (0 to "
+                        "use 5-day average only)."
+                    ),
                 },
                 "days_since_last_repurchase": {
                     "type": "integer",
@@ -146,7 +154,12 @@ TOOLS: list[dict[str, Any]] = [
                 "moratorium_carveout": {
                     "type": "boolean",
                     "default": False,
-                    "description": "True when an MB LR 10.06(3) carve-out applies (e.g., bonus issue, Ch. 17 scheme, pre-existing convertible).",
+                    "description": (
+                        "True when an automatic MB LR 10.06(3)(a) carve-out applies "
+                        "(capitalisation issue, Ch. 17 share scheme, or pre-existing "
+                        "warrants/options/convertibles). Does NOT clear 10.06(3)(b) "
+                        "post-resale on-Exchange repurchases, which require prior Exchange approval."
+                    ),
                 },
                 "controlling_shareholder_ipo_action": {
                     "type": "boolean",
@@ -259,6 +272,7 @@ def handle_hk_hkex_equity_mandates_eval(arguments: dict[str, Any]) -> dict[str, 
     if action_type == "repurchase":
         mandate_cap_bps = buyback_bps
         benchmark_price_cents = five_day_avg
+        benchmark_price_basis = "5d_avg_close"
         price_cap_ok = price_cents * bps_scale < repurchase_cap_bps * benchmark_price_cents
         discount_bps_floor = 0
         raw_moratorium = treasury_regime_active and (days_since_resale <= moratorium_days)
@@ -266,6 +280,11 @@ def handle_hk_hkex_equity_mandates_eval(arguments: dict[str, Any]) -> dict[str, 
     else:
         mandate_cap_bps = issue_bps
         benchmark_price_cents = max(five_day_avg, agreement_close)
+        benchmark_price_basis = (
+            "max(5d_avg_close, prior_trading_day_close)"
+            if action_type == "treasury_resale"
+            else "max(5d_avg_close, agreement_date_close)"
+        )
         min_price_factor_bps = bps_scale - discount_cap_bps
         price_cap_ok = price_cents * bps_scale > min_price_factor_bps * benchmark_price_cents
         if price_cents >= benchmark_price_cents:
@@ -279,7 +298,8 @@ def handle_hk_hkex_equity_mandates_eval(arguments: dict[str, Any]) -> dict[str, 
     total_mandate_used = prior_used + action_shares
     within_mandate = total_mandate_used <= mandate_limit_shares
 
-    moratorium_triggered = raw_moratorium and not moratorium_carveout
+    # Automatic carve-outs apply solely to MB LR 10.06(3)(a), not 10.06(3)(b) post-resale on-Exchange repurchases.
+    moratorium_triggered = raw_moratorium if action_type == "repurchase" else (raw_moratorium and not moratorium_carveout)
 
     if not ipo_lockup_action:
         lockup_phase = "not_applicable"
@@ -316,6 +336,7 @@ def handle_hk_hkex_equity_mandates_eval(arguments: dict[str, Any]) -> dict[str, 
         "within_mandate": within_mandate,
         "price_cents": price_cents,
         "benchmark_price_cents": benchmark_price_cents,
+        "benchmark_price_basis": benchmark_price_basis,
         "discount_bps_floor": discount_bps_floor,
         "price_cap_ok": price_cap_ok,
         "moratorium_rule": moratorium_rule,
