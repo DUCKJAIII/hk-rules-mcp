@@ -145,8 +145,8 @@ TOOLS: list[dict[str, Any]] = [
             "DTC HK$25M / >=HK$100k & >=3 months) and Banking (Exposure Limits) Rules (Cap. 155S Parts 2, 7, 8) "
             "in exact integer cents: Part 7 r. 44 single counterparty 25% vs local G-SIB-to-G-SIB 15% of Tier 1, "
             "Part 2 r. 11 equity exposure 25%, and Part 8 r. 87 connected-party caps (15% ACPE, 5% ACNPE, and "
-            "date-routed ASCP natural-person cap: HK$10M pre-2026-01-01 vs HK$20M under L.N. 152 of 2025, "
-            "lower of monetary cap and 5% of Tier 1 capital)."
+            "date-routed ASCP natural-person cap: flat HK$10M pre-2026-01-01 vs lower of HK$20M and 5% of "
+            "Tier 1 capital from 2026-01-01 under L.N. 152 of 2025 r. 34)."
         ),
         "inputSchema": {
             "type": "object",
@@ -249,7 +249,11 @@ def handle_hk_cap155s_banking_exposure_eval(arguments: dict[str, Any]) -> dict[s
         if ln152_2025_in_force
         else lim["part8_ascp_natural_person_pre_2026_cap_cents"]
     )
-    ascp_limit_cents = min(ascp_monetary_cap_cents, acnpe_limit_cents)
+    ascp_limit_cents = (
+        min(ascp_monetary_cap_cents, acnpe_limit_cents)
+        if ln152_2025_in_force
+        else ascp_monetary_cap_cents
+    )
     ascp_compliant = (not cap155s_in_force) or (ascp_exp_cents <= ascp_limit_cents)
     ascp_excess_cents = 0 if ascp_compliant else (ascp_exp_cents - ascp_limit_cents)
 

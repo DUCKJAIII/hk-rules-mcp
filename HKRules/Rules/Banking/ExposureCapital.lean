@@ -11,10 +11,11 @@
   - Part 7 r. 44(1) single counterparty / linked group 25% vs r. 44(2) local G-SIB-to-G-SIB 15%
   - Part 2 r. 11 aggregate non-exempt equity exposure 25%
   - Part 8 r. 87(a) 15% ACPE, r. 87(b) 5% ACNPE, and r. 87(c) ASCP connected natural person cap
-    (lower of HK$10M pre-2026 / HK$20M from 2026-01-01 and 5% of Tier 1 capital)
+    (flat HK$10M pre-2026; lower of HK$20M and 5% of Tier 1 capital from 2026-01-01 under L.N. 152 of 2025 r. 34)
 
-  Every exported theorem is stated about `evalBankingExposure`, the function the
-  `hk-rules cap155s-banking` CLI calls.
+  The exported theorems are stated about `evalBankingExposure` (the function the
+  `hk-rules cap155s-banking` CLI calls), except `cap155s_gsib_limit_strictly_tighter_than_general`,
+  which is stated directly about `capCents`.
 -/
 
 import HKRules.Kernel.EffectiveDate
@@ -201,7 +202,7 @@ def BankingExposureInput.receipt (inp : BankingExposureInput) : BankingExposureR
   let acnpeOk := !cap155sInForce || decide (inp.connectedNaturalPersonsTotalExposureCents ≤ acnpeLim)
   let acnpeExc := if acnpeOk then 0 else inp.connectedNaturalPersonsTotalExposureCents - acnpeLim
   let ascpMon := if ln152InForce then ascp2026CapCents else ascpPre2026CapCents
-  let ascpLim := Nat.min ascpMon acnpeLim
+  let ascpLim := if ln152InForce then Nat.min ascp2026CapCents acnpeLim else ascpPre2026CapCents
   let ascpOk := !cap155sInForce || decide (inp.singleConnectedNaturalPersonExposureCents ≤ ascpLim)
   let ascpExc := if ascpOk then 0 else inp.singleConnectedNaturalPersonExposureCents - ascpLim
   let expOk := singleOk && equityOk && acpeOk && acnpeOk && ascpOk
@@ -388,14 +389,17 @@ theorem cap155s_part2_equity_exposure_cap
   simp only [hIn', Bool.not_true, Bool.false_or, decide_eq_true_eq]
   exact ⟨Nat.le_div_iff_mul_le (by decide : 0 < bpsDenom), excess_eq_sub _ _⟩
 
-/-- Part 8 r. 87 connected-party caps: 15% ACPE, 5% ACNPE, and ASCP = min(monetary_cap, 5% Tier 1). -/
+/-- Part 8 r. 87 connected-party caps: 15% ACPE, 5% ACNPE, and r. 87(c) ASCP
+    (flat HK$10M pre-2026; `min(HK$20M, 5% Tier 1)` from `2026-01-01` under L.N. 152 of 2025 r. 34). -/
 theorem cap155s_part8_connected_party_caps
     (inp : BankingExposureInput) (r : BankingExposureResult) (h : evalBankingExposure inp = .ok r) :
     r.acpeLimitBps = 1500 ∧
       r.acnpeLimitBps = 500 ∧
       r.acpeLimitCents = (inp.tier1CapitalCents * 1500) / bpsDenom ∧
       r.acnpeLimitCents = (inp.tier1CapitalCents * 500) / bpsDenom ∧
-      r.ascpLimitCents = Nat.min r.ascpMonetaryCapCents r.acnpeLimitCents ∧
+      r.ascpLimitCents =
+        (if r.ln1522025InForce then Nat.min r.ascpMonetaryCapCents r.acnpeLimitCents
+         else r.ascpMonetaryCapCents) ∧
       (r.cap155sInForce = true →
         (r.acpeCompliant = true ↔ inp.connectedPartiesTotalExposureCents ≤ r.acpeLimitCents) ∧
         (r.acnpeCompliant = true ↔ inp.connectedNaturalPersonsTotalExposureCents ≤ r.acnpeLimitCents) ∧
@@ -405,7 +409,8 @@ theorem cap155s_part8_connected_party_caps
         r.ascpExcessCents = inp.singleConnectedNaturalPersonExposureCents - r.ascpLimitCents) := by
   obtain ⟨-, rfl⟩ := (eval_ok_iff inp r).mp h
   unfold BankingExposureInput.receipt capCents
-  refine ⟨rfl, rfl, rfl, rfl, rfl, ?_⟩
+  refine ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩
+  · cases hL : decide (ln1522025CommencementDate.toKey ≤ inp.assessmentDate.toKey) <;> simp
   intro hIn
   have hIn' : decide (cap155sCommencementDate.toKey ≤ inp.assessmentDate.toKey) = true := hIn
   dsimp only
@@ -460,10 +465,18 @@ theorem cap155s_tier1_capital_and_paid_up_monotonic
     capCents_mono _ _ _ hT1
   have hAN : capCents inp₁.tier1CapitalCents part8AcnpeLimitBps ≤ capCents inp₂.tier1CapitalCents part8AcnpeLimitBps :=
     capCents_mono _ _ _ hT1
-  have hAS : ∀ m : Nat,
-      Nat.min m (capCents inp₁.tier1CapitalCents part8AcnpeLimitBps) ≤
-      Nat.min m (capCents inp₂.tier1CapitalCents part8AcnpeLimitBps) :=
-    fun m => Nat.le_min.mpr ⟨Nat.min_le_left _ _, Nat.le_trans (Nat.min_le_right _ _) hAN⟩
+  have hMinAN : Nat.min ascp2026CapCents (capCents inp₁.tier1CapitalCents part8AcnpeLimitBps) ≤
+      Nat.min ascp2026CapCents (capCents inp₂.tier1CapitalCents part8AcnpeLimitBps) :=
+    Nat.le_min.mpr ⟨Nat.min_le_left _ _, Nat.le_trans (Nat.min_le_right _ _) hAN⟩
+  have hAS : ∀ b : Bool,
+      (if b then Nat.min ascp2026CapCents (capCents inp₁.tier1CapitalCents part8AcnpeLimitBps)
+       else ascpPre2026CapCents) ≤
+      (if b then Nat.min ascp2026CapCents (capCents inp₂.tier1CapitalCents part8AcnpeLimitBps)
+       else ascpPre2026CapCents) :=
+    fun b => by
+      cases b
+      · simp
+      · simpa using hMinAN
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro ho
     simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at ho ⊢
@@ -482,7 +495,12 @@ theorem cap155s_tier1_capital_and_paid_up_monotonic
       · exact Or.inr (Nat.le_trans hLe hAN)
     · rcases ho.2.2 with hOff | hLe
       · exact Or.inl hOff
-      · exact Or.inr (Nat.le_trans hLe (hAS _))
+      · exact Or.inr (by
+          by_cases hL : ln1522025CommencementDate.toKey ≤ inp₁.assessmentDate.toKey
+          · simp only [hL, ↓reduceIte] at hLe ⊢
+            exact Nat.le_trans hLe hMinAN
+          · simp only [hL, ↓reduceIte] at hLe ⊢
+            exact hLe)
   · by_cases c1 : inp₁.aiTier.minCapitalCents ≤ inp₁.paidUpCapitalCents
     · have c2 : inp₁.aiTier.minCapitalCents ≤ inp₂.paidUpCapitalCents := by omega
       simp [c1, c2]

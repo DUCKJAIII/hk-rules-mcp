@@ -207,6 +207,30 @@ def test_cap155s_date_cutoffs_and_ascp_routing() -> None:
     assert r_2026_over["ascp_compliant"] is False
     assert r_2026_over["ascp_excess_cents"] == 1
 
+    # Pre-2026 small Tier 1 (< HK$200M): r. 87(c) is flat HK$10M without the 5% Tier 1 limb,
+    # while r. 87(b) ACNPE still enforces 5% of Tier 1.
+    r_pre2026_small = execute_tool(
+        TOOL,
+        _base(
+            assessment_date="2025-12-31",
+            ai_tier="deposit_taking_company",
+            paid_up_capital_cents=DTC_FLOOR,
+            deposit_amount_cents=DTC_MIN_DEP,
+            deposit_maturity_months=3,
+            tier1_capital_cents=10_000_000_000,  # HK$100M -> 5% = HK$5M < HK$10M
+            connected_parties_total_exposure_cents=600_000_000,
+            connected_natural_persons_total_exposure_cents=600_000_000,
+            single_connected_natural_person_exposure_cents=600_000_000,
+        ),
+    )
+    assert r_pre2026_small["ln152_2025_in_force"] is False
+    assert r_pre2026_small["acnpe_limit_cents"] == 500_000_000
+    assert r_pre2026_small["ascp_limit_cents"] == ASCP_PRE_2026
+    assert r_pre2026_small["ascp_compliant"] is True
+    assert r_pre2026_small["ascp_excess_cents"] == 0
+    assert r_pre2026_small["acnpe_compliant"] is False
+    assert r_pre2026_small["overall_compliant"] is False
+
 
 def test_cap155s_concentration_and_monotonicity_sweeps() -> None:
     t1 = 400_000_000_000  # HK$4B
@@ -262,11 +286,10 @@ def test_cap155s_concentration_and_monotonicity_sweeps() -> None:
 
 
 def test_cap155s_http_422_bad_inputs() -> None:
-    RATE_LIMITER.configure(limit_rpm=200)
-    client = TestClient(app)
     bad_payloads: list[dict[str, Any]] = [
         {},
         {"assessment_date": "2026-1-1", "ai_tier": "licensed_bank"},
+        {"assessment_date": " 2026-01-01", "ai_tier": "licensed_bank"},
         {"assessment_date": "1899-12-31", "ai_tier": "licensed_bank"},
         {"assessment_date": "2101-01-01", "ai_tier": "licensed_bank"},
         {"assessment_date": "2026-01-01", "ai_tier": "shadow_bank"},
@@ -278,7 +301,9 @@ def test_cap155s_http_422_bad_inputs() -> None:
         {"assessment_date": "2026-01-01", "ai_tier": "licensed_bank", "unknown_field": 1},
         {"assessment_date": "2026-01-01", "ai_tier": "licensed_bank", "tier1_capital_cents": None},
     ]
+    RATE_LIMITER.configure(limit_rpm=200)
     try:
+        client = TestClient(app)
         for payload in bad_payloads:
             resp = client.post(f"/v1/eval/{TOOL}", json=payload)
             assert resp.status_code == 422, (payload, resp.status_code, resp.text)

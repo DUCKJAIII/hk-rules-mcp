@@ -330,6 +330,37 @@
         "exposure_limits_compliant": false,
         "overall_compliant": false
       }
+    },
+    {
+      "id": "cap155s_synth_13_part8_ascp_pre2026_flat_10m_small_tier1",
+      "source_type": "clean_room_synthetic",
+      "summary": "Pre-2026 small DTC (2025-12-31, Tier 1 HK$100M): r. 87(c) ASCP cap is flat HK$10M without the 5% Tier 1 limb, while r. 87(b) ACNPE still enforces 5% of Tier 1 (HK$5M).",
+      "tool": "hk_cap155s_banking_exposure_eval",
+      "input": {
+        "assessment_date": "2025-12-31",
+        "ai_tier": "deposit_taking_company",
+        "paid_up_capital_cents": 2500000000,
+        "deposit_amount_cents": 10000000,
+        "deposit_maturity_months": 3,
+        "tier1_capital_cents": 10000000000,
+        "connected_parties_total_exposure_cents": 600000000,
+        "connected_natural_persons_total_exposure_cents": 600000000,
+        "single_connected_natural_person_exposure_cents": 600000000
+      },
+      "expect": {
+        "ok": true,
+        "cap155s_in_force": true,
+        "ln152_2025_in_force": false,
+        "connected_regime": "cap155s_2019_ascp_10m",
+        "acnpe_limit_cents": 500000000,
+        "ascp_monetary_cap_cents": 1000000000,
+        "ascp_limit_cents": 1000000000,
+        "ascp_compliant": true,
+        "ascp_excess_cents": 0,
+        "acnpe_compliant": false,
+        "acnpe_excess_cents": 100000000,
+        "overall_compliant": false
+      }
     }
   ]
 }
