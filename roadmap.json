@@ -2483,6 +2483,33 @@
         "hk_solicitors_cpd_eval"
       ],
       "mcp_tool": "hk_cap159_solicitors_gates_eval"
+    },
+    {
+      "id": "cap26_cap71_ceco_sale_of_goods",
+      "pillar": "corporate",
+      "cap": "Cap. 26 & Cap. 71",
+      "effective": "1990-12-01",
+      "status": "live",
+      "mcp_tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "tier": "Tier 3 · Lean 4",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "title_en": "Cap. 71 Exemption Clauses (CECO) & Cap. 26 Sale of Goods Implied Terms & Acceptance",
+      "title_zh": "第 71 章管制免責條款及第 26 章貨品售賣隱含條款與接受規則",
+      "summary_en": "Evaluates Cap. 71 Control of Exemption Clauses Ordinance (commenced 1990-12-01) and Cap. 26 Sale of Goods Ordinance in exact integer HK cents: s. 7(1) absolute bar on excluding negligence death/personal injury, ss. 7(2)/8/9 reasonableness gates, s. 10 consumer guarantees, s. 11(1)-(3) Cap. 26 title/description/quality/sample controls (consumer vs B2B), s. 15 consumer pre-dispute arbitration gate, s. 16 international supply contract scope, s. 17(1)-(2) choice-of-law/anti-evasion rules, Schedule 1 scope (ss. 7-9 only), and Cap. 26 s. 37(1)-(2) acceptance and examination gate.",
+      "summary_zh": "以精確整數港仙評估第 71 章《管制免責條款條例》（1990-12-01 生效）及第 26 章《貨品售賣條例》：第 7(1) 條嚴禁豁免疏忽引致死亡或人身傷害責任、第 7(2)/8/9 條合理性測試、第 10 條消費品保證、第 11(1)-(3) 條對應第 26 章所有權／貨品說明／品質／樣本管制（消費者與 B2B 區分）、第 15 條消費者事前仲裁條款限制、第 16 條國際供應合約豁免、第 17(1)-(2) 條法律選擇與反規避規則、附表 1 豁免範圍（僅限第 7-9 條），及第 26 章第 37(1)-(2) 條接受貨品及檢驗機會門檻。",
+      "trap_en": "LLMs wrongly apply Cap. 71 Schedule 1 to s. 11 sale-of-goods title/quality or s. 15 consumer arbitration, assume s. 16 exempts non-contractual notices or s. 7(1) death/personal injury, omit s. 17(2) anti-evasion override, or treat delivery/retention as Cap. 26 s. 37 deemed acceptance before the buyer has a reasonable opportunity to examine under s. 37(2).",
+      "trap_zh": "大模型常誤將第 71 章附表 1 套用於第 11 條貨品售賣或第 15 條消費者仲裁、誤以為第 16 條豁免非合約通知或第 7(1) 條死亡／人身傷害、忽略第 17(2) 條反規避凌駕效力，或在買方尚未獲第 26 章第 37(2) 條合理檢驗機會前便當作已接受貨品。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap71",
+      "candidate_slugs": [
+        "hk_cap71_ceco_eval",
+        "hk_cap26_sogo_eval"
+      ]
     }
   ]
 }

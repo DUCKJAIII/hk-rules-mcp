@@ -1,0 +1,365 @@
+{
+  "vectors": [
+    {
+      "id": "cap26-cap71-01-pre-commencement-1990-11-30",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "1990-11-30",
+        "liability_category": "death_personal_injury_negligence",
+        "party_role": "consumer",
+        "claim_amount_cents": 50000000,
+        "proposed_liability_cap_cents": 10000000
+      },
+      "expect": {
+        "cap71_in_force": false,
+        "cap71_applies": false,
+        "exemption_outcome": "pre_commencement_common_law",
+        "exemption_held_void": false,
+        "exemption_effective": true,
+        "capped_liability_cents": 10000000,
+        "disallowed_exclusion_cents": 40000000,
+        "controlling_section": "Cap. 26 s. 57 / common law"
+      }
+    },
+    {
+      "id": "cap26-cap71-02-s7-1-death-pi-bar-on-commencement",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "1990-12-01",
+        "liability_category": "death_personal_injury_negligence",
+        "party_role": "consumer",
+        "reasonableness_test_satisfied": true,
+        "sch2_factors_met_count": 5,
+        "claim_amount_cents": 50000000,
+        "proposed_liability_cap_cents": 1000000
+      },
+      "expect": {
+        "cap71_in_force": true,
+        "cap71_applies": true,
+        "exemption_outcome": "void_absolute",
+        "exemption_held_void": true,
+        "exemption_effective": false,
+        "reasonableness_required": false,
+        "capped_liability_cents": 50000000,
+        "disallowed_exclusion_cents": 0,
+        "controlling_section": "Cap. 71 s. 7(1)"
+      }
+    },
+    {
+      "id": "cap26-cap71-03-s7-1-b2b-death-pi-intl-not-exempt",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "2026-06-01",
+        "liability_category": "death_personal_injury_negligence",
+        "party_role": "b2b_non_consumer",
+        "is_goods_supply_contract": true,
+        "parties_different_states": true,
+        "has_cross_border_carriage_or_offer_delivery": true,
+        "schedule1_category": "marine_salvage_towage_charterparty",
+        "claim_amount_cents": 120000000,
+        "proposed_liability_cap_cents": 5000000
+      },
+      "expect": {
+        "is_international_supply_contract": true,
+        "s16_exempt_applies": false,
+        "schedule1_applies_to_section": false,
+        "exemption_outcome": "void_absolute",
+        "exemption_held_void": true,
+        "capped_liability_cents": 120000000,
+        "disallowed_exclusion_cents": 0
+      }
+    },
+    {
+      "id": "cap26-cap71-04-s7-2-other-negligence-reasonable",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "2026-06-01",
+        "liability_category": "other_negligence_loss",
+        "party_role": "b2b_non_consumer",
+        "reasonableness_test_satisfied": true,
+        "sch2_factors_met_count": 4,
+        "claim_amount_cents": 25000000,
+        "proposed_liability_cap_cents": 10000000
+      },
+      "expect": {
+        "reasonableness_required": true,
+        "exemption_outcome": "enforceable_reasonable",
+        "exemption_effective": true,
+        "capped_liability_cents": 10000000,
+        "disallowed_exclusion_cents": 15000000,
+        "sch2_factors_met_count": 4,
+        "controlling_section": "Cap. 71 s. 7(2)"
+      }
+    },
+    {
+      "id": "cap26-cap71-05-s7-2-other-negligence-unreasonable",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "2026-06-01",
+        "liability_category": "other_negligence_loss",
+        "party_role": "b2b_non_consumer",
+        "reasonableness_test_satisfied": false,
+        "claim_amount_cents": 25000000,
+        "proposed_liability_cap_cents": 0
+      },
+      "expect": {
+        "reasonableness_required": true,
+        "exemption_outcome": "void_unreasonable",
+        "exemption_held_void": true,
+        "capped_liability_cents": 25000000,
+        "disallowed_exclusion_cents": 0
+      }
+    },
+    {
+      "id": "cap26-cap71-06-s8-b2b-standard-terms-controlled",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "2026-06-01",
+        "liability_category": "contract_breach_term",
+        "party_role": "b2b_non_consumer",
+        "is_written_standard_terms": true,
+        "reasonableness_test_satisfied": false,
+        "claim_amount_cents": 8000000,
+        "proposed_liability_cap_cents": 1000000
+      },
+      "expect": {
+        "reasonableness_required": true,
+        "exemption_outcome": "void_unreasonable",
+        "exemption_held_void": true,
+        "controlling_section": "Cap. 71 s. 8",
+        "capped_liability_cents": 8000000
+      }
+    },
+    {
+      "id": "cap26-cap71-07-s8-b2b-negotiated-not-controlled",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "2026-06-01",
+        "liability_category": "contract_breach_term",
+        "party_role": "b2b_non_consumer",
+        "is_written_standard_terms": false,
+        "reasonableness_test_satisfied": false,
+        "claim_amount_cents": 8000000,
+        "proposed_liability_cap_cents": 2000000
+      },
+      "expect": {
+        "reasonableness_required": false,
+        "exemption_outcome": "enforceable_not_controlled",
+        "exemption_effective": true,
+        "capped_liability_cents": 2000000,
+        "disallowed_exclusion_cents": 6000000
+      }
+    },
+    {
+      "id": "cap26-cap71-08-s9-consumer-indemnity-unreasonable",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "2026-06-01",
+        "liability_category": "consumer_indemnity",
+        "party_role": "consumer",
+        "reasonableness_test_satisfied": false,
+        "claim_amount_cents": 3000000,
+        "proposed_liability_cap_cents": 0
+      },
+      "expect": {
+        "reasonableness_required": true,
+        "exemption_outcome": "void_unreasonable",
+        "controlling_section": "Cap. 71 s. 9",
+        "capped_liability_cents": 3000000
+      }
+    },
+    {
+      "id": "cap26-cap71-09-s11-1-title-void-even-b2b-sch1",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "2026-06-01",
+        "liability_category": "sogo_s14_title",
+        "party_role": "b2b_non_consumer",
+        "schedule1_category": "insurance",
+        "reasonableness_test_satisfied": true,
+        "claim_amount_cents": 40000000,
+        "proposed_liability_cap_cents": 5000000,
+        "days_retained_after_delivery": 5,
+        "reasonable_inspection_days": 14,
+        "had_reasonable_opportunity_to_examine": true
+      },
+      "expect": {
+        "schedule1_applies_to_section": false,
+        "exemption_outcome": "void_absolute",
+        "exemption_held_void": true,
+        "controlling_section": "Cap. 71 s. 11(1) / Cap. 26 s. 14",
+        "sogo_implied_term_applies": true,
+        "s37_deemed_accepted": false,
+        "buyer_may_reject_goods": true,
+        "remedy_mode": "reject_and_damages",
+        "capped_liability_cents": 40000000
+      }
+    },
+    {
+      "id": "cap26-cap71-10-s11-2-consumer-quality-void",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "2026-06-01",
+        "liability_category": "sogo_s16_quality_fitness",
+        "party_role": "consumer",
+        "reasonableness_test_satisfied": true,
+        "seller_in_course_of_business": true,
+        "defect_drawn_to_attention_or_examined": false,
+        "days_retained_after_delivery": 14,
+        "reasonable_inspection_days": 14,
+        "had_reasonable_opportunity_to_examine": true,
+        "claim_amount_cents": 1500000,
+        "proposed_liability_cap_cents": 0
+      },
+      "expect": {
+        "exemption_outcome": "void_consumer",
+        "exemption_held_void": true,
+        "controlling_section": "Cap. 71 s. 11(2) / Cap. 26 s. 16",
+        "sogo_implied_term_applies": true,
+        "s37_lapse_of_time_met": true,
+        "s37_deemed_accepted": true,
+        "buyer_may_reject_goods": false,
+        "remedy_mode": "damages_only_warranty",
+        "capped_liability_cents": 1500000
+      }
+    },
+    {
+      "id": "cap26-cap71-11-s11-3-b2b-quality-reasonable",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "2026-06-01",
+        "liability_category": "sogo_s16_quality_fitness",
+        "party_role": "b2b_non_consumer",
+        "reasonableness_test_satisfied": true,
+        "defect_drawn_to_attention_or_examined": true,
+        "claim_amount_cents": 20000000,
+        "proposed_liability_cap_cents": 5000000
+      },
+      "expect": {
+        "exemption_outcome": "enforceable_reasonable",
+        "reasonableness_required": true,
+        "controlling_section": "Cap. 71 s. 11(3) / Cap. 26 s. 16",
+        "sogo_implied_term_applies": false,
+        "buyer_may_reject_goods": false,
+        "remedy_mode": "not_sogo_goods_term",
+        "capped_liability_cents": 5000000,
+        "disallowed_exclusion_cents": 15000000
+      }
+    },
+    {
+      "id": "cap26-cap71-12-s15-consumer-arbitration-blocked",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "2026-06-01",
+        "liability_category": "consumer_arbitration_predispute",
+        "party_role": "consumer",
+        "post_dispute_written_consent": false,
+        "parties_different_states": true,
+        "has_cross_border_carriage_or_offer_delivery": true
+      },
+      "expect": {
+        "s16_exempt_applies": false,
+        "exemption_outcome": "void_consumer",
+        "exemption_held_void": true,
+        "controlling_section": "Cap. 71 s. 15"
+      }
+    },
+    {
+      "id": "cap26-cap71-13-s15-consumer-arbitration-post-dispute-ok",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "2026-06-01",
+        "liability_category": "consumer_arbitration_predispute",
+        "party_role": "consumer",
+        "post_dispute_written_consent": true
+      },
+      "expect": {
+        "exemption_outcome": "enforceable_not_controlled",
+        "exemption_effective": true,
+        "controlling_section": "Cap. 71 s. 15"
+      }
+    },
+    {
+      "id": "cap26-cap71-14-s16-intl-supply-exempt-b2b-goods",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "2026-06-01",
+        "liability_category": "sogo_s15_description",
+        "party_role": "b2b_non_consumer",
+        "is_goods_supply_contract": true,
+        "is_non_contractual_notice": false,
+        "parties_different_states": true,
+        "has_cross_border_carriage_or_offer_delivery": true,
+        "claim_amount_cents": 100000000,
+        "proposed_liability_cap_cents": 20000000
+      },
+      "expect": {
+        "is_international_supply_contract": true,
+        "s16_exempt_applies": true,
+        "cap71_applies": false,
+        "exemption_outcome": "exempt_international_supply",
+        "controlling_section": "Cap. 71 s. 16",
+        "capped_liability_cents": 20000000,
+        "disallowed_exclusion_cents": 80000000
+      }
+    },
+    {
+      "id": "cap26-cap71-15-s17-anti-evasion-overrides-choice",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "2026-06-01",
+        "liability_category": "sogo_s17_sample",
+        "party_role": "consumer",
+        "proper_law_is_hk_only_by_choice": true,
+        "foreign_law_evasion_or_hk_consumer": true,
+        "claim_amount_cents": 6000000,
+        "proposed_liability_cap_cents": 1000000
+      },
+      "expect": {
+        "s17_anti_evasion_triggered": true,
+        "s17_foreign_law_overrides_cap71": false,
+        "cap71_applies": true,
+        "exemption_outcome": "void_consumer",
+        "controlling_section": "Cap. 71 s. 11(2) / Cap. 26 s. 17",
+        "capped_liability_cents": 6000000
+      }
+    },
+    {
+      "id": "cap26-cap71-16-s37-2-no-exam-opportunity-blocks-accept",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap26_cap71_ceco_sale_of_goods_eval",
+      "input": {
+        "contract_date": "2026-06-01",
+        "liability_category": "sogo_s15_description",
+        "party_role": "consumer",
+        "buyer_intimated_acceptance": true,
+        "buyer_inconsistent_act": true,
+        "days_retained_after_delivery": 90,
+        "reasonable_inspection_days": 14,
+        "had_reasonable_opportunity_to_examine": false
+      },
+      "expect": {
+        "sogo_implied_term_applies": true,
+        "s37_lapse_of_time_met": false,
+        "s37_deemed_accepted": false,
+        "buyer_may_reject_goods": true,
+        "remedy_mode": "reject_and_damages"
+      }
+    }
+  ]
+}
