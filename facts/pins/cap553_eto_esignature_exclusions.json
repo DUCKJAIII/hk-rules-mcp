@@ -1,0 +1,9 @@
+{
+  "file": "facts/cap553_eto_esignature_exclusions.json",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap553",
+  "authority_class": "hksar_statute",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2026-12-26",
+  "sha256": "fc1a42a79f0baffc7becd590501bd86431d24425a7057cef8da936d1ab41d0a1",
+  "bytes": 3207
+}

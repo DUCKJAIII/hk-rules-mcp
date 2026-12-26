@@ -1,0 +1,16 @@
+{
+  "HKRules.Rules.Commercial.ElectronicTransactions.before_eto_commencement_never_satisfied": "general_property",
+  "HKRules.Rules.Commercial.ElectronicTransactions.carveouts_not_excluded_by_schedule1": "general_property",
+  "HKRules.Rules.Commercial.ElectronicTransactions.echeque_carveout_effective_2015_04_01": "general_property",
+  "HKRules.Rules.Commercial.ElectronicTransactions.effective_flags_monotone_in_date": "general_property",
+  "HKRules.Rules.Commercial.ElectronicTransactions.eto_cutoff_dates_ordered": "kernel_checked_example",
+  "HKRules.Rules.Commercial.ElectronicTransactions.gov_transaction_requires_recognized_cert": "general_property",
+  "HKRules.Rules.Commercial.ElectronicTransactions.plain_esignature_fails_for_government": "general_property",
+  "HKRules.Rules.Commercial.ElectronicTransactions.pre2004_never_applies_s6_1a_regime": "general_property",
+  "HKRules.Rules.Commercial.ElectronicTransactions.pre2004_s6_requires_recognized_cert": "general_property",
+  "HKRules.Rules.Commercial.ElectronicTransactions.s5a_before_2004_never_satisfied": "general_property",
+  "HKRules.Rules.Commercial.ElectronicTransactions.s6_gov_satisfied_implies_private_satisfied": "general_property",
+  "HKRules.Rules.Commercial.ElectronicTransactions.schedule1_excluded_blocks_all_sections": "general_property",
+  "HKRules.Rules.Commercial.ElectronicTransactions.schedule1_zero_iff_non_excluded_or_carveout": "general_property",
+  "HKRules.Rules.Commercial.ElectronicTransactions.schedule2_excludes_ss5_to_8_but_not_s17": "general_property"
+}

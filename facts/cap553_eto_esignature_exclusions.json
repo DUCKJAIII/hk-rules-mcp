@@ -1,0 +1,111 @@
+{
+  "dataset_id": "hksar-cap553-eto-esignature-exclusions",
+  "ordinance": "Cap. 553 ss. 3, 5, 5A, 6(1)-(2), 7, 8, 17 & Schedule 1",
+  "source_provider": "Department of Justice (Hong Kong e-Legislation)",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap553",
+  "retrieved_date": "2026-12-26",
+  "commencement_ss3_5_6_7_8_sch1": "2000-04-07",
+  "amendment_2004_s6_two_tier_date": "2004-06-30",
+  "amendment_2015_echeque_carveout_date": "2015-04-01",
+  "amendment_2024_s5a_service_date": "2024-01-19",
+  "excluded_sections_schedule1": [
+    "5",
+    "5A",
+    "6",
+    "7",
+    "8",
+    "17"
+  ],
+  "excluded_sections_schedule2": [
+    "5",
+    "5A",
+    "6",
+    "7",
+    "8"
+  ],
+  "schedule1_item_count": 13,
+  "schedule1_items": [
+    {
+      "item": 1,
+      "slug": "will_codicil_testamentary",
+      "citation": "Cap. 553 Sch. 1 item 1",
+      "label": "Will, codicil or other testamentary document"
+    },
+    {
+      "item": 2,
+      "slug": "trust_express",
+      "citation": "Cap. 553 Sch. 1 item 2",
+      "label": "Trust (excluding resulting, implied or constructive trusts)"
+    },
+    {
+      "item": 3,
+      "slug": "power_of_attorney",
+      "citation": "Cap. 553 Sch. 1 item 3",
+      "label": "Power of attorney"
+    },
+    {
+      "item": 4,
+      "slug": "stampable_instrument",
+      "citation": "Cap. 553 Sch. 1 item 4",
+      "label": "Instrument stampable under Cap. 117 (excl. s. 5A contract note)"
+    },
+    {
+      "item": 5,
+      "slug": "government_grant_or_lease",
+      "citation": "Cap. 553 Sch. 1 item 5",
+      "label": "Government conditions of grant and Government leases"
+    },
+    {
+      "item": 6,
+      "slug": "land_registration_instrument",
+      "citation": "Cap. 553 Sch. 1 item 6",
+      "label": "Deed, conveyance, judgment or lis pendens under Cap. 128"
+    },
+    {
+      "item": 7,
+      "slug": "immovable_property_disposition",
+      "citation": "Cap. 553 Sch. 1 item 7",
+      "label": "Assignment, mortgage, legal charge or disposition under Cap. 219"
+    },
+    {
+      "item": 8,
+      "slug": "floating_charge_cap128_s2a",
+      "citation": "Cap. 553 Sch. 1 item 8",
+      "label": "Floating charge document under Cap. 128 s. 2A"
+    },
+    {
+      "item": 9,
+      "slug": "oath_or_affidavit",
+      "citation": "Cap. 553 Sch. 1 item 9",
+      "label": "Oaths and affidavits"
+    },
+    {
+      "item": 10,
+      "slug": "statutory_declaration",
+      "citation": "Cap. 553 Sch. 1 item 10",
+      "label": "Statutory declarations"
+    },
+    {
+      "item": 11,
+      "slug": "court_judgment_or_order",
+      "citation": "Cap. 553 Sch. 1 item 11",
+      "label": "Judgments (beyond item 6) or orders of court"
+    },
+    {
+      "item": 12,
+      "slug": "court_or_magistrate_warrant",
+      "citation": "Cap. 553 Sch. 1 item 12",
+      "label": "Warrant issued by a court or magistrate"
+    },
+    {
+      "item": 13,
+      "slug": "negotiable_instrument",
+      "citation": "Cap. 553 Sch. 1 item 13 (L.N. 141 of 2014)",
+      "label": "Negotiable instruments (excl. cheques marked 'not negotiable' from 2015-04-01)"
+    }
+  ],
+  "schedule1_carveouts": [
+    "trust_resulting_implied_constructive",
+    "cap117_s5a_contract_note"
+  ]
+}
