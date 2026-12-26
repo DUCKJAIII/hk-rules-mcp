@@ -5,10 +5,11 @@
   limitation bar, and Cap. 282 s. 15 accident reporting windows:
   - Effective-date routing on 2023-04-28 (no retrospective effect)
   - Employer general duty (Cap. 59 s. 6A(3)-(4) / Cap. 509 s. 6(3)-(4)):
-    HK$10M / 24m indictment with mandatory turnover consideration vs HK$3M summary
-    (pre-2023: HK$500k Cap. 59 vs HK$200k Cap. 509, summary only)
+    HK$10M indictment (0m non-wilful / 24m wilful) with mandatory turnover consideration
+    vs HK$3M summary (pre-2023: HK$500k Cap. 59 vs HK$200k Cap. 509, summary only)
   - Employee general duty (Cap. 59 s. 6B(2)-(3) / Cap. 509 s. 8):
-    HK$150k vs HK$50k summary only, 6m if wilful/reckless
+    HK$150k post-2023 vs pre-2023 HK$25k non-wilful / HK$50k wilful (Cap. 59) or HK$50k (Cap. 509),
+    summary only, 6m if wilful/reckless
   - Improvement notice (Cap. 509 s. 9(5)): HK$400k vs HK$200k, 12m
   - Suspension notice (Cap. 509 s. 10(6)): HK$1M + HK$100k/day vs HK$500k + HK$50k/day, 12m
   - Summary prosecution bar: 9m post-2023 vs 6m pre-2023 (calendar month clamping)
@@ -41,7 +42,7 @@ def cap59OshLeanTheorems : List String := [
   "HKRules.Rules.Cap59.OshPenalties2023.osh_summary_limitation_months_by_regime",
   "HKRules.Rules.Cap59.OshPenalties2023.osh_pre2023_indictment_unavailable_and_downgraded",
   "HKRules.Rules.Cap59.OshPenalties2023.osh_indictment_effective_iff_post2023_employer_gd",
-  "HKRules.Rules.Cap59.OshPenalties2023.osh_post2023_employer_gd_indictment_10m_24m_turnover",
+  "HKRules.Rules.Cap59.OshPenalties2023.osh_post2023_employer_gd_indictment_10m_turnover_wilful_24m",
   "HKRules.Rules.Cap59.OshPenalties2023.osh_post2023_employer_gd_summary_3m",
   "HKRules.Rules.Cap59.OshPenalties2023.osh_pre2023_employer_gd_cap59_vs_cap509_distinction",
   "HKRules.Rules.Cap59.OshPenalties2023.osh_employee_gd_summary_only_and_fine_jump",
@@ -157,23 +158,25 @@ def indictmentAvailableFor (post2023 : Bool) (cat : OffenceCategory) : Bool :=
 def effectiveModeFor (post2023 : Bool) (cat : OffenceCategory) (req : ProsecutionMode) : ProsecutionMode :=
   if req == .indictment && indictmentAvailableFor post2023 cat then .indictment else .summary
 
-def maxFineCentsFor (ord : Ordinance) (cat : OffenceCategory) (req : ProsecutionMode) (post2023 : Bool) : Nat :=
-  match post2023, cat, req, ord with
-  | true, .employerGeneralDuty, .indictment, _ => 1000000000
-  | true, .employerGeneralDuty, .summary, _ => 300000000
-  | false, .employerGeneralDuty, _, .cap59Fiuo => 50000000
-  | false, .employerGeneralDuty, _, .cap509Osho => 20000000
-  | true, .employeeGeneralDuty, _, _ => 15000000
-  | false, .employeeGeneralDuty, _, _ => 5000000
-  | true, .improvementNotice, _, _ => 40000000
-  | false, .improvementNotice, _, _ => 20000000
-  | true, .suspensionNotice, _, _ => 100000000
-  | false, .suspensionNotice, _, _ => 50000000
+def maxFineCentsFor (ord : Ordinance) (cat : OffenceCategory) (req : ProsecutionMode) (wilful : Bool) (post2023 : Bool) : Nat :=
+  match post2023, cat, req, ord, wilful with
+  | true, .employerGeneralDuty, .indictment, _, _ => 1000000000
+  | true, .employerGeneralDuty, .summary, _, _ => 300000000
+  | false, .employerGeneralDuty, _, .cap59Fiuo, _ => 50000000
+  | false, .employerGeneralDuty, _, .cap509Osho, _ => 20000000
+  | true, .employeeGeneralDuty, _, _, _ => 15000000
+  | false, .employeeGeneralDuty, _, .cap59Fiuo, false => 2500000
+  | false, .employeeGeneralDuty, _, .cap59Fiuo, true => 5000000
+  | false, .employeeGeneralDuty, _, .cap509Osho, _ => 5000000
+  | true, .improvementNotice, _, _, _ => 40000000
+  | false, .improvementNotice, _, _, _ => 20000000
+  | true, .suspensionNotice, _, _, _ => 100000000
+  | false, .suspensionNotice, _, _, _ => 50000000
 
 def maxImprisonmentMonthsFor (cat : OffenceCategory) (req : ProsecutionMode) (wilful : Bool) (post2023 : Bool) : Nat :=
   match cat with
   | .employerGeneralDuty =>
-    if post2023 && req == .indictment then 24 else if wilful then 6 else 0
+    if post2023 && req == .indictment then (if wilful then 24 else 0) else if wilful then 6 else 0
   | .employeeGeneralDuty =>
     if wilful then 6 else 0
   | .improvementNotice => 12
@@ -257,7 +260,7 @@ def evalCore (inp : EvalInput) : EvalResult :=
   let indAvail := indictmentAvailableFor post inp.offenceCategory
   let effMode := effectiveModeFor post inp.offenceCategory inp.requestedMode
   let downgraded := (inp.requestedMode == .indictment) && !indAvail
-  let maxFine := maxFineCentsFor inp.ordinance inp.offenceCategory inp.requestedMode post
+  let maxFine := maxFineCentsFor inp.ordinance inp.offenceCategory inp.requestedMode inp.wilfulOrReckless post
   let maxImpr := maxImprisonmentMonthsFor inp.offenceCategory inp.requestedMode inp.wilfulOrReckless post
   let dailyFine := dailyContinuingFineCentsFor inp.offenceCategory post
   let accrued := dailyFine * inp.continuingBreachDays
@@ -356,13 +359,13 @@ theorem osh_indictment_effective_iff_post2023_employer_gd (inp : EvalInput) :
     by_cases hdate : inp.offenceDate.toKey ≥ cutoff20230428.toKey <;>
     simp [evalCore, isPost2023, indictmentAvailableFor, effectiveModeFor, hcat, hmode, hdate]
 
-theorem osh_post2023_employer_gd_indictment_10m_24m_turnover (inp : EvalInput)
+theorem osh_post2023_employer_gd_indictment_10m_turnover_wilful_24m (inp : EvalInput)
     (hpost : inp.offenceDate.toKey ≥ cutoff20230428.toKey)
     (hcat : inp.offenceCategory = .employerGeneralDuty)
     (hmode : inp.requestedMode = .indictment) :
     (evalCore inp).effectiveMode = .indictment ∧
       (evalCore inp).maxFineCents = 1000000000 ∧
-      (evalCore inp).maxImprisonmentMonths = 24 ∧
+      (evalCore inp).maxImprisonmentMonths = (if inp.wilfulOrReckless then 24 else 0) ∧
       (evalCore inp).turnoverConsiderationRequired = true ∧
       (evalCore inp).summaryTimeBarApplies = false := by
   have htrue : isPost2023 inp.offenceDate = true := by simp [isPost2023, hpost]
@@ -396,10 +399,13 @@ theorem osh_employee_gd_summary_only_and_fine_jump (inp : EvalInput)
     (evalCore inp).indictmentAvailable = false ∧
       (evalCore inp).effectiveMode = .summary ∧
       (evalCore inp).maxFineCents =
-        (if inp.offenceDate.toKey ≥ cutoff20230428.toKey then 15000000 else 5000000) := by
+        (if inp.offenceDate.toKey ≥ cutoff20230428.toKey then 15000000
+         else if inp.ordinance == .cap59Fiuo && !inp.wilfulOrReckless then 2500000
+         else 5000000) := by
   by_cases hdate : inp.offenceDate.toKey ≥ cutoff20230428.toKey <;>
     cases hmode : inp.requestedMode <;> cases hord : inp.ordinance <;>
-    simp [evalCore, isPost2023, hdate, hcat, hmode, hord, indictmentAvailableFor,
+    cases hwil : inp.wilfulOrReckless <;>
+    simp [evalCore, isPost2023, hdate, hcat, hmode, hord, hwil, indictmentAvailableFor,
       effectiveModeFor, maxFineCentsFor]
 
 theorem osh_notice_penalties_and_daily_fine_exact (inp : EvalInput)
@@ -419,9 +425,9 @@ theorem osh_notice_penalties_and_daily_fine_exact (inp : EvalInput)
       maxImprisonmentMonthsFor, dailyContinuingFineCentsFor]
 
 theorem osh_post2023_fine_strictly_dominates_pre2023
-    (ord : Ordinance) (cat : OffenceCategory) (req : ProsecutionMode) :
-    maxFineCentsFor ord cat req true > maxFineCentsFor ord cat req false := by
-  cases ord <;> cases cat <;> cases req <;> decide
+    (ord : Ordinance) (cat : OffenceCategory) (req : ProsecutionMode) (wilful : Bool) :
+    maxFineCentsFor ord cat req wilful true > maxFineCentsFor ord cat req wilful false := by
+  cases ord <;> cases cat <;> cases req <;> cases wilful <;> decide
 
 theorem osh_continuing_fine_total_exact (inp : EvalInput) :
     (evalCore inp).totalMaxFineCents =

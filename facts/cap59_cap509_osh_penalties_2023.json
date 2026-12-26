@@ -47,7 +47,9 @@
       "indictment_available": false
     },
     "employee_general_duty": {
-      "summary_max_fine_cents": 5000000,
+      "cap59_fiuo_non_wilful_summary_max_fine_cents": 2500000,
+      "cap59_fiuo_wilful_summary_max_fine_cents": 5000000,
+      "cap509_osho_summary_max_fine_cents": 5000000,
       "summary_non_wilful_imprisonment_months": 0,
       "summary_wilful_imprisonment_months": 6,
       "indictment_available": false
@@ -72,7 +74,8 @@
       "summary_wilful_imprisonment_months": 6,
       "indictment_available": true,
       "indictment_max_fine_cents": 1000000000,
-      "indictment_imprisonment_months": 24,
+      "indictment_non_wilful_imprisonment_months": 0,
+      "indictment_wilful_imprisonment_months": 24,
       "indictment_turnover_consideration_required": true
     },
     "employee_general_duty": {

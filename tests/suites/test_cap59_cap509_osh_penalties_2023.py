@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import date, timedelta
 from pathlib import Path
@@ -51,14 +52,83 @@ def test_all_vectors_pass() -> None:
 
 def test_facts_no_dead_keys_and_pin_clean() -> None:
     raw = (REPO_ROOT / FACT_FILE).read_bytes()
+    pin_path = REPO_ROOT / "facts" / "pins" / "cap59_cap509_osh_penalties_2023.json"
+    pin = json.loads(pin_path.read_text(encoding="utf-8"))
     assert len(raw) <= 16_384
     assert b"\r\n" not in raw
+    assert pin["file"] == FACT_FILE
+    assert pin["bytes"] == len(raw)
+    assert pin["sha256"] == hashlib.sha256(raw).hexdigest()
+    assert pin["authority_class"] == "hksar_statute"
+    assert pin["content_kind"] == "clean_room_parameters"
+    assert pin["upstream_url"].startswith("https://")
     facts = json.loads(raw.decode("utf-8"))
     assert facts["effective_date"] == "2023-04-28"
     assert facts["summary_limitation_months_pre_2023"] == 6
     assert facts["summary_limitation_months_post_2023"] == 9
     assert len(facts["penalties_pre_2023"]) == 4
     assert len(facts["penalties_post_2023"]) == 4
+
+
+def test_wilful_and_cap59_notice_note_boundaries() -> None:
+    for ord_slug in ORDINANCES:
+        non_wilful = execute_tool(
+            TOOL,
+            _base(
+                ordinance=ord_slug,
+                offence_category="employer_general_duty",
+                offence_date="2024-06-01",
+                prosecution_mode="indictment",
+                wilful_or_reckless=False,
+            ),
+        )
+        assert non_wilful["max_fine_cents"] == 1_000_000_000
+        assert non_wilful["max_imprisonment_months"] == 0
+        assert non_wilful["turnover_consideration_required"] is True
+
+        wilful = execute_tool(
+            TOOL,
+            _base(
+                ordinance=ord_slug,
+                offence_category="employer_general_duty",
+                offence_date="2024-06-01",
+                prosecution_mode="indictment",
+                wilful_or_reckless=True,
+            ),
+        )
+        assert wilful["max_fine_cents"] == 1_000_000_000
+        assert wilful["max_imprisonment_months"] == 24
+        assert wilful["turnover_consideration_required"] is True
+
+    emp_pre_nw = execute_tool(
+        TOOL,
+        _base(
+            ordinance="cap59_fiuo",
+            offence_category="employee_general_duty",
+            offence_date="2023-04-27",
+            wilful_or_reckless=False,
+        ),
+    )
+    assert emp_pre_nw["max_fine_cents"] == 2_500_000
+    assert emp_pre_nw["max_imprisonment_months"] == 0
+
+    emp_pre_w = execute_tool(
+        TOOL,
+        _base(
+            ordinance="cap59_fiuo",
+            offence_category="employee_general_duty",
+            offence_date="2023-04-27",
+            wilful_or_reckless=True,
+        ),
+    )
+    assert emp_pre_w["max_fine_cents"] == 5_000_000
+    assert emp_pre_w["max_imprisonment_months"] == 6
+
+    notice_cap59 = execute_tool(
+        TOOL,
+        _base(ordinance="cap59_fiuo", offence_category="improvement_notice", offence_date="2024-06-01"),
+    )
+    assert any("Cap. 509 ss. 9-10" in n for n in notice_cap59["notes"])
 
 
 def test_2023_04_28_cutoff_sweep_all_ordinances_and_categories() -> None:
