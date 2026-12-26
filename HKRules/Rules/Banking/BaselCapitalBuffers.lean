@@ -1,0 +1,766 @@
+/-
+  HKRules.Rules.Banking.BaselCapitalBuffers
+  Clean-room formalization of Hong Kong Banking (Capital) Rules (Cap. 155L):
+  - s. 3B / Table 1 Pillar 1 minimum capital ratios (4.5% CET1, 6.0% Tier 1, 8.0% Total; eff. 2015-01-01)
+  - Part 1B s. 3M CCoB phase-in (2016: 0.625%, 2017: 1.25%, 2018: 1.875%, 2019+: 2.5%),
+    ss. 3N-3R CCyB (0..250 bps), and ss. 3S-3V higher-of G-SIB/D-SIB HLA (1.0%..3.5%)
+  - s. 3G / s. 3J Table 1AA net CET1 ratio quartile and Maximum Distributable Amount (0/20/40/60/100%)
+  - Part 11 ss. 356-358 Basel III Final Reform output floor phase-in (L.N. 167 of 2023, L.N. 132 of 2024):
+    2025: 50%, 2026: 55%, 2027: 60%, 2028: 65%, 2029: 70%, 2030+: 72.5%
+
+  Exact integer math throughout (zero Float): `bpsDenom = 10000`, `tenthBpsScale = 100000`
+  so transitional CCoB rates (625, 1250, 1875, 2500 tenth-bps) and quartile comparisons
+  cross-multiply with zero rounding loss.
+-/
+
+import HKRules.Kernel.EffectiveDate
+import HKRules.Kernel.Json
+
+namespace HKRules.Rules.Banking.BaselCapitalBuffers
+
+open HKRules.Kernel.EffectiveDate
+open HKRules.Kernel.Json
+
+/-! ## Parameters -/
+
+def s3bCommencementDate : YMD := { year := 2015, month := 1, day := 1 }
+def ccobPhaseInStartDate : YMD := { year := 2016, month := 1, day := 1 }
+def ccobFullDate : YMD := { year := 2019, month := 1, day := 1 }
+def outputFloorCommencementDate : YMD := { year := 2025, month := 1, day := 1 }
+def outputFloorFullDate : YMD := { year := 2030, month := 1, day := 1 }
+
+def bpsDenom : Nat := 10000
+def tenthBpsScale : Nat := 100000
+def minCet1ConstBps : Nat := 450
+def minTier1ConstBps : Nat := 600
+def minTotalConstBps : Nat := 800
+
+def maxAmountCents : Nat := 100000000000000000
+def maxCcybBps : Nat := 250
+def minYear : Nat := 1900
+def maxYear : Nat := 2100
+
+/-! ## Types -/
+
+inductive HlaBucket where
+  | none
+  | bucket1
+  | bucket2
+  | bucket3
+  | bucket4
+  | bucket5
+  deriving Repr, DecidableEq
+
+def HlaBucket.toBps : HlaBucket → Nat
+  | .none => 0
+  | .bucket1 => 100
+  | .bucket2 => 150
+  | .bucket3 => 200
+  | .bucket4 => 250
+  | .bucket5 => 350
+
+structure BaselCapitalInput where
+  assessmentDate : YMD
+  cet1CapitalCents : Nat
+  at1CapitalCents : Nat
+  tier2CapitalCents : Nat
+  actualRwaCents : Nat
+  useInternalModels : Bool
+  standardizedRwaCents : Nat
+  ccybBps : Nat
+  gsibHlaBucket : HlaBucket
+  dsibHlaBucket : HlaBucket
+  distributableProfitCents : Nat := 0
+  deriving Repr, DecidableEq
+
+structure BaselCapitalResult where
+  assessmentDate : YMD
+  regime : String
+  s3bInForce : Bool
+  ccobInForce : Bool
+  outputFloorInForce : Bool
+  outputFloorApplied : Bool
+  outputFloorBps : Nat
+  flooredRwaCents : Nat
+  effectiveRwaCents : Nat
+  outputFloorBinding : Bool
+  tier1CapitalCents : Nat
+  totalCapitalCents : Nat
+  minCet1Bps : Nat
+  minTier1Bps : Nat
+  minTotalBps : Nat
+  cet1RatioBps : Nat
+  tier1RatioBps : Nat
+  totalRatioBps : Nat
+  cet1MinCompliant : Bool
+  tier1MinCompliant : Bool
+  totalMinCompliant : Bool
+  pillar1Compliant : Bool
+  ccobTenthBps : Nat
+  effectiveCcybBps : Nat
+  gsibHlaBps : Nat
+  dsibHlaBps : Nat
+  effectiveHlaBps : Nat
+  hlaSource : String
+  bufferLevelTenthBps : Nat
+  bufferLevelBps : Nat
+  totalCet1TargetTenthBps : Nat
+  netCet1RatioTenthBps : Nat
+  netCet1RatioBps : Nat
+  distributionBand : String
+  maxDistributionPct : Nat
+  distributionRestricted : Bool
+  maxDistributableAmountCents : Nat
+  bufferCompliant : Bool
+  overallCompliant : Bool
+  deriving Repr, DecidableEq
+
+/-! ## Helpers & Evaluator -/
+
+def ccobTenthBpsFor (d : YMD) : Nat :=
+  if d.year < 2016 then 0
+  else if d.year ≥ 2019 then 2500
+  else if d.year == 2016 then 625
+  else if d.year == 2017 then 1250
+  else 1875
+
+def outputFloorBpsFor (d : YMD) : Nat :=
+  if d.year < 2025 then 0
+  else if d.year ≥ 2030 then 7250
+  else if d.year == 2025 then 5000
+  else if d.year == 2026 then 5500
+  else if d.year == 2027 then 6000
+  else if d.year == 2028 then 6500
+  else 7000
+
+def bandFor (p1Ok : Bool) (bufTenth netNum bufThresh : Nat) : String :=
+  if !p1Ok then "pillar1_breach"
+  else if bufTenth == 0 || bufThresh < netNum then "above_buffer_level"
+  else if 3 * bufThresh < 4 * netNum then "quartile_4"
+  else if 2 * bufThresh < 4 * netNum then "quartile_3"
+  else if bufThresh < 4 * netNum then "quartile_2"
+  else "quartile_1"
+
+def table1aaPctFor : String → Nat
+  | "pillar1_breach" => 0
+  | "quartile_1" => 0
+  | "quartile_2" => 20
+  | "quartile_3" => 40
+  | "quartile_4" => 60
+  | _ => 100
+
+def BaselCapitalInput.firstError (inp : BaselCapitalInput) : Option String :=
+  if inp.assessmentDate.year < minYear || maxYear < inp.assessmentDate.year then
+    some s!"assessment_date must be between {minYear}-01-01 and {maxYear}-12-31."
+  else if maxAmountCents < inp.cet1CapitalCents then
+    some s!"Field 'cet1_capital_cents' out of range (0..{maxAmountCents})."
+  else if maxAmountCents < inp.at1CapitalCents then
+    some s!"Field 'at1_capital_cents' out of range (0..{maxAmountCents})."
+  else if maxAmountCents < inp.tier2CapitalCents then
+    some s!"Field 'tier2_capital_cents' out of range (0..{maxAmountCents})."
+  else if inp.actualRwaCents == 0 || maxAmountCents < inp.actualRwaCents then
+    some s!"Field 'actual_rwa_cents' out of range (1..{maxAmountCents})."
+  else if maxAmountCents < inp.standardizedRwaCents then
+    some s!"Field 'standardized_rwa_cents' out of range (0..{maxAmountCents})."
+  else if maxCcybBps < inp.ccybBps then
+    some s!"Field 'ccyb_bps' out of range (0..{maxCcybBps})."
+  else if maxAmountCents < inp.distributableProfitCents then
+    some s!"Field 'distributable_profit_cents' out of range (0..{maxAmountCents})."
+  else if outputFloorCommencementDate.toKey ≤ inp.assessmentDate.toKey &&
+      inp.useInternalModels && inp.standardizedRwaCents == 0 then
+    some "standardized_rwa_cents must be >= 1 when use_internal_models is true on or after 2025-01-01."
+  else
+    none
+
+def BaselCapitalInput.receipt (inp : BaselCapitalInput) : BaselCapitalResult :=
+  let s3bInForce := decide (2015 ≤ inp.assessmentDate.year)
+  let ccobInForce := decide (2016 ≤ inp.assessmentDate.year)
+  let ccobFull := decide (2019 ≤ inp.assessmentDate.year)
+  let floorInForce := decide (2025 ≤ inp.assessmentDate.year)
+  let regime :=
+    if !s3bInForce then "pre_s3b_2015"
+    else if !ccobInForce then "basel3_s3b_minimums_only"
+    else if !ccobFull then "basel3_ccob_phase_in"
+    else if !floorInForce then "basel3_full_buffers"
+    else "basel3_final_output_floor"
+  let floorBps := outputFloorBpsFor inp.assessmentDate
+  let floorApplied := floorInForce && inp.useInternalModels
+  let flooredRwa := if floorApplied then (inp.standardizedRwaCents * floorBps) / bpsDenom else 0
+  let effRwa := if floorApplied then Nat.max inp.actualRwaCents flooredRwa else inp.actualRwaCents
+  let floorBinding := floorApplied && decide (inp.actualRwaCents < flooredRwa)
+  let minCet1 := if s3bInForce then minCet1ConstBps else 0
+  let minTier1 := if s3bInForce then minTier1ConstBps else 0
+  let minTotal := if s3bInForce then minTotalConstBps else 0
+  let tier1Cents := inp.cet1CapitalCents + inp.at1CapitalCents
+  let totalCents := tier1Cents + inp.tier2CapitalCents
+  let cet1Ratio := (inp.cet1CapitalCents * bpsDenom) / effRwa
+  let tier1Ratio := (tier1Cents * bpsDenom) / effRwa
+  let totalRatio := (totalCents * bpsDenom) / effRwa
+  let cet1Ok := !s3bInForce || decide (minCet1 * effRwa ≤ inp.cet1CapitalCents * bpsDenom)
+  let tier1Ok := !s3bInForce || decide (minTier1 * effRwa ≤ tier1Cents * bpsDenom)
+  let totalOk := !s3bInForce || decide (minTotal * effRwa ≤ totalCents * bpsDenom)
+  let p1Ok := cet1Ok && tier1Ok && totalOk
+  let ccobTenth := ccobTenthBpsFor inp.assessmentDate
+  let effCcyb := if ccobInForce then inp.ccybBps else 0
+  let gsibBps := inp.gsibHlaBucket.toBps
+  let dsibBps := inp.dsibHlaBucket.toBps
+  let effHla := if ccobInForce then Nat.max gsibBps dsibBps else 0
+  let hlaSrc :=
+    if effHla == 0 then "none"
+    else if dsibBps ≤ gsibBps then "gsib"
+    else "dsib"
+  let bufTenth := ccobTenth + effCcyb * 10 + effHla * 10
+  let bufBps := bufTenth / 10
+  let targetTenth := minCet1 * 10 + bufTenth
+  let availCet1 := inp.cet1CapitalCents * tenthBpsScale - minCet1 * 10 * effRwa
+  let availTier1 := tier1Cents * tenthBpsScale - minTier1 * 10 * effRwa
+  let availTotal := totalCents * tenthBpsScale - minTotal * 10 * effRwa
+  let netNum := Nat.min availCet1 (Nat.min availTier1 availTotal)
+  let netTenth := netNum / effRwa
+  let netBps := netTenth / 10
+  let bufThresh := bufTenth * effRwa
+  let band := bandFor p1Ok bufTenth netNum bufThresh
+  let maxPct := table1aaPctFor band
+  let bufOk := p1Ok && (decide (bufTenth = 0) || decide (bufThresh < netNum))
+  let restricted := decide (maxPct < 100)
+  let mda := (inp.distributableProfitCents * maxPct) / 100
+  let overall := p1Ok && bufOk
+  {
+    assessmentDate := inp.assessmentDate
+    regime := regime
+    s3bInForce := s3bInForce
+    ccobInForce := ccobInForce
+    outputFloorInForce := floorInForce
+    outputFloorApplied := floorApplied
+    outputFloorBps := floorBps
+    flooredRwaCents := flooredRwa
+    effectiveRwaCents := effRwa
+    outputFloorBinding := floorBinding
+    tier1CapitalCents := tier1Cents
+    totalCapitalCents := totalCents
+    minCet1Bps := minCet1
+    minTier1Bps := minTier1
+    minTotalBps := minTotal
+    cet1RatioBps := cet1Ratio
+    tier1RatioBps := tier1Ratio
+    totalRatioBps := totalRatio
+    cet1MinCompliant := cet1Ok
+    tier1MinCompliant := tier1Ok
+    totalMinCompliant := totalOk
+    pillar1Compliant := p1Ok
+    ccobTenthBps := ccobTenth
+    effectiveCcybBps := effCcyb
+    gsibHlaBps := gsibBps
+    dsibHlaBps := dsibBps
+    effectiveHlaBps := effHla
+    hlaSource := hlaSrc
+    bufferLevelTenthBps := bufTenth
+    bufferLevelBps := bufBps
+    totalCet1TargetTenthBps := targetTenth
+    netCet1RatioTenthBps := netTenth
+    netCet1RatioBps := netBps
+    distributionBand := band
+    maxDistributionPct := maxPct
+    distributionRestricted := restricted
+    maxDistributableAmountCents := mda
+    bufferCompliant := bufOk
+    overallCompliant := overall
+  }
+
+/-- `hk_cap155l_basel_capital_eval`: first validation error, or the receipt. Called by the CLI. -/
+def evalBaselCapital (inp : BaselCapitalInput) : Except String BaselCapitalResult :=
+  match inp.firstError with
+  | some msg => .error msg
+  | none => .ok inp.receipt
+
+/-! ## Helper Lemmas -/
+
+private theorem eval_ok_iff (inp : BaselCapitalInput) (r : BaselCapitalResult) :
+    evalBaselCapital inp = .ok r ↔ inp.firstError = none ∧ inp.receipt = r := by
+  unfold evalBaselCapital
+  cases inp.firstError <;> simp
+
+private theorem date_toKey_order {d : YMD} :
+    (d.toKey < s3bCommencementDate.toKey → d.toKey < ccobPhaseInStartDate.toKey) ∧
+    (d.toKey < ccobPhaseInStartDate.toKey → d.toKey < ccobFullDate.toKey) ∧
+    (d.toKey < ccobFullDate.toKey → d.toKey < outputFloorCommencementDate.toKey) := by
+  simp only [s3bCommencementDate, ccobPhaseInStartDate, ccobFullDate, outputFloorCommencementDate, YMD.toKey]
+  omega
+
+private theorem band_rank (s : String) :
+    s = "pillar1_breach" ∨ s = "quartile_1" ∨ s = "quartile_2" ∨
+      s = "quartile_3" ∨ s = "quartile_4" ∨ s = "above_buffer_level" →
+    table1aaPctFor s ≤ 100 := by
+  rintro (rfl | rfl | rfl | rfl | rfl | rfl) <;> simp [table1aaPctFor]
+
+/-! ## Exported General-Property Theorems -/
+
+/-- Effective-date routing across all five Cap. 155L regimes (pre-2015, s. 3B only, CCoB phase-in,
+    full Basel III buffers, and Basel III Final Reform output floor from 2025-01-01). -/
+theorem cap155l_regime_cutoff_routing
+    (inp : BaselCapitalInput) (r : BaselCapitalResult) (h : evalBaselCapital inp = .ok r) :
+    r.s3bInForce = decide (2015 ≤ inp.assessmentDate.year) ∧
+      r.ccobInForce = decide (2016 ≤ inp.assessmentDate.year) ∧
+      r.outputFloorInForce = decide (2025 ≤ inp.assessmentDate.year) ∧
+      (r.s3bInForce = false → r.regime = "pre_s3b_2015" ∧ r.pillar1Compliant = true ∧ r.bufferCompliant = true) ∧
+      (r.s3bInForce = true → r.ccobInForce = false → r.regime = "basel3_s3b_minimums_only" ∧ r.ccobTenthBps = 0) ∧
+      (r.ccobInForce = true → inp.assessmentDate.year < 2019 → r.regime = "basel3_ccob_phase_in") ∧
+      (2019 ≤ inp.assessmentDate.year → r.outputFloorInForce = false → r.regime = "basel3_full_buffers") ∧
+      (r.outputFloorInForce = true → r.regime = "basel3_final_output_floor") := by
+  obtain ⟨-, rfl⟩ := (eval_ok_iff inp r).mp h
+  unfold BaselCapitalInput.receipt
+  dsimp only
+  refine ⟨rfl, rfl, rfl, ?_, ?_, ?_, ?_, ?_⟩
+  · intro hS3
+    simp only [decide_eq_false_iff_not, Nat.not_le] at hS3
+    have h1 : ¬ 2015 ≤ inp.assessmentDate.year := by omega
+    have h2 : ¬ 2016 ≤ inp.assessmentDate.year := by omega
+    have h3 : inp.assessmentDate.year < 2016 := by omega
+    simp [ccobTenthBpsFor, h1, h2, h3]
+  · intro hS3 hC
+    simp only [decide_eq_true_eq] at hS3
+    simp only [decide_eq_false_iff_not, Nat.not_le] at hC
+    have h2 : ¬ 2016 ≤ inp.assessmentDate.year := by omega
+    simp [hS3, h2, ccobTenthBpsFor, hC]
+  · intro hC hLtF
+    simp only [decide_eq_true_eq] at hC
+    have hS3 : 2015 ≤ inp.assessmentDate.year := by omega
+    have hNotF : ¬ 2019 ≤ inp.assessmentDate.year := by omega
+    simp [hS3, hC, hNotF]
+  · intro hGeF hNoO
+    simp only [decide_eq_false_iff_not, Nat.not_le] at hNoO
+    have hS3 : 2015 ≤ inp.assessmentDate.year := by omega
+    have hC : 2016 ≤ inp.assessmentDate.year := by omega
+    have hNotO : ¬ 2025 ≤ inp.assessmentDate.year := by omega
+    simp [hS3, hC, hGeF, hNotO]
+  · intro hO
+    simp only [decide_eq_true_eq] at hO
+    have hS3 : 2015 ≤ inp.assessmentDate.year := by omega
+    have hC : 2016 ≤ inp.assessmentDate.year := by omega
+    have hF : 2019 ≤ inp.assessmentDate.year := by omega
+    simp [hS3, hC, hF, hO]
+
+/-- Cap. 155L s. 3B / Table 1 Pillar 1 minimums (4.5% CET1, 6.0% Tier 1, 8.0% Total) and exact
+    cross-multiplied compliance checks against `effectiveRwaCents`. -/
+theorem cap155l_pillar1_minimums_exact
+    (inp : BaselCapitalInput) (r : BaselCapitalResult) (h : evalBaselCapital inp = .ok r) :
+    (r.s3bInForce = true →
+      r.minCet1Bps = 450 ∧ r.minTier1Bps = 600 ∧ r.minTotalBps = 800 ∧
+      (r.cet1MinCompliant = true ↔ 450 * r.effectiveRwaCents ≤ inp.cet1CapitalCents * bpsDenom) ∧
+      (r.tier1MinCompliant = true ↔ 600 * r.effectiveRwaCents ≤ r.tier1CapitalCents * bpsDenom) ∧
+      (r.totalMinCompliant = true ↔ 800 * r.effectiveRwaCents ≤ r.totalCapitalCents * bpsDenom)) ∧
+    (r.overallCompliant = true → r.pillar1Compliant = true ∧ r.bufferCompliant = true) := by
+  obtain ⟨-, rfl⟩ := (eval_ok_iff inp r).mp h
+  unfold BaselCapitalInput.receipt
+  dsimp only
+  constructor
+  · intro hS3
+    simp [hS3, minCet1ConstBps, minTier1ConstBps, minTotalConstBps]
+  · intro hOv
+    rw [Bool.and_eq_true] at hOv
+    exact hOv
+
+/-- Cap. 155L s. 3M CCoB phase-in schedule in exact tenth-bps (`625` / `1250` / `1875` / `2500`). -/
+theorem cap155l_ccob_phase_in_schedule
+    (inp : BaselCapitalInput) (r : BaselCapitalResult) (h : evalBaselCapital inp = .ok r) :
+    (inp.assessmentDate.year < 2016 → r.ccobTenthBps = 0) ∧
+    (inp.assessmentDate.year = 2016 → r.ccobTenthBps = 625) ∧
+    (inp.assessmentDate.year = 2017 → r.ccobTenthBps = 1250) ∧
+    (inp.assessmentDate.year = 2018 → r.ccobTenthBps = 1875) ∧
+    (2019 ≤ inp.assessmentDate.year → r.ccobTenthBps = 2500 ∧ r.bufferLevelBps = r.bufferLevelTenthBps / 10) := by
+  obtain ⟨-, rfl⟩ := (eval_ok_iff inp r).mp h
+  unfold BaselCapitalInput.receipt ccobTenthBpsFor
+  dsimp only
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro hLt; simp [hLt]
+  · intro hY; simp [hY]
+  · intro hY; simp [hY]
+  · intro hY; simp [hY]
+  · intro hFull
+    have hNotLt : ¬ inp.assessmentDate.year < 2016 := by omega
+    simp [hNotLt, hFull]
+
+/-- Cap. 155L s. 3G / ss. 3S-3V: effective HLA takes the higher of G-SIB and D-SIB (never the sum). -/
+theorem cap155l_hla_takes_max_not_sum
+    (inp : BaselCapitalInput) (r : BaselCapitalResult) (h : evalBaselCapital inp = .ok r) :
+    (r.ccobInForce = true →
+      r.effectiveHlaBps = Nat.max inp.gsibHlaBucket.toBps inp.dsibHlaBucket.toBps ∧
+      r.effectiveHlaBps ≤ inp.gsibHlaBucket.toBps + inp.dsibHlaBucket.toBps ∧
+      r.bufferLevelTenthBps = r.ccobTenthBps + inp.ccybBps * 10 + r.effectiveHlaBps * 10) ∧
+    (r.ccobInForce = false → r.effectiveHlaBps = 0 ∧ r.hlaSource = "none") := by
+  obtain ⟨-, rfl⟩ := (eval_ok_iff inp r).mp h
+  unfold BaselCapitalInput.receipt
+  dsimp only
+  constructor
+  · intro hC
+    refine ⟨by simp [hC], ?_, by simp [hC]⟩
+    simp only [hC, ↓reduceIte, Nat.max_def]
+    split <;> omega
+  · intro hNoC
+    simp [hNoC]
+
+/-- Part 11 ss. 356-358 output floor phase-in (50%..72.5%) and binding max(actual, floored) rule. -/
+theorem cap155l_output_floor_phase_in_and_binding
+    (inp : BaselCapitalInput) (r : BaselCapitalResult) (h : evalBaselCapital inp = .ok r) :
+    (inp.assessmentDate.year < 2025 →
+      r.outputFloorBps = 0 ∧ r.outputFloorApplied = false ∧ r.effectiveRwaCents = inp.actualRwaCents) ∧
+    (inp.assessmentDate.year = 2025 → r.outputFloorBps = 5000) ∧
+    (inp.assessmentDate.year = 2026 → r.outputFloorBps = 5500) ∧
+    (inp.assessmentDate.year = 2027 → r.outputFloorBps = 6000) ∧
+    (inp.assessmentDate.year = 2028 → r.outputFloorBps = 6500) ∧
+    (inp.assessmentDate.year = 2029 → r.outputFloorBps = 7000) ∧
+    (2030 ≤ inp.assessmentDate.year → r.outputFloorBps = 7250) ∧
+    (r.outputFloorApplied = true →
+      r.effectiveRwaCents = Nat.max inp.actualRwaCents r.flooredRwaCents ∧
+      inp.actualRwaCents ≤ r.effectiveRwaCents ∧
+      (r.outputFloorBinding = true ↔ inp.actualRwaCents < r.flooredRwaCents)) := by
+  obtain ⟨-, rfl⟩ := (eval_ok_iff inp r).mp h
+  unfold BaselCapitalInput.receipt outputFloorBpsFor
+  dsimp only
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro hLt
+    have hNot : ¬ 2025 ≤ inp.assessmentDate.year := by omega
+    simp [hLt, hNot]
+  · intro hY; simp [hY]
+  · intro hY; simp [hY]
+  · intro hY; simp [hY]
+  · intro hY; simp [hY]
+  · intro hY; simp [hY]
+  · intro hFull
+    have hNotLt : ¬ inp.assessmentDate.year < 2025 := by omega
+    simp [hNotLt, hFull]
+  · intro hApp
+    simp only [hApp, ↓reduceIte, Bool.true_and, decide_eq_true_eq]
+    exact ⟨trivial, Nat.le_max_left _ _, trivial⟩
+
+/-- Cap. 155L s. 3G / s. 3J Table 1AA distribution bands map deterministically to 0/20/40/60/100%. -/
+theorem cap155l_table_1aa_distribution_bands
+    (inp : BaselCapitalInput) (r : BaselCapitalResult) (h : evalBaselCapital inp = .ok r) :
+    (r.pillar1Compliant = false → r.distributionBand = "pillar1_breach" ∧ r.maxDistributionPct = 0) ∧
+    (r.distributionBand = "quartile_1" → r.maxDistributionPct = 0) ∧
+    (r.distributionBand = "quartile_2" → r.maxDistributionPct = 20) ∧
+    (r.distributionBand = "quartile_3" → r.maxDistributionPct = 40) ∧
+    (r.distributionBand = "quartile_4" → r.maxDistributionPct = 60) ∧
+    (r.distributionBand = "above_buffer_level" → r.maxDistributionPct = 100 ∧ r.distributionRestricted = false) ∧
+    (r.distributionRestricted = true ↔ r.maxDistributionPct < 100) := by
+  obtain ⟨-, rfl⟩ := (eval_ok_iff inp r).mp h
+  unfold BaselCapitalInput.receipt
+  dsimp only
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro hNoP1
+    simp only [bandFor, hNoP1, Bool.not_false, ↓reduceIte, table1aaPctFor]
+    exact ⟨trivial, trivial⟩
+  · intro hB; rw [hB]; rfl
+  · intro hB; rw [hB]; rfl
+  · intro hB; rw [hB]; rfl
+  · intro hB; rw [hB]; rfl
+  · intro hB; rw [hB]; exact ⟨rfl, by decide⟩
+  · simp [decide_eq_true_eq]
+
+private theorem bandFor_valid (p1 : Bool) (bt n th : Nat) :
+    bandFor p1 bt n th = "pillar1_breach" ∨ bandFor p1 bt n th = "quartile_1" ∨
+      bandFor p1 bt n th = "quartile_2" ∨ bandFor p1 bt n th = "quartile_3" ∨
+      bandFor p1 bt n th = "quartile_4" ∨ bandFor p1 bt n th = "above_buffer_level" := by
+  unfold bandFor
+  cases p1
+  · exact Or.inl rfl
+  · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    by_cases h2 : (bt == 0 || decide (th < n)) = true
+    · rw [h2]; exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl))))
+    · have h2f : (bt == 0 || decide (th < n)) = false := Bool.eq_false_iff.mpr h2
+      rw [h2f]; simp only [Bool.false_eq_true, ↓reduceIte]
+      by_cases h3 : 3 * th < 4 * n
+      · simp [h3]
+      · simp only [h3, ↓reduceIte]
+        by_cases h4 : 2 * th < 4 * n
+        · simp [h4]
+        · simp only [h4, ↓reduceIte]
+          by_cases h5 : th < 4 * n <;> simp [h5]
+
+private theorem bandFor_mono_pct (p1 p2 : Bool) (bt n1 n2 th : Nat)
+    (hp : p1 = true → p2 = true) (hn : n1 ≤ n2) :
+    table1aaPctFor (bandFor p1 bt n1 th) ≤ table1aaPctFor (bandFor p2 bt n2 th) := by
+  cases p1
+  · simp [bandFor, table1aaPctFor]
+  · have hp2 := hp rfl
+    subst hp2
+    unfold bandFor
+    simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    by_cases hA1 : bt = 0 ∨ th < n1
+    · have hA1' : (bt == 0 || decide (th < n1)) = true := by
+        rcases hA1 with rfl | hLt <;> simp [*]
+      have hA2' : (bt == 0 || decide (th < n2)) = true := by
+        rcases hA1 with rfl | hLt
+        · simp
+        · simp [Nat.lt_of_lt_of_le hLt hn]
+      simp [hA1', hA2', table1aaPctFor]
+    · have hA1' : (bt == 0 || decide (th < n1)) = false := by
+        simp only [Bool.or_eq_false_iff, beq_eq_false_iff_ne, decide_eq_false_iff_not]
+        exact ⟨fun h => hA1 (Or.inl h), fun h => hA1 (Or.inr h)⟩
+      rw [hA1']
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      by_cases hA2' : (bt == 0 || decide (th < n2)) = true
+      · rw [hA2']; simp only [↓reduceIte, table1aaPctFor]
+        by_cases q4 : 3 * th < 4 * n1
+        · simp [q4]
+        · by_cases q3 : 2 * th < 4 * n1
+          · simp [q4, q3]
+          · by_cases q2 : th < 4 * n1 <;> simp [q4, q3, q2]
+      · have hA2f : (bt == 0 || decide (th < n2)) = false := Bool.eq_false_iff.mpr hA2'
+        rw [hA2f]; simp only [Bool.false_eq_true, ↓reduceIte]
+        by_cases q4 : 3 * th < 4 * n1
+        · have q4' : 3 * th < 4 * n2 := by omega
+          simp [q4, q4', table1aaPctFor]
+        · by_cases q3 : 2 * th < 4 * n1
+          · have q3' : 2 * th < 4 * n2 := by omega
+            by_cases q4' : 3 * th < 4 * n2 <;> simp [q4, q3, q3', q4', table1aaPctFor]
+          · by_cases q2 : th < 4 * n1
+            · have q2' : th < 4 * n2 := by omega
+              by_cases q4' : 3 * th < 4 * n2
+              · simp [q4, q3, q2, q4', table1aaPctFor]
+              · by_cases q3' : 2 * th < 4 * n2 <;> simp [q4, q3, q2, q2', q3', q4', table1aaPctFor]
+            · by_cases q4' : 3 * th < 4 * n2
+              · simp [q4, q3, q2, q4', table1aaPctFor]
+              · by_cases q3' : 2 * th < 4 * n2
+                · simp [q4, q3, q2, q3', q4', table1aaPctFor]
+                · by_cases q2' : th < 4 * n2 <;> simp [q4, q3, q2, q2', q3', q4', table1aaPctFor]
+
+/-- Maximum Distributable Amount (MDA) never exceeds `distributableProfitCents` and is monotone in it. -/
+theorem cap155l_mda_bounded_and_monotone
+    (inp₁ inp₂ : BaselCapitalInput) (r₁ r₂ : BaselCapitalResult)
+    (h₁ : evalBaselCapital inp₁ = .ok r₁)
+    (h₂ : evalBaselCapital inp₂ = .ok r₂)
+    (hSameDate : inp₁.assessmentDate = inp₂.assessmentDate)
+    (hSameCet1 : inp₁.cet1CapitalCents = inp₂.cet1CapitalCents)
+    (hSameAt1 : inp₁.at1CapitalCents = inp₂.at1CapitalCents)
+    (hSameT2 : inp₁.tier2CapitalCents = inp₂.tier2CapitalCents)
+    (hSameAct : inp₁.actualRwaCents = inp₂.actualRwaCents)
+    (hSameIm : inp₁.useInternalModels = inp₂.useInternalModels)
+    (hSameStd : inp₁.standardizedRwaCents = inp₂.standardizedRwaCents)
+    (hSameCcyb : inp₁.ccybBps = inp₂.ccybBps)
+    (hSameGsib : inp₁.gsibHlaBucket = inp₂.gsibHlaBucket)
+    (hSameDsib : inp₁.dsibHlaBucket = inp₂.dsibHlaBucket)
+    (hProf : inp₁.distributableProfitCents ≤ inp₂.distributableProfitCents) :
+    r₁.maxDistributionPct ≤ 100 ∧
+      r₁.maxDistributableAmountCents ≤ inp₁.distributableProfitCents ∧
+      r₁.maxDistributionPct = r₂.maxDistributionPct ∧
+      r₁.maxDistributableAmountCents ≤ r₂.maxDistributableAmountCents := by
+  obtain ⟨-, rfl⟩ := (eval_ok_iff inp₁ r₁).mp h₁
+  obtain ⟨-, rfl⟩ := (eval_ok_iff inp₂ r₂).mp h₂
+  unfold BaselCapitalInput.receipt
+  dsimp only
+  have hLe100 : ∀ p1 bt n th, table1aaPctFor (bandFor p1 bt n th) ≤ 100 :=
+    fun p1 bt n th => band_rank _ (bandFor_valid p1 bt n th)
+  have hMdaBound : ∀ (p k : Nat), k ≤ 100 → (p * k) / 100 ≤ p := by
+    intro p k hk
+    have hmul : p * k ≤ p * 100 := Nat.mul_le_mul_left p hk
+    have hdiv : (p * k) / 100 ≤ (p * 100) / 100 := Nat.div_le_div_right hmul
+    rw [Nat.mul_div_cancel p (by decide : 0 < 100)] at hdiv
+    exact hdiv
+  rw [← hSameDate, ← hSameCet1, ← hSameAt1, ← hSameT2, ← hSameAct,
+      ← hSameIm, ← hSameStd, ← hSameCcyb, ← hSameGsib, ← hSameDsib]
+  refine ⟨hLe100 _ _ _ _, hMdaBound _ _ (hLe100 _ _ _ _), rfl, ?_⟩
+  exact Nat.div_le_div_right (Nat.mul_le_mul_right _ hProf)
+
+/-- Raising CET1 capital (holding everything else fixed) preserves Pillar 1 and overall compliance
+    and weakly increases the Table 1AA maximum distribution percentage. -/
+theorem cap155l_higher_cet1_preserves_compliance_and_band
+    (inp₁ inp₂ : BaselCapitalInput) (r₁ r₂ : BaselCapitalResult)
+    (h₁ : evalBaselCapital inp₁ = .ok r₁)
+    (h₂ : evalBaselCapital inp₂ = .ok r₂)
+    (hSameDate : inp₁.assessmentDate = inp₂.assessmentDate)
+    (hCet1 : inp₁.cet1CapitalCents ≤ inp₂.cet1CapitalCents)
+    (hSameAt1 : inp₁.at1CapitalCents = inp₂.at1CapitalCents)
+    (hSameT2 : inp₁.tier2CapitalCents = inp₂.tier2CapitalCents)
+    (hSameAct : inp₁.actualRwaCents = inp₂.actualRwaCents)
+    (hSameIm : inp₁.useInternalModels = inp₂.useInternalModels)
+    (hSameStd : inp₁.standardizedRwaCents = inp₂.standardizedRwaCents)
+    (hSameCcyb : inp₁.ccybBps = inp₂.ccybBps)
+    (hSameGsib : inp₁.gsibHlaBucket = inp₂.gsibHlaBucket)
+    (hSameDsib : inp₁.dsibHlaBucket = inp₂.dsibHlaBucket) :
+    (r₁.pillar1Compliant = true → r₂.pillar1Compliant = true) ∧
+      (r₁.overallCompliant = true → r₂.overallCompliant = true) ∧
+      r₁.maxDistributionPct ≤ r₂.maxDistributionPct := by
+  obtain ⟨-, rfl⟩ := (eval_ok_iff inp₁ r₁).mp h₁
+  obtain ⟨-, rfl⟩ := (eval_ok_iff inp₂ r₂).mp h₂
+  unfold BaselCapitalInput.receipt
+  dsimp only
+  rw [← hSameDate, ← hSameAt1, ← hSameT2, ← hSameAct, ← hSameIm, ← hSameStd, ← hSameCcyb, ← hSameGsib, ← hSameDsib]
+  have hP1Mono : ∀ (s3b : Bool) (mc mt1 mtot rwa a t2 : Nat),
+      let ok1 := (!s3b || decide (mc * rwa ≤ inp₁.cet1CapitalCents * bpsDenom)) &&
+                 (!s3b || decide (mt1 * rwa ≤ (inp₁.cet1CapitalCents + a) * bpsDenom)) &&
+                 (!s3b || decide (mtot * rwa ≤ (inp₁.cet1CapitalCents + a + t2) * bpsDenom))
+      let ok2 := (!s3b || decide (mc * rwa ≤ inp₂.cet1CapitalCents * bpsDenom)) &&
+                 (!s3b || decide (mt1 * rwa ≤ (inp₂.cet1CapitalCents + a) * bpsDenom)) &&
+                 (!s3b || decide (mtot * rwa ≤ (inp₂.cet1CapitalCents + a + t2) * bpsDenom))
+      ok1 = true → ok2 = true := by
+    intro s3b mc mt1 mtot rwa a t2 ok1 ok2 hOk1
+    cases s3b
+    · simp [ok2]
+    · simp only [ok1, ok2, Bool.not_true, Bool.false_or, Bool.and_eq_true, decide_eq_true_eq] at hOk1 ⊢
+      have hm1 : inp₁.cet1CapitalCents * bpsDenom ≤ inp₂.cet1CapitalCents * bpsDenom :=
+        Nat.mul_le_mul_right bpsDenom hCet1
+      have hm2 : (inp₁.cet1CapitalCents + a) * bpsDenom ≤ (inp₂.cet1CapitalCents + a) * bpsDenom :=
+        Nat.mul_le_mul_right bpsDenom (by omega)
+      have hm3 : (inp₁.cet1CapitalCents + a + t2) * bpsDenom ≤ (inp₂.cet1CapitalCents + a + t2) * bpsDenom :=
+        Nat.mul_le_mul_right bpsDenom (by omega)
+      exact ⟨⟨Nat.le_trans hOk1.1.1 hm1, Nat.le_trans hOk1.1.2 hm2⟩, Nat.le_trans hOk1.2 hm3⟩
+  have hNetMono : ∀ (mc mt1 mtot rwa a t2 : Nat),
+      Nat.min (inp₁.cet1CapitalCents * tenthBpsScale - mc * 10 * rwa)
+        (Nat.min ((inp₁.cet1CapitalCents + a) * tenthBpsScale - mt1 * 10 * rwa)
+          ((inp₁.cet1CapitalCents + a + t2) * tenthBpsScale - mtot * 10 * rwa)) ≤
+      Nat.min (inp₂.cet1CapitalCents * tenthBpsScale - mc * 10 * rwa)
+        (Nat.min ((inp₂.cet1CapitalCents + a) * tenthBpsScale - mt1 * 10 * rwa)
+          ((inp₂.cet1CapitalCents + a + t2) * tenthBpsScale - mtot * 10 * rwa)) := by
+    intro mc mt1 mtot rwa a t2
+    have e1 := Nat.sub_le_sub_right (Nat.mul_le_mul_right tenthBpsScale hCet1) (mc * 10 * rwa)
+    have e2 := Nat.sub_le_sub_right (Nat.mul_le_mul_right tenthBpsScale (Nat.add_le_add_right hCet1 a)) (mt1 * 10 * rwa)
+    have e3 := Nat.sub_le_sub_right (Nat.mul_le_mul_right tenthBpsScale (Nat.add_le_add_right (Nat.add_le_add_right hCet1 a) t2)) (mtot * 10 * rwa)
+    exact Nat.le_min.mpr ⟨Nat.le_trans (Nat.min_le_left _ _) e1,
+      Nat.le_min.mpr ⟨Nat.le_trans (Nat.le_trans (Nat.min_le_right _ _) (Nat.min_le_left _ _)) e2,
+        Nat.le_trans (Nat.le_trans (Nat.min_le_right _ _) (Nat.min_le_right _ _)) e3⟩⟩
+  refine ⟨?_, ?_, ?_⟩
+  · exact hP1Mono _ _ _ _ _ _ _
+  · intro hOv
+    rw [Bool.and_eq_true] at hOv ⊢
+    have hP2 := hP1Mono _ _ _ _ _ _ _ hOv.1
+    refine ⟨hP2, ?_⟩
+    have hBuf := (Bool.and_eq_true _ _).mp hOv.2
+    rw [Bool.and_eq_true]
+    refine ⟨hP2, ?_⟩
+    rcases Bool.or_eq_true_iff.mp hBuf.2 with hZ | hGt
+    · exact Bool.or_eq_true_iff.mpr (Or.inl hZ)
+    · refine Bool.or_eq_true_iff.mpr (Or.inr ?_)
+      simp only [decide_eq_true_eq] at hGt ⊢
+      exact Nat.lt_of_lt_of_le hGt (hNetMono _ _ _ _ _ _)
+  · exact bandFor_mono_pct _ _ _ _ _ _ (hP1Mono _ _ _ _ _ _ _) (hNetMono _ _ _ _ _ _)
+
+/-! ## CLI -/
+
+def cap155lLeanTheorems : List String := [
+  "HKRules.Rules.Banking.BaselCapitalBuffers.cap155l_regime_cutoff_routing",
+  "HKRules.Rules.Banking.BaselCapitalBuffers.cap155l_pillar1_minimums_exact",
+  "HKRules.Rules.Banking.BaselCapitalBuffers.cap155l_ccob_phase_in_schedule",
+  "HKRules.Rules.Banking.BaselCapitalBuffers.cap155l_hla_takes_max_not_sum",
+  "HKRules.Rules.Banking.BaselCapitalBuffers.cap155l_output_floor_phase_in_and_binding",
+  "HKRules.Rules.Banking.BaselCapitalBuffers.cap155l_table_1aa_distribution_bands",
+  "HKRules.Rules.Banking.BaselCapitalBuffers.cap155l_mda_bounded_and_monotone",
+  "HKRules.Rules.Banking.BaselCapitalBuffers.cap155l_higher_cet1_preserves_compliance_and_band"
+]
+
+private def parseNatStrict (label s : String) : Except String Nat :=
+  if s.isEmpty || !(s.all Char.isDigit) then
+    .error s!"Invalid non-negative integer for {label}: {s}"
+  else if s.length > 1 && s.startsWith "0" then
+    .error s!"Leading zeros not permitted for {label}: {s}"
+  else
+    match s.toNat? with
+    | some n => .ok n
+    | none => .error s!"Invalid non-negative integer for {label}: {s}"
+
+private def parseBoolStrict (label s : String) : Except String Bool :=
+  if s == "true" then .ok true
+  else if s == "false" then .ok false
+  else .error s!"Invalid boolean for {label}: {s}"
+
+private def parseIsoStrict (label s : String) : Except String YMD :=
+  match parseISO s with
+  | some d => if d.toISO == s then .ok d else .error s!"{label} must use YYYY-MM-DD."
+  | none => .error s!"Invalid YYYY-MM-DD date for {label}: {s}"
+
+private def parseHlaBucket (label s : String) : Except String HlaBucket :=
+  if s == "none" then .ok .none
+  else if s == "bucket_1" then .ok .bucket1
+  else if s == "bucket_2" then .ok .bucket2
+  else if s == "bucket_3" then .ok .bucket3
+  else if s == "bucket_4" then .ok .bucket4
+  else if s == "bucket_5" then .ok .bucket5
+  else .error s!"Unsupported {label}: {s}"
+
+/--
+  `hk-rules cap155l-basel-capital <assessment_date> <cet1_capital_cents> <at1_capital_cents>
+  <tier2_capital_cents> <actual_rwa_cents> <use_internal_models> <standardized_rwa_cents>
+  <ccyb_bps> <gsib_hla_bucket> <dsib_hla_bucket> <distributable_profit_cents>`.
+-/
+def evalBaselCapitalCli (args : List String) : Except String String := do
+  match args with
+  | [dateStr, cet1Str, at1Str, t2Str, actRwaStr, imStr, stdRwaStr, ccybStr, gsibStr, dsibStr, profStr] =>
+    let inp : BaselCapitalInput := {
+      assessmentDate := ← parseIsoStrict "assessment_date" dateStr
+      cet1CapitalCents := ← parseNatStrict "cet1_capital_cents" cet1Str
+      at1CapitalCents := ← parseNatStrict "at1_capital_cents" at1Str
+      tier2CapitalCents := ← parseNatStrict "tier2_capital_cents" t2Str
+      actualRwaCents := ← parseNatStrict "actual_rwa_cents" actRwaStr
+      useInternalModels := ← parseBoolStrict "use_internal_models" imStr
+      standardizedRwaCents := ← parseNatStrict "standardized_rwa_cents" stdRwaStr
+      ccybBps := ← parseNatStrict "ccyb_bps" ccybStr
+      gsibHlaBucket := ← parseHlaBucket "gsib_hla_bucket" gsibStr
+      dsibHlaBucket := ← parseHlaBucket "dsib_hla_bucket" dsibStr
+      distributableProfitCents := ← parseNatStrict "distributable_profit_cents" profStr
+    }
+    let r ← evalBaselCapital inp
+    return jObj [
+      ("ok", jBool true),
+      ("rule_id", jStr "hkma.cap155l.basel_capital_buffers"),
+      ("verification_tier", jStr "tier3_lean4_proved"),
+      ("assessment_date", jStr r.assessmentDate.toISO),
+      ("regime", jStr r.regime),
+      ("s3b_in_force", jBool r.s3bInForce),
+      ("ccob_in_force", jBool r.ccobInForce),
+      ("output_floor_in_force", jBool r.outputFloorInForce),
+      ("output_floor_applied", jBool r.outputFloorApplied),
+      ("output_floor_bps", jNat r.outputFloorBps),
+      ("floored_rwa_cents", jNat r.flooredRwaCents),
+      ("effective_rwa_cents", jNat r.effectiveRwaCents),
+      ("output_floor_binding", jBool r.outputFloorBinding),
+      ("tier1_capital_cents", jNat r.tier1CapitalCents),
+      ("total_capital_cents", jNat r.totalCapitalCents),
+      ("min_cet1_bps", jNat r.minCet1Bps),
+      ("min_tier1_bps", jNat r.minTier1Bps),
+      ("min_total_bps", jNat r.minTotalBps),
+      ("cet1_ratio_bps", jNat r.cet1RatioBps),
+      ("tier1_ratio_bps", jNat r.tier1RatioBps),
+      ("total_ratio_bps", jNat r.totalRatioBps),
+      ("cet1_min_compliant", jBool r.cet1MinCompliant),
+      ("tier1_min_compliant", jBool r.tier1MinCompliant),
+      ("total_min_compliant", jBool r.totalMinCompliant),
+      ("pillar1_compliant", jBool r.pillar1Compliant),
+      ("ccob_tenth_bps", jNat r.ccobTenthBps),
+      ("effective_ccyb_bps", jNat r.effectiveCcybBps),
+      ("gsib_hla_bps", jNat r.gsibHlaBps),
+      ("dsib_hla_bps", jNat r.dsibHlaBps),
+      ("effective_hla_bps", jNat r.effectiveHlaBps),
+      ("hla_source", jStr r.hlaSource),
+      ("buffer_level_tenth_bps", jNat r.bufferLevelTenthBps),
+      ("buffer_level_bps", jNat r.bufferLevelBps),
+      ("total_cet1_target_tenth_bps", jNat r.totalCet1TargetTenthBps),
+      ("net_cet1_ratio_tenth_bps", jNat r.netCet1RatioTenthBps),
+      ("net_cet1_ratio_bps", jNat r.netCet1RatioBps),
+      ("distribution_band", jStr r.distributionBand),
+      ("max_distribution_pct", jNat r.maxDistributionPct),
+      ("distribution_restricted", jBool r.distributionRestricted),
+      ("max_distributable_amount_cents", jNat r.maxDistributableAmountCents),
+      ("buffer_compliant", jBool r.bufferCompliant),
+      ("overall_compliant", jBool r.overallCompliant),
+      ("lean_theorems", jArr (cap155lLeanTheorems.map jStr))
+    ]
+  | _ => .error "expected 11 arguments"
+
+private def runBaselCapitalCli (args : List String) : IO UInt32 := do
+  if args.length != 11 then
+    IO.eprintln "Usage: hk-rules cap155l-basel-capital <assessment_date> <cet1_capital_cents> <at1_capital_cents> <tier2_capital_cents> <actual_rwa_cents> <use_internal_models> <standardized_rwa_cents> <ccyb_bps> <gsib_hla_bucket> <dsib_hla_bucket> <distributable_profit_cents>"
+    return 1
+  match evalBaselCapitalCli args with
+  | .ok out =>
+    IO.println out
+    return 0
+  | .error err =>
+    IO.println (jObj [("ok", jBool false), ("error", jStr err)])
+    return 1
+
+/-- Drop-in CLI command table auto-registered by `HKRulesRegistry`. -/
+def cliCommands : List (String × (List String → IO UInt32)) := [
+  ("cap155l-basel-capital", runBaselCapitalCli)
+]
+
+end HKRules.Rules.Banking.BaselCapitalBuffers
