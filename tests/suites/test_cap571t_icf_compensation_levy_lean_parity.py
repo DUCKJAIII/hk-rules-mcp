@@ -158,14 +158,18 @@ def test_cap571t_boundary_and_fuzz_parity(lean_bin: Path) -> None:
         }
         floor_date = def_date
         if pub:
-            nd = rng.choice(["2023-11-30", "2024-01-31", "2025-11-30"])
+            valid_nds = [d for d in ("2023-11-30", "2024-01-31", "2025-11-30", "2026-06-20") if d >= def_date]
+            nd = rng.choice(valid_nds)
             case["notice_date"] = nd
             floor_date = max(floor_date, nd)
             if rng.choice([True, False]):
-                valid_closes = [c for c in ("2024-02-28", "2024-02-29", "2026-02-28", "2026-03-01") if c >= nd]
+                valid_closes = [c for c in ("2024-02-28", "2024-02-29", "2026-02-28", "2026-03-01", "2026-09-20") if c >= nd]
                 case["notice_closing_date"] = rng.choice(valid_closes)
         elif rng.choice([True, False]):
-            case["awareness_date"] = rng.choice(["2023-08-31", "2024-08-31"])
+            valid_ads = [a for a in ("2023-08-31", "2024-08-31", "2026-06-20") if a >= def_date]
+            ad = rng.choice(valid_ads)
+            case["awareness_date"] = ad
+            floor_date = max(floor_date, ad)
         if rng.choice([True, False]):
             valid_lodged = [l for l in ("2024-02-28", "2024-02-29", "2025-03-01", "2026-02-28", "2026-07-01") if l >= floor_date]
             case["claim_lodged_date"] = rng.choice(valid_lodged)
@@ -184,8 +188,14 @@ def test_cap571t_lean_rejects_whitespace_and_bad_dates(lean_bin: Path) -> None:
         assert resp["ok"] is False
 
     bad_cross = [
+        {"default_date": "2026-06-01", "product_channel": "hk_sehk_securities", "notice_published": True},
         {"default_date": "2026-06-01", "product_channel": "hk_sehk_securities", "notice_published": False, "notice_date": "2026-06-01"},
+        {"default_date": "2026-06-01", "product_channel": "hk_sehk_securities", "notice_published": False, "notice_closing_date": "2026-09-01"},
+        {"default_date": "2026-06-01", "product_channel": "hk_sehk_securities", "notice_published": True, "notice_date": "2026-05-31"},
+        {"default_date": "2026-06-01", "product_channel": "hk_sehk_securities", "notice_published": False, "awareness_date": "2026-05-31"},
+        {"default_date": "2026-06-01", "product_channel": "hk_sehk_securities", "notice_published": True, "notice_date": "2026-06-10", "notice_closing_date": "2026-06-09"},
         {"default_date": "2026-06-01", "product_channel": "hk_sehk_securities", "claim_lodged_date": "2026-05-31"},
+        {"default_date": "2026-06-01", "product_channel": "hk_sehk_securities", "notice_published": False, "awareness_date": "2026-06-15", "claim_lodged_date": "2026-06-14"},
         {"default_date": "2026-06-01", "product_channel": "hk_sehk_securities", "notice_published": True, "notice_date": "2026-06-10", "claim_lodged_date": "2026-06-09"},
     ]
     for bad_case in bad_cross:

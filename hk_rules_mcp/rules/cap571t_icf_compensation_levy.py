@@ -223,6 +223,9 @@ def _add_months_clamped(d: dt.date, months: int) -> dt.date:
 def _eval_cap571t_icf(arguments: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(arguments, dict):
         raise ValueError("Arguments must be a JSON object.")
+    unknown_keys = sorted(set(arguments.keys()) - set(_PROPERTIES.keys()))
+    if unknown_keys:
+        raise ValueError(f"Unknown argument(s): {', '.join(unknown_keys)}.")
 
     facts = load_fact_json(FACT_FILE)
     exemption_2005_cutoff = _req_bounded_iso_date(facts["levy_exemption_2005_cutoff_date"], "levy_exemption_2005_cutoff_date")
@@ -283,10 +286,16 @@ def _eval_cap571t_icf(arguments: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("Field 'notice_date' cannot be provided when 'notice_published' is false.")
     if not notice_published and notice_closing_date is not None:
         raise ValueError("Field 'notice_closing_date' cannot be provided when 'notice_published' is false.")
+    if notice_date is not None and notice_date < default_date:
+        raise ValueError("Field 'notice_date' must be on or after 'default_date'.")
+    if awareness_date is not None and awareness_date < default_date:
+        raise ValueError("Field 'awareness_date' must be on or after 'default_date'.")
     if notice_date is not None and notice_closing_date is not None and notice_closing_date < notice_date:
         raise ValueError("Field 'notice_closing_date' must be on or after 'notice_date'.")
     if claim_lodged_date is not None and claim_lodged_date < default_date:
         raise ValueError("Field 'claim_lodged_date' must be on or after 'default_date'.")
+    if claim_lodged_date is not None and awareness_date is not None and claim_lodged_date < awareness_date:
+        raise ValueError("Field 'claim_lodged_date' must be on or after 'awareness_date'.")
     if notice_published and notice_date is not None and claim_lodged_date is not None and claim_lodged_date < notice_date:
         raise ValueError("Field 'claim_lodged_date' must be on or after 'notice_date'.")
 
