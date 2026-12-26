@@ -6,6 +6,8 @@ import ast
 import hashlib
 import json
 from pathlib import Path
+import subprocess
+import sys
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -13,10 +15,14 @@ import pytest
 
 from hk_rules_mcp.mcp_server import RATE_LIMITER, app, execute_tool
 from hk_rules_mcp.rules.cap639_mainland_matrimonial_enforcement import (
+    COMMENCEMENT_DATE,
     DEFAULT_SET_ASIDE_DAYS,
     MAX_AMOUNT_CENTS,
     MAX_SET_ASIDE_DAYS,
+    MAX_YEAR,
     MIN_SET_ASIDE_DAYS,
+    MIN_YEAR,
+    ORDER_TYPES,
     TOOL,
 )
 
@@ -296,6 +302,25 @@ def test_cap639_days_remaining_monotone_across_year_rollover() -> None:
             "set_aside_application_pending": True,
             "set_aside_granted": True,
         },
+        {
+            "order_type": "status_related",
+            "effective_date": "2025-01-01",
+            "application_date": "2025-02-01",
+            "notice_served_date": "2025-02-10",
+            "as_of_date": "2025-02-01",
+        },
+        {
+            "order_type": "status_related",
+            "effective_date": "2025-01-01",
+            "application_date": "2025-02-01",
+            "unknown_extra_field": 123,
+        },
+        {
+            "order_type": "status_related",
+            "effective_date": "2025-01-01",
+            "application_date": "2025-02-01",
+            "as_of_date": None,
+        },
     ],
 )
 def test_cap639_http_422_bad_inputs(bad_payload: dict[str, Any]) -> None:
@@ -308,6 +333,34 @@ def test_cap639_http_422_bad_inputs(bad_payload: dict[str, Any]) -> None:
         assert body.get("ok") is False or "detail" in body
     finally:
         RATE_LIMITER.configure(limit_rpm=None)
+
+
+def test_cap639_constants_match_facts_and_import_order() -> None:
+    fact_path = REPO_ROOT / "facts" / "cap639_mainland_matrimonial_enforcement.json"
+    facts = json.loads(fact_path.read_text(encoding="utf-8"))
+    assert COMMENCEMENT_DATE == facts["commencement_date"]
+    assert ORDER_TYPES == tuple(facts["order_types"].keys())
+    assert DEFAULT_SET_ASIDE_DAYS == facts["setting_aside"]["default_window_days"]
+    assert MIN_SET_ASIDE_DAYS == facts["setting_aside"]["min_window_days"]
+    assert MAX_SET_ASIDE_DAYS == facts["setting_aside"]["max_window_days"]
+    assert MIN_YEAR == facts["validation_bounds"]["min_year"]
+    assert MAX_YEAR == facts["validation_bounds"]["max_year"]
+    assert MAX_AMOUNT_CENTS == facts["validation_bounds"]["max_amount_cents"]
+
+    code = (
+        "from hk_rules_mcp.rules.cap639_mainland_matrimonial_enforcement import TOOL\n"
+        "from hk_rules_mcp.mcp_server import KNOWN_TOOL_NAMES\n"
+        "assert TOOL in KNOWN_TOOL_NAMES, f'{TOOL} missing from KNOWN_TOOL_NAMES'\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=str(REPO_ROOT),
+        check=False,
+        text=True,
+        capture_output=True,
+        timeout=10,
+    )
+    assert proc.returncode == 0, proc.stderr or proc.stdout
 
 
 def test_cap639_fact_pin_and_zero_float_ast() -> None:

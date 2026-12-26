@@ -136,6 +136,8 @@ def test_cap639_fuzz_lean_parity(lean_bin: Path) -> None:
         )
         notice = rng.choice([None, app_date, "2025-12-25" if app_date <= "2025-12-25" else app_date])
         as_of = rng.choice([None, app_date, "2026-01-08" if app_date <= "2026-01-08" else "2026-07-01", "2027-01-01"])
+        if as_of is not None and notice is not None and as_of < notice:
+            as_of = notice
         pend = rng.choice([True, False])
         granted = False if pend else rng.choice([True, False])
         _assert_parity(
@@ -192,6 +194,17 @@ def test_cap639_cli_rejects_maintenance_default_without_non_compliance(lean_bin:
         "order_type": "maintenance_related",
         "has_non_compliance": False,
         "maintenance_default_cents": 100,
+    })
+    code, payload = _run_lean(lean_bin, args)
+    assert code == 1
+    assert payload["ok"] is False
+
+
+def test_cap639_cli_rejects_as_of_before_notice_served(lean_bin: Path) -> None:
+    args = _cli_args({
+        "application_date": "2025-02-01",
+        "notice_served_date": "2025-02-10",
+        "as_of_date": "2025-02-01",
     })
     code, payload = _run_lean(lean_bin, args)
     assert code == 1

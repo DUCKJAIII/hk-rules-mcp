@@ -700,11 +700,21 @@ def evalCap639Cli
   let leaveGranted ← parseStrictBool01 "leave_granted" leaveStr
   let maintCents ← parseStrictNatIn "maintenance_default_cents" 0 maxAmountCents maintStr
   let noticeOpt ← parseOptionalIsoDate "notice_served_date" noticeStr
+  match noticeOpt with
+  | some nDt =>
+    if nDt.toKey < appDt.toKey then
+      throw "Field 'notice_served_date' must be on or after 'application_date'."
+  | none => pure ()
   let windowDays ← parseStrictNatIn "set_aside_window_days" minSetAsideDays maxSetAsideDays windowStr
   let asOfOpt ← parseOptionalIsoDate "as_of_date" asOfStr
-  let asOfDt := asOfOpt.getD appDt
+  let asOfDt := asOfOpt.getD (noticeOpt.getD appDt)
   if asOfDt.toKey < appDt.toKey then
     throw "Field 'as_of_date' must be on or after 'application_date'."
+  match noticeOpt with
+  | some nDt =>
+    if asOfDt.toKey < nDt.toKey then
+      throw "Field 'as_of_date' must be on or after 'notice_served_date'."
+  | none => pure ()
   let pending ← parseStrictBool01 "set_aside_application_pending" pendStr
   let granted ← parseStrictBool01 "set_aside_granted" setAsideStr
   let cap192 ← parseStrictBool01 "is_cap192_part_iia_claim" cap192Str
@@ -723,11 +733,6 @@ def evalCap639Cli
   else
     if firstNcOpt.isSome then
       throw "Field 'first_non_compliance_date' is only permitted for care_related or maintenance_related orders with has_non_compliance=true."
-  match noticeOpt with
-  | some nDt =>
-    if nDt.toKey < appDt.toKey then
-      throw "Field 'notice_served_date' must be on or after 'application_date'."
-  | none => pure ()
   if pending && granted then
     throw "Fields 'set_aside_application_pending' and 'set_aside_granted' cannot both be true."
   let inp : Cap639Input := {

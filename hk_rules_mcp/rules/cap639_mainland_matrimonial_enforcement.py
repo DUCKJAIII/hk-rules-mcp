@@ -21,15 +21,37 @@ FACT_FILE = "facts/cap639_mainland_matrimonial_enforcement.json"
 RULE_ID = "litigation.cap639.mainland_matrimonial_enforcement"
 VERIFICATION_TIER = "tier3_lean4_proved"
 
-_FACTS_AT_LOAD = load_fact_json(FACT_FILE)
-COMMENCEMENT_DATE: str = _FACTS_AT_LOAD["commencement_date"]
-ORDER_TYPES: tuple[str, ...] = tuple(_FACTS_AT_LOAD["order_types"].keys())
-DEFAULT_SET_ASIDE_DAYS: int = _FACTS_AT_LOAD["setting_aside"]["default_window_days"]
-MIN_SET_ASIDE_DAYS: int = _FACTS_AT_LOAD["setting_aside"]["min_window_days"]
-MAX_SET_ASIDE_DAYS: int = _FACTS_AT_LOAD["setting_aside"]["max_window_days"]
-MIN_YEAR: int = _FACTS_AT_LOAD["validation_bounds"]["min_year"]
-MAX_YEAR: int = _FACTS_AT_LOAD["validation_bounds"]["max_year"]
-MAX_AMOUNT_CENTS: int = _FACTS_AT_LOAD["validation_bounds"]["max_amount_cents"]
+COMMENCEMENT_DATE = "2022-02-15"
+ORDER_TYPES: tuple[str, ...] = (
+    "care_related",
+    "status_related",
+    "maintenance_related",
+    "divorce_certificate",
+)
+DEFAULT_SET_ASIDE_DAYS = 14
+MIN_SET_ASIDE_DAYS = 1
+MAX_SET_ASIDE_DAYS = 365
+MIN_YEAR = 1900
+MAX_YEAR = 2100
+MAX_AMOUNT_CENTS = 1_000_000_000_000_000
+
+_ALLOWED_KEYS = frozenset({
+    "order_type",
+    "effective_date",
+    "application_date",
+    "is_effective_in_mainland",
+    "has_non_compliance",
+    "first_non_compliance_date",
+    "leave_granted",
+    "maintenance_default_cents",
+    "notice_served_date",
+    "set_aside_window_days",
+    "as_of_date",
+    "set_aside_application_pending",
+    "set_aside_granted",
+    "is_cap192_part_iia_claim",
+    "minor_under_18_involved",
+})
 
 STATUTORY_CUTOFFS: dict[str, str] = {
     "cap639_commencement": COMMENCEMENT_DATE,
@@ -187,6 +209,14 @@ def _add_months_clamped(base: dt.date, months: int) -> dt.date:
 
 
 def _evaluate(arguments: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(arguments, dict):
+        raise ValueError("Arguments must be a JSON object.")
+    extra = set(arguments.keys()) - _ALLOWED_KEYS
+    if extra:
+        raise ValueError(f"Unknown arguments: {', '.join(sorted(extra))}.")
+    if any(value is None for value in arguments.values()):
+        raise ValueError("Omit optional fields instead of passing null.")
+
     facts = load_fact_json(FACT_FILE)
     bounds = facts["validation_bounds"]
     min_year = int(bounds["min_year"])
@@ -223,6 +253,8 @@ def _evaluate(arguments: dict[str, Any]) -> dict[str, Any]:
         arguments, "maintenance_default_cents", default=0, min_val=0, max_val=max_amount
     )
     notice_served_dt = _parse_optional_strict_date(arguments, "notice_served_date", min_year, max_year)
+    if notice_served_dt is not None and notice_served_dt < application_dt:
+        raise ValueError("Field 'notice_served_date' must be on or after 'application_date'.")
     set_aside_window_days = req_int(
         arguments,
         "set_aside_window_days",
@@ -232,9 +264,11 @@ def _evaluate(arguments: dict[str, Any]) -> dict[str, Any]:
     )
     as_of_dt = _parse_optional_strict_date(arguments, "as_of_date", min_year, max_year)
     if as_of_dt is None:
-        as_of_dt = application_dt
+        as_of_dt = notice_served_dt if notice_served_dt is not None else application_dt
     if as_of_dt < application_dt:
         raise ValueError("Field 'as_of_date' must be on or after 'application_date'.")
+    if notice_served_dt is not None and as_of_dt < notice_served_dt:
+        raise ValueError("Field 'as_of_date' must be on or after 'notice_served_date'.")
 
     set_aside_pending = req_bool(arguments, "set_aside_application_pending", default=False)
     set_aside_granted = req_bool(arguments, "set_aside_granted", default=False)
@@ -260,9 +294,6 @@ def _evaluate(arguments: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(
             "Field 'first_non_compliance_date' is only permitted for care_related or maintenance_related orders with has_non_compliance=true."
         )
-
-    if notice_served_dt is not None and notice_served_dt < application_dt:
-        raise ValueError("Field 'notice_served_date' must be on or after 'application_date'.")
 
     if set_aside_pending and set_aside_granted:
         raise ValueError("Fields 'set_aside_application_pending' and 'set_aside_granted' cannot both be true.")
