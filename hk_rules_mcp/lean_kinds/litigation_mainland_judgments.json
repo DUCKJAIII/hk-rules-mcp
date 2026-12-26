@@ -1,0 +1,14 @@
+{
+  "HKRules.Rules.Litigation.MainlandJudgments.cap645_add_two_years_feb29_clamps_to_feb28": "general_property",
+  "HKRules.Rules.Litigation.MainlandJudgments.cap645_days_remaining_overdue_partition": "general_property",
+  "HKRules.Rules.Litigation.MainlandJudgments.cap645_eligible_and_can_enforce_iff": "general_property",
+  "HKRules.Rules.Litigation.MainlandJudgments.cap645_enforceable_total_exact": "general_property",
+  "HKRules.Rules.Litigation.MainlandJudgments.cap645_ip_tort_damages_not_excluded": "general_property",
+  "HKRules.Rules.Litigation.MainlandJudgments.cap645_legacy_requires_exclusive_jurisdiction_and_monetary": "general_property",
+  "HKRules.Rules.Litigation.MainlandJudgments.cap645_matrimonial_routes_to_cap639": "general_property",
+  "HKRules.Rules.Litigation.MainlandJudgments.cap645_punitive_conservation": "general_property",
+  "HKRules.Rules.Litigation.MainlandJudgments.cap645_punitive_excluded_unless_cap645_and_ip_tort": "general_property",
+  "HKRules.Rules.Litigation.MainlandJudgments.cap645_regime_routes_by_effective_date": "general_property",
+  "HKRules.Rules.Litigation.MainlandJudgments.cap645_s27_stay_blocks_enforcement_when_pending_or_open": "general_property",
+  "HKRules.Rules.Litigation.MainlandJudgments.cap645_time_barred_iff_after_deadline": "general_property"
+}
