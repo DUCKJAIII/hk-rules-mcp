@@ -1,0 +1,16 @@
+{
+  "HKRules.Rules.Corporate.NonHkChargesDeadlines.days_late_zero_iff_on_time": "general_property",
+  "HKRules.Rules.Corporate.NonHkChargesDeadlines.nm1_fee_constant_34000": "general_property",
+  "HKRules.Rules.Corporate.NonHkChargesDeadlines.nm1_jan31_2024_leap_clamps_to_feb29": "kernel_checked_example",
+  "HKRules.Rules.Corporate.NonHkChargesDeadlines.nm1_jan31_2026_clamps_to_feb28_not_mar02": "kernel_checked_example",
+  "HKRules.Rules.Corporate.NonHkChargesDeadlines.nm1_late_triggers_void_and_s346": "general_property",
+  "HKRules.Rules.Corporate.NonHkChargesDeadlines.nm1_on_time_iff_le_one_month": "general_property",
+  "HKRules.Rules.Corporate.NonHkChargesDeadlines.nn1_electronic_cheaper_than_hard_copy": "kernel_checked_example",
+  "HKRules.Rules.Corporate.NonHkChargesDeadlines.nn3_band_index_monotone": "general_property",
+  "HKRules.Rules.Corporate.NonHkChargesDeadlines.nn3_fee_bounds": "general_property",
+  "HKRules.Rules.Corporate.NonHkChargesDeadlines.nn3_fee_monotone": "general_property",
+  "HKRules.Rules.Corporate.NonHkChargesDeadlines.nn3_on_time_iff_fee_18000": "general_property",
+  "HKRules.Rules.Corporate.NonHkChargesDeadlines.nn3_registrar_waiver_never_permitted": "general_property",
+  "HKRules.Rules.Corporate.NonHkChargesDeadlines.one_month_deadline_eq_add_months_clamped": "general_property",
+  "HKRules.Rules.Corporate.NonHkChargesDeadlines.part16_default_fines_exact": "general_property"
+}
