@@ -1,0 +1,9 @@
+{
+  "file": "facts/cap159_solicitors_accounts_admission.json",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap159",
+  "authority_class": "hksar_statute",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2026-12-26",
+  "sha256": "d795a32265db437d93a3e7e73d3805229b40f5e67af3011a749dd12360b41ac7",
+  "bytes": 2048
+}
