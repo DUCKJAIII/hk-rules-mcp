@@ -1,0 +1,59 @@
+{
+  "dataset_id": "cap559_cap514_ip_deadlines",
+  "source_provider": "Hong Kong e-Legislation and Intellectual Property Department",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap559",
+  "secondary_urls": [
+    "https://www.elegislation.gov.hk/hk/cap559A",
+    "https://www.elegislation.gov.hk/hk/cap514",
+    "https://www.elegislation.gov.hk/hk/cap514C",
+    "https://www.ipd.gov.hk/en/trade-marks/fees/index.html",
+    "https://www.ipd.gov.hk/en/patents/fees/index.html"
+  ],
+  "references": [
+    "Cap. 559 ss. 41, 47(1), 48, 49, 50, 52(2)(a), 52(8)",
+    "Cap. 559A rr. 16(1), 16(4), 32, 34, 35 & Schedule (Fees)",
+    "Cap. 514 ss. 15(1), 23(1), 39, 40(1), 98, 110, 126, 127",
+    "Cap. 514C rr. 32, 70 & Schedule 2 (Fees)"
+  ],
+  "retrieved_date": "2026-12-26",
+  "trademarks": {
+    "term_months": 120,
+    "renewal_open_before_months": 6,
+    "grace_after_expiry_months": 6,
+    "restoration_after_removal_months": 6,
+    "opposition_months": 3,
+    "opposition_extension_months": 2,
+    "non_use_revocation_months": 36,
+    "paris_priority_months": 6,
+    "max_classes": 45,
+    "max_renewal_cycle": 20,
+    "fees_cents": {
+      "renewal_first_class": 267000,
+      "renewal_additional_class": 134000,
+      "late_renewal_surcharge": 50000,
+      "restoration_first_class": 400000,
+      "restoration_additional_class": 134000
+    }
+  },
+  "patents": {
+    "standard_max_months": 240,
+    "short_term_max_months": 96,
+    "standard_first_renewal_year": 4,
+    "standard_last_renewal_year": 20,
+    "short_term_renewal_year": 5,
+    "renewal_open_before_months": 3,
+    "grace_after_due_months": 6,
+    "restoration_after_lapse_months": 18,
+    "request_to_record_months": 6,
+    "request_for_grant_months": 6,
+    "paris_priority_months": 12,
+    "fees_cents": {
+      "standard_years_4_to_10": 45000,
+      "standard_years_11_to_15": 62000,
+      "standard_years_16_to_20": 85000,
+      "short_term_renewal": 108000,
+      "late_payment_surcharge": 27000,
+      "restoration_application_p12": 40500
+    }
+  }
+}

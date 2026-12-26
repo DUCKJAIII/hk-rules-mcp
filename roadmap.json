@@ -2618,6 +2618,33 @@
         "hk_scr_register_eval"
       ],
       "mcp_tool": "hk_cap622_resolutions_scr_eval"
+    },
+    {
+      "id": "cap559_cap514_ip_deadlines",
+      "pillar": "corporate",
+      "cap": "Cap. 559 / Cap. 559A & Cap. 514 / Cap. 514C",
+      "effective": "2003-04-04",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "title_en": "Cap. 559 Trade Marks & Cap. 514 Patents Statutory Deadlines, Renewals & IPD Fees",
+      "title_zh": "第 559 章《商標條例》及第 514 章《專利條例》法定期限、續期及知識產權署費用",
+      "summary_en": "Evaluates Cap. 559/559A trade mark renewals (10y cycle, 6m open window, 6m late grace, 6m restoration after removal, class-based fees), 3m+2m opposition, 3y non-use revocation (s. 52(2)(a)), and 6m Paris priority (s. 41); plus Cap. 514/514C standard patent (20y max, annual years 4-20 across 3 fee bands, 6m grace, 18m restoration from lapse), short-term patent (8y max, 4y+4y), stage 1 record (6m, s. 15(1)), stage 2 grant (6m from later anchor, s. 23(1)), and 12m Paris priority (ss. 98, 110).",
+      "summary_zh": "評估第 559/559A 章商標續期（10 年週期、期滿前 6 個月開放、6 個月寬限期及除名後 6 個月恢復期，按類別計費）、3+2 個月反對期、3 年不使用撤銷（第 52(2)(a) 條）及 6 個月巴黎公約優先權（第 41 條）；以及第 514/514C 章標準專利（最長 20 年、第 4 至 20 年按年三階收費、6 個月寬限及失效後 18 個月恢復期）、短期專利（最長 8 年、4+4 年）、第一階段記錄請求（6 個月）、第二階段註冊與批予（6 個月，取較後日期）及 12 個月優先權。",
+      "trap_en": "LLMs confuse the Cap. 559 trade mark restoration clock (6m after removal = 12m post-expiry) with Cap. 514 patent restoration (18m from lapse/due date, not after grace), miss the later-of two anchors under Cap. 514 s. 23(1), or apply the 12m patent Paris priority window to trade marks (6m).",
+      "trap_zh": "大模型常混淆商標恢復期（除名後 6 個月，即屆滿後 12 個月）與專利恢復期（失效日起 18 個月，非寬限期屆滿後計）、漏計第 514 章第 23(1) 條兩項基準日中較後者，或誤將專利 12 個月巴黎公約優先權套用於商標（實為 6 個月）。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap559",
+      "candidate_slugs": [
+        "hk_trademark_renewal_eval",
+        "hk_patent_deadline_eval"
+      ],
+      "mcp_tool": "hk_cap559_cap514_ip_eval"
     }
   ]
 }

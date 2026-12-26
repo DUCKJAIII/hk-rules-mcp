@@ -103,6 +103,7 @@ CANDIDATE_SLUGS_BY_CHAPTER: dict[str, tuple[str, ...]] = {
     "cap511_estate_agents_gates": ("hk_cap511_eaa_eval", "hk_estate_agent_licence_eval"),
     "cap637_lpf_ofc_gates": ("hk_lpf_ofc_eval", "hk_cap637_lpf_eval"),
     "cap622_resolutions_scr_gates": ("hk_cap622_resolution_eval", "hk_scr_register_eval"),
+    "cap559_cap514_ip_deadlines": ("hk_trademark_renewal_eval", "hk_patent_deadline_eval"),
 }
 
 _ROADMAP_CACHE_LOCK = threading.Lock()
