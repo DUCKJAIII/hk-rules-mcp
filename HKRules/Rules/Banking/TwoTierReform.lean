@@ -12,9 +12,10 @@
     (Licensed Bank HK$300M, RLB HK$100M, DTC HK$25M)
   - Part IVA s. 21B streamlined DTC-to-RLB conversion gate
   - Part IVA s. 21J automatic revocation of unconverted DTCs on 2032-01-01
-  - Part IVA ss. 21D-21G legacy pre-transition deposit grandfathering
-    (HK$100k / 3 months, renewal maturing strictly before 2032-01-01)
-    and designated suspense account handling
+  - Part IVA ss. 21D-21F legacy pre-transition deposit grandfathering
+    (HK$100k / 3 months, renewal below HK$500k maturing strictly before 2032-01-01;
+    renewals of HK$500k+ satisfy the standard RLB floor)
+    and s. 21G designated suspense account handling
 -/
 
 import HKRules.Kernel.EffectiveDate
@@ -185,6 +186,8 @@ private def validateInputConvertedRlbRest (inp : TwoTierReformInput) : Except St
       throw "transition_effective_date cannot be after assessment_date."
     match inp.transitionNoticeDate with
     | some nDt =>
+      if nDt.toKey < reformCommencementDate.toKey then
+        throw "transition_notice_date must be on or after 2027-01-01 when is_converted_rlb is true."
       if nDt.toKey > effDt.toKey then
         throw "transition_notice_date cannot be after transition_effective_date."
     | none => pure ()
@@ -205,6 +208,9 @@ private def validateInputDepositChecks (inp : TwoTierReformInput) : Except Strin
     | some matDt =>
       if matDt.toKey < inp.assessmentDate.toKey then
         throw "deposit_maturity_date cannot be before assessment_date for a renewal or rollover."
+  else
+    if inp.depositMaturityDate.isSome then
+      throw "deposit_maturity_date must be null when is_renewal_or_rollover is false."
 
 def validateInput (inp : TwoTierReformInput) : Except String Unit := do
   validateInputPre inp
@@ -296,9 +302,12 @@ def evalTwoTierReformCore (inp : TwoTierReformInput) : TwoTierReformResult :=
           let szOk := decide (rlbMinDepositCents ≤ inp.depositAmountCents)
           ("grandfathering_expired_repay_or_suspense", false, rlbMinDepositCents, 0, szOk, true, szOk, !szOk)
         else if inp.isRenewalOrRollover && matPastSunset then
-          let szOk := decide (dtcMinDepositCents ≤ inp.depositAmountCents)
-          let matOk := decide (dtcMinMaturityMonths ≤ inp.depositMaturityMonths)
-          ("renewal_past_sunset_barred", false, dtcMinDepositCents, dtcMinMaturityMonths, szOk, matOk, false, true)
+          if decide (inp.depositAmountCents < rlbMinDepositCents) then
+            let szOk := decide (dtcMinDepositCents ≤ inp.depositAmountCents)
+            let matOk := decide (dtcMinMaturityMonths ≤ inp.depositMaturityMonths)
+            ("renewal_past_sunset_barred", false, dtcMinDepositCents, dtcMinMaturityMonths, szOk, matOk, false, true)
+          else
+            ("rlb_standard_floor", false, rlbMinDepositCents, 0, true, true, true, false)
         else
           let szOk := decide (dtcMinDepositCents ≤ inp.depositAmountCents)
           let matOk := decide (dtcMinMaturityMonths ≤ inp.depositMaturityMonths)
@@ -518,7 +527,8 @@ theorem cap155_renewal_past_sunset_always_barred
     (hSusp : inp.isDesignatedSuspenseAccount = false)
     (hLtS : inp.assessmentDate.toKey < dtcSunsetDate.toKey)
     (hMat : inp.depositMaturityDate = some matDt)
-    (hPast : dtcSunsetDate.toKey ≤ matDt.toKey) :
+    (hPast : dtcSunsetDate.toKey ≤ matDt.toKey)
+    (hBelowRlb : inp.depositAmountCents < rlbMinDepositCents) :
     res.depositHandlingRegime = "renewal_past_sunset_barred" ∧
     res.legacyGrandfatheringApplied = false ∧
     res.depositGateCompliant = false ∧
@@ -536,7 +546,7 @@ theorem cap155_renewal_past_sunset_always_barred
     have hTier : inp.institutionTier = .restrictedLicenceBank :=
       validateInput_converted_rlb_tier inp hVal hConv
     have hNotS : ¬ (dtcSunsetDate.toKey ≤ inp.assessmentDate.toKey) := by omega
-    simp [evalTwoTierReformCore, hTier, hConv, hLeg, hRen, hSusp, hNotS, hMat, hPast]
+    simp [evalTwoTierReformCore, hTier, hConv, hLeg, hRen, hSusp, hNotS, hMat, hPast, hBelowRlb]
 
 theorem cap155_suspense_account_preserves_compliance
     (inp : TwoTierReformInput) (res : TwoTierReformResult)

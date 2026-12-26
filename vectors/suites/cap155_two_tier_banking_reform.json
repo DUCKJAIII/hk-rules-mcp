@@ -263,7 +263,7 @@
       "tool": "hk_cap155_two_tier_banking_eval",
       "source_type": "clean_room_synthetic",
       "source_ref": "Cap. 155 Part IVA ss. 21D-21E",
-      "description": "Converted RLB attempting to renew legacy deposit with maturity on 2032-01-01 is barred and must repay or use suspense account.",
+      "description": "Converted RLB attempting to renew legacy HK$150k (<HK$500k RLB floor) deposit with maturity on 2032-01-01 is barred and must repay or use suspense account.",
       "input": {
         "assessment_date": "2031-10-15",
         "institution_tier": "restricted_licence_bank",
@@ -319,7 +319,7 @@
       "id": "cap155-ttr-12-converted-rlb-suspense-account-post-sunset",
       "tool": "hk_cap155_two_tier_banking_eval",
       "source_type": "clean_room_synthetic",
-      "source_ref": "Cap. 155 Part IVA ss. 21F-21G",
+      "source_ref": "Cap. 155 Part IVA s. 21G (s. 21F supplementary)",
       "description": "Uncontacted legacy HK$100k deposit placed in a designated suspense account remains compliant after 2032-01-01.",
       "input": {
         "assessment_date": "2032-06-01",

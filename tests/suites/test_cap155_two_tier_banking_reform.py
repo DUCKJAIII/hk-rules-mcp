@@ -194,6 +194,39 @@ def test_deposit_size_and_maturity_boundary_sweeps() -> None:
         assert r["deposit_maturity_shortfall_months"] == shortfall
 
 
+def test_converted_rlb_renewal_past_sunset_500k_boundary() -> None:
+    base = {
+        "institution_tier": "restricted_licence_bank",
+        "is_authorization_suspended": False,
+        "paid_up_capital_cents": 10_000_000_000,
+        "is_existing_pre_2027_dtc": True,
+        "is_converted_rlb": True,
+        "transition_effective_date": "2028-06-01",
+        "is_legacy_pre_transition_deposit": True,
+        "is_renewal_or_rollover": True,
+        "deposit_maturity_months": 3,
+        "deposit_maturity_date": "2032-01-01",
+    }
+    below = execute_tool(TOOL, {**base, "assessment_date": "2031-10-15", "deposit_amount_cents": 49_999_999})
+    at_500k_pre = execute_tool(TOOL, {**base, "assessment_date": "2031-10-15", "deposit_amount_cents": 50_000_000})
+    at_500k_post = execute_tool(TOOL, {**base, "assessment_date": "2032-01-01", "deposit_amount_cents": 50_000_000})
+
+    assert below["deposit_handling_regime"] == "renewal_past_sunset_barred"
+    assert below["deposit_gate_compliant"] is False
+    assert below["legacy_repayment_or_suspense_required"] is True
+    assert below["overall_compliant"] is False
+
+    assert at_500k_pre["deposit_handling_regime"] == "rlb_standard_floor"
+    assert at_500k_pre["effective_min_deposit_cents"] == 50_000_000
+    assert at_500k_pre["deposit_gate_compliant"] is True
+    assert at_500k_pre["legacy_repayment_or_suspense_required"] is False
+    assert at_500k_pre["overall_compliant"] is True
+
+    assert at_500k_post["deposit_handling_regime"] == "grandfathering_expired_repay_or_suspense"
+    assert at_500k_post["deposit_gate_compliant"] is True
+    assert at_500k_post["overall_compliant"] is True
+
+
 @pytest.mark.parametrize(
     ("payload", "err_hint"),
     [
@@ -350,6 +383,27 @@ def test_deposit_size_and_maturity_boundary_sweeps() -> None:
                 "is_existing_pre_2027_dtc": True,
             },
             "cannot be true for institution_tier 'licensed_bank'",
+        ),
+        (
+            {
+                "assessment_date": "2029-06-01",
+                "institution_tier": "licensed_bank",
+                "is_authorization_suspended": False,
+                "deposit_maturity_date": "2030-01-01",
+            },
+            "deposit_maturity_date must be null",
+        ),
+        (
+            {
+                "assessment_date": "2028-06-01",
+                "institution_tier": "restricted_licence_bank",
+                "is_authorization_suspended": False,
+                "is_converted_rlb": True,
+                "has_given_transition_notice": True,
+                "transition_notice_date": "2026-12-31",
+                "transition_effective_date": "2028-05-01",
+            },
+            "on or after 2027-01-01",
         ),
     ],
 )
