@@ -9,12 +9,13 @@
   ],
   "references": [
     "Cap. 645 (Mainland Judgments in Civil and Commercial Matters (Reciprocal Enforcement) Ordinance), effective 2024-01-29",
-    "Cap. 645 s. 5(1) excluded judgments; matrimonial and family cases routed to Cap. 639",
+    "Cap. 645 s. 5(1)(a) matrimonial and family cases routed to Cap. 639",
+    "Cap. 645 s. 5(1)(c) and s. 7 excluded IP disputes incl. invention/utility-model patent tortious infringement",
+    "Cap. 645 s. 5(1)(j) pre-2024-01-29 exclusive choice-of-court agreements fall back to Cap. 597",
     "Cap. 645 s. 10 two-year registration window from default or effective date",
     "Cap. 645 s. 13 notice of registration and s. 21 fourteen-day setting-aside window",
     "Cap. 645 s. 18(3) punitive or exemplary damages exclusion with statutory IP tort exception",
-    "Cap. 645 s. 27 restriction on execution while setting-aside window is open or pending",
-    "Legacy Cap. 597 pre-2024-01-29 monetary-only exclusive jurisdiction regime"
+    "Cap. 645 s. 27 restriction on execution while setting-aside window is open or pending"
   ],
   "retrieved_date": "2026-12-26",
   "effective_date": "2024-01-29",
@@ -29,6 +30,7 @@
     "insolvency_bankruptcy",
     "succession_estate",
     "excluded_ip_validity",
+    "excluded_ip_patent_invention_or_utility_model",
     "marine_pollution_maritime_limitation",
     "arbitration_validity_or_setting_aside",
     "mental_incapacity_guardianship",

@@ -66,6 +66,7 @@ def _payload_to_cli_args(payload: dict[str, Any]) -> list[str]:
         payload["matter_category"],
         payload["relief_type"],
         _b(bool(payload.get("exclusive_jurisdiction_agreement", False))),
+        payload.get("exclusive_agreement_date", "-"),
         str(payload.get("compensatory_amount_cents", 0)),
         str(payload.get("punitive_amount_cents", 0)),
         _b(bool(payload.get("is_ip_tort_statutory_punitive", False))),
@@ -116,20 +117,19 @@ def _assert_lean_reject(lean_bin: Path, args: list[str], label: str) -> None:
 
 
 def test_theorem_kinds_registered() -> None:
-    assert len(CAP645_LEAN_THEOREMS) == 12
+    assert len(CAP645_LEAN_THEOREMS) == 17
     for fq in CAP645_LEAN_THEOREMS:
         assert LEAN_THEOREM_KINDS.get(fq) == GENERAL_PROPERTY, f"Expected {GENERAL_PROPERTY} for {fq}"
 
 
 def test_all_suite_vectors_parity(lean_bin: Path) -> None:
     vectors = json.loads(VECTORS_PATH.read_text(encoding="utf-8"))["vectors"]
-    assert len(vectors) == 12
+    assert len(vectors) == 15
     for vec in vectors:
         _assert_parity(lean_bin, vec["input"], vec["id"])
 
 
 def test_matrix_boundary_parity(lean_bin: Path) -> None:
-    # Effective-date cutoff x relief_type x exclusive jurisdiction
     for jd in ("2024-01-28", "2024-01-29", "2024-01-30"):
         for rel in RELIEF_TYPES:
             for excl in (False, True):
@@ -150,7 +150,26 @@ def test_matrix_boundary_parity(lean_bin: Path) -> None:
                         f"matrix-{jd}-{rel}-{excl}-{ip_pun}",
                     )
 
-    # All matter categories
+    # s. 5(1)(j) transitional agreement date matrix
+    for agr_date in ("2024-01-28", "2024-01-29", "2024-01-30"):
+        for rel in RELIEF_TYPES:
+            _assert_parity(
+                lean_bin,
+                {
+                    "judgment_date": "2024-05-01",
+                    "default_or_effective_date": "2024-05-01",
+                    "application_date": "2024-06-01",
+                    "matter_category": "ip_tort_or_contract_damages",
+                    "relief_type": rel,
+                    "exclusive_jurisdiction_agreement": True,
+                    "exclusive_agreement_date": agr_date,
+                    "compensatory_amount_cents": 50000,
+                    "punitive_amount_cents": 10000,
+                    "is_ip_tort_statutory_punitive": True,
+                },
+                f"s51j-{agr_date}-{rel}",
+            )
+
     for cat in MATTER_CATEGORIES:
         _assert_parity(
             lean_bin,
@@ -167,7 +186,6 @@ def test_matrix_boundary_parity(lean_bin: Path) -> None:
             f"cat-{cat}",
         )
 
-    # Leap-day clamping and setting-aside boundary sweep
     for def_day, dl in (("2024-02-29", date(2026, 2, 28)), ("2024-06-15", date(2026, 6, 15))):
         for delta in (-1, 0, 1):
             _assert_parity(
@@ -196,6 +214,7 @@ def test_strict_cli_rejects_malformed_inputs(lean_bin: Path) -> None:
         "general_civil_commercial",
         "monetary",
         "false",
+        "-",
         "1000",
         "0",
         "false",
@@ -205,21 +224,26 @@ def test_strict_cli_rejects_malformed_inputs(lean_bin: Path) -> None:
         "false",
     ]
     bad_cases = [
-        ("leading_zero_comp", 7, "01000"),
-        ("neg_zero_comp", 7, "-0"),
-        ("whitespace_comp", 7, " 1000"),
-        ("trailing_ws_comp", 7, "1000 "),
-        ("leading_zero_days", 11, "014"),
-        ("neg_zero_pun", 8, "-0"),
-        ("whitespace_date", 1, " 2024-06-01"),
+        ("leading_zero_comp", 8, "01000"),
+        ("neg_zero_comp", 8, "-0"),
+        ("whitespace_comp", 8, " 1000"),
+        ("trailing_ws_comp", 8, "1000 "),
+        ("leading_zero_days", 12, "014"),
+        ("neg_zero_pun", 9, "-0"),
+        ("leading_ws_date", 1, " 2024-06-01"),
+        ("trailing_ws_date", 1, "2024-06-01 "),
+        ("trailing_ws_def_date", 2, "2024-06-01 "),
+        ("leading_ws_app_date", 3, " 2024-07-01"),
         ("bad_date", 1, "2024-02-30"),
         ("bad_bool", 6, "True"),
         ("bad_cat", 4, "not_a_cat"),
         ("bad_relief", 5, "injunction"),
+        ("excl_date_without_flag", 7, "2023-12-01"),
         ("def_before_jd", 2, "2024-05-31"),
         ("app_before_def", 3, "2024-05-31"),
-        ("days_zero", 11, "0"),
-        ("days_over", 11, "366"),
+        ("orphan_as_of_date", 13, "2024-07-10"),
+        ("days_zero", 12, "0"),
+        ("days_over", 12, "366"),
     ]
     for label, idx, bad_val in bad_cases:
         args = list(valid)

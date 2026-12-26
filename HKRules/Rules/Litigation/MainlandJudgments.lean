@@ -2,11 +2,15 @@
   HKRules.Rules.Litigation.MainlandJudgments
   Clean-room formalization of Hong Kong Cap. 645 Mainland Judgments in Civil
   and Commercial Matters (Reciprocal Enforcement) Ordinance (legacy Cap. 597):
-  - Effective-date routing on 2024-01-29 (Cap. 645 vs. legacy Cap. 597)
-  - s. 5(1) exclusions (routing matrimonial/family to Cap. 639; preserving IP
-    tort/contract damages)
+  - Effective-date routing on 2024-01-29 (Cap. 645 vs. legacy Cap. 597, plus
+    s. 5(1)(j) transitional fallback for pre-2024-01-29 exclusive choice-of-court
+    agreements)
+  - s. 5(1) & s. 7 exclusions (routing matrimonial/family to Cap. 639; excluding
+    IP validity and invention/utility-model patent tortious infringement;
+    preserving specified IP tort/contract damages)
   - s. 10 two-year registration window (Feb 29 -> Feb 28 clamping)
-  - s. 18(3) punitive/exemplary damages exclusion with statutory IP tort exception
+  - s. 18(3) punitive/exemplary damages exclusion with eligible statutory IP tort
+    exception
   - ss. 13/21 setting-aside window (default 14 days) and s. 27 automatic stay
   - Strict CLI parser rejecting leading zeros, whitespace, and `-0`
 -/
@@ -36,16 +40,21 @@ def maxAmountCents : Nat := 100000000000000
 
 def cap645LeanTheorems : List String := [
   "HKRules.Rules.Litigation.MainlandJudgments.cap645_regime_routes_by_effective_date",
+  "HKRules.Rules.Litigation.MainlandJudgments.cap645_s5_1j_transitional_routes_to_legacy",
   "HKRules.Rules.Litigation.MainlandJudgments.cap645_matrimonial_routes_to_cap639",
+  "HKRules.Rules.Litigation.MainlandJudgments.cap645_patent_invention_utility_model_excluded",
   "HKRules.Rules.Litigation.MainlandJudgments.cap645_ip_tort_damages_not_excluded",
+  "HKRules.Rules.Litigation.MainlandJudgments.cap645_2024_eligible_without_excl_jur_and_non_monetary",
   "HKRules.Rules.Litigation.MainlandJudgments.cap645_legacy_requires_exclusive_jurisdiction_and_monetary",
   "HKRules.Rules.Litigation.MainlandJudgments.cap645_add_two_years_feb29_clamps_to_feb28",
   "HKRules.Rules.Litigation.MainlandJudgments.cap645_time_barred_iff_after_deadline",
-  "HKRules.Rules.Litigation.MainlandJudgments.cap645_days_remaining_overdue_partition",
-  "HKRules.Rules.Litigation.MainlandJudgments.cap645_punitive_excluded_unless_cap645_and_ip_tort",
+  "HKRules.Rules.Litigation.MainlandJudgments.cap645_days_remaining_overdue_exact_and_partition",
+  "HKRules.Rules.Litigation.MainlandJudgments.cap645_punitive_excluded_unless_eligible_cap645_ip_tort",
   "HKRules.Rules.Litigation.MainlandJudgments.cap645_punitive_conservation",
   "HKRules.Rules.Litigation.MainlandJudgments.cap645_enforceable_total_exact",
+  "HKRules.Rules.Litigation.MainlandJudgments.cap645_s21_setting_aside_deadline_eq_add_days",
   "HKRules.Rules.Litigation.MainlandJudgments.cap645_s27_stay_blocks_enforcement_when_pending_or_open",
+  "HKRules.Rules.Litigation.MainlandJudgments.cap645_s27_stay_lifts_after_deadline_when_not_pending",
   "HKRules.Rules.Litigation.MainlandJudgments.cap645_eligible_and_can_enforce_iff"
 ]
 
@@ -60,8 +69,16 @@ def Regime.toSlug : Regime → String
   | .cap645_2024 => "cap645_2024_regime"
   | .cap597_legacy => "cap597_legacy_regime"
 
-def regimeForDate (d : YMD) : Regime :=
-  if d.toKey ≥ cutoff20240129.toKey then .cap645_2024 else .cap597_legacy
+def isS51jTransitional (jd : YMD) (exclAgr : Bool) (exclDate? : Option YMD) : Bool :=
+  match exclDate? with
+  | some ad => decide (jd.toKey ≥ cutoff20240129.toKey) && exclAgr && decide (ad.toKey < cutoff20240129.toKey)
+  | none => false
+
+def regimeForJudgment (jd : YMD) (exclAgr : Bool) (exclDate? : Option YMD) : Regime :=
+  if jd.toKey ≥ cutoff20240129.toKey && !(isS51jTransitional jd exclAgr exclDate?) then
+    .cap645_2024
+  else
+    .cap597_legacy
 
 inductive MatterCategory where
   | generalCivilCommercial
@@ -70,6 +87,7 @@ inductive MatterCategory where
   | insolvencyBankruptcy
   | successionEstate
   | excludedIpValidity
+  | excludedIpPatentInventionOrUtilityModel
   | marinePollutionMaritimeLimitation
   | arbitrationValidityOrSettingAside
   | mentalIncapacityGuardianship
@@ -83,6 +101,7 @@ def MatterCategory.toSlug : MatterCategory → String
   | .insolvencyBankruptcy => "insolvency_bankruptcy"
   | .successionEstate => "succession_estate"
   | .excludedIpValidity => "excluded_ip_validity"
+  | .excludedIpPatentInventionOrUtilityModel => "excluded_ip_patent_invention_or_utility_model"
   | .marinePollutionMaritimeLimitation => "marine_pollution_maritime_limitation"
   | .arbitrationValidityOrSettingAside => "arbitration_validity_or_setting_aside"
   | .mentalIncapacityGuardianship => "mental_incapacity_guardianship"
@@ -95,6 +114,7 @@ def parseMatterCategory : String → Option MatterCategory
   | "insolvency_bankruptcy" => some .insolvencyBankruptcy
   | "succession_estate" => some .successionEstate
   | "excluded_ip_validity" => some .excludedIpValidity
+  | "excluded_ip_patent_invention_or_utility_model" => some .excludedIpPatentInventionOrUtilityModel
   | "marine_pollution_maritime_limitation" => some .marinePollutionMaritimeLimitation
   | "arbitration_validity_or_setting_aside" => some .arbitrationValidityOrSettingAside
   | "mental_incapacity_guardianship" => some .mentalIncapacityGuardianship
@@ -138,6 +158,7 @@ structure EvalInput where
   matterCategory : MatterCategory
   reliefType : ReliefType
   exclusiveJurisdictionAgreement : Bool
+  exclusiveAgreementDate : Option YMD
   compensatoryAmountCents : Nat
   punitiveAmountCents : Nat
   isIpTortStatutoryPunitive : Bool
@@ -149,12 +170,14 @@ structure EvalInput where
 
 structure EvalResult where
   regime : Regime
+  s51jTransitionalFallback : Bool
   alternativeOrdinance : Option String
   matterCategory : MatterCategory
   reliefType : ReliefType
   judgmentDate : YMD
   defaultOrEffectiveDate : YMD
   applicationDate : YMD
+  exclusiveAgreementDate : Option YMD
   registrationDeadline : YMD
   registrationTimeBarred : Bool
   daysRemainingToRegister : Nat
@@ -196,7 +219,8 @@ def buildIneligibilityReasons
   (if timeBarred then ["registration_time_barred_s10"] else [])
 
 def evalCore (inp : EvalInput) : EvalResult :=
-  let regime := regimeForDate inp.judgmentDate
+  let s51j := isS51jTransitional inp.judgmentDate inp.exclusiveJurisdictionAgreement inp.exclusiveAgreementDate
+  let regime := regimeForJudgment inp.judgmentDate inp.exclusiveJurisdictionAgreement inp.exclusiveAgreementDate
   let isCap645 := regime == .cap645_2024
   let altOrd := if inp.matterCategory == .matrimonialFamily then some "Cap. 639" else none
   let isExcluded := inp.matterCategory.isExcluded
@@ -211,10 +235,11 @@ def evalCore (inp : EvalInput) : EvalResult :=
   let daysOverdue := if timeBarred then appNum - dlNum else 0
   let reasons := buildIneligibilityReasons isExcluded exclReq inp.exclusiveJurisdictionAgreement reliefElig timeBarred
   let eligible := reasons.isEmpty
-  let punitiveAllowed := isCap645 && inp.isIpTortStatutoryPunitive
+  let punitiveAllowed :=
+    eligible && isCap645 && (inp.matterCategory == .ipTortOrContractDamages) && inp.isIpTortStatutoryPunitive
   let enfComp := if eligible then inp.compensatoryAmountCents else 0
-  let enfPun := if eligible && punitiveAllowed then inp.punitiveAmountCents else 0
-  let excPun := if eligible && punitiveAllowed then 0 else inp.punitiveAmountCents
+  let enfPun := if punitiveAllowed then inp.punitiveAmountCents else 0
+  let excPun := if punitiveAllowed then 0 else inp.punitiveAmountCents
   let enfTotal := enfComp + enfPun
   let saDeadline? := inp.noticeServedDate.map (fun d => addDays d inp.settingAsidePeriodDays)
   let saWindowOpen? : Option Bool :=
@@ -235,12 +260,14 @@ def evalCore (inp : EvalInput) : EvalResult :=
   let canEnforce := eligible && !stayActive
   {
     regime := regime
+    s51jTransitionalFallback := s51j
     alternativeOrdinance := altOrd
     matterCategory := inp.matterCategory
     reliefType := inp.reliefType
     judgmentDate := inp.judgmentDate
     defaultOrEffectiveDate := inp.defaultOrEffectiveDate
     applicationDate := inp.applicationDate
+    exclusiveAgreementDate := inp.exclusiveAgreementDate
     registrationDeadline := regDeadline
     registrationTimeBarred := timeBarred
     daysRemainingToRegister := daysRemaining
@@ -272,9 +299,23 @@ def evalCore (inp : EvalInput) : EvalResult :=
 
 /-! ## General Property Theorems -/
 
-theorem cap645_regime_routes_by_effective_date (d : YMD) :
-    regimeForDate d = (if d.toKey ≥ cutoff20240129.toKey then .cap645_2024 else .cap597_legacy) := by
+theorem cap645_regime_routes_by_effective_date (jd : YMD) (exclAgr : Bool) (exclDate? : Option YMD) :
+    regimeForJudgment jd exclAgr exclDate? =
+      (if jd.toKey ≥ cutoff20240129.toKey && !(isS51jTransitional jd exclAgr exclDate?) then
+        .cap645_2024
+      else
+        .cap597_legacy) := by
   rfl
+
+theorem cap645_s5_1j_transitional_routes_to_legacy (inp : EvalInput) (ad : YMD)
+    (hJd : inp.judgmentDate.toKey ≥ cutoff20240129.toKey)
+    (hAgr : inp.exclusiveJurisdictionAgreement = true)
+    (hDate : inp.exclusiveAgreementDate = some ad)
+    (hOld : ad.toKey < cutoff20240129.toKey) :
+    (evalCore inp).s51jTransitionalFallback = true ∧
+      (evalCore inp).regime = .cap597_legacy ∧
+      (evalCore inp).exclusiveJurisdictionRequired = true := by
+  simp [evalCore, regimeForJudgment, isS51jTransitional, hJd, hAgr, hDate, hOld]
 
 theorem cap645_matrimonial_routes_to_cap639 (inp : EvalInput)
     (h : inp.matterCategory = .matrimonialFamily) :
@@ -283,22 +324,36 @@ theorem cap645_matrimonial_routes_to_cap639 (inp : EvalInput)
       (evalCore inp).eligibleForRegistration = false := by
   simp [evalCore, buildIneligibilityReasons, h, MatterCategory.isExcluded]
 
+theorem cap645_patent_invention_utility_model_excluded (inp : EvalInput)
+    (h : inp.matterCategory = .excludedIpPatentInventionOrUtilityModel) :
+    (evalCore inp).isExcludedMatter = true ∧
+      (evalCore inp).eligibleForRegistration = false := by
+  simp [evalCore, buildIneligibilityReasons, h, MatterCategory.isExcluded]
+
 theorem cap645_ip_tort_damages_not_excluded (m : MatterCategory)
     (h : m = .ipTortOrContractDamages ∨ m = .generalCivilCommercial) :
     m.isExcluded = false := by
   rcases h with rfl | rfl <;> rfl
 
+theorem cap645_2024_eligible_without_excl_jur_and_non_monetary (inp : EvalInput)
+    (hCap : regimeForJudgment inp.judgmentDate inp.exclusiveJurisdictionAgreement inp.exclusiveAgreementDate = .cap645_2024)
+    (hNotExcl : inp.matterCategory.isExcluded = false)
+    (hTimely : inp.applicationDate.toKey ≤ (addYears inp.defaultOrEffectiveDate registrationWindowYears).toKey) :
+    (evalCore inp).eligibleForRegistration = true ∧
+      (evalCore inp).exclusiveJurisdictionRequired = false ∧
+      (evalCore inp).reliefTypeEligible = true := by
+  have hNotLate : ¬(inp.applicationDate.toKey > (addYears inp.defaultOrEffectiveDate registrationWindowYears).toKey) := by
+    omega
+  simp [evalCore, buildIneligibilityReasons, hCap, hNotExcl, hNotLate]
+
 theorem cap645_legacy_requires_exclusive_jurisdiction_and_monetary (inp : EvalInput)
-    (hOld : inp.judgmentDate.toKey < cutoff20240129.toKey)
+    (hLeg : regimeForJudgment inp.judgmentDate inp.exclusiveJurisdictionAgreement inp.exclusiveAgreementDate = .cap597_legacy)
     (hElig : (evalCore inp).eligibleForRegistration = true) :
     inp.exclusiveJurisdictionAgreement = true ∧
       inp.reliefType = .monetary ∧
       inp.matterCategory.isExcluded = false := by
-  have hReg : regimeForDate inp.judgmentDate = .cap597_legacy := by
-    unfold regimeForDate
-    simp [Nat.not_le_of_lt hOld]
   unfold evalCore buildIneligibilityReasons at hElig
-  rw [hReg] at hElig
+  rw [hLeg] at hElig
   simp only [List.isEmpty_iff, List.append_eq_nil_iff] at hElig
   have hExcl : inp.matterCategory.isExcluded = false := by
     cases hx : inp.matterCategory.isExcluded <;> simp_all
@@ -329,27 +384,43 @@ theorem cap645_time_barred_iff_after_deadline (inp : EvalInput) :
       decide (inp.applicationDate.toKey > (addYears inp.defaultOrEffectiveDate 2).toKey) := by
   rfl
 
-theorem cap645_days_remaining_overdue_partition (inp : EvalInput) :
-    ((evalCore inp).registrationTimeBarred = true → (evalCore inp).daysRemainingToRegister = 0) ∧
-      ((evalCore inp).registrationTimeBarred = false → (evalCore inp).daysOverdueToRegister = 0) := by
+theorem cap645_days_remaining_overdue_exact_and_partition (inp : EvalInput) :
+    let r := evalCore inp
+    let dl := addYears inp.defaultOrEffectiveDate registrationWindowYears
+    (r.registrationTimeBarred = true →
+      r.daysRemainingToRegister = 0 ∧ r.daysOverdueToRegister = toDayNum inp.applicationDate - toDayNum dl) ∧
+    (r.registrationTimeBarred = false →
+      r.daysOverdueToRegister = 0 ∧ r.daysRemainingToRegister = toDayNum dl - toDayNum inp.applicationDate) := by
   simp only [evalCore]
   constructor <;> intro h <;> simp [h]
 
-theorem cap645_punitive_excluded_unless_cap645_and_ip_tort (inp : EvalInput)
-    (h : regimeForDate inp.judgmentDate = .cap597_legacy ∨ inp.isIpTortStatutoryPunitive = false) :
+theorem cap645_punitive_excluded_unless_eligible_cap645_ip_tort (inp : EvalInput)
+    (h : (evalCore inp).eligibleForRegistration = false ∨
+      regimeForJudgment inp.judgmentDate inp.exclusiveJurisdictionAgreement inp.exclusiveAgreementDate = .cap597_legacy ∨
+      inp.matterCategory ≠ .ipTortOrContractDamages ∨
+      inp.isIpTortStatutoryPunitive = false) :
     (evalCore inp).enforceablePunitiveCents = 0 ∧
       (evalCore inp).punitiveDamagesAllowedS18 = false := by
-  rcases h with hLeg | hNoIp
+  rcases h with hInelig | hLeg | hNotIp | hNoFlag
+  · simp only [evalCore] at hInelig ⊢
+    simp [hInelig]
   · simp [evalCore, hLeg]
-  · simp [evalCore, hNoIp]
+  · simp [evalCore, hNotIp]
+  · simp [evalCore, hNoFlag]
 
-theorem cap645_punitive_conservation (inp : EvalInput)
-    (hElig : (evalCore inp).eligibleForRegistration = true) :
+theorem cap645_punitive_conservation (inp : EvalInput) :
     (evalCore inp).enforceablePunitiveCents + (evalCore inp).excludedPunitiveCents =
       inp.punitiveAmountCents := by
-  simp only [evalCore] at hElig ⊢
-  rw [hElig]
-  by_cases hp : ((regimeForDate inp.judgmentDate == .cap645_2024) && inp.isIpTortStatutoryPunitive) = true
+  simp only [evalCore]
+  by_cases hp :
+      ((buildIneligibilityReasons inp.matterCategory.isExcluded
+          (!(regimeForJudgment inp.judgmentDate inp.exclusiveJurisdictionAgreement inp.exclusiveAgreementDate == .cap645_2024))
+          inp.exclusiveJurisdictionAgreement
+          ((regimeForJudgment inp.judgmentDate inp.exclusiveJurisdictionAgreement inp.exclusiveAgreementDate == .cap645_2024) || (inp.reliefType == .monetary))
+          (decide (inp.applicationDate.toKey > (addYears inp.defaultOrEffectiveDate registrationWindowYears).toKey))).isEmpty &&
+        (regimeForJudgment inp.judgmentDate inp.exclusiveJurisdictionAgreement inp.exclusiveAgreementDate == .cap645_2024) &&
+        (inp.matterCategory == .ipTortOrContractDamages) &&
+        inp.isIpTortStatutoryPunitive) = true
   · simp [hp]
   · simp [hp]
 
@@ -363,6 +434,11 @@ theorem cap645_enforceable_total_exact (inp : EvalInput) :
     simp only [evalCore] at h ⊢
     simp [h]
 
+theorem cap645_s21_setting_aside_deadline_eq_add_days (inp : EvalInput) (n : YMD)
+    (hN : inp.noticeServedDate = some n) :
+    (evalCore inp).settingAsideDeadline = some (addDays n inp.settingAsidePeriodDays) := by
+  simp [evalCore, hN]
+
 theorem cap645_s27_stay_blocks_enforcement_when_pending_or_open (inp : EvalInput)
     (h : (evalCore inp).settingAsideApplicationPending = true ∨
       (evalCore inp).settingAsideWindowOpen = some true) :
@@ -370,9 +446,9 @@ theorem cap645_s27_stay_blocks_enforcement_when_pending_or_open (inp : EvalInput
   rcases h with hPend | hOpen
   · simp only [evalCore] at hPend ⊢
     by_cases hElig : (buildIneligibilityReasons inp.matterCategory.isExcluded
-        (!(regimeForDate inp.judgmentDate == .cap645_2024))
+        (!(regimeForJudgment inp.judgmentDate inp.exclusiveJurisdictionAgreement inp.exclusiveAgreementDate == .cap645_2024))
         inp.exclusiveJurisdictionAgreement
-        ((regimeForDate inp.judgmentDate == .cap645_2024) || (inp.reliefType == .monetary))
+        ((regimeForJudgment inp.judgmentDate inp.exclusiveJurisdictionAgreement inp.exclusiveAgreementDate == .cap645_2024) || (inp.reliefType == .monetary))
         (decide (inp.applicationDate.toKey > (addYears inp.defaultOrEffectiveDate registrationWindowYears).toKey))).isEmpty = true
     · simp [hElig, hPend]
     · simp [hElig]
@@ -387,12 +463,25 @@ theorem cap645_s27_stay_blocks_enforcement_when_pending_or_open (inp : EvalInput
         rw [hA] at hOpen
         simp only [Option.map_some, Option.some.injEq] at hOpen
         by_cases hElig : (buildIneligibilityReasons inp.matterCategory.isExcluded
-            (!(regimeForDate inp.judgmentDate == .cap645_2024))
+            (!(regimeForJudgment inp.judgmentDate inp.exclusiveJurisdictionAgreement inp.exclusiveAgreementDate == .cap645_2024))
             inp.exclusiveJurisdictionAgreement
-            ((regimeForDate inp.judgmentDate == .cap645_2024) || (inp.reliefType == .monetary))
+            ((regimeForJudgment inp.judgmentDate inp.exclusiveJurisdictionAgreement inp.exclusiveAgreementDate == .cap645_2024) || (inp.reliefType == .monetary))
             (decide (inp.applicationDate.toKey > (addYears inp.defaultOrEffectiveDate registrationWindowYears).toKey))).isEmpty = true
         · cases inp.settingAsideApplicationPending <;> simp [hElig, hOpen]
         · simp [hElig]
+
+theorem cap645_s27_stay_lifts_after_deadline_when_not_pending (inp : EvalInput) (n a : YMD)
+    (hElig : (evalCore inp).eligibleForRegistration = true)
+    (hPend : inp.settingAsideApplicationPending = false)
+    (hN : inp.noticeServedDate = some n)
+    (hA : inp.asOfDate = some a)
+    (hAfter : a.toKey > (addDays n inp.settingAsidePeriodDays).toKey) :
+    (evalCore inp).s27EnforcementStayActive = false ∧
+      (evalCore inp).s27StayReason = "stay_lifted_enforceable" ∧
+      (evalCore inp).canEnforceNow = true := by
+  have hNotLe : ¬(a.toKey ≤ (addDays n inp.settingAsidePeriodDays).toKey) := by omega
+  simp only [evalCore] at hElig ⊢
+  simp [hElig, hPend, hN, hA, hNotLe]
 
 theorem cap645_eligible_and_can_enforce_iff (inp : EvalInput) :
     (evalCore inp).canEnforceNow = true ↔
@@ -466,12 +555,14 @@ def resultToJson (r : EvalResult) : String :=
     ("ok", jBool true),
     ("rule_id", jStr ruleId),
     ("regime_applied", jStr r.regime.toSlug),
+    ("s5_1j_transitional_fallback", jBool r.s51jTransitionalFallback),
     ("alternative_ordinance", jOptStr r.alternativeOrdinance),
     ("matter_category", jStr r.matterCategory.toSlug),
     ("relief_type", jStr r.reliefType.toSlug),
     ("judgment_date", jStr r.judgmentDate.toISO),
     ("default_or_effective_date", jStr r.defaultOrEffectiveDate.toISO),
     ("application_date", jStr r.applicationDate.toISO),
+    ("exclusive_agreement_date", jOptYmd r.exclusiveAgreementDate),
     ("registration_deadline", jStr r.registrationDeadline.toISO),
     ("registration_time_barred", jBool r.registrationTimeBarred),
     ("days_remaining_to_register", jNat r.daysRemainingToRegister),
@@ -505,7 +596,7 @@ def resultToJson (r : EvalResult) : String :=
 
 def evalCap645Cli (args : List String) : Except String String :=
   match args with
-  | [jdStr, defStr, appStr, catStr, relStr, exclStr, compStr, punStr, ipPunStr, noticeStr, saDaysStr, asOfStr, pendStr] => do
+  | [jdStr, defStr, appStr, catStr, relStr, exclStr, exclDateStr, compStr, punStr, ipPunStr, noticeStr, saDaysStr, asOfStr, pendStr] => do
     let jd ← parseIsoStrict "judgment_date" jdStr
     let defDate ← parseIsoStrict "default_or_effective_date" defStr
     let appDate ← parseIsoStrict "application_date" appStr
@@ -516,6 +607,7 @@ def evalCap645Cli (args : List String) : Except String String :=
       | some r => .ok r
       | none => .error s!"Invalid relief_type: {relStr}"
     let excl ← parseBoolStrict "exclusive_jurisdiction_agreement" exclStr
+    let exclDate? ← parseOptIsoStrict "exclusive_agreement_date" exclDateStr
     let comp ← parseNatBounded "compensatory_amount_cents" compStr 0 maxAmountCents
     let pun ← parseNatBounded "punitive_amount_cents" punStr 0 maxAmountCents
     let ipPun ← parseBoolStrict "is_ip_tort_statutory_punitive" ipPunStr
@@ -523,20 +615,29 @@ def evalCap645Cli (args : List String) : Except String String :=
     let saDays ← parseOptNatBounded "setting_aside_period_days" saDaysStr 1 maxSettingAsideDays defaultSettingAsideDays
     let asOf? ← parseOptIsoStrict "as_of_date" asOfStr
     let pending ← parseBoolStrict "setting_aside_application_pending" pendStr
+    match exclDate? with
+    | some ad =>
+      if !excl then
+        throw "exclusive_agreement_date requires exclusive_jurisdiction_agreement: true."
+      if ad.toKey > jd.toKey then
+        throw "exclusive_agreement_date cannot be after judgment_date."
+    | none => pure ()
     if defDate.toKey < jd.toKey then
       throw "default_or_effective_date cannot precede judgment_date."
     if appDate.toKey < defDate.toKey then
       throw "application_date cannot precede default_or_effective_date."
-    match notice? with
-    | some n =>
+    match notice?, asOf? with
+    | none, some _ =>
+      throw "as_of_date requires notice_served_date."
+    | some n, some a =>
       if n.toKey < appDate.toKey then
         throw "notice_served_date cannot precede application_date."
-      match asOf? with
-      | some a =>
-        if a.toKey < n.toKey then
-          throw "as_of_date cannot precede notice_served_date."
-      | none => pure ()
-    | none => pure ()
+      if a.toKey < n.toKey then
+        throw "as_of_date cannot precede notice_served_date."
+    | some n, none =>
+      if n.toKey < appDate.toKey then
+        throw "notice_served_date cannot precede application_date."
+    | none, none => pure ()
     let r := evalCore {
       judgmentDate := jd
       defaultOrEffectiveDate := defDate
@@ -544,6 +645,7 @@ def evalCap645Cli (args : List String) : Except String String :=
       matterCategory := cat
       reliefType := rel
       exclusiveJurisdictionAgreement := excl
+      exclusiveAgreementDate := exclDate?
       compensatoryAmountCents := comp
       punitiveAmountCents := pun
       isIpTortStatutoryPunitive := ipPun
@@ -554,7 +656,7 @@ def evalCap645Cli (args : List String) : Except String String :=
     }
     return resultToJson r
   | _ =>
-    .error "Usage: hk-rules cap645-mainland-judgments <judgment_date> <default_or_effective_date> <application_date> <matter_category> <relief_type> <exclusive_jurisdiction> <compensatory_cents> <punitive_cents> <is_ip_tort_punitive> <notice_served_date|-> <setting_aside_days|-> <as_of_date|-> <setting_aside_pending>"
+    .error "Usage: hk-rules cap645-mainland-judgments <judgment_date> <default_or_effective_date> <application_date> <matter_category> <relief_type> <exclusive_jurisdiction> <exclusive_agreement_date|-> <compensatory_cents> <punitive_cents> <is_ip_tort_punitive> <notice_served_date|-> <setting_aside_days|-> <as_of_date|-> <setting_aside_pending>"
 
 private def runCap645Cli (args : List String) : IO UInt32 := do
   match evalCap645Cli args with

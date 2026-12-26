@@ -37,7 +37,7 @@ def _base(**overrides: object) -> dict[str, object]:
 def test_tool_registered_and_vectors_pass() -> None:
     assert TOOL in KNOWN_TOOL_NAMES
     vectors = json.loads(VECTORS_PATH.read_text(encoding="utf-8"))["vectors"]
-    assert len(vectors) >= 8
+    assert len(vectors) == 15
     for vec in vectors:
         assert vec["source_type"] == "clean_room_synthetic"
         res = execute_tool(vec["tool"], vec["input"])
@@ -48,7 +48,7 @@ def test_tool_registered_and_vectors_pass() -> None:
             assert res[key] == expected, f"{vec['id']}: mismatch on {key}: {res[key]!r} != {expected!r}"
 
 
-def test_effective_date_cutoff_sweep_2024_01_29() -> None:
+def test_effective_date_and_s5_1j_transitional_sweeps() -> None:
     cutoff = date(2024, 1, 29)
     for delta in (-1, 0, 1):
         jd = (cutoff + timedelta(days=delta)).isoformat()
@@ -64,6 +64,7 @@ def test_effective_date_cutoff_sweep_2024_01_29() -> None:
         )
         if delta < 0:
             assert res["regime_applied"] == "cap597_legacy_regime"
+            assert res["s5_1j_transitional_fallback"] is False
             assert res["eligible_for_registration"] is False
             assert res["exclusive_jurisdiction_required"] is True
             assert res["ineligibility_reasons"] == [
@@ -72,17 +73,43 @@ def test_effective_date_cutoff_sweep_2024_01_29() -> None:
             ]
         else:
             assert res["regime_applied"] == "cap645_2024_regime"
+            assert res["s5_1j_transitional_fallback"] is False
             assert res["eligible_for_registration"] is True
             assert res["exclusive_jurisdiction_required"] is False
             assert res["ineligibility_reasons"] == []
 
+    # s. 5(1)(j) sweep on exclusive_agreement_date around 2024-01-29
+    for delta, expected_regime, expected_fallback, expected_elig in [
+        (-1, "cap597_legacy_regime", True, False),
+        (0, "cap645_2024_regime", False, True),
+        (1, "cap645_2024_regime", False, True),
+    ]:
+        agr_day = (cutoff + timedelta(days=delta)).isoformat()
+        res = execute_tool(
+            TOOL,
+            _base(
+                judgment_date="2024-05-01",
+                default_or_effective_date="2024-05-01",
+                application_date="2024-06-01",
+                relief_type="non_monetary",
+                exclusive_jurisdiction_agreement=True,
+                exclusive_agreement_date=agr_day,
+            ),
+        )
+        assert res["regime_applied"] == expected_regime
+        assert res["s5_1j_transitional_fallback"] is expected_fallback
+        assert res["eligible_for_registration"] is expected_elig
+
 
 def test_all_s5_exclusions_and_ip_tort_carve_in() -> None:
+    assert "excluded_ip_patent_invention_or_utility_model" in EXCLUDED_MATTER_CATEGORIES
     for cat in EXCLUDED_MATTER_CATEGORIES:
-        res = execute_tool(TOOL, _base(matter_category=cat))
+        res = execute_tool(TOOL, _base(matter_category=cat, is_ip_tort_statutory_punitive=True, punitive_amount_cents=1000))
         assert res["is_excluded_matter"] is True
         assert res["eligible_for_registration"] is False
+        assert res["punitive_damages_allowed_s18"] is False
         assert res["enforceable_total_cents"] == 0
+        assert res["excluded_punitive_cents"] == 1000
         assert res["s27_enforcement_stay_active"] is False
         assert res["can_enforce_now"] is False
         if cat == "matrimonial_family":
@@ -98,7 +125,6 @@ def test_all_s5_exclusions_and_ip_tort_carve_in() -> None:
 
 
 def test_s10_two_year_registration_window_sweeps() -> None:
-    # Standard date boundary: 2024-06-15 -> deadline 2026-06-15
     for delta, expected_barred, rem, overdue in [
         (-1, False, 1, 0),
         (0, False, 0, 0),
@@ -112,7 +138,6 @@ def test_s10_two_year_registration_window_sweeps() -> None:
         assert res["days_overdue_to_register"] == overdue
         assert res["eligible_for_registration"] is (not expected_barred)
 
-    # Leap-day boundary: 2024-02-29 -> deadline 2026-02-28
     for delta, expected_barred in [(-1, False), (0, False), (1, True)]:
         app_day = (date(2026, 2, 28) + timedelta(days=delta)).isoformat()
         res = execute_tool(
@@ -128,7 +153,7 @@ def test_s10_two_year_registration_window_sweeps() -> None:
 
 
 def test_s18_punitive_damages_matrix() -> None:
-    # Cap. 645 + statutory IP tort punitive -> allowed
+    # Eligible Cap. 645 + ip_tort_or_contract_damages + flag -> allowed
     r_ok = execute_tool(
         TOOL,
         _base(
@@ -143,27 +168,46 @@ def test_s18_punitive_damages_matrix() -> None:
     assert r_ok["excluded_punitive_cents"] == 0
     assert r_ok["enforceable_total_cents"] == 7000
 
-    # Cap. 645 + non-IP punitive -> excluded
-    r_no_ip = execute_tool(
+    # Cap. 645 + general_civil_commercial + flag -> excluded
+    r_gen = execute_tool(
         TOOL,
         _base(
+            matter_category="general_civil_commercial",
             compensatory_amount_cents=5000,
             punitive_amount_cents=2000,
-            is_ip_tort_statutory_punitive=False,
+            is_ip_tort_statutory_punitive=True,
         ),
     )
-    assert r_no_ip["punitive_damages_allowed_s18"] is False
-    assert r_no_ip["enforceable_punitive_cents"] == 0
-    assert r_no_ip["excluded_punitive_cents"] == 2000
-    assert r_no_ip["enforceable_total_cents"] == 5000
+    assert r_gen["punitive_damages_allowed_s18"] is False
+    assert r_gen["enforceable_punitive_cents"] == 0
+    assert r_gen["excluded_punitive_cents"] == 2000
+    assert r_gen["enforceable_total_cents"] == 5000
 
-    # Legacy Cap. 597 even with flag true -> excluded
+    # Cap. 645 + ip_tort_or_contract_damages but time-barred -> excluded
+    r_late = execute_tool(
+        TOOL,
+        _base(
+            matter_category="ip_tort_or_contract_damages",
+            application_date="2026-06-16",
+            compensatory_amount_cents=5000,
+            punitive_amount_cents=2000,
+            is_ip_tort_statutory_punitive=True,
+        ),
+    )
+    assert r_late["eligible_for_registration"] is False
+    assert r_late["punitive_damages_allowed_s18"] is False
+    assert r_late["enforceable_punitive_cents"] == 0
+    assert r_late["excluded_punitive_cents"] == 2000
+    assert r_late["enforceable_total_cents"] == 0
+
+    # Legacy Cap. 597 even with ip_tort_or_contract_damages and flag -> excluded
     r_legacy = execute_tool(
         TOOL,
         _base(
             judgment_date="2023-12-01",
             default_or_effective_date="2023-12-01",
             application_date="2024-01-10",
+            matter_category="ip_tort_or_contract_damages",
             exclusive_jurisdiction_agreement=True,
             compensatory_amount_cents=5000,
             punitive_amount_cents=2000,
@@ -199,7 +243,6 @@ def test_s21_setting_aside_and_s27_stay_sweep() -> None:
         assert res["s27_enforcement_stay_active"] is expected_stay
         assert res["can_enforce_now"] is expected_enforce
 
-    # Pending application keeps stay active past deadline
     res_pend = execute_tool(
         TOOL,
         _base(
@@ -213,7 +256,6 @@ def test_s21_setting_aside_and_s27_stay_sweep() -> None:
     assert res_pend["s27_stay_reason"] == "setting_aside_application_pending"
     assert res_pend["can_enforce_now"] is False
 
-    # Notice served without as_of_date keeps stay active conservatively
     res_no_asof = execute_tool(TOOL, _base(notice_served_date=served.isoformat()))
     assert res_no_asof["setting_aside_window_open"] is None
     assert res_no_asof["s27_enforcement_stay_active"] is True
@@ -224,10 +266,17 @@ def test_s21_setting_aside_and_s27_stay_sweep() -> None:
     "bad_payload",
     [
         _base(judgment_date="2024-02-30"),
-        _base(default_or_effective_date="2024-05-01"),  # before judgment_date
-        _base(application_date="2024-06-14"),  # before default_or_effective_date
-        _base(notice_served_date="2024-06-30"),  # before application_date
+        _base(judgment_date=" 2024-06-01"),
+        _base(judgment_date="2024-06-01 "),
+        _base(default_or_effective_date="2024-06-15 "),
+        _base(application_date=" 2024-07-01"),
+        _base(default_or_effective_date="2024-05-01"),
+        _base(application_date="2024-06-14"),
+        _base(notice_served_date="2024-06-30"),
         _base(notice_served_date="2024-07-10", as_of_date="2024-07-09"),
+        _base(as_of_date="2024-07-10"),  # orphan as_of_date without notice_served_date
+        _base(exclusive_agreement_date="2023-12-01"),  # without exclusive_jurisdiction_agreement: true
+        _base(exclusive_jurisdiction_agreement=True, exclusive_agreement_date="2024-06-02"),  # after judgment_date
         _base(matter_category="unknown_category"),
         _base(relief_type="injunction"),
         _base(compensatory_amount_cents=-1),

@@ -293,6 +293,83 @@
         "can_enforce_now": false,
         "verification_tier": "tier3_lean4_proved"
       }
+    },
+    {
+      "id": "cap645_synth_13_s5_1j_pre2024_exclusive_agreement_fallback",
+      "source_type": "clean_room_synthetic",
+      "summary": "Under Cap. 645 s. 5(1)(j), a post-2024-01-29 judgment under a pre-2024-01-29 exclusive choice-of-court agreement routes back to legacy Cap. 597.",
+      "tool": "hk_cap645_mainland_judgment_eval",
+      "input": {
+        "judgment_date": "2024-05-01",
+        "default_or_effective_date": "2024-05-01",
+        "application_date": "2024-06-01",
+        "matter_category": "general_civil_commercial",
+        "relief_type": "non_monetary",
+        "exclusive_jurisdiction_agreement": true,
+        "exclusive_agreement_date": "2023-10-01"
+      },
+      "expect": {
+        "regime_applied": "cap597_legacy_regime",
+        "s5_1j_transitional_fallback": true,
+        "exclusive_jurisdiction_required": true,
+        "relief_type_eligible": false,
+        "eligible_for_registration": false,
+        "ineligibility_reasons": [
+          "legacy_cap597_non_monetary_relief"
+        ],
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap645_synth_14_excluded_patent_invention_utility_model",
+      "source_type": "clean_room_synthetic",
+      "summary": "Tortious infringement disputes over invention or utility model patents are excluded under Cap. 645 s. 5(1)(c) and s. 7.",
+      "tool": "hk_cap645_mainland_judgment_eval",
+      "input": {
+        "judgment_date": "2024-08-01",
+        "default_or_effective_date": "2024-08-01",
+        "application_date": "2024-09-01",
+        "matter_category": "excluded_ip_patent_invention_or_utility_model",
+        "relief_type": "monetary",
+        "compensatory_amount_cents": 50000000,
+        "punitive_amount_cents": 15000000,
+        "is_ip_tort_statutory_punitive": true
+      },
+      "expect": {
+        "is_excluded_matter": true,
+        "eligible_for_registration": false,
+        "punitive_damages_allowed_s18": false,
+        "enforceable_total_cents": 0,
+        "ineligibility_reasons": [
+          "excluded_matter_s5"
+        ],
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap645_synth_15_general_civil_punitive_flag_still_excluded",
+      "source_type": "clean_room_synthetic",
+      "summary": "Setting is_ip_tort_statutory_punitive on general_civil_commercial does not bypass s. 18(3); punitive damages remain excluded.",
+      "tool": "hk_cap645_mainland_judgment_eval",
+      "input": {
+        "judgment_date": "2024-06-01",
+        "default_or_effective_date": "2024-06-01",
+        "application_date": "2024-09-01",
+        "matter_category": "general_civil_commercial",
+        "relief_type": "monetary",
+        "compensatory_amount_cents": 60000000,
+        "punitive_amount_cents": 10000000,
+        "is_ip_tort_statutory_punitive": true
+      },
+      "expect": {
+        "eligible_for_registration": true,
+        "punitive_damages_allowed_s18": false,
+        "enforceable_compensatory_cents": 60000000,
+        "enforceable_punitive_cents": 0,
+        "excluded_punitive_cents": 10000000,
+        "enforceable_total_cents": 60000000,
+        "verification_tier": "tier3_lean4_proved"
+      }
     }
   ]
 }
