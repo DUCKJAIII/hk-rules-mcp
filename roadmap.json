@@ -2815,7 +2815,7 @@
       "cap": "Cap. 462",
       "effective": "1994-12-16",
       "status": "live",
-      "tier": "Tier 3 - Lean 4",
+      "tier": "Tier 3 · Lean 4",
       "mcp_tool": "hk_cap462_carriage_goods_sea_hague_visby_eval",
       "stages": {
         "vectors": "done",
@@ -2826,11 +2826,11 @@
       "needs_roles": [],
       "candidate_slugs": [],
       "title_en": "Cap. 462 Hague-Visby Suit Bar and SDR Liability Limits",
-      "title_zh": "Cap. 462 Hague-Visby",
+      "title_zh": "第 462 章海牙維斯比規則訴訟時限及特別提款權責任上限",
       "summary_en": "Evaluates the one year suit bar, notice window, indemnity window and higher of 666.67 SDR per package or 2 SDR per kilogram.",
-      "summary_zh": "Cap. 462 Hague-Visby",
+      "summary_zh": "評估一年訴訟時限、通知期限、彌償期限，以及每件 666.67 特別提款權與每公斤 2 特別提款權兩者較高者為責任上限。",
       "trap_en": "The cap is the higher of the package and weight limbs, in integer SDR cents.",
-      "trap_zh": "Cap. 462",
+      "trap_zh": "責任上限取每件與重量兩種計算方式中較高者，並以特別提款權分整數計算。",
       "source_hint": "https://www.elegislation.gov.hk/hk/cap462"
     }
   ]
