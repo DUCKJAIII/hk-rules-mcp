@@ -119,8 +119,8 @@ def test_comments_and_strings_do_not_trigger_banned_tokens(tmp_path: Path) -> No
     src = tmp_path / "Ok.lean"
     src.write_text(
         '/- we never use sorry or stop here /- nested -/ -/\n'
-        "-- native_decide is banned\n"
-        'def msg : String := "rolls forward and stops; sorry"\n'
+        "-- native_decide #eval run_cmd elab macro syntax @[init] IO.Process is banned\n"
+        'def msg : String := "rolls forward and stops; sorry #eval run_cmd elab macro syntax @[init] IO.FS.readFile"\n'
         "theorem t : 1 = 1 := rfl\n",
         encoding="utf-8",
     )
@@ -135,6 +135,17 @@ def test_comments_and_strings_do_not_trigger_banned_tokens(tmp_path: Path) -> No
         ("set_option debug.skipKernelTC true\n", "set_option debug.*"),
         ("theorem t : 1 = 1 := by native_decide\n", "native_decide"),
         ("axiom cheat : False\n", "axiom declaration"),
+        ("#eval 1 + 1\n", "#eval"),
+        ("run_cmd pure ()\n", "run_cmd"),
+        ("elab \"foo\" : term => pure default\n", "elab"),
+        ("elab_rules : term | `(1) => pure default\n", "elab"),
+        ("macro \"m\" : term => `(1)\n", "macro"),
+        ("macro_rules | `(1) => `(1)\n", "macro"),
+        ("syntax \"s\" : term\n", "syntax"),
+        ("@[init foo]\ndef x : Unit := ()\n", "@[init]"),
+        ("def f := IO.Process.spawn\n", "IO.Process/FS/getEnv"),
+        ("def g := IO.FS.readFile\n", "IO.Process/FS/getEnv"),
+        ("def h := IO.getEnv\n", "IO.Process/FS/getEnv"),
     ),
 )
 def test_banned_tokens_are_reported(tmp_path: Path, snippet: str, label: str) -> None:
@@ -142,6 +153,14 @@ def test_banned_tokens_are_reported(tmp_path: Path, snippet: str, label: str) ->
     src.write_text(snippet, encoding="utf-8")
     problems = lean_audit.scan_banned([src])
     assert any(f"`{label}`" in p for p in problems), problems
+
+
+def test_check_sh_runs_lean_source_audit_before_lake_build() -> None:
+    src = (REPO_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
+    audit_idx = src.find("lean_audit.py --source --emit-generated")
+    build_idx = src.find("lake build HKRules")
+    assert audit_idx != -1, "scripts/check.sh must invoke lean_audit.py --source --emit-generated"
+    assert build_idx != -1 and audit_idx < build_idx, "source audit must run before lake build"
 
 
 def test_public_theorem_names_and_kinds(tmp_path: Path) -> None:

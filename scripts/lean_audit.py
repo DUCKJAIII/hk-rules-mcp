@@ -51,6 +51,13 @@ BANNED_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("stop", re.compile(r"\bstop\b")),
     ("set_option debug.*", re.compile(r"\bset_option\s+debug\.")),
     ("axiom declaration", re.compile(r"^\s*(?:@\[[^\]]*\]\s*)?(?:private\s+|protected\s+|noncomputable\s+)*axiom\s", re.M)),
+    ("#eval", re.compile(r"(?:^|\s)#eval\b")),
+    ("run_cmd", re.compile(r"\brun_cmd\b")),
+    ("elab", re.compile(r"\b(?:elab|elab_rules)\b")),
+    ("macro", re.compile(r"\b(?:macro|macro_rules)\b")),
+    ("syntax", re.compile(r"\bsyntax\b")),
+    ("@[init]", re.compile(r"@\[\s*init\b")),
+    ("IO.Process/FS/getEnv", re.compile(r"\bIO\.(?:Process|FS|getEnv)\b")),
 )
 
 _THEOREM_RE = re.compile(r"^\s*(?:@\[[^\]]*\]\s*)?(private\s+|protected\s+)?theorem\s+([^\s:({\[]+)", re.M)

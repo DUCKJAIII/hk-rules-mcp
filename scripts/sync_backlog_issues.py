@@ -54,6 +54,32 @@ FORBIDDEN_PAID_TERMS: tuple[str, ...] = (
     "monetary reward",
 )
 
+TRUSTED_AUTHOR_ASSOCIATIONS: frozenset[str] = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
+TRUSTED_BOT_LOGINS: frozenset[str] = frozenset({"github-actions[bot]"})
+TRUSTED_BACKLOG_LABELS: frozenset[str] = frozenset({"help wanted", "good first issue"})
+MAX_UNTRUSTED_PR_MATCHED_SPECS = 2
+
+
+def _is_trusted_author(item: dict[str, Any]) -> bool:
+    assoc = str(item.get("author_association") or "").upper()
+    if assoc in TRUSTED_AUTHOR_ASSOCIATIONS:
+        return True
+    user = item.get("user")
+    login = str(user.get("login") or "").lower() if isinstance(user, dict) else ""
+    return login in TRUSTED_BOT_LOGINS
+
+
+def _is_trusted_backlog_issue(item: dict[str, Any]) -> bool:
+    if _is_trusted_author(item):
+        return True
+    labels = item.get("labels")
+    if isinstance(labels, list):
+        for lbl in labels:
+            name = lbl.get("name") if isinstance(lbl, dict) else lbl
+            if isinstance(name, str) and name.strip().lower() in TRUSTED_BACKLOG_LABELS:
+                return True
+    return False
+
 
 def make_backlog_marker(module_id: str, track: str) -> str:
     if not MODULE_ID_RE.match(module_id):
@@ -390,24 +416,29 @@ def find_open_lean_pr_modules(
             open_lean_prs.append(item)
 
     open_lean_prs.sort(key=lambda pr: int(pr["number"]))
+    lean_specs = [
+        sp for sp in specs if str(sp.get("track") or "") == "lean4" and str(sp.get("module_id") or "")
+    ]
     covered: dict[tuple[str, str], int] = {}
-    for spec in specs:
-        mod_id = str(spec.get("module_id") or "")
-        track = str(spec.get("track") or "")
-        key = (mod_id, track)
-        if track != "lean4" or not mod_id:
-            continue
-        mcp_tool = _extract_spec_mcp_tool(spec)
-        parity_test_stem = f"test_{mod_id}_lean_parity"
-        for pr in open_lean_prs:
-            combined = f"{pr.get('title') or ''}\n{pr.get('body') or ''}"
+    for pr in open_lean_prs:
+        pr_num = int(pr["number"])
+        combined = f"{pr.get('title') or ''}\n{pr.get('body') or ''}"
+        matched_keys: list[tuple[str, str]] = []
+        for spec in lean_specs:
+            mod_id = str(spec.get("module_id") or "")
+            track = str(spec.get("track") or "")
+            mcp_tool = _extract_spec_mcp_tool(spec)
+            parity_test_stem = f"test_{mod_id}_lean_parity"
             if (
                 _contains_token_bounded(combined, mod_id)
                 or _contains_token_bounded(combined, parity_test_stem)
                 or (mcp_tool and _contains_token_bounded(combined, mcp_tool))
             ):
-                covered[key] = int(pr["number"])
-                break
+                matched_keys.append((mod_id, track))
+        if not _is_trusted_author(pr) and len(matched_keys) > MAX_UNTRUSTED_PR_MATCHED_SPECS:
+            continue
+        for key in matched_keys:
+            covered.setdefault(key, pr_num)
     return covered
 
 
@@ -428,6 +459,8 @@ def match_existing_issues(
             continue
         num = item.get("number")
         if not isinstance(num, int) or isinstance(num, bool) or num <= 0:
+            continue
+        if not _is_trusted_backlog_issue(item):
             continue
         real_issues.append(item)
 
