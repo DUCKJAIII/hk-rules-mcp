@@ -80,7 +80,7 @@
         "intentional_or_reckless": false
       },
       "expect": {
-        "effective_packages": 100,
+        "effective_packages": 1, "declared_value_applied": false00,
         "liability_cap_sdr_cents": 8000000,
         "payable_sdr_cents": 8000000, "cap_basis": "declared_value", "cap_unavailable_intentional_or_reckless": false
       }
@@ -101,7 +101,7 @@
         "indemnity_suit_date": "2025-04-30"
       },
       "expect": {
-        "indemnity_deadline": "2025-04-30",
+        "indemnity_deadline": "2025-04-30", "indemnity_timely": false,
         "indemnity_timely": true,
         "payable_hkd_cents": 666670
       }
@@ -145,7 +145,7 @@
       "expect": {
         "suit_deadline": "2026-03-01",
         "suit_timely": true,
-        "liability_cap_sdr_cents": 133334,
+        "notice_timely": false, "prima_facie_delivery": true, "liability_cap_sdr_cents": 133334,
         "payable_sdr_cents": 133334,
         "cap_basis": "package"
       }
