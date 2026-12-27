@@ -27,14 +27,25 @@ LEAN_THEOREMS = (
     "HKRules.Rules.Cap434.MerchantShippingLlmc.claim_within_cap_iff",
     "HKRules.Rules.Cap434.MerchantShippingLlmc.excess_eq_claim_sub_cap",
 )
-
-_FACTS = load_fact_json("cap434_merchant_shipping_limitation_llmc")
-_FACT_PIN = fact_pin_for("cap434_merchant_shipping_limitation_llmc")
+FACT_FILE = "facts/cap434_merchant_shipping_limitation_llmc.json"
+_FACTS = load_fact_json(FACT_FILE)
 _RATES = {
     (True, "personal_injury_death"): (_FACTS["amended_personal_base_sdr"], _FACTS["amended_personal_band2_rate_sdr"], _FACTS["amended_personal_band3_rate_sdr"], _FACTS["amended_personal_band4_rate_sdr"]),
     (True, "other_claims"): (_FACTS["amended_other_base_sdr"], _FACTS["amended_other_band2_rate_sdr"], _FACTS["amended_other_band3_rate_sdr"], _FACTS["amended_other_band4_rate_sdr"]),
     (False, "personal_injury_death"): (_FACTS["prior_personal_base_sdr"], _FACTS["prior_personal_band2_rate_sdr"], _FACTS["prior_personal_band3_rate_sdr"], _FACTS["prior_personal_band4_rate_sdr"]),
     (False, "other_claims"): (_FACTS["prior_other_base_sdr"], _FACTS["prior_other_band2_rate_sdr"], _FACTS["prior_other_band3_rate_sdr"], _FACTS["prior_other_band4_rate_sdr"]),
+}
+_ALLOWED_KEYS = {
+    "incident_date",
+    "gross_tonnage",
+    "claim_type",
+    "claim_amount_milli_sdr",
+    "person_type",
+    "salvor_deemed_tonnage_applies",
+    "passenger_capacity",
+    "personal_act_or_omission",
+    "intent_to_cause_loss",
+    "reckless_with_knowledge_loss_probable",
 }
 
 
@@ -53,7 +64,15 @@ def _band_cap(tonnage, base, rate2, rate3, rate4):
 
 
 def _handler(args):
-    incident_date = req_iso_date(args.get("incident_date"), "incident_date")
+    if not isinstance(args, dict):
+        raise ValueError("args must be an object")
+    unknown = sorted(set(args) - _ALLOWED_KEYS)
+    if unknown:
+        raise ValueError(f"unknown argument: {unknown[0]}")
+    raw_date = args.get("incident_date")
+    if isinstance(raw_date, str) and raw_date != raw_date.strip():
+        raise ValueError("incident_date must not contain surrounding whitespace")
+    incident_date = req_iso_date(raw_date, "incident_date")
     gross_tonnage = req_int(args, "gross_tonnage", min_val=0, max_val=10000000)
     claim_type = _strict_enum(args, "claim_type", ("personal_injury_death", "other_claims", "passenger_claims"))
     claim_amount_milli_sdr = req_int(args, "claim_amount_milli_sdr", min_val=0, max_val=1000000000000000)
@@ -64,7 +83,8 @@ def _handler(args):
     intent = req_bool(args, "intent_to_cause_loss", default=False)
     reckless = req_bool(args, "reckless_with_knowledge_loss_probable", default=False)
     amended = incident_date.isoformat() >= _FACTS["amended_limits_effective_date"]
-    effective_tonnage = _FACTS["salvor_deemed_tonnage"] if salvor_deemed else gross_tonnage
+    deemed_applies = salvor_deemed and person_type == "salvor" and claim_type != "passenger_claims"
+    effective_tonnage = _FACTS["salvor_deemed_tonnage"] if deemed_applies else gross_tonnage
     if claim_type == "passenger_claims":
         cap_sdr = passenger_capacity * _FACTS["passenger_per_person_sdr"]
     else:
@@ -92,7 +112,7 @@ def _handler(args):
         "excess_milli_sdr": max(claim_amount_milli_sdr - cap_milli_sdr, 0),
         "verification_tier": "tier3_lean4_proved",
         "lean_theorems": list(LEAN_THEOREMS),
-        "fact_pin": _FACT_PIN,
+        "fact_provenance": [fact_pin_for(FACT_FILE)],
     }
 
 
@@ -118,7 +138,7 @@ TOOLS = [
                 "reckless_with_knowledge_loss_probable": {"type": "boolean", "default": False},
             },
         },
-    }
+    },
 ]
 
 HANDLERS = {"hk_cap434_merchant_shipping_limitation_llmc_eval": _handler}
