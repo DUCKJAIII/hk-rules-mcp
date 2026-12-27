@@ -18,7 +18,7 @@ SUIT_BAR_YEARS = int(_FACTS["suit_bar_years"])
 NON_APPARENT_NOTICE_DAYS = int(_FACTS["non_apparent_notice_days"])
 INDEMNITY_MONTHS = int(_FACTS["indemnity_months"])
 COMMENCEMENT = date.fromisoformat(str(_FACTS["commencement"]))
-ALLOWED_KEYS = {"delivery_date", "suit_date", "notice_date", "apparent_damage", "agreed_extension_days", "extension_agreed", "packages", "container_enumerated_packages", "container_used", "gross_weight_grams", "claim_amount_sdr_cents", "declared_value_sdr_cents", "nature_value_declared", "intentional_or_reckless", "sdr_hkd_rate_cents_per_sdr", "indemnity_settlement_date", "indemnity_suit_date"}
+ALLOWED_KEYS = {"delivery_or_due_date", "suit_date", "notice_date", "apparent_damage", "agreed_extension_days", "extension_agreed", "packages", "container_enumerated_packages", "container_used", "gross_weight_grams", "claim_amount_sdr_cents", "declared_value_sdr_cents", "nature_value_declared", "intentional_or_reckless", "sdr_hkd_rate_cents_per_sdr", "indemnity_settlement_date", "indemnity_suit_date"}
 
 
 def _add_years(d: date, years: int) -> date:
@@ -43,7 +43,7 @@ def evaluate(args: dict[str, Any]) -> dict[str, Any]:
     unknown = sorted(set(args) - ALLOWED_KEYS)
     if unknown:
         raise ValueError(f"Unknown field(s): {unknown}")
-    delivery = req_iso_date(args.get("delivery_date"), "delivery_date")
+    delivery = req_iso_date(args.get("delivery_or_due_date"), "delivery_or_due_date")
     suit = req_iso_date(args.get("suit_date"), "suit_date")
     notice = _opt_date(args, "notice_date")
     apparent = req_bool(args, "apparent_damage", default=True)
@@ -76,12 +76,12 @@ def evaluate(args: dict[str, Any]) -> dict[str, Any]:
     warnings: list[str] = []
     tier = str(_FACTS.get("verification_tier", "tier3_lean4_proved"))
     if delivery < COMMENCEMENT:
-        warnings.append(f"delivery_date {delivery.isoformat()} predates Cap. 462 commencement {COMMENCEMENT.isoformat()}; the Hague-Visby rules may not govern and the tier is stepped down.")
+        warnings.append(f"delivery_or_due_date {delivery.isoformat()} predates Cap. 462 commencement {COMMENCEMENT.isoformat()}; the Hague-Visby rules may not govern and the tier is stepped down.")
         tier = "tier1_official_vectors"
     return {
         "ok": True,
-        "rule_id": "cap462_carriage_goods_sea_hague_visby",
-        "delivery_date": delivery.isoformat(),
+        "rule_id": "cap462.carriage_goods_sea_hague_visby",
+        "delivery_or_due_date": delivery.isoformat(),
         "suit_date": suit.isoformat(),
         "suit_deadline": deadline.isoformat(),
         "suit_timely": suit <= deadline,
@@ -97,7 +97,7 @@ def evaluate(args: dict[str, Any]) -> dict[str, Any]:
         "declared_value_applied": declared_applied,
         "liability_cap_sdr_cents": cap,
         "cap_basis": cap_basis,
-        "cap_unavailable": intentional,
+        "cap_unavailable_intentional_or_reckless": intentional,
         "claim_amount_sdr_cents": claim,
         "payable_sdr_cents": payable,
         "liability_cap_hkd_cents": (cap * rate // 100) if rate else None,
@@ -108,7 +108,7 @@ def evaluate(args: dict[str, Any]) -> dict[str, Any]:
         "warnings": warnings,
         "verification_tier": tier,
         "fact_file": FACT_FILE,
-        "fact_provenance": fact_pin_for(FACT_FILE),
+        "fact_provenance": [fact_pin_for(FACT_FILE)],
         "lean_theorems": list(LEAN_THEOREMS),
         "citations": ["Cap. 462 s. 3 and Schedule Art. III r. 6, III r. 6bis, IV r. 5", "Cap. 462 Schedule Art. IV r. 5(a)-(e) (666.67 SDR per package/unit or 2 SDR per kg)"],
         "source_url": "https://www.elegislation.gov.hk/hk/cap462",
@@ -116,6 +116,6 @@ def evaluate(args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-_PROPS = {"delivery_date": {"type": "string", "format": "date"}, "suit_date": {"type": "string", "format": "date"}, "notice_date": {"type": "string", "format": "date"}, "apparent_damage": {"type": "boolean"}, "agreed_extension_days": {"type": "integer", "minimum": 0}, "extension_agreed": {"type": "boolean"}, "packages": {"type": "integer", "minimum": 0}, "container_enumerated_packages": {"type": "integer", "minimum": 0}, "container_used": {"type": "boolean"}, "gross_weight_grams": {"type": "integer", "minimum": 0}, "claim_amount_sdr_cents": {"type": "integer", "minimum": 0}, "declared_value_sdr_cents": {"type": "integer", "minimum": 0}, "nature_value_declared": {"type": "boolean"}, "intentional_or_reckless": {"type": "boolean"}, "sdr_hkd_rate_cents_per_sdr": {"type": "integer", "minimum": 0}, "indemnity_settlement_date": {"type": "string", "format": "date"}, "indemnity_suit_date": {"type": "string", "format": "date"}}
-TOOLS = [{"name": "hk_cap462_carriage_goods_sea_hague_visby_eval", "description": "Cap. 462 Hague-Visby: 1-year Art. III r. 6 suit bar (+ agreed extension), notice window, III r. 6bis 3-month indemnity window, IV r. 5 SDR cap 666.67/package or 2/kg (declared-value and intentional/reckless exceptions). Amounts in SDR cents.", "inputSchema": {"type": "object", "additionalProperties": False, "required": ["delivery_date", "suit_date"], "properties": _PROPS}}]
+_PROPS = {"delivery_or_due_date": {"type": "string", "format": "date"}, "suit_date": {"type": "string", "format": "date"}, "notice_date": {"type": "string", "format": "date"}, "apparent_damage": {"type": "boolean"}, "agreed_extension_days": {"type": "integer", "minimum": 0}, "extension_agreed": {"type": "boolean"}, "packages": {"type": "integer", "minimum": 0}, "container_enumerated_packages": {"type": "integer", "minimum": 0}, "container_used": {"type": "boolean"}, "gross_weight_grams": {"type": "integer", "minimum": 0}, "claim_amount_sdr_cents": {"type": "integer", "minimum": 0}, "declared_value_sdr_cents": {"type": "integer", "minimum": 0}, "nature_value_declared": {"type": "boolean"}, "intentional_or_reckless": {"type": "boolean"}, "sdr_hkd_rate_cents_per_sdr": {"type": "integer", "minimum": 0}, "indemnity_settlement_date": {"type": "string", "format": "date"}, "indemnity_suit_date": {"type": "string", "format": "date"}}
+TOOLS = [{"name": "hk_cap462_carriage_goods_sea_hague_visby_eval", "description": "Cap. 462 Hague-Visby: 1-year Art. III r. 6 suit bar (+ agreed extension), notice window, III r. 6bis 3-month indemnity window, IV r. 5 SDR cap 666.67/package or 2/kg (declared-value and intentional/reckless exceptions). Amounts in SDR cents.", "inputSchema": {"type": "object", "additionalProperties": False, "required": ["delivery_or_due_date", "suit_date"], "properties": _PROPS}}]
 HANDLERS = {"hk_cap462_carriage_goods_sea_hague_visby_eval": evaluate}
