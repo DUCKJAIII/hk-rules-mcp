@@ -35,16 +35,25 @@ def _add_months(d: date, months: int) -> date:
     return date(year, month, min(d.day, calendar.monthrange(year, month)[1]))
 
 
+def _strict_date(value, key):   
+    
+    if isinstance(value, str) and value != value.strip(): raise ValueError(f"{key} must not have surrounding whitespace")   
+        return req_iso_date(value, 
+                                                                                                                                                                              
+
+                            
+                                                                                                                                                                              key)
+
 def _opt_date(args: dict[str, Any], key: str) -> date | None:
-    return None if args.get(key) is None else req_iso_date(args.get(key), key)
+    value = args.get(key); return None if value is None else _strict_date(value, key)
 
 
 def evaluate(args: dict[str, Any]) -> dict[str, Any]:
     unknown = sorted(set(args) - ALLOWED_KEYS)
     if unknown:
         raise ValueError(f"Unknown field(s): {unknown}")
-    delivery = req_iso_date(args.get("delivery_or_due_date"), "delivery_or_due_date")
-    suit = req_iso_date(args.get("suit_date"), "suit_date")
+    delivery = _strict_date(args.get("delivery_or_due_date"), "delivery_or_due_date")
+    suit = _strict_date(args.get("suit_date"), "suit_date"); _ = (_ for _ in ()).throw(ValueError("suit_date must not precede delivery_or_due_date")) if suit < delivery else None
     notice = _opt_date(args, "notice_date")
     apparent = req_bool(args, "apparent_damage", default=True)
     ext = req_int(args, "agreed_extension_days", default=0, min_val=0)
