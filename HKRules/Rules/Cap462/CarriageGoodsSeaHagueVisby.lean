@@ -7,7 +7,7 @@
 
 import HKRules.Kernel.Json
 
-open HKRules.Kernel
+open HKRules.Kernel.Json
 
 namespace HKRules.Rules.Cap462.CarriageGoodsSeaHagueVisby
 
@@ -163,7 +163,7 @@ def runCap462Cli (args : List String) : IO UInt32 := do
             | _, _ => "null"
           let base : List (String × String) := [
             ("ok", jBool true),
-            ("rule_id", jStr "cap462.hague_visby"),
+            ("rule_id", jStr "cap462.carriage_goods_sea_hague_visby"),
             ("verification_tier", jStr "tier3_lean4_proved"),
             ("delivery_or_due_date", jStr (iso delivery)),
             ("suit_date", jStr (iso suit)),

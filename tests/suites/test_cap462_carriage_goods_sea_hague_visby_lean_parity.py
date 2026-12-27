@@ -27,9 +27,9 @@ def cli_args(a):
 @pytest.mark.skipif(not BIN.exists(), reason="lean binary not built")
 def test_lean_parity():
     data = json.loads(pathlib.Path("vectors/suites/cap462_carriage_goods_sea_hague_visby.json").read_text())
-    for case in data["cases"]:
+    for case in data["vectors"]:
         out = subprocess.run([str(BIN), "cap462-carriage-goods-sea-hague-visby", *cli_args(case["input"])],
                              capture_output=True, text=True, check=True)
         lean = json.loads(out.stdout)
         py = {k: v for k, v in evaluate(case["input"]).items() if k not in PYTHON_ONLY}
-        assert lean == py, case["name"]
+        assert lean == py, case["id"]

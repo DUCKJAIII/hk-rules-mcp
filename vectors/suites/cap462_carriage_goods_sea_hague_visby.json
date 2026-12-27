@@ -1,9 +1,10 @@
 {
-  "rule_id": "cap462.hague_visby",
-  "tool": "hk_cap462_carriage_goods_sea_hague_visby_eval",
-  "cases": [
+  "vectors": [
     {
-      "name": "package_cap_timely",
+      "id": "cap462_synthetic_01_package_cap_timely",
+      "source_type": "clean_room_synthetic",
+      "summary": "package cap timely",
+      "tool": "hk_cap462_carriage_goods_sea_hague_visby_eval",
       "input": {
         "delivery_or_due_date": "2025-01-15",
         "suit_date": "2026-01-15",
@@ -12,7 +13,7 @@
         "gross_weight_grams": 100000,
         "claim_amount_sdr_cents": 999999
       },
-      "expected": {
+      "expect": {
         "suit_deadline": "2026-01-15",
         "suit_timely": true,
         "liability_cap_sdr_cents": 666670,
@@ -21,7 +22,10 @@
       }
     },
     {
-      "name": "weight_cap_barred",
+      "id": "cap462_synthetic_02_weight_cap_barred",
+      "source_type": "clean_room_synthetic",
+      "summary": "weight cap barred",
+      "tool": "hk_cap462_carriage_goods_sea_hague_visby_eval",
       "input": {
         "delivery_or_due_date": "2025-01-15",
         "suit_date": "2026-01-16",
@@ -31,7 +35,7 @@
         "gross_weight_grams": 1000000,
         "claim_amount_sdr_cents": 999999
       },
-      "expected": {
+      "expect": {
         "suit_timely": false,
         "notice_timely": true,
         "liability_cap_sdr_cents": 200000,
@@ -39,7 +43,10 @@
       }
     },
     {
-      "name": "leap_clamp_extension",
+      "id": "cap462_synthetic_03_leap_clamp_extension",
+      "source_type": "clean_room_synthetic",
+      "summary": "leap clamp extension",
+      "tool": "hk_cap462_carriage_goods_sea_hague_visby_eval",
       "input": {
         "delivery_or_due_date": "2024-02-29",
         "suit_date": "2025-03-30",
@@ -49,14 +56,17 @@
         "gross_weight_grams": 0,
         "claim_amount_sdr_cents": 1000
       },
-      "expected": {
+      "expect": {
         "suit_deadline": "2025-03-30",
         "suit_timely": true,
         "payable_sdr_cents": 1000
       }
     },
     {
-      "name": "container_declared_intentional",
+      "id": "cap462_synthetic_04_container_declared_intentional",
+      "source_type": "clean_room_synthetic",
+      "summary": "container declared intentional",
+      "tool": "hk_cap462_carriage_goods_sea_hague_visby_eval",
       "input": {
         "delivery_or_due_date": "2025-06-01",
         "suit_date": "2025-07-01",
@@ -69,14 +79,17 @@
         "nature_value_declared": true,
         "intentional_or_reckless": true
       },
-      "expected": {
+      "expect": {
         "effective_packages": 100,
         "liability_cap_sdr_cents": 8000000,
         "payable_sdr_cents": 9000000
       }
     },
     {
-      "name": "indemnity_hkd",
+      "id": "cap462_synthetic_05_indemnity_hkd",
+      "source_type": "clean_room_synthetic",
+      "summary": "indemnity hkd",
+      "tool": "hk_cap462_carriage_goods_sea_hague_visby_eval",
       "input": {
         "delivery_or_due_date": "2025-01-31",
         "suit_date": "2025-06-01",
@@ -87,10 +100,162 @@
         "indemnity_settlement_date": "2025-01-31",
         "indemnity_suit_date": "2025-04-30"
       },
-      "expected": {
+      "expect": {
         "indemnity_deadline": "2025-04-30",
         "indemnity_timely": true,
         "payable_hkd_cents": 666670
+      }
+    },
+    {
+      "id": "cap462_synthetic_06_apparent_notice_timely",
+      "source_type": "clean_room_synthetic",
+      "summary": "apparent notice_timely",
+      "tool": "hk_cap462_carriage_goods_sea_hague_visby_eval",
+      "input": {
+        "delivery_or_due_date": "2025-03-01",
+        "suit_date": "2025-06-01",
+        "notice_date": "2025-03-01",
+        "apparent_damage": true,
+        "packages": 1,
+        "gross_weight_grams": 1000,
+        "claim_amount_sdr_cents": 50000
+      },
+      "expect": {
+        "suit_deadline": "2026-03-01",
+        "suit_timely": true,
+        "liability_cap_sdr_cents": 66667,
+        "payable_sdr_cents": 50000,
+        "cap_basis": "package"
+      }
+    },
+    {
+      "id": "cap462_synthetic_07_nonapparent_notice_late",
+      "source_type": "clean_room_synthetic",
+      "summary": "nonapparent notice late",
+      "tool": "hk_cap462_carriage_goods_sea_hague_visby_eval",
+      "input": {
+        "delivery_or_due_date": "2025-03-01",
+        "suit_date": "2025-06-01",
+        "notice_date": "2025-03-10",
+        "apparent_damage": false,
+        "packages": 2,
+        "gross_weight_grams": 500000,
+        "claim_amount_sdr_cents": 900000
+      },
+      "expect": {
+        "suit_deadline": "2026-03-01",
+        "suit_timely": true,
+        "liability_cap_sdr_cents": 133334,
+        "payable_sdr_cents": 133334,
+        "cap_basis": "package"
+      }
+    },
+    {
+      "id": "cap462_synthetic_08_extension_saves_suit",
+      "source_type": "clean_room_synthetic",
+      "summary": "extension saves suit",
+      "tool": "hk_cap462_carriage_goods_sea_hague_visby_eval",
+      "input": {
+        "delivery_or_due_date": "2024-01-15",
+        "suit_date": "2025-02-01",
+        "extension_agreed": true,
+        "agreed_extension_days": 30,
+        "packages": 3,
+        "gross_weight_grams": 3000,
+        "claim_amount_sdr_cents": 100000
+      },
+      "expect": {
+        "suit_deadline": "2025-02-14",
+        "suit_timely": true,
+        "liability_cap_sdr_cents": 200001,
+        "payable_sdr_cents": 100000,
+        "cap_basis": "package"
+      }
+    },
+    {
+      "id": "cap462_synthetic_09_declared_value_raises_cap",
+      "source_type": "clean_room_synthetic",
+      "summary": "declared value raises cap",
+      "tool": "hk_cap462_carriage_goods_sea_hague_visby_eval",
+      "input": {
+        "delivery_or_due_date": "2025-01-01",
+        "suit_date": "2025-05-01",
+        "packages": 1,
+        "gross_weight_grams": 1000,
+        "claim_amount_sdr_cents": 500000,
+        "nature_value_declared": true,
+        "declared_value_sdr_cents": 400000
+      },
+      "expect": {
+        "suit_deadline": "2026-01-01",
+        "suit_timely": true,
+        "liability_cap_sdr_cents": 400000,
+        "payable_sdr_cents": 400000,
+        "cap_basis": "package"
+      }
+    },
+    {
+      "id": "cap462_synthetic_10_container_not_enumerated",
+      "source_type": "clean_room_synthetic",
+      "summary": "container not enumerated",
+      "tool": "hk_cap462_carriage_goods_sea_hague_visby_eval",
+      "input": {
+        "delivery_or_due_date": "2025-01-01",
+        "suit_date": "2025-05-01",
+        "packages": 1,
+        "container_used": true,
+        "container_enumerated_packages": 0,
+        "gross_weight_grams": 100000,
+        "claim_amount_sdr_cents": 500000
+      },
+      "expect": {
+        "suit_deadline": "2026-01-01",
+        "suit_timely": true,
+        "liability_cap_sdr_cents": 66667,
+        "payable_sdr_cents": 66667,
+        "cap_basis": "package"
+      }
+    },
+    {
+      "id": "cap462_synthetic_11_zero_claim",
+      "source_type": "clean_room_synthetic",
+      "summary": "zero claim",
+      "tool": "hk_cap462_carriage_goods_sea_hague_visby_eval",
+      "input": {
+        "delivery_or_due_date": "2025-01-01",
+        "suit_date": "2026-01-01",
+        "packages": 0,
+        "gross_weight_grams": 0,
+        "claim_amount_sdr_cents": 0
+      },
+      "expect": {
+        "suit_deadline": "2026-01-01",
+        "suit_timely": true,
+        "liability_cap_sdr_cents": 0,
+        "payable_sdr_cents": 0,
+        "cap_basis": "package"
+      }
+    },
+    {
+      "id": "cap462_synthetic_12_indemnity_late",
+      "source_type": "clean_room_synthetic",
+      "summary": "indemnity late",
+      "tool": "hk_cap462_carriage_goods_sea_hague_visby_eval",
+      "input": {
+        "delivery_or_due_date": "2024-01-01",
+        "suit_date": "2024-12-01",
+        "packages": 1,
+        "gross_weight_grams": 2000,
+        "claim_amount_sdr_cents": 10000,
+        "indemnity_settlement_date": "2025-01-31",
+        "indemnity_suit_date": "2025-06-01"
+      },
+      "expect": {
+        "suit_deadline": "2025-01-01",
+        "suit_timely": true,
+        "liability_cap_sdr_cents": 66667,
+        "payable_sdr_cents": 10000,
+        "cap_basis": "package"
       }
     }
   ]

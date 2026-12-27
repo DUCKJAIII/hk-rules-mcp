@@ -117,7 +117,7 @@ def evaluate(args: dict[str, Any]) -> dict[str, Any]:
         "indemnity_deadline": indemnity_deadline.isoformat() if indemnity_deadline else None,
         "indemnity_timely": indemnity_timely,
         "ok": True,
-        "rule_id": "cap462.hague_visby",
+        "rule_id": "cap462.carriage_goods_sea_hague_visby",
         "verification_tier": "tier3_lean4_proved",
         "lean_theorems": list(LEAN_THEOREMS),
         "fact_provenance": [fact_pin_for(FACT_FILE)],

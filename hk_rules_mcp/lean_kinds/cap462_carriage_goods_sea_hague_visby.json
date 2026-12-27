@@ -1,11 +1,11 @@
 {
-  "HKRules.Rules.Cap462.HagueVisby.cap462_cap_eq_max": "general_property",
-  "HKRules.Rules.Cap462.HagueVisby.cap462_constants": "kernel_checked_example",
-  "HKRules.Rules.Cap462.HagueVisby.cap462_indemnity_timely_iff": "general_property",
-  "HKRules.Rules.Cap462.HagueVisby.cap462_notice_timely_iff": "general_property",
-  "HKRules.Rules.Cap462.HagueVisby.cap462_package_cap_le_cap": "general_property",
-  "HKRules.Rules.Cap462.HagueVisby.cap462_payable_le_cap": "general_property",
-  "HKRules.Rules.Cap462.HagueVisby.cap462_payable_le_claim": "general_property",
-  "HKRules.Rules.Cap462.HagueVisby.cap462_suit_timely_iff": "general_property",
-  "HKRules.Rules.Cap462.HagueVisby.cap462_weight_cap_le_cap": "general_property"
+  "HKRules.Rules.Cap462.CarriageGoodsSeaHagueVisby.cap462_cap_eq_max": "general_property",
+  "HKRules.Rules.Cap462.CarriageGoodsSeaHagueVisby.cap462_constants": "kernel_checked_example",
+  "HKRules.Rules.Cap462.CarriageGoodsSeaHagueVisby.cap462_indemnity_timely_iff": "general_property",
+  "HKRules.Rules.Cap462.CarriageGoodsSeaHagueVisby.cap462_notice_timely_iff": "general_property",
+  "HKRules.Rules.Cap462.CarriageGoodsSeaHagueVisby.cap462_package_cap_le_cap": "general_property",
+  "HKRules.Rules.Cap462.CarriageGoodsSeaHagueVisby.cap462_payable_le_cap": "general_property",
+  "HKRules.Rules.Cap462.CarriageGoodsSeaHagueVisby.cap462_payable_le_claim": "general_property",
+  "HKRules.Rules.Cap462.CarriageGoodsSeaHagueVisby.cap462_suit_timely_iff": "general_property",
+  "HKRules.Rules.Cap462.CarriageGoodsSeaHagueVisby.cap462_weight_cap_le_cap": "general_property"
 }
