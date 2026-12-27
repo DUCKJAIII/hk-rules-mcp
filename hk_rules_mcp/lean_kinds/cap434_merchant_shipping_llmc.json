@@ -1,15 +1,15 @@
 {
-  "evalLlmc_ok_iff": "general_property",
-  "amended_personal_cap_eq_two_mul_other": "general_property",
-  "prior_personal_cap_eq_two_mul_other": "general_property",
-  "amended_personal_cap_monotone": "general_property",
-  "amended_other_cap_monotone": "general_property",
-  "passenger_cap_formula": "general_property",
-  "amended_regime_from_cutoff": "general_property",
-  "prior_regime_before_cutoff": "general_property",
-  "salvor_deemed_tonnage": "general_property",
-  "conduct_barring_blocks_limitation": "general_property",
-  "other_person_no_limitation": "general_property",
-  "claim_within_cap_iff": "general_property",
-  "excess_eq_claim_sub_cap": "general_property"
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.evalLlmc_ok_iff": "general_property",
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.amended_personal_cap_eq_two_mul_other": "general_property",
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.prior_personal_cap_eq_two_mul_other": "general_property",
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.amended_personal_cap_monotone": "general_property",
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.amended_other_cap_monotone": "general_property",
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.passenger_cap_formula": "general_property",
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.amended_regime_from_cutoff": "general_property",
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.prior_regime_before_cutoff": "general_property",
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.salvor_deemed_tonnage": "general_property",
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.conduct_barring_blocks_limitation": "general_property",
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.other_person_no_limitation": "general_property",
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.claim_within_cap_iff": "general_property",
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.excess_eq_claim_sub_cap": "general_property"
 }
