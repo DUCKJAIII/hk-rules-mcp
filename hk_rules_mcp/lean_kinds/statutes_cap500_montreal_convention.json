@@ -1,0 +1,11 @@
+{
+  "HKRules.Rules.Statutes.Cap500MontrealConvention.cap500_action_after_bar_date_extinguished": "general_property",
+  "HKRules.Rules.Statutes.Cap500MontrealConvention.cap500_action_on_bar_date_timely": "general_property",
+  "HKRules.Rules.Statutes.Cap500MontrealConvention.cap500_cargo_limit_scales_with_weight": "general_property",
+  "HKRules.Rules.Statutes.Cap500MontrealConvention.cap500_complaint_windows_exact": "kernel_checked_example",
+  "HKRules.Rules.Statutes.Cap500MontrealConvention.cap500_pre_revision_limits_exact": "kernel_checked_example",
+  "HKRules.Rules.Statutes.Cap500MontrealConvention.cap500_recoverable_never_exceeds_limit": "general_property",
+  "HKRules.Rules.Statutes.Cap500MontrealConvention.cap500_revised_limits_exact": "kernel_checked_example",
+  "HKRules.Rules.Statutes.Cap500MontrealConvention.cap500_revised_limits_exceed_pre_revision": "kernel_checked_example",
+  "HKRules.Rules.Statutes.Cap500MontrealConvention.cap500_suit_bar_two_years_exact": "kernel_checked_example"
+}

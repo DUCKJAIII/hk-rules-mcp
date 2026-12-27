@@ -2808,6 +2808,32 @@
       "trap_en": "LLMs treat 105% repurchase price or 20% placing discount as inclusive limits (both are strict inequalities), forget to exclude treasury shares from the 10%/20% mandate base, miss the post-2024-06-11 30-day post-resale moratorium under LR 10.06(3)(b), or allow partial disposal in the first 6 months of an MB LR 10.07 lock-up.",
       "trap_zh": "大模型常將 105% 購回價上限或 20% 配售折讓上限誤作包含邊界（兩者均為嚴格不等式）、忘記剔除庫存股份計算 10%/20% 授權基準、遺漏 2024-06-11 後第 10.06(3)(b) 條轉售後 30 日暫止期，或誤許控股股東於第 10.07 條首 6 個月內部分出售股份。",
       "source_hint": "https://en-rules.hkex.com.hk/rulebook/listing-rules-0"
+    },
+    {
+      "id": "cap500_montreal_convention",
+      "pillar": "public_gates",
+      "cap": "Cap. 500",
+      "effective": "2024-12-28",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "title_en": "Cap. 500 Montreal Convention SDR Limits, Complaint Windows and Two Year Suit Bar",
+      "title_zh": "Cap. 500 蒙特利爾公約 SDR 限額、投訴時限及兩年訴訟時效",
+      "summary_en": "Routes Part IA Schedule 1A and Part III Schedule 3 Montreal carriage against the Warsaw schedules, applies the SDR limits revised from 2024-12-28 (151880 death or injury threshold, 6303 passenger delay, 1519 baggage, 26 per kg cargo; earlier 128821, 5346, 1288, 22), checks Article 31 complaint windows of 7, 14 and 21 days, and computes the Article 35 two year suit bar.",
+      "summary_zh": "區分第 IA 部附表 1A 與第 III 部附表 3 的蒙特利爾公約運輸及華沙附表，套用 2024-12-28 起修訂的 SDR 限額（151880、6303、1519、每公斤 26；之前為 128821、5346、1288、22），核查第 31 條 7、14及 21 日投訴時限，並計算第 35 條兩年訴訟時效。",
+      "trap_en": "Models quote the superseded 128821 SDR threshold after 28 December 2024, treat the Article 21 threshold as a hard cap, or miss that a late Article 31 complaint bars the action and Article 35 extinguishes the right after two years.",
+      "trap_zh": "模型常在 2024 年 12 月 28 日後仍引用已取代的 128821 SDR 門榻，或把第 21 條門榻當作硬性上限，或忽略逾期第 31 條投訴及第 35 條兩年權利消灭。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap500",
+      "candidate_slugs": [
+        "hk_cap500_air_carriage_eval"
+      ],
+      "mcp_tool": "hk_cap500_montreal_convention_eval"
     }
   ]
 }

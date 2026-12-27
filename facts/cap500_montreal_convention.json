@@ -1,0 +1,52 @@
+{
+  "ordinance": "Cap. 500",
+  "title": "Carriage by Air Ordinance",
+  "revised_limits_effective": "2024-12-28",
+  "revision_instrument": "L.N. 188 of 2024",
+  "routes": {
+    "montreal_international": {
+      "part": "Part IA",
+      "schedule": "Schedule 1A",
+      "label": "Montreal Convention, international carriage"
+    },
+    "montreal_non_international": {
+      "part": "Part III",
+      "schedule": "Schedule 3",
+      "label": "Montreal Convention as adapted, non international carriage and mail or postal packages"
+    },
+    "amended_warsaw": {
+      "part": "Part II",
+      "schedule": "Schedule 1",
+      "label": "Amended Warsaw Convention"
+    },
+    "warsaw_schedule4": {
+      "part": "Part III",
+      "schedule": "Schedule 4",
+      "label": "Warsaw Convention"
+    }
+  },
+  "sdr_limits": {
+    "pre_revision": {
+      "death_injury_threshold_sdr": 128821,
+      "passenger_delay_sdr": 5346,
+      "baggage_sdr": 1288,
+      "cargo_per_kg_sdr": 22
+    },
+    "revised": {
+      "death_injury_threshold_sdr": 151880,
+      "passenger_delay_sdr": 6303,
+      "baggage_sdr": 1519,
+      "cargo_per_kg_sdr": 26
+    }
+  },
+  "complaint_windows_days": {
+    "baggage_damage": 7,
+    "cargo_damage": 14,
+    "baggage_delay": 21,
+    "cargo_delay": 21
+  },
+  "suit_bar_years": 2,
+  "sources": [
+    "https://www.elegislation.gov.hk/hk/cap500"
+  ]
+}
