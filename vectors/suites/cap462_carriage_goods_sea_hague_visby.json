@@ -63,9 +63,9 @@
       }
     },
     {
-      "id": "cap462_synthetic_04_container_declared_intentional",
+      "id": "cap462_synthetic_04_container_declared",
       "source_type": "clean_room_synthetic",
-      "summary": "container declared intentional",
+      "summary": "container declared",
       "tool": "hk_cap462_carriage_goods_sea_hague_visby_eval",
       "input": {
         "delivery_or_due_date": "2025-06-01",
@@ -77,12 +77,12 @@
         "claim_amount_sdr_cents": 9000000,
         "declared_value_sdr_cents": 8000000,
         "nature_value_declared": true,
-        "intentional_or_reckless": true
+        "intentional_or_reckless": false
       },
       "expect": {
         "effective_packages": 100,
         "liability_cap_sdr_cents": 8000000,
-        "payable_sdr_cents": 9000000
+        "payable_sdr_cents": 8000000, "cap_basis": "declared_value", "cap_unavailable_intentional_or_reckless": false
       }
     },
     {
@@ -257,6 +257,4 @@
         "payable_sdr_cents": 10000,
         "cap_basis": "package"
       }
-    }
-  ]
-}
+    }, {"id": "cap462_synthetic_13_intentional_only", "source_type": "clean_room_synthetic", "summary": "intentional only", "tool": "hk_cap462_carriage_goods_sea_hague_visby_eval", "input": {"delivery_or_due_date": "2024-01-01", "suit_date": "2024-12-01", "notice_date": "2024-01-01", "apparent_damage": true, "packages": 6, "gross_weight_grams": 2000, "claim_amount_sdr_cents": 9000000, "intentional_or_reckless": true}, "expect": {"suit_deadline": "2025-01-01", "suit_timely": true, "liability_cap_sdr_cents": 400002, "payable_sdr_cents": 9000000, "cap_basis": "package", "cap_unavailable_intentional_or_reckless": true}}, {"id": "cap462_synthetic_14_notice_omitted", "source_type": "clean_room_synthetic", "summary": "notice omitted", "tool": "hk_cap462_carriage_goods_sea_hague_visby_eval", "input": {"delivery_or_due_date": "2024-01-01", "suit_date": "2024-12-01", "packages": 1, "gross_weight_grams": 2000, "claim_amount_sdr_cents": 10000}, "expect": {"suit_deadline": "2025-01-01", "suit_timely": true, "notice_timely": null, "prima_facie_delivery": null, "liability_cap_sdr_cents": 66667, "payable_sdr_cents": 10000, "cap_basis": "package"}} ] }
