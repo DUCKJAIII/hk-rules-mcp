@@ -1,0 +1,97 @@
+{
+  "rule_id": "cap462.hague_visby",
+  "tool": "hk_cap462_carriage_goods_sea_hague_visby_eval",
+  "cases": [
+    {
+      "name": "package_cap_timely",
+      "input": {
+        "delivery_or_due_date": "2025-01-15",
+        "suit_date": "2026-01-15",
+        "notice_date": "2025-01-15",
+        "packages": 10,
+        "gross_weight_grams": 100000,
+        "claim_amount_sdr_cents": 999999
+      },
+      "expected": {
+        "suit_deadline": "2026-01-15",
+        "suit_timely": true,
+        "liability_cap_sdr_cents": 666670,
+        "payable_sdr_cents": 666670,
+        "cap_basis": "package"
+      }
+    },
+    {
+      "name": "weight_cap_barred",
+      "input": {
+        "delivery_or_due_date": "2025-01-15",
+        "suit_date": "2026-01-16",
+        "apparent_damage": false,
+        "notice_date": "2025-01-18",
+        "packages": 1,
+        "gross_weight_grams": 1000000,
+        "claim_amount_sdr_cents": 999999
+      },
+      "expected": {
+        "suit_timely": false,
+        "notice_timely": true,
+        "liability_cap_sdr_cents": 200000,
+        "cap_basis": "weight"
+      }
+    },
+    {
+      "name": "leap_clamp_extension",
+      "input": {
+        "delivery_or_due_date": "2024-02-29",
+        "suit_date": "2025-03-30",
+        "agreed_extension_days": 30,
+        "extension_agreed": true,
+        "packages": 2,
+        "gross_weight_grams": 0,
+        "claim_amount_sdr_cents": 1000
+      },
+      "expected": {
+        "suit_deadline": "2025-03-30",
+        "suit_timely": true,
+        "payable_sdr_cents": 1000
+      }
+    },
+    {
+      "name": "container_declared_intentional",
+      "input": {
+        "delivery_or_due_date": "2025-06-01",
+        "suit_date": "2025-07-01",
+        "container_used": true,
+        "container_enumerated_packages": 100,
+        "packages": 1,
+        "gross_weight_grams": 0,
+        "claim_amount_sdr_cents": 9000000,
+        "declared_value_sdr_cents": 8000000,
+        "nature_value_declared": true,
+        "intentional_or_reckless": true
+      },
+      "expected": {
+        "effective_packages": 100,
+        "liability_cap_sdr_cents": 8000000,
+        "payable_sdr_cents": 9000000
+      }
+    },
+    {
+      "name": "indemnity_hkd",
+      "input": {
+        "delivery_or_due_date": "2025-01-31",
+        "suit_date": "2025-06-01",
+        "packages": 1,
+        "gross_weight_grams": 0,
+        "claim_amount_sdr_cents": 66667,
+        "sdr_hkd_rate_cents_per_sdr": 1000,
+        "indemnity_settlement_date": "2025-01-31",
+        "indemnity_suit_date": "2025-04-30"
+      },
+      "expected": {
+        "indemnity_deadline": "2025-04-30",
+        "indemnity_timely": true,
+        "payable_hkd_cents": 666670
+      }
+    }
+  ]
+}

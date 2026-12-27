@@ -2808,6 +2808,30 @@
       "trap_en": "LLMs treat 105% repurchase price or 20% placing discount as inclusive limits (both are strict inequalities), forget to exclude treasury shares from the 10%/20% mandate base, miss the post-2024-06-11 30-day post-resale moratorium under LR 10.06(3)(b), or allow partial disposal in the first 6 months of an MB LR 10.07 lock-up.",
       "trap_zh": "大模型常將 105% 購回價上限或 20% 配售折讓上限誤作包含邊界（兩者均為嚴格不等式）、忘記剔除庫存股份計算 10%/20% 授權基準、遺漏 2024-06-11 後第 10.06(3)(b) 條轉售後 30 日暫止期，或誤許控股股東於第 10.07 條首 6 個月內部分出售股份。",
       "source_hint": "https://en-rules.hkex.com.hk/rulebook/listing-rules-0"
+    },
+    {
+      "id": "cap462_carriage_goods_sea_hague_visby",
+      "pillar": "corporate",
+      "cap": "Cap. 462",
+      "effective": "1994-12-16",
+      "status": "live",
+      "tier": "Tier 3 - Lean 4",
+      "mcp_tool": "hk_cap462_carriage_goods_sea_hague_visby_eval",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "candidate_slugs": [],
+      "title_en": "Cap. 462 Hague-Visby Suit Bar and SDR Liability Limits",
+      "title_zh": "Cap. 462 Hague-Visby",
+      "summary_en": "Evaluates the one year suit bar, notice window, indemnity window and higher of 666.67 SDR per package or 2 SDR per kilogram.",
+      "summary_zh": "Cap. 462 Hague-Visby",
+      "trap_en": "The cap is the higher of the package and weight limbs, in integer SDR cents.",
+      "trap_zh": "Cap. 462",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap462"
     }
   ]
 }

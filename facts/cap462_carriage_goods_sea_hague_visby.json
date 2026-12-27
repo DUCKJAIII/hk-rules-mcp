@@ -1,0 +1,15 @@
+{
+  "authority": "Hong Kong e-Legislation, Cap. 462 Carriage of Goods by Sea Ordinance",
+  "cap": 462,
+  "commencement": "1994-12-16",
+  "content_kind": "clean_room_parameters",
+  "indemnity_months": 3,
+  "non_apparent_notice_days": 3,
+  "per_kg_sdr_cents": 200,
+  "per_package_sdr_cents": 66667,
+  "retrieved_date": "2026-12-27",
+  "rule_id": "cap462.hague_visby",
+  "source_url": "https://www.elegislation.gov.hk/hk/cap462",
+  "suit_bar_years": 1,
+  "verification_tier": "tier3_lean4_proved"
+}
