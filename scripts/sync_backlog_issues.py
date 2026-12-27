@@ -56,29 +56,23 @@ FORBIDDEN_PAID_TERMS: tuple[str, ...] = (
 
 TRUSTED_AUTHOR_ASSOCIATIONS: frozenset[str] = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 TRUSTED_BOT_LOGINS: frozenset[str] = frozenset({"github-actions[bot]"})
-TRUSTED_BACKLOG_LABELS: frozenset[str] = frozenset({"help wanted", "good first issue"})
 MAX_UNTRUSTED_PR_MATCHED_SPECS = 2
 
 
 def _is_trusted_author(item: dict[str, Any]) -> bool:
-    assoc = str(item.get("author_association") or "").upper()
-    if assoc in TRUSTED_AUTHOR_ASSOCIATIONS:
+    assoc = item.get("author_association")
+    if isinstance(assoc, str) and assoc.upper() in TRUSTED_AUTHOR_ASSOCIATIONS:
         return True
     user = item.get("user")
-    login = str(user.get("login") or "").lower() if isinstance(user, dict) else ""
-    return login in TRUSTED_BOT_LOGINS
+    if isinstance(user, dict):
+        login = user.get("login")
+        if isinstance(login, str) and login.lower() in TRUSTED_BOT_LOGINS:
+            return True
+    return False
 
 
 def _is_trusted_backlog_issue(item: dict[str, Any]) -> bool:
-    if _is_trusted_author(item):
-        return True
-    labels = item.get("labels")
-    if isinstance(labels, list):
-        for lbl in labels:
-            name = lbl.get("name") if isinstance(lbl, dict) else lbl
-            if isinstance(name, str) and name.strip().lower() in TRUSTED_BACKLOG_LABELS:
-                return True
-    return False
+    return _is_trusted_author(item)
 
 
 def make_backlog_marker(module_id: str, track: str) -> str:
@@ -387,6 +381,8 @@ def _contains_token_bounded(text: str, token: str) -> bool:
 def find_open_lean_pr_modules(
     specs: list[dict[str, Any]],
     existing_items: list[dict[str, Any]],
+    *,
+    all_module_ids: set[str] | None = None,
 ) -> dict[tuple[str, str], int]:
     """Return {(module_id, 'lean4'): pr_number} for specs already covered by an open Lean 4 PR."""
     open_lean_prs: list[dict[str, Any]] = []
@@ -415,11 +411,19 @@ def find_open_lean_pr_modules(
         if is_lean_pr:
             open_lean_prs.append(item)
 
-    open_lean_prs.sort(key=lambda pr: int(pr["number"]))
+    # Process trusted maintainer/bot PRs first, then untrusted PRs (each ascending by PR number)
+    # so an untrusted PR cannot shadow a trusted PR for the same module.
+    open_lean_prs.sort(key=lambda pr: (0 if _is_trusted_author(pr) else 1, int(pr["number"])))
     lean_specs = [
         sp for sp in specs if str(sp.get("track") or "") == "lean4" and str(sp.get("module_id") or "")
     ]
+    scope_module_ids = (
+        {m for m in all_module_ids if m}
+        if all_module_ids
+        else {str(sp.get("module_id") or "") for sp in specs if sp.get("module_id")}
+    )
     covered: dict[tuple[str, str], int] = {}
+    claimed_by_author: dict[str, set[str]] = {}
     for pr in open_lean_prs:
         pr_num = int(pr["number"])
         combined = f"{pr.get('title') or ''}\n{pr.get('body') or ''}"
@@ -435,8 +439,18 @@ def find_open_lean_pr_modules(
                 or (mcp_tool and _contains_token_bounded(combined, mcp_tool))
             ):
                 matched_keys.append((mod_id, track))
-        if not _is_trusted_author(pr) and len(matched_keys) > MAX_UNTRUSTED_PR_MATCHED_SPECS:
-            continue
+        if not _is_trusted_author(pr):
+            broad_hits = sum(1 for mid in scope_module_ids if _contains_token_bounded(combined, mid))
+            if max(broad_hits, len(matched_keys)) > MAX_UNTRUSTED_PR_MATCHED_SPECS:
+                continue
+            user = pr.get("user")
+            login = user.get("login") if isinstance(user, dict) else None
+            author_key = login.lower() if isinstance(login, str) and login else f"__anon_pr_{pr_num}"
+            prior_mods = claimed_by_author.get(author_key, set())
+            new_mods = {m for m, _ in matched_keys}
+            if len(prior_mods | new_mods) > MAX_UNTRUSTED_PR_MATCHED_SPECS:
+                continue
+            claimed_by_author[author_key] = prior_mods | new_mods
         for key in matched_keys:
             covered.setdefault(key, pr_num)
     return covered
@@ -748,7 +762,16 @@ def run_sync(
 
     skipped_open_prs: dict[tuple[str, str], int] = {}
     if skip_open_lean_prs and to_create:
-        skipped_open_prs = find_open_lean_pr_modules(to_create, existing_issues)
+        all_roadmap_module_ids = {
+            str(m.get("id") or "")
+            for m in roadmap_doc.get("modules", [])
+            if isinstance(m, dict) and m.get("id")
+        }
+        skipped_open_prs = find_open_lean_pr_modules(
+            to_create,
+            existing_issues,
+            all_module_ids=all_roadmap_module_ids,
+        )
         if skipped_open_prs:
             to_create = [
                 sp for sp in to_create if (str(sp["module_id"]), str(sp["track"])) not in skipped_open_prs
