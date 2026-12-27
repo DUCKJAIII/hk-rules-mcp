@@ -158,18 +158,19 @@ theorem excess_eq_claim_sub_cap (input : LlmcInput) (result : LlmcResult)
   rfl
 
 def theoremNames : List String := [
-  "amended_personal_cap_eq_two_mul_other",
-  "prior_personal_cap_eq_two_mul_other",
-  "amended_personal_cap_monotone",
-  "amended_other_cap_monotone",
-  "passenger_cap_formula",
-  "amended_regime_from_cutoff",
-  "prior_regime_before_cutoff",
-  "salvor_deemed_tonnage",
-  "conduct_barring_blocks_limitation",
-  "other_person_no_limitation",
-  "claim_within_cap_iff",
-  "excess_eq_claim_sub_cap"
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.evalLlmc_ok_iff",
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.amended_personal_cap_eq_two_mul_other",
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.prior_personal_cap_eq_two_mul_other",
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.amended_personal_cap_monotone",
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.amended_other_cap_monotone",
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.passenger_cap_formula",
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.amended_regime_from_cutoff",
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.prior_regime_before_cutoff",
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.salvor_deemed_tonnage",
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.conduct_barring_blocks_limitation",
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.other_person_no_limitation",
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.claim_within_cap_iff",
+  "HKRules.Rules.Cap434.MerchantShippingLlmc.excess_eq_claim_sub_cap"
 ]
 
 def ClaimType.toSlug : ClaimType -> String
@@ -211,7 +212,7 @@ def renderResult (input : LlmcInput) (result : LlmcResult) : String :=
   "\"claim_amount_milli_sdr\":" ++ toString input.claimAmountMilliSdr ++ "," ++
   "\"claim_within_cap\":" ++ jsonBool result.claimWithinCap ++ "," ++
   "\"excess_milli_sdr\":" ++ toString result.excessMilliSdr ++ "," ++
-  "\"verification_tier\":3,\"lean_theorems\":" ++ jsonStringList theoremNames ++ "}"
+  "\"verification_tier\":\"tier3_lean4_proved\",\"lean_theorems\":" ++ jsonStringList theoremNames ++ "}"
 
 def runCli (args : List String) : Except String String := do
   let [incidentDate, grossTonnage, claimType, claimAmount, personType, salvorDeemed,
