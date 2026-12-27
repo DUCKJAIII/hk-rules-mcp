@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from hk_rules_mcp.rules import (
-    RulePlugin,
-    load_facts,
+    fact_pin_for,
+    load_fact_json,
     req_bool,
     req_enum,
     req_int,
@@ -12,8 +12,24 @@ from hk_rules_mcp.rules import (
 PACK = "statutes"
 RULE_ID = "cap434.merchant_shipping_limitation_llmc"
 STATUTORY_CUTOFFS = {"cap434_amended_llmc_limits": "2017-12-04"}
+LEAN_THEOREMS = (
+    "HKRules.Rules.Cap434.MerchantShippingLlmc.evalLlmc_ok_iff",
+    "HKRules.Rules.Cap434.MerchantShippingLlmc.amended_personal_cap_eq_two_mul_other",
+    "HKRules.Rules.Cap434.MerchantShippingLlmc.prior_personal_cap_eq_two_mul_other",
+    "HKRules.Rules.Cap434.MerchantShippingLlmc.amended_personal_cap_monotone",
+    "HKRules.Rules.Cap434.MerchantShippingLlmc.amended_other_cap_monotone",
+    "HKRules.Rules.Cap434.MerchantShippingLlmc.passenger_cap_formula",
+    "HKRules.Rules.Cap434.MerchantShippingLlmc.amended_regime_from_cutoff",
+    "HKRules.Rules.Cap434.MerchantShippingLlmc.prior_regime_before_cutoff",
+    "HKRules.Rules.Cap434.MerchantShippingLlmc.salvor_deemed_tonnage",
+    "HKRules.Rules.Cap434.MerchantShippingLlmc.conduct_barring_blocks_limitation",
+    "HKRules.Rules.Cap434.MerchantShippingLlmc.other_person_no_limitation",
+    "HKRules.Rules.Cap434.MerchantShippingLlmc.claim_within_cap_iff",
+    "HKRules.Rules.Cap434.MerchantShippingLlmc.excess_eq_claim_sub_cap",
+)
 
-_FACTS = load_facts("cap434_merchant_shipping_limitation_llmc")
+_FACTS = load_fact_json("cap434_merchant_shipping_limitation_llmc")
+_FACT_PIN = fact_pin_for("cap434_merchant_shipping_limitation_llmc")
 _RATES = {
     (True, "personal_injury_death"): (_FACTS["amended_personal_base_sdr"], _FACTS["amended_personal_band2_rate_sdr"], _FACTS["amended_personal_band3_rate_sdr"], _FACTS["amended_personal_band4_rate_sdr"]),
     (True, "other_claims"): (_FACTS["amended_other_base_sdr"], _FACTS["amended_other_band2_rate_sdr"], _FACTS["amended_other_band3_rate_sdr"], _FACTS["amended_other_band4_rate_sdr"]),
@@ -37,17 +53,17 @@ def _band_cap(tonnage, base, rate2, rate3, rate4):
 
 
 def _handler(args):
-    incident_date = req_iso_date(args, "incident_date")
-    gross_tonnage = req_int(args, "gross_tonnage", minimum=0)
+    incident_date = req_iso_date(args.get("incident_date"), "incident_date")
+    gross_tonnage = req_int(args, "gross_tonnage", min_val=0, max_val=10000000)
     claim_type = _strict_enum(args, "claim_type", ("personal_injury_death", "other_claims", "passenger_claims"))
-    claim_amount_milli_sdr = req_int(args, "claim_amount_milli_sdr", minimum=0)
+    claim_amount_milli_sdr = req_int(args, "claim_amount_milli_sdr", min_val=0, max_val=1000000000000000)
     person_type = _strict_enum(args, "person_type", ("shipowner", "salvor", "other"))
-    salvor_deemed = req_bool(args, "salvor_deemed_tonnage_applies")
-    passenger_capacity = req_int(args, "passenger_capacity", minimum=0)
-    personal_act = req_bool(args, "personal_act_or_omission")
-    intent = req_bool(args, "intent_to_cause_loss")
-    reckless = req_bool(args, "reckless_with_knowledge_loss_probable")
-    amended = incident_date >= _FACTS["amended_limits_effective_date"]
+    salvor_deemed = req_bool(args, "salvor_deemed_tonnage_applies", default=False)
+    passenger_capacity = req_int(args, "passenger_capacity", min_val=0, max_val=1000000, default=0)
+    personal_act = req_bool(args, "personal_act_or_omission", default=False)
+    intent = req_bool(args, "intent_to_cause_loss", default=False)
+    reckless = req_bool(args, "reckless_with_knowledge_loss_probable", default=False)
+    amended = incident_date.isoformat() >= _FACTS["amended_limits_effective_date"]
     effective_tonnage = _FACTS["salvor_deemed_tonnage"] if salvor_deemed else gross_tonnage
     if claim_type == "passenger_claims":
         cap_sdr = passenger_capacity * _FACTS["passenger_per_person_sdr"]
@@ -57,9 +73,11 @@ def _handler(args):
     conduct_barring = personal_act and (intent or reckless)
     limitation_available = person_type in ("shipowner", "salvor") and not conduct_barring
     return {
+        "ok": True,
+        "rule_id": RULE_ID,
         "rule_ref": _FACTS["rule_ref"],
         "ordinance_chapter": _FACTS["ordinance_chapter"],
-        "incident_date": incident_date,
+        "incident_date": incident_date.isoformat(),
         "amended_limits_apply": amended,
         "claim_type": claim_type,
         "person_type": person_type,
@@ -72,30 +90,35 @@ def _handler(args):
         "claim_amount_milli_sdr": claim_amount_milli_sdr,
         "claim_within_cap": claim_amount_milli_sdr <= cap_milli_sdr,
         "excess_milli_sdr": max(claim_amount_milli_sdr - cap_milli_sdr, 0),
+        "verification_tier": "tier3_lean4_proved",
+        "lean_theorems": list(LEAN_THEOREMS),
+        "fact_pin": _FACT_PIN,
     }
 
 
-PLUGIN = RulePlugin(
-    tool_name="hk_cap434_merchant_shipping_limitation_llmc_eval",
-    title="Cap. 434 LLMC tonnage band SDR limitation caps",
-    description="Exact integer SDR limitation caps under Cap. 434 Sch. 2 Arts. 4, 6 and 7, including the amended limits from 2017-12-04 and the conduct barring limitation gate.",
-    input_schema={
-        "type": "object",
-        "additionalProperties": False,
-        "required": ["incident_date", "gross_tonnage", "claim_type", "claim_amount_milli_sdr", "person_type", "salvor_deemed_tonnage_applies", "passenger_capacity", "personal_act_or_omission", "intent_to_cause_loss", "reckless_with_knowledge_loss_probable"],
-        "properties": {
-            "incident_date": {"type": "string", "format": "date"},
-            "gross_tonnage": {"type": "integer", "minimum": 0},
-            "claim_type": {"type": "string", "enum": ["personal_injury_death", "other_claims", "passenger_claims"]},
-            "claim_amount_milli_sdr": {"type": "integer", "minimum": 0},
-            "person_type": {"type": "string", "enum": ["shipowner", "salvor", "other"]},
-            "salvor_deemed_tonnage_applies": {"type": "boolean"},
-            "passenger_capacity": {"type": "integer", "minimum": 0},
-            "personal_act_or_omission": {"type": "boolean"},
-            "intent_to_cause_loss": {"type": "boolean"},
-            "reckless_with_knowledge_loss_probable": {"type": "boolean"},
+TOOLS = [
+    {
+        "name": "hk_cap434_merchant_shipping_limitation_llmc_eval",
+        "title": "Cap. 434 LLMC tonnage band SDR limitation caps",
+        "description": "Exact integer SDR limitation caps under Cap. 434 Sch. 2 Arts. 4, 6 and 7, including the amended limits from 2017-12-04 and the conduct barring limitation gate.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["incident_date", "gross_tonnage", "claim_type", "claim_amount_milli_sdr", "person_type"],
+            "properties": {
+                "incident_date": {"type": "string", "format": "date"},
+                "gross_tonnage": {"type": "integer", "minimum": 0, "maximum": 10000000},
+                "claim_type": {"type": "string", "enum": ["personal_injury_death", "other_claims", "passenger_claims"]},
+                "claim_amount_milli_sdr": {"type": "integer", "minimum": 0, "maximum": 1000000000000000},
+                "person_type": {"type": "string", "enum": ["shipowner", "salvor", "other"]},
+                "salvor_deemed_tonnage_applies": {"type": "boolean", "default": False},
+                "passenger_capacity": {"type": "integer", "minimum": 0, "maximum": 1000000, "default": 0},
+                "personal_act_or_omission": {"type": "boolean", "default": False},
+                "intent_to_cause_loss": {"type": "boolean", "default": False},
+                "reckless_with_knowledge_loss_probable": {"type": "boolean", "default": False},
+            },
         },
-    },
-    handler=_handler,
-    lean_command="cap434_merchant_shipping_limitation_llmc",
-)
+    }
+]
+
+HANDLERS = {"hk_cap434_merchant_shipping_limitation_llmc_eval": _handler}
