@@ -1,4 +1,5 @@
-"""Cap. 462 Hague-Visby suit bar, notice window and SDR liability cap."""
+"""Cap. 462 Hague-Visby: Art. III r. 6 suit bar / notice, III r. 6bis indemnity,
+IV r. 5 SDR package-or-weight cap."""
 from __future__ import annotations
 
 import calendar
@@ -10,7 +11,6 @@ from . import fact_pin_for, load_fact_json, req_bool, req_int, req_iso_date
 PACK = "statutes"
 FACT_FILE = "facts/cap462_carriage_goods_sea_hague_visby.json"
 LEAN_THEOREMS = ("HKRules.Rules.Cap462.CarriageGoodsSeaHagueVisby.cap462_suit_timely_iff", "HKRules.Rules.Cap462.CarriageGoodsSeaHagueVisby.cap462_notice_timely_iff", "HKRules.Rules.Cap462.CarriageGoodsSeaHagueVisby.cap462_cap_eq_max", "HKRules.Rules.Cap462.CarriageGoodsSeaHagueVisby.cap462_payable_le_cap")
-
 _FACTS = load_fact_json(FACT_FILE)
 PER_PACKAGE_SDR_CENTS = int(_FACTS["per_package_sdr_cents"])
 PER_KG_SDR_CENTS = int(_FACTS["per_kg_sdr_cents"])
@@ -18,13 +18,7 @@ SUIT_BAR_YEARS = int(_FACTS["suit_bar_years"])
 NON_APPARENT_NOTICE_DAYS = int(_FACTS["non_apparent_notice_days"])
 INDEMNITY_MONTHS = int(_FACTS["indemnity_months"])
 COMMENCEMENT = date.fromisoformat(str(_FACTS["commencement"]))
-
-ALLOWED_KEYS = {
-    "delivery_or_due_date", "suit_date", "notice_date", "apparent_damage",
-    "extension_days", "extension_agreed", "packages_or_units", "container_enumerated_packages",
-    "weight_grams", "claim_sdr_cents", "declared_value_sdr_cents", "declared_value_in_bill",
-    "intentional_or_reckless", "sdr_hkd_rate_cents", "settlement_date", "indemnity_suit_date",
-}
+ALLOWED_KEYS = {"delivery_date", "suit_date", "notice_date", "apparent_damage", "agreed_extension_days", "extension_agreed", "packages", "container_enumerated_packages", "container_used", "gross_weight_grams", "claim_amount_sdr_cents", "declared_value_sdr_cents", "nature_value_declared", "intentional_or_reckless", "sdr_hkd_rate_cents_per_sdr", "indemnity_settlement_date", "indemnity_suit_date"}
 
 
 def _add_years(d: date, years: int) -> date:
@@ -38,116 +32,90 @@ def _add_months(d: date, months: int) -> date:
     total = d.year * 12 + (d.month - 1) + months
     year, month0 = divmod(total, 12)
     month = month0 + 1
-    day = min(d.day, calendar.monthrange(year, month)[1])
-    return date(year, month, day)
+    return date(year, month, min(d.day, calendar.monthrange(year, month)[1]))
 
 
 def _opt_date(args: dict[str, Any], key: str) -> date | None:
-    if args.get(key) is None:
-        return None
-    return req_iso_date(args.get(key), key)
+    return None if args.get(key) is None else req_iso_date(args.get(key), key)
 
 
 def evaluate(args: dict[str, Any]) -> dict[str, Any]:
     unknown = sorted(set(args) - ALLOWED_KEYS)
     if unknown:
         raise ValueError(f"Unknown field(s): {unknown}")
-    delivery = req_iso_date(args.get("delivery_or_due_date"), "delivery_or_due_date")
+    delivery = req_iso_date(args.get("delivery_date"), "delivery_date")
     suit = req_iso_date(args.get("suit_date"), "suit_date")
     notice = _opt_date(args, "notice_date")
     apparent = req_bool(args, "apparent_damage", default=True)
-    extension_days = req_int(args, "extension_days", default=0, min_val=0)
-    extension_agreed = req_bool(args, "extension_agreed", default=False)
-    if extension_days and not extension_agreed:
-        raise ValueError("extension_days requires extension_agreed")
-    packages = req_int(args, "packages_or_units", default=0, min_val=0)
+    ext = req_int(args, "agreed_extension_days", default=0, min_val=0)
+    ext_agreed = req_bool(args, "extension_agreed", default=False)
+    if ext and not ext_agreed:
+        raise ValueError("agreed_extension_days requires extension_agreed")
+    packages = req_int(args, "packages", default=0, min_val=0)
     enumerated = req_int(args, "container_enumerated_packages", default=0, min_val=0)
-    weight_grams = req_int(args, "weight_grams", default=0, min_val=0)
-    claim = req_int(args, "claim_sdr_cents", default=0, min_val=0)
+    container = req_bool(args, "container_used", default=False)
+    weight = req_int(args, "gross_weight_grams", default=0, min_val=0)
+    claim = req_int(args, "claim_amount_sdr_cents", default=0, min_val=0)
     declared = req_int(args, "declared_value_sdr_cents", default=0, min_val=0)
-    declared_in_bill = req_bool(args, "declared_value_in_bill", default=False)
+    nature_declared = req_bool(args, "nature_value_declared", default=False)
     intentional = req_bool(args, "intentional_or_reckless", default=False)
-    rate = req_int(args, "sdr_hkd_rate_cents", default=0, min_val=0)
-    settlement = _opt_date(args, "settlement_date")
+    rate = req_int(args, "sdr_hkd_rate_cents_per_sdr", default=0, min_val=0)
+    settlement = _opt_date(args, "indemnity_settlement_date")
     indemnity_suit = _opt_date(args, "indemnity_suit_date")
-    suit_deadline = _add_years(delivery, SUIT_BAR_YEARS) + timedelta(days=extension_days)
+    deadline = _add_years(delivery, SUIT_BAR_YEARS) + timedelta(days=ext)
     notice_deadline = delivery if apparent else delivery + timedelta(days=NON_APPARENT_NOTICE_DAYS)
-    effective_packages = enumerated if enumerated else packages
+    effective_packages = enumerated if (container and enumerated) else packages
     package_cap = effective_packages * PER_PACKAGE_SDR_CENTS
-    weight_cap = (weight_grams * PER_KG_SDR_CENTS) // 1000
-    statutory_cap = max(package_cap, weight_cap)
-    declared_applied = bool(declared_in_bill and declared > statutory_cap)
-    cap = declared if declared_applied else statutory_cap
+    weight_cap = weight * PER_KG_SDR_CENTS // 1000
+    statutory = max(package_cap, weight_cap)
+    declared_applied = bool(nature_declared and declared > statutory)
+    cap = declared if declared_applied else statutory
     cap_basis = "declared_value" if declared_applied else ("weight" if weight_cap > package_cap else "package")
     payable = claim if intentional else min(claim, cap)
     indemnity_deadline = _add_months(settlement, INDEMNITY_MONTHS) if settlement else None
     warnings: list[str] = []
     tier = str(_FACTS.get("verification_tier", "tier3_lean4_proved"))
     if delivery < COMMENCEMENT:
-        warnings.append(f"delivery_or_due_date {delivery.isoformat()} predates Cap. 462 commencement {COMMENCEMENT.isoformat()}; the Hague-Visby rules may not govern and the tier is stepped down.")
+        warnings.append(f"delivery_date {delivery.isoformat()} predates Cap. 462 commencement {COMMENCEMENT.isoformat()}; the Hague-Visby rules may not govern and the tier is stepped down.")
         tier = "tier1_official_vectors"
-    result: dict[str, Any] = {
-        "suit_deadline": suit_deadline.isoformat(),
-        "suit_timely": suit <= suit_deadline,
+    return {
+        "ok": True,
+        "rule_id": "cap462_carriage_goods_sea_hague_visby",
+        "delivery_date": delivery.isoformat(),
+        "suit_date": suit.isoformat(),
+        "suit_deadline": deadline.isoformat(),
+        "suit_timely": suit <= deadline,
+        "suit_barred": suit > deadline,
+        "agreed_extension_days": ext,
         "notice_deadline": notice_deadline.isoformat(),
         "notice_timely": (notice <= notice_deadline) if notice else None,
-        "prima_facie_evidence": (notice > notice_deadline) if notice else None,
+        "prima_facie_delivery": (notice > notice_deadline) if notice else None,
         "effective_packages": effective_packages,
         "package_cap_sdr_cents": package_cap,
         "weight_cap_sdr_cents": weight_cap,
-        "statutory_cap_sdr_cents": statutory_cap,
+        "statutory_cap_sdr_cents": statutory,
         "declared_value_applied": declared_applied,
-        "cap_sdr_cents": cap,
+        "liability_cap_sdr_cents": cap,
         "cap_basis": cap_basis,
-        "cap_available": not intentional,
+        "cap_unavailable": intentional,
+        "claim_amount_sdr_cents": claim,
         "payable_sdr_cents": payable,
+        "liability_cap_hkd_cents": (cap * rate // 100) if rate else None,
+        "payable_hkd_cents": (payable * rate // 100) if rate else None,
         "indemnity_deadline": indemnity_deadline.isoformat() if indemnity_deadline else None,
         "indemnity_timely": (indemnity_suit <= indemnity_deadline) if (indemnity_suit and indemnity_deadline) else None,
-        "indemnity_window_note": "Art. III r. 6bis indemnity window runs 3 months from settlement of the claim or service of process on the carrier, whichever the settlement_date input represents.",
+        "indemnity_window_note": "Art. III r. 6bis window runs 3 months from settlement of the claim or service of process on the carrier, whichever date is supplied as indemnity_settlement_date.",
         "warnings": warnings,
         "verification_tier": tier,
         "fact_file": FACT_FILE,
-        "fact_pin": fact_pin_for(FACT_FILE),
+        "fact_provenance": fact_pin_for(FACT_FILE),
         "lean_theorems": list(LEAN_THEOREMS),
+        "citations": ["Cap. 462 s. 3 and Schedule Art. III r. 6, III r. 6bis, IV r. 5", "Cap. 462 Schedule Art. IV r. 5(a)-(e) (666.67 SDR per package/unit or 2 SDR per kg)"],
+        "source_url": "https://www.elegislation.gov.hk/hk/cap462",
+        "notes": "Amounts are integer SDR cents (66667 = 666.67 SDR). Declared nature/value inserted in the bill of lading displaces the IV r. 5 cap only when it exceeds it; intentional or reckless conduct makes the cap unavailable. Notice omitted gives null notice_timely/prima_facie_delivery, not a guessed answer.",
     }
-    if rate:
-        result["cap_hkd_cents"] = cap * rate // 100
-        result["payable_hkd_cents"] = payable * rate // 100
-    return result
 
 
-TOOLS = [
-    {
-        "name": "cap462_carriage_goods_sea_hague_visby_eval",
-        "description": "Cap. 462 Hague-Visby Art. III r. 6 suit bar (1 year plus agreed extension), notice window (at removal if apparent, else 3 days), Art. IV r. 5 SDR package/weight cap with declared-value and intentional/reckless handling, and Art. III r. 6bis 3-month indemnity window. Amounts are integer SDR cents.",
-        "inputSchema": {
-            "type": "object",
-            "additionalProperties": False,
-            "required": ["delivery_or_due_date", "suit_date"],
-            "properties": {
-                "delivery_or_due_date": {"type": "string", "format": "date"},
-                "suit_date": {"type": "string", "format": "date"},
-                "notice_date": {"type": "string", "format": "date"},
-                "apparent_damage": {"type": "boolean", "default": True},
-                "extension_days": {"type": "integer", "minimum": 0, "default": 0},
-                "extension_agreed": {"type": "boolean", "default": False},
-                "packages_or_units": {"type": "integer", "minimum": 0, "default": 0},
-                "container_enumerated_packages": {"type": "integer", "minimum": 0, "default": 0},
-                "weight_grams": {"type": "integer", "minimum": 0, "default": 0},
-                "claim_sdr_cents": {"type": "integer", "minimum": 0, "default": 0},
-                "declared_value_sdr_cents": {"type": "integer", "minimum": 0, "default": 0},
-                "declared_value_in_bill": {"type": "boolean", "default": False},
-                "intentional_or_reckless": {"type": "boolean", "default": False},
-                "sdr_hkd_rate_cents": {"type": "integer", "minimum": 0, "default": 0},
-                "settlement_date": {"type": "string", "format": "date"},
-                "indemnity_suit_date": {"type": "string", "format": "date"},
-            },
-        },
-    }
-]
-
-
-def handle(name: str, args: dict[str, Any]) -> dict[str, Any]:
-    if name != TOOLS[0]["name"]:
-        raise ValueError(f"Unknown tool: {name}")
-    return evaluate(args)
+_PROPS = {"delivery_date": {"type": "string", "format": "date"}, "suit_date": {"type": "string", "format": "date"}, "notice_date": {"type": "string", "format": "date"}, "apparent_damage": {"type": "boolean"}, "agreed_extension_days": {"type": "integer", "minimum": 0}, "extension_agreed": {"type": "boolean"}, "packages": {"type": "integer", "minimum": 0}, "container_enumerated_packages": {"type": "integer", "minimum": 0}, "container_used": {"type": "boolean"}, "gross_weight_grams": {"type": "integer", "minimum": 0}, "claim_amount_sdr_cents": {"type": "integer", "minimum": 0}, "declared_value_sdr_cents": {"type": "integer", "minimum": 0}, "nature_value_declared": {"type": "boolean"}, "intentional_or_reckless": {"type": "boolean"}, "sdr_hkd_rate_cents_per_sdr": {"type": "integer", "minimum": 0}, "indemnity_settlement_date": {"type": "string", "format": "date"}, "indemnity_suit_date": {"type": "string", "format": "date"}}
+TOOLS = [{"name": "hk_cap462_carriage_goods_sea_hague_visby_eval", "description": "Cap. 462 Hague-Visby: 1-year Art. III r. 6 suit bar (+ agreed extension), notice window, III r. 6bis 3-month indemnity window, IV r. 5 SDR cap 666.67/package or 2/kg (declared-value and intentional/reckless exceptions). Amounts in SDR cents.", "inputSchema": {"type": "object", "additionalProperties": False, "required": ["delivery_date", "suit_date"], "properties": _PROPS}}]
+HANDLERS = {"hk_cap462_carriage_goods_sea_hague_visby_eval": evaluate}
