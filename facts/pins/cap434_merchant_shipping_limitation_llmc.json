@@ -1,11 +1,10 @@
 {
-  "schema_version": 1,
-  "authority_class": "statute",
-  "facts_file": "facts/cap434_merchant_shipping_limitation_llmc.json",
-  "facts_sha256": "d983f92f7005e4ee46ba69a58fce79b985f50be4f805249151479df40e7f13a5",
-  "clean_room": true,
-  "source_name": "Hong Kong eLegislation, Cap. 434",
-  "source_url": "https://www.elegislation.gov.hk/hk/cap434",
+  "authority_class": "hk_primary_legislation",
+  "bytes": 935,
+  "content_kind": "clean_room_parameters",
+  "file": "facts/cap434_merchant_shipping_limitation_llmc.json",
+  "notes": "Clean room parameters from Cap. 434 Sch. 2 Arts. 4, 6 and 7. Amended Art. 6 limits commenced 2017-12-04 under L.N. 155 of 2017. No statutory text reproduced.",
   "retrieved_on": "2026-12-27",
-  "notes": "Clean room facts from Cap. 434 Sch. 2 Arts. 4, 6 and 7; amended Art. 6 limits commenced 2017-12-04 under L.N. 155 of 2017."
+  "sha256": "d983f92f7005e4ee46ba69a58fce79b985f50be4f805249151479df40e7f13a5",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap434"
 }
