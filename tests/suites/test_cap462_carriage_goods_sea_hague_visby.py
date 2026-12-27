@@ -4,7 +4,7 @@ import pathlib
 import pytest
 from fastapi.testclient import TestClient
 
-from hk_rules_mcp.mcp_server import RATE_LIMITER, app, execute_tool, load_holidays
+from hk_rules_mcp.mcp_server import RATE_LIMITER, app
 from hk_rules_mcp.rules.cap462_carriage_goods_sea_hague_visby import evaluate
 
 VECTORS = pathlib.Path("vectors/suites/cap462_carriage_goods_sea_hague_visby.json")
@@ -58,3 +58,13 @@ def test_endpoint_422():
                 assert resp.status_code == 422, resp.text
         finally:
             RATE_LIMITER.configure(limit_rpm=None)
+
+
+def test_boundaries_and_monotonicity():
+    assert evaluate({**BASE, "suit_date": "2026-01-01"})["suit_timely"] is True
+    assert evaluate({**BASE, "suit_date": "2026-01-02"})["suit_timely"] is False
+    caps = [evaluate({**BASE, "packages": n, "claim_amount_sdr_cents": 10**9})["liability_cap_sdr_cents"] for n in range(5)]
+    assert caps == sorted(caps)
+    for bad in ({**BASE, "suit_date": "2024-12-31"}, {**BASE, "delivery_or_due_date": " 2025-01-01"}):
+        with pytest.raises(ValueError):
+            evaluate(bad)
