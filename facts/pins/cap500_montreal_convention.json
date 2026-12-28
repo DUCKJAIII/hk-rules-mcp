@@ -1,0 +1,9 @@
+{
+  "file": "facts/cap500_montreal_convention.json",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap500",
+  "authority_class": "hksar_statute",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2026-12-27",
+  "sha256": "7594be90035051371579807dcb4844847ce404473c0f6d51e60a8bd7f11f5ebd",
+  "bytes": 1364
+}

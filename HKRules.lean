@@ -41,6 +41,8 @@ import HKRules.Rules.HKMA.MortgageLtvDsr
 import HKRules.Rules.ImmD.NewCies2026
 import HKRules.Rules.Cap91.LegalAidMeans
 
+import HKRules.Rules.Statutes.Cap500MontrealConvention
+
 /-!
   Root library entrypoint importing the core verified Hong Kong statutory modules.
   Drop-in modules under `HKRules/Rules/` are auto-discovered by `lakefile.toml` globs.

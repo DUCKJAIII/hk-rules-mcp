@@ -1,0 +1,206 @@
+{
+  "vectors": [
+    {
+      "id": "cap500_revised_baggage_cap",
+      "tool": "hk_cap500_montreal_convention_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Revised baggage limit caps recoverable SDR after 2024-12-28.",
+      "input": {
+        "carriage_regime": "montreal_international",
+        "claim_type": "baggage",
+        "incident_date": "2024-12-28",
+        "damages_sdr": 2000
+      },
+      "expect": {
+        "montreal_route": true,
+        "route_schedule": "Schedule 1A",
+        "limit_generation": "revised",
+        "limit_sdr": 1519,
+        "recoverable_sdr": 1519,
+        "within_limit": false,
+        "strict_liability_tier": null,
+        "complaint_window_days": null,
+        "complaint_deadline": null,
+        "complaint_timely": null,
+        "complaint_bar_applies": null,
+        "suit_bar_date": null,
+        "suit_timely": null,
+        "right_extinguished": null
+      }
+    },
+    {
+      "id": "cap500_pre_revision_baggage",
+      "tool": "hk_cap500_montreal_convention_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Day before revision keeps 1288 SDR baggage limit.",
+      "input": {
+        "carriage_regime": "montreal_international",
+        "claim_type": "baggage",
+        "incident_date": "2024-12-27",
+        "damages_sdr": 2000
+      },
+      "expect": {
+        "montreal_route": true,
+        "route_schedule": "Schedule 1A",
+        "limit_generation": "pre_revision",
+        "limit_sdr": 1288,
+        "recoverable_sdr": 1288,
+        "within_limit": false,
+        "strict_liability_tier": null,
+        "complaint_window_days": null,
+        "complaint_deadline": null,
+        "complaint_timely": null,
+        "complaint_bar_applies": null,
+        "suit_bar_date": null,
+        "suit_timely": null,
+        "right_extinguished": null
+      }
+    },
+    {
+      "id": "cap500_death_injury_above_threshold",
+      "tool": "hk_cap500_montreal_convention_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Death or injury above 151880 SDR threshold is not capped.",
+      "input": {
+        "carriage_regime": "montreal_international",
+        "claim_type": "death_injury",
+        "incident_date": "2025-01-15",
+        "damages_sdr": 200000
+      },
+      "expect": {
+        "montreal_route": true,
+        "route_schedule": "Schedule 1A",
+        "limit_generation": "revised",
+        "limit_sdr": 151880,
+        "recoverable_sdr": 200000,
+        "within_limit": false,
+        "strict_liability_tier": "above_threshold_negligence_defence_available",
+        "complaint_window_days": null,
+        "complaint_deadline": null,
+        "complaint_timely": null,
+        "complaint_bar_applies": null,
+        "suit_bar_date": null,
+        "suit_timely": null,
+        "right_extinguished": null
+      }
+    },
+    {
+      "id": "cap500_cargo_per_kg",
+      "tool": "hk_cap500_montreal_convention_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Cargo limit is 26 SDR per kg revised.",
+      "input": {
+        "carriage_regime": "montreal_non_international",
+        "claim_type": "cargo",
+        "incident_date": "2025-01-15",
+        "damages_sdr": 5000,
+        "cargo_weight_kg": 100
+      },
+      "expect": {
+        "montreal_route": true,
+        "route_schedule": "Schedule 3",
+        "limit_generation": "revised",
+        "limit_sdr": 2600,
+        "recoverable_sdr": 2600,
+        "within_limit": false,
+        "strict_liability_tier": null,
+        "complaint_window_days": null,
+        "complaint_deadline": null,
+        "complaint_timely": null,
+        "complaint_bar_applies": null,
+        "suit_bar_date": null,
+        "suit_timely": null,
+        "right_extinguished": null
+      }
+    },
+    {
+      "id": "cap500_late_baggage_complaint",
+      "tool": "hk_cap500_montreal_convention_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Baggage damage complaint on day 8 bars action.",
+      "input": {
+        "carriage_regime": "montreal_international",
+        "claim_type": "baggage",
+        "incident_date": "2025-01-15",
+        "damages_sdr": 1000,
+        "complaint_kind": "baggage_damage",
+        "receipt_date": "2025-01-01",
+        "complaint_date": "2025-01-09"
+      },
+      "expect": {
+        "montreal_route": true,
+        "route_schedule": "Schedule 1A",
+        "limit_generation": "revised",
+        "limit_sdr": 1519,
+        "recoverable_sdr": 1000,
+        "within_limit": true,
+        "strict_liability_tier": null,
+        "complaint_window_days": 7,
+        "complaint_deadline": "2025-01-08",
+        "complaint_timely": false,
+        "complaint_bar_applies": true,
+        "suit_bar_date": null,
+        "suit_timely": null,
+        "right_extinguished": null
+      }
+    },
+    {
+      "id": "cap500_suit_bar_extinguished",
+      "tool": "hk_cap500_montreal_convention_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Action one day after two year bar is extinguished.",
+      "input": {
+        "carriage_regime": "montreal_international",
+        "claim_type": "passenger_delay",
+        "incident_date": "2025-01-15",
+        "damages_sdr": 7000,
+        "trigger_date": "2025-03-01",
+        "action_date": "2027-03-02"
+      },
+      "expect": {
+        "montreal_route": true,
+        "route_schedule": "Schedule 1A",
+        "limit_generation": "revised",
+        "limit_sdr": 6303,
+        "recoverable_sdr": 6303,
+        "within_limit": false,
+        "strict_liability_tier": null,
+        "complaint_window_days": null,
+        "complaint_deadline": null,
+        "complaint_timely": null,
+        "complaint_bar_applies": null,
+        "suit_bar_date": "2027-03-01",
+        "suit_timely": false,
+        "right_extinguished": true
+      }
+    },
+    {
+      "id": "cap500_warsaw_route_flagged",
+      "tool": "hk_cap500_montreal_convention_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Amended Warsaw route is flagged without SDR conversion.",
+      "input": {
+        "carriage_regime": "amended_warsaw",
+        "claim_type": "baggage",
+        "incident_date": "2025-01-15",
+        "damages_sdr": 2000
+      },
+      "expect": {
+        "montreal_route": false,
+        "route_schedule": "Schedule 1",
+        "limit_generation": null,
+        "limit_sdr": null,
+        "recoverable_sdr": null,
+        "within_limit": null,
+        "strict_liability_tier": null,
+        "complaint_window_days": null,
+        "complaint_deadline": null,
+        "complaint_timely": null,
+        "complaint_bar_applies": null,
+        "suit_bar_date": null,
+        "suit_timely": null,
+        "right_extinguished": null
+      }
+    }
+  ]
+}
