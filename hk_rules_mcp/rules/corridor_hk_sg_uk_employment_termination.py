@@ -595,7 +595,9 @@ def handle_hk_corridor_employment_termination_eval(arguments: dict[str, Any]) ->
             f"Requested hk_payment_type='{hk_payment_type}' is ineligible for "
             f"dismissal_reason='{dismissal_reason}' (has_continuous_contract={has_continuous_contract}) "
             "under Cap. 57 (continuous contract required; SP applies to redundancy >= 2y; "
-            "LSP applies to dismissal_other >= 5y under ss. 31B(1)/31R(1)(a)(i))."
+            "LSP applies to dismissal_other >= 5y under ss. 31B(1)/31R(1)(a)(i); "
+            "special LSP triggers under s. 31R(1)(a)(ii)-(iv) / (b)-(d) such as age-65 retirement, "
+            "permanent unfitness, death, and non-renewed fixed-term expiry are not modeled)."
         )
     if hk_payment_eligible and hk_sev.get("stale_weight_warning"):
         hk_sev_summary["stale_weight_warning"] = hk_sev["stale_weight_warning"]
@@ -614,11 +616,26 @@ def handle_hk_corridor_employment_termination_eval(arguments: dict[str, Any]) ->
     if hk_by_days:
         provenance_files.append(_HK_HOLIDAY_FILE)
 
+    if (
+        dismissal_reason == "redundancy"
+        and terminating_party == "employer"
+        and not uk_leg["redundancy_eligible"]
+        and uk_leg["statutory_notice_weeks"] > 0
+        and _complete_years(comm_dt, term_end_excl + dt.timedelta(days=7 * uk_leg["statutory_notice_weeks"])) >= 2
+    ):
+        uk_leg["relevant_date_note"] = (
+            "UK ERA 1996 s. 145(5): immediate dismissal or short notice may extend the relevant date "
+            "by the statutory minimum notice period, crossing the 2-year s. 155 threshold; verify manually."
+        )
+
     res: dict[str, Any] = {
         "ok": True,
         "rule_id": RULE_ID,
         "verification_tier": VERIFICATION_TIER if all_tier3 else "tier1_official_vectors",
         "lean_theorems": list(LEAN_THEOREMS) if all_tier3 else [],
+        "regime_applied": (
+            f"corridor_hk_sg_uk_employment_termination | {hk_sev['regime_applied']} | UK {uk_leg['week_pay_cap_si_ref']}"
+        ),
         "commencement_date": comm_dt.isoformat(),
         "notice_date": notice_dt.isoformat(),
         "termination_date": term_dt.isoformat(),
@@ -647,8 +664,21 @@ def handle_hk_corridor_employment_termination_eval(arguments: dict[str, Any]) ->
     }
     if hk_by_days:
         res["holiday_coverage_complete"] = hk_holiday_cov_complete
+        if hk_notice.get("holiday_coverage_years") is not None:
+            res["holiday_coverage_years"] = hk_notice["holiday_coverage_years"]
         if hk_holiday_cov_warning is not None:
             res["holiday_coverage_warning"] = hk_holiday_cov_warning
+
+    top_stale_warnings = [
+        w
+        for w in (
+            hk_holiday_cov_warning if hk_by_days else None,
+            hk_sev.get("stale_weight_warning") if hk_payment_eligible else None,
+        )
+        if w
+    ]
+    if top_stale_warnings:
+        res["stale_weight_warning"] = " ".join(top_stale_warnings)
 
     if not all_tier3:
         scope_notes = [

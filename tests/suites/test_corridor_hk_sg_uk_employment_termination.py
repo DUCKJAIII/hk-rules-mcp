@@ -256,6 +256,8 @@ def test_hk_month_end_probation_sunday_multimonth_and_mpf_warning() -> None:
         ),
     )
     assert "stale_weight_warning" in mpf_warn["hk"]["severance_lsp"]
+    assert "stale_weight_warning" in mpf_warn
+    assert mpf_warn["regime_applied"].startswith("corridor_hk_sg_uk_employment_termination")
 
 
 def test_sg_2y_and_5y_threshold_sweeps() -> None:
@@ -481,7 +483,20 @@ def test_probation_cross_boundary_and_2024_holiday_coverage() -> None:
     assert hol["schedule_coverage_complete"] is True
     assert hol["holiday_coverage_complete"] is False
     assert "holiday_coverage_warning" in hol
+    assert "stale_weight_warning" in hol
     assert hol["hk"]["notice"]["holiday_coverage_complete"] is False
+
+    # UK ERA 1996 s. 145(5) immediate-dismissal notice-extension caveat.
+    ext_s145 = execute_tool(
+        TOOL,
+        _base_payload(
+            commencement_date="2024-04-05",
+            termination_date="2026-04-01",
+            hk_pre_transition_monthly_wage_cents=2250000,
+        ),
+    )
+    assert ext_s145["uk"]["redundancy_eligible"] is False
+    assert "s. 145(5)" in ext_s145["uk"]["relevant_date_note"]
 
 
 def test_http_422_validation_errors() -> None:
@@ -512,6 +527,8 @@ def test_http_422_validation_errors() -> None:
             (_base_payload(employee_dob="1899-12-31"), "1900..2100"),
             (_base_payload(termination_date="9999-12-31"), "1900..2100"),
             (_base_payload(commencement_date="2022-01-01", hk_scheme_contributions_payable=False, hk_employer_mandatory_mpf_cents=100), "employer_mandatory_mpf_cents"),
+            (_base_payload(commencement_date="2022-01-01", hk_scheme_contributions_payable=False, hk_pre_transition_monthly_wage_cents=1000000), "pre_transition_monthly_wage_cents"),
+            (_base_payload(commencement_date="2018-01-01", termination_date="2021-01-01", employee_dob="1900-01-01"), "120"),
             (_base_payload(commencement_date="2025-04-30", termination_date="2025-05-01"), "pre_transition_monthly_wage_cents"),
             (_base_payload(unknown_field=123), "unknown_field"),
         ]
