@@ -299,6 +299,29 @@ def test_cap219_s6_2_parol_short_lease_and_s23a_sale_only() -> None:
     assert lease_no_s23a["execution_presumed_valid"] is False
     assert lease_no_s23a["overall_compliant"] is False
 
+    vesting_order = execute_tool(
+        TOOL,
+        _base(
+            disposition_kind="vesting_order",
+            instrument_executed_by_deed=False,
+            contract_in_writing=False,
+            contract_signed_by_party_charged=False,
+            part_performance_or_court_sale=False,
+            execution_doc_date="2011-06-15",
+            executed_by_corporation=True,
+            appears_duly_executed=False,
+            attested_by_potential_officers=False,
+            contrary_proof_exists=True,
+        ),
+    )
+    assert vesting_order["s3_enforceable"] is True
+    assert vesting_order["s3_basis"] == "s3_1_not_applicable_non_contract_disposition"
+    assert vesting_order["s4_other_exempt"] is True
+    assert vesting_order["s4_formalities_satisfied"] is True
+    assert vesting_order["s23a_2_conclusive_presumption"] is False
+    assert vesting_order["s23a_1_rebuttable_presumption"] is False
+    assert vesting_order["execution_presumed_valid"] is False
+
 
 def test_cap219_http_422_validation() -> None:
     RATE_LIMITER.configure(limit_rpm=200)

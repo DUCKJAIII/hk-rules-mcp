@@ -118,7 +118,11 @@ _PROPERTIES: dict[str, Any] = {
     "disposition_kind": {
         "type": "string",
         "enum": list(DISPOSITION_KINDS),
-        "description": "Category of legal estate disposition under Cap. 219 s. 4(1)-(2).",
+        "description": (
+            "Category of legal estate disposition under Cap. 219 s. 4(1)-(2). 'lease' models creation/grant "
+            "of a lease taking effect in possession under s. 4(2)(d)/s. 6(2); s. 23A presumptions apply only "
+            "to 'assignment_legal_estate' pursuant to a sale contract."
+        ),
     },
     "instrument_executed_by_deed": {
         "type": "boolean",
@@ -176,9 +180,11 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Evaluates Hong Kong Conveyancing and Property Ordinance (Cap. 219) s. 13 proof of title "
             "(25-year regime from 1984-11-01; 15-year good root of title from 1988-06-03), "
-            "s. 3 written land-contract enforceability and s. 3(2) part-performance saving, "
+            "s. 3 written land-contract enforceability, s. 3(2) part-performance saving, "
+            "s. 6(2) parol short-lease saving, non-contract s. 4(2) dispositions not requiring s. 3(1) writing, "
             "s. 4(1) deed requirement vs s. 4(2)(d) <=36-month lease and other s. 4(2) carve-outs, "
-            "and ss. 23/23A (eff. 2003-05-09) rebuttable and 15-year conclusive execution presumptions."
+            "and ss. 23/23A (eff. 2003-05-09; s. 23A(3) sale-contract scope, assignment_legal_estate only) "
+            "rebuttable and 15-year conclusive execution presumptions."
         ),
         "inputSchema": {
             "type": "object",
@@ -341,21 +347,23 @@ def handle_hk_cap219_title_root_eval(arguments: dict[str, Any]) -> dict[str, Any
     else:
         s4_basis = "s4_1_deed_missing"
 
-    # Section 3 written contract requirement, s. 3(2) saving & s. 6(2) parol short lease in possession
+    # Section 3 written contract requirement, s. 3(2) saving, s. 6(2) parol short lease & non-contract s. 4(2) dispositions
     s3_writing_satisfied = contract_in_writing and contract_signed
-    s3_enforceable = s3_writing_satisfied or part_perf_or_court or s4_2d_lease_exempt
+    s3_enforceable = s3_writing_satisfied or part_perf_or_court or s4_2d_lease_exempt or s4_other_exempt
     if s3_writing_satisfied:
         s3_basis = "s3_1_signed_writing"
     elif part_perf_or_court:
         s3_basis = "s3_2_part_performance_or_court_sale"
     elif s4_2d_lease_exempt:
         s3_basis = "s6_2_parol_short_lease"
+    elif s4_other_exempt:
+        s3_basis = "s3_1_not_applicable_non_contract_disposition"
     else:
         s3_basis = "unenforceable_no_writing"
 
-    # Sections 23 & 23A execution and capacity presumptions (s. 23A applies to vendor proof of title, not leases)
+    # Sections 23 & 23A execution and capacity presumptions (s. 23A(3) limits s. 23A(1)-(2) to deeds produced pursuant to a contract for the sale of land)
     s23a_in_force = contract_date >= s23a_start
-    s23a_eligible_disposition = disposition_kind != "lease"
+    s23a_eligible_disposition = disposition_kind == "assignment_legal_estate"
     s23a_years = facts["s23a_2_conclusive_years"]
     s23a_cutoff_date = _subtract_years(contract_date, s23a_years)
     exec_meets_15yr = exec_doc_date <= s23a_cutoff_date

@@ -2,9 +2,10 @@
   HKRules.Rules.Cap219.ConveyancingTitleRoot15yr
   Clean-room formalization of Hong Kong Conveyancing and Property Ordinance (Cap. 219):
   - s. 13 proof of title (25-year regime eff. 1984-11-01; 15-year good root eff. 1988-06-03)
-  - s. 3(1)-(2) written land-contract bar & equitable part-performance / court-sale saving
+  - s. 3(1)-(2) written land-contract bar, equitable part-performance / court-sale saving,
+    s. 6(2) parol short-lease saving & non-contract s. 4(2) dispositions
   - s. 4(1)-(2) deed requirement vs <=36-month short lease & other statutory carve-outs
-  - ss. 23 & 23A (eff. 2003-05-09) rebuttable & 15-year conclusive execution presumptions
+  - ss. 23 & 23A (eff. 2003-05-09; s. 23A(3) sale-contract scope) rebuttable & 15-year conclusive execution presumptions
 -/
 
 import HKRules.Kernel.EffectiveDate
@@ -179,15 +180,16 @@ def evalTitleRootPure (inp : TitleRootInput) : TitleRootResult :=
     else "s4_1_deed_missing"
 
   let s3Writing := inp.contractInWriting && inp.contractSignedByPartyCharged
-  let s3Enforceable := s3Writing || inp.partPerformanceOrCourtSale || s42dLease
+  let s3Enforceable := s3Writing || inp.partPerformanceOrCourtSale || s42dLease || s4Other
   let s3Basis :=
     if s3Writing then "s3_1_signed_writing"
     else if inp.partPerformanceOrCourtSale then "s3_2_part_performance_or_court_sale"
     else if s42dLease then "s6_2_parol_short_lease"
+    else if s4Other then "s3_1_not_applicable_non_contract_disposition"
     else "unenforceable_no_writing"
 
   let s23aInForce := decide (s23aCommencement.toKey ≤ inp.contractDate.toKey)
-  let s23aEligibleDisp := decide (inp.dispositionKind ≠ .lease)
+  let s23aEligibleDisp := decide (inp.dispositionKind = .assignmentLegalEstate)
   let s23aCutoff := subtractYears inp.contractDate s23aConclusiveYears
   let execMeets15 := decide (inp.executionDocDate.toKey ≤ s23aCutoff.toKey)
   let execPre2003 := decide (inp.executionDocDate.toKey < s23aCommencement.toKey)
@@ -319,7 +321,8 @@ theorem cap219_s3_writing_and_part_performance (inp : TitleRootInput) :
     (evalTitleRootPure inp).s3Enforceable =
       ((inp.contractInWriting && inp.contractSignedByPartyCharged) ||
        inp.partPerformanceOrCourtSale ||
-       (evalTitleRootPure inp).s42dLeaseExempt) ∧
+       (evalTitleRootPure inp).s42dLeaseExempt ||
+       (evalTitleRootPure inp).s4OtherExempt) ∧
     ((evalTitleRootPure inp).s3WritingSatisfied = true →
       (evalTitleRootPure inp).s3Basis = "s3_1_signed_writing") := by
   constructor
@@ -355,7 +358,7 @@ theorem cap219_s4_deed_monotone (inp : TitleRootInput)
 
 theorem cap219_s23a_2_conclusive_overrides_contrary_proof (inp : TitleRootInput)
     (hin : s23aCommencement.toKey ≤ inp.contractDate.toKey)
-    (hnotlease : inp.dispositionKind ≠ .lease)
+    (hassign : inp.dispositionKind = .assignmentLegalEstate)
     (hcorp : inp.executedByCorporation = true)
     (hage : inp.executionDocDate.toKey ≤ (subtractYears inp.contractDate 15).toKey) :
     (evalTitleRootPure inp).s23a2ConclusivePresumption = true ∧
@@ -363,7 +366,7 @@ theorem cap219_s23a_2_conclusive_overrides_contrary_proof (inp : TitleRootInput)
     (evalTitleRootPure inp).executionPresumptionBasis = "s23a_2_conclusive_15yr_corporate" := by
   unfold evalTitleRootPure
   dsimp only
-  simp [s23aConclusiveYears, hin, hnotlease, hcorp, hage]
+  simp [s23aConclusiveYears, hin, hassign, hcorp, hage]
 
 theorem cap219_s23_rebuttable_fails_on_contrary_proof (inp : TitleRootInput)
     (hnoconcl : (evalTitleRootPure inp).s23a2ConclusivePresumption = false)

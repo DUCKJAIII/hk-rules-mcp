@@ -505,8 +505,8 @@
         "contract_in_writing": true,
         "contract_signed_by_party_charged": true,
         "part_performance_or_court_sale": false,
-        "disposition_kind": "vesting_order",
-        "instrument_executed_by_deed": false,
+        "disposition_kind": "assignment_legal_estate",
+        "instrument_executed_by_deed": true,
         "lease_term_months": 0,
         "lease_in_possession": false,
         "lease_at_best_rent": false,
@@ -519,9 +519,9 @@
       },
       "expect": {
         "ok": true,
-        "s4_other_exempt": true,
+        "s4_other_exempt": false,
         "s4_formalities_satisfied": true,
-        "s4_basis": "s4_2_statutory_exempt",
+        "s4_basis": "s4_1_deed_executed",
         "s23a_2_conclusive_presumption": true,
         "execution_presumed_valid": true,
         "execution_presumption_basis": "s23a_2_conclusive_15yr_corporate",
@@ -602,6 +602,49 @@
         "execution_presumed_valid": false,
         "execution_presumption_basis": "rebutted_by_contrary_proof",
         "overall_compliant": false
+      }
+    },
+    {
+      "id": "cap219_synth_17_s4_2_vesting_order_non_contract_no_s23a",
+      "source_type": "clean_room_synthetic",
+      "summary": "Non-contract s. 4(2) vesting order is exempt from deed and s. 3(1) writing requirements, and falls outside s. 23A sale-contract scope (relying on s. 23 general rebuttable presumption).",
+      "tool": "hk_cap219_title_root_eval",
+      "input": {
+        "contract_date": "2026-06-15",
+        "government_lease_date": "1975-01-10",
+        "root_doc_date": "2010-01-01",
+        "root_doc_type": "assignment",
+        "root_deals_with_whole_estate": true,
+        "chain_unbroken": true,
+        "contract_in_writing": false,
+        "contract_signed_by_party_charged": false,
+        "part_performance_or_court_sale": false,
+        "disposition_kind": "vesting_order",
+        "instrument_executed_by_deed": false,
+        "lease_term_months": 0,
+        "lease_in_possession": false,
+        "lease_at_best_rent": false,
+        "lease_premium_cents": 0,
+        "execution_doc_date": "2011-06-15",
+        "executed_by_corporation": true,
+        "appears_duly_executed": true,
+        "attested_by_potential_officers": true,
+        "contrary_proof_exists": false
+      },
+      "expect": {
+        "ok": true,
+        "s3_writing_satisfied": false,
+        "s3_enforceable": true,
+        "s3_basis": "s3_1_not_applicable_non_contract_disposition",
+        "s4_other_exempt": true,
+        "s4_formalities_satisfied": true,
+        "s4_basis": "s4_2_statutory_exempt",
+        "s23a_2_conclusive_presumption": false,
+        "s23a_1_rebuttable_presumption": false,
+        "s23_general_presumption": true,
+        "execution_presumed_valid": true,
+        "execution_presumption_basis": "s23_general_rebuttable",
+        "overall_compliant": true
       }
     }
   ]
