@@ -292,13 +292,31 @@ def test_levy_2005_exemption_cutoff_and_rounding_cliffs() -> None:
     assert r_split["levy_trigger_action"] == "hold_current_status"
     assert r_split["statutory_securities_levy_per_side_cents"] == 200
 
-    # Omitted notice_closing_date yields None (unverified), never True.
+    # Omitted notice_closing_date yields None (unverified), never True; <= +3m is timely, > +3m is unchecked (never barred).
     r_omitted_close = execute_tool(
         TOOL,
         _base(default_date="2025-11-01", notice_published=True, notice_date="2025-11-30"),
     )
     assert r_omitted_close["notice_period_compliant"] is None
-    assert r_omitted_close["effective_deadline_date"] == "2026-02-28"
+    assert r_omitted_close["statutory_min_deadline_date"] == "2026-02-28"
+    assert r_omitted_close["effective_deadline_date"] is None
+
+    r_omitted_on_min = execute_tool(
+        TOOL,
+        _base(default_date="2025-11-01", notice_published=True, notice_date="2025-11-30", claim_lodged_date="2026-02-28"),
+    )
+    assert r_omitted_on_min["claim_timeliness_checked"] is True
+    assert r_omitted_on_min["claim_lodged_on_time"] is True
+    assert r_omitted_on_min["claim_barred_absent_sfc_discretion"] is False
+
+    r_omitted_after_min = execute_tool(
+        TOOL,
+        _base(default_date="2025-11-01", notice_published=True, notice_date="2025-11-30", claim_lodged_date="2026-03-01"),
+    )
+    assert r_omitted_after_min["effective_deadline_date"] is None
+    assert r_omitted_after_min["claim_timeliness_checked"] is False
+    assert r_omitted_after_min["claim_lodged_on_time"] is None
+    assert r_omitted_after_min["claim_barred_absent_sfc_discretion"] is None
 
 
 def test_claim_window_boundaries_and_monotonicity() -> None:

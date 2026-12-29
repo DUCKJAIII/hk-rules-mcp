@@ -243,7 +243,7 @@ def evalIcfPure (inp : IcfInput) : IcfOutput :=
         let ok := decide (minDl.toKey ≤ cd.toKey)
         let eff := if ok then some cd else none
         (DeadlineBasis.notice3mMin, some minDl, eff, some ok)
-      | none => (DeadlineBasis.notice3mMin, some minDl, some minDl, none)
+      | none => (DeadlineBasis.notice3mMin, some minDl, none, none)
     | false, _, some ad =>
       let dl := addMonthsClamped ad noNoticeAwarenessMonths
       (DeadlineBasis.noNotice6m, some dl, some dl, none)
@@ -251,11 +251,14 @@ def evalIcfPure (inp : IcfInput) : IcfOutput :=
       (DeadlineBasis.unspecifiedDates, none, none, none)
 
   let (timelyChecked, onTime, barred) :=
-    match inp.claimLodgedDate, effDl with
-    | some ld, some dl =>
+    match inp.claimLodgedDate, effDl, dlBasis, noticeOk, statMinDl with
+    | some ld, some dl, _, _, _ =>
       let ok := decide (ld.toKey ≤ dl.toKey)
       (true, some ok, some (!ok))
-    | _, _ =>
+    | some ld, none, .notice3mMin, none, some minDl =>
+      if decide (ld.toKey ≤ minDl.toKey) then (true, some true, some false)
+      else (false, none, none)
+    | _, _, _, _, _ =>
       (false, none, none)
 
   let levyPost2020 := isPost2020 inp.levyAssessmentDate
@@ -616,7 +619,8 @@ theorem claim_window_notice_vs_no_notice_exact (inp : IcfInput) :
     | some ld =>
       cases hpub : inp.noticePublished <;> cases hnd : inp.noticeDate <;> cases had : inp.awarenessDate <;>
         cases hcd : inp.noticeClosingDate <;> simp [hld, hpub, hnd, had, hcd] at hc ⊢
-      all_goals (split at hc <;> simp_all <;> omega)
+      all_goals (try (split at hc <;> simp_all <;> omega))
+      all_goals (try (split <;> simp_all))
 
 /-! ## CLI Registry Entry -/
 

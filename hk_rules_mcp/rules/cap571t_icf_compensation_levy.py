@@ -127,7 +127,9 @@ _PROPERTIES: dict[str, Any] = {
         "default": None,
         "description": (
             "Closing date (YYYY-MM-DD) specified in the notice inviting claims (must be >= notice_date; "
-            "periods shorter than 3 months are flagged non-compliant and floored to notice_date + 3m)."
+            "periods shorter than 3 months are flagged non-compliant with effective_deadline_date=null and "
+            "claim_timeliness_checked=false. When omitted, effective_deadline_date=null; claims lodged "
+            "<= notice_date + 3m are guaranteed timely while later dates remain unchecked)."
         ),
     },
     "awareness_date": {
@@ -356,7 +358,7 @@ def _eval_cap571t_icf(arguments: dict[str, Any]) -> dict[str, Any]:
             effective_deadline = notice_closing_date if notice_period_compliant else None
         else:
             notice_period_compliant = None
-            effective_deadline = statutory_min_deadline
+            effective_deadline = None
     elif awareness_date is not None:
         deadline_basis = "cap571t_s4_3_b_no_notice_6m"
         statutory_min_deadline = _add_months_clamped(awareness_date, no_notice_months)
@@ -368,6 +370,16 @@ def _eval_cap571t_icf(arguments: dict[str, Any]) -> dict[str, Any]:
         claim_timeliness_checked = True
         claim_lodged_on_time: bool | None = claim_lodged_date <= effective_deadline
         claim_barred_absent_sfc_discretion: bool | None = not claim_lodged_on_time
+    elif (
+        claim_lodged_date is not None
+        and deadline_basis == "cap571t_s3_2_notice_3m_min"
+        and notice_period_compliant is None
+        and statutory_min_deadline is not None
+        and claim_lodged_date <= statutory_min_deadline
+    ):
+        claim_timeliness_checked = True
+        claim_lodged_on_time = True
+        claim_barred_absent_sfc_discretion = False
     else:
         claim_timeliness_checked = False
         claim_lodged_on_time = None

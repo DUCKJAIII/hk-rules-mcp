@@ -205,7 +205,7 @@
       "expect": {
         "deadline_basis": "cap571t_s3_2_notice_3m_min",
         "statutory_min_deadline_date": "2026-02-28",
-        "effective_deadline_date": "2026-02-28",
+        "effective_deadline_date": null,
         "notice_period_compliant": null,
         "claim_timeliness_checked": true,
         "claim_lodged_on_time": true,
