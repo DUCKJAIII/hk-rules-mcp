@@ -260,6 +260,11 @@ def _ceil_bps_amount(amount_cents: int, bps: int) -> int:
     return (amount_cents * bps + BPS_DENOM - 1) // BPS_DENOM
 
 
+def _ceil_bps_sq_amount(amount_cents: int, ext_bps: int, scalar_bps: int) -> int:
+    denom = BPS_DENOM * BPS_DENOM
+    return (amount_cents * ext_bps * scalar_bps + denom - 1) // denom
+
+
 def _ceil_bps_product(a_bps: int, b_bps: int) -> int:
     return (a_bps * b_bps + BPS_DENOM - 1) // BPS_DENOM
 
@@ -354,6 +359,8 @@ def handle_hk_cap628_fi_resolution_eval(arguments: dict[str, Any]) -> dict[str, 
         raise ValueError("rct_review_application_date requires ncwol_notice_date.")
     if rct_app_date is not None and ncwol_notice_date is not None and rct_app_date < ncwol_notice_date:
         raise ValueError("rct_review_application_date cannot be earlier than ncwol_notice_date.")
+    if rct_app_date is not None and rct_app_date > assessment_date:
+        raise ValueError("rct_review_application_date cannot be later than assessment_date.")
 
     rct_extension_granted = req_bool(arguments, "rct_extension_granted", default=False)
 
@@ -426,8 +433,17 @@ def handle_hk_cap628_fi_resolution_eval(arguments: dict[str, Any]) -> dict[str, 
         required_lac_lre_bps = _ceil_bps_product(modelled_external_lre_bps, internal_scalar_bps)
 
     if lac_rules_in_force:
-        required_lac_rwa_cents = _ceil_bps_amount(rwa_cents, required_lac_rwa_bps)
-        required_lac_lre_cents = _ceil_bps_amount(leverage_exposure_cents, required_lac_lre_bps)
+        if entity_role == "material_subsidiary":
+            assert internal_scalar_bps is not None
+            required_lac_rwa_cents = _ceil_bps_sq_amount(
+                rwa_cents, modelled_external_rwa_bps, internal_scalar_bps
+            )
+            required_lac_lre_cents = _ceil_bps_sq_amount(
+                leverage_exposure_cents, modelled_external_lre_bps, internal_scalar_bps
+            )
+        else:
+            required_lac_rwa_cents = _ceil_bps_amount(rwa_cents, modelled_external_rwa_bps)
+            required_lac_lre_cents = _ceil_bps_amount(leverage_exposure_cents, modelled_external_lre_bps)
         required_lac_cents = max(required_lac_rwa_cents, required_lac_lre_cents)
         lac_binding_constraint = "rwa" if required_lac_rwa_cents >= required_lac_lre_cents else "leverage"
         lac_ratio_compliant = internal_scalar_valid and (eligible_lac_cents >= required_lac_cents)

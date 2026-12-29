@@ -159,6 +159,22 @@ def test_cap628b_threshold_tlac_and_scalar_sweeps() -> None:
     assert r_ms_debt["debt_gate_status"] == "not_applicable"
     assert r_ms_debt["overall_compliant"] is True
 
+    # Exact non-double-ceiling product for material_subsidiary: 6.75% * 75% = 5.0625% on HK$2B = HK$101.25M
+    for elig, ok, shortfall in [(10_125_000_000, True, 0), (10_124_999_999, False, 1)]:
+        r_exact = execute_tool(
+            TOOL,
+            _mat_sub(
+                is_gsib=True,
+                rwa_cents=50_000_000_000,
+                leverage_exposure_cents=200_000_000_000,
+                eligible_lac_cents=elig,
+            ),
+        )
+        assert r_exact["required_lac_lre_cents"] == 10_125_000_000
+        assert r_exact["lac_binding_constraint"] == "leverage"
+        assert r_exact["lac_ratio_compliant"] is ok
+        assert r_exact["lac_shortfall_cents"] == shortfall
+
 
 def test_cap628_ncwol_rct_leap_year_and_extension() -> None:
     # Leap year clamping: 2027-11-30 + 3 months = 2028-02-29
@@ -233,6 +249,7 @@ def test_cap628_http_422_validation() -> None:
             (_base(severe_weather_dates=["2026-05-13"] * (MAX_SEVERE_WEATHER_DATES + 1)), "severe_weather_dates"),
             (_base(stay_publication_date="2026-05-12", severe_weather_dates=[" 2026-05-13"]), "severe_weather_dates"),
             (_base(ncwol_notice_date="2026-06-16"), "assessment_date"),
+            (_base(ncwol_notice_date="2026-06-10", rct_review_application_date="2026-06-16"), "assessment_date"),
             (_base(rct_review_application_date="2026-07-01"), "ncwol_notice_date"),
             (_base(ncwol_notice_date="2026-06-10", rct_review_application_date="2026-06-09"), "earlier"),
             (_base(unexpected_key=1), "Unknown argument"),

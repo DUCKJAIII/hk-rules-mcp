@@ -38,7 +38,7 @@ def lean_bin() -> Path:
         binary = base if base.is_file() else base.with_suffix(".exe")
     if not binary.is_file():
         if os.environ.get("HK_RULES_REQUIRE_LEAN") == "1":
-            raise FileNotFoundError(f"Lean binary required by HK_RULES_REQUIRE_LEAN=1 but missing at {base}")
+            raise FileNotFoundError(f"Lean binary required by HK_RULES_REQUIRE_LEAN=1 but missing at {binary}")
         pytest.skip("Lean binary not built (--fast mode)")
     return binary
 

@@ -220,7 +220,7 @@
         "required_lac_rwa_bps": 1350,
         "required_lac_lre_bps": 507,
         "required_lac_rwa_cents": 13500000000,
-        "required_lac_lre_cents": 10140000000,
+        "required_lac_lre_cents": 10125000000,
         "debt_gate_status": "not_applicable",
         "debt_instrument_qualifying": null,
         "lac_ratio_compliant": true,

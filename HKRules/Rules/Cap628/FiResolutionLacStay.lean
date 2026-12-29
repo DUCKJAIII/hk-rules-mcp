@@ -109,6 +109,10 @@ def addMonthsClamped (d : YMD) (months : Nat) : YMD :=
 def ceilBps (a b : Nat) : Nat :=
   (a * b + bpsDenom - 1) / bpsDenom
 
+def ceilBpsSq (amt a b : Nat) : Nat :=
+  let denom := bpsDenom * bpsDenom
+  (amt * a * b + denom - 1) / denom
+
 /-! ## Types -/
 
 inductive EntityRole where
@@ -227,7 +231,7 @@ private def buildCap628FiroResult
   let effScalar :=
     match inp.entityRole with
     | .resolutionEntity => bpsDenom
-    | .materialSubsidiary => if lacRulesInForce then scalarInputVal else scalarInputVal
+    | .materialSubsidiary => scalarInputVal
   let scalarValid :=
     match inp.entityRole with
     | .resolutionEntity => true
@@ -245,8 +249,8 @@ private def buildCap628FiroResult
     | .resolutionEntity => modelledExtLre
     | .materialSubsidiary => if lacRulesInForce then ceilBps modelledExtLre scalarInputVal else 0
 
-  let reqRwaCents := if lacRulesInForce then ceilBps inp.rwaCents reqRwaBps else 0
-  let reqLreCents := if lacRulesInForce then ceilBps inp.leverageExposureCents reqLreBps else 0
+  let reqRwaCents := if lacRulesInForce then ceilBpsSq inp.rwaCents modelledExtRwa effScalar else 0
+  let reqLreCents := if lacRulesInForce then ceilBpsSq inp.leverageExposureCents modelledExtLre effScalar else 0
   let reqLacCents := if lacRulesInForce then max reqRwaCents reqLreCents else 0
   let binding :=
     if lacRulesInForce then (if reqRwaCents ≥ reqLreCents then "rwa" else "leverage") else "not_in_force"
@@ -388,6 +392,8 @@ def invalidInputs (inp : Cap628FiroInput) : Bool :=
     inp.contractualStayClauseIncluded.isNone
   let noticeAfterAssess :=
     match inp.ncwolNoticeDate with | some nd => decide (aKey < nd.toKey) | none => false
+  let rctAfterAssess :=
+    match inp.rctReviewApplicationDate with | some ad => decide (aKey < ad.toKey) | none => false
   let badRctChronology :=
     match inp.ncwolNoticeDate, inp.rctReviewApplicationDate with
     | none, some _ => true
@@ -403,7 +409,7 @@ def invalidInputs (inp : Cap628FiroInput) : Bool :=
   inp.severeWeatherDates.length > maxSevereWeatherDates ||
   missingScalar || missingDebt || weatherWithoutStay ||
   clauseWithoutLaw || missingStayClause ||
-  noticeAfterAssess || badRctChronology
+  noticeAfterAssess || rctAfterAssess || badRctChronology
 
 def evalCap628Firo (inp : Cap628FiroInput) : Except String Cap628FiroResult :=
   if invalidInputs inp then
@@ -578,24 +584,9 @@ theorem cap628b_required_lac_max_of_rwa_and_lre
     simp only [↓reduceIte, Bool.true_eq_false, false_implies, and_true, true_implies]
     refine ⟨trivial, ?_, ?_⟩
     · simp [Bool.and_eq_true, decide_eq_true_eq]
-    · by_cases hok : max (ceilBps inp.rwaCents
-          (match inp.entityRole with
-           | .resolutionEntity => max (inp.capitalComponentBps + inp.resolutionComponentBps)
-               (if inp.isGsib then (if tlacPhase2Date.toKey ≤ inp.assessmentDate.toKey then gsibRwaFloorPhase2Bps
-                else if tlacPhase1Date.toKey ≤ inp.assessmentDate.toKey then gsibRwaFloorPhase1Bps else 0) else 0)
-           | .materialSubsidiary => ceilBps (max (inp.capitalComponentBps + inp.resolutionComponentBps)
-               (if inp.isGsib then (if tlacPhase2Date.toKey ≤ inp.assessmentDate.toKey then gsibRwaFloorPhase2Bps
-                else if tlacPhase1Date.toKey ≤ inp.assessmentDate.toKey then gsibRwaFloorPhase1Bps else 0) else 0)) (inp.internalLacScalarBps.getD 0)))
-        (ceilBps inp.leverageExposureCents
-          (match inp.entityRole with
-           | .resolutionEntity => max (inp.leverageCapitalComponentBps + inp.leverageResolutionComponentBps)
-               (if inp.isGsib then (if tlacPhase2Date.toKey ≤ inp.assessmentDate.toKey then gsibLreFloorPhase2Bps
-                else if tlacPhase1Date.toKey ≤ inp.assessmentDate.toKey then gsibLreFloorPhase1Bps else 0) else 0)
-           | .materialSubsidiary => ceilBps (max (inp.leverageCapitalComponentBps + inp.leverageResolutionComponentBps)
-               (if inp.isGsib then (if tlacPhase2Date.toKey ≤ inp.assessmentDate.toKey then gsibLreFloorPhase2Bps
-                else if tlacPhase1Date.toKey ≤ inp.assessmentDate.toKey then gsibLreFloorPhase1Bps else 0) else 0)) (inp.internalLacScalarBps.getD 0))) ≤ inp.eligibleLacCents
-      · simp only [hok, ↓reduceIte]; omega
-      · simp only [hok, ↓reduceIte]; omega
+    · have hshort : ∀ a b : Nat, a + (if b ≤ a then 0 else b - a) = max a b := by
+        intro a b; split <;> omega
+      exact hshort _ _
   · have hf : decide (lacRulesCommencementDate.toKey ≤ inp.assessmentDate.toKey) = false := decide_eq_false hlac
     rw [hf]
     simp
