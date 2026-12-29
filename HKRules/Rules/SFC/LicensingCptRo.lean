@@ -243,36 +243,37 @@ def evalCore (inp : EvalInput) : EvalResult :=
   let isPost2022 := decide (cpt2022Cutoff.toKey ≤ inp.evaluationDate.toKey)
   let isRo := inp.individualRole == .responsibleOfficer
   let (cptRegime, effGroups, grpInferred, reqTot, reqDir, reqEc, reqRoReg, reqNjEth, totSf, dirSf, ecSf, roRegSf, njEthSf) :=
-    match inp.individualRole with
-    | .none =>
+    if !raCommenced || inp.individualRole == .none then
       ("not_applicable", 0, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-    | _ =>
-      if !isPost2022 then
-        let (reg, eg, inf) :=
-          match inp.cptCompetenceGroupCount with
-          | some g => ("pre_2022_per_competence_group", g, false)
-          | Option.none =>
-            if inp.regulatedActivityType == pre2022ExcludedRaType then
+    else if !isPost2022 then
+      let (reg, eg, inf) :=
+        match inp.cptCompetenceGroupCount with
+        | some g => ("pre_2022_per_competence_group", g, false)
+        | Option.none =>
+          if inp.regulatedActivityType == pre2022ExcludedRaType then
+            if inp.licensedRaCount == 1 then
               ("pre_2022_type7_excluded", 0, false)
             else
-              ("pre_2022_per_competence_group", inp.licensedRaCount, decide (inp.licensedRaCount > 1))
-        let rt := cptPre2022PerGroupTenths * eg
-        (reg, eg, inf, rt, 0, 0, 0, 0, rt - inp.cptTotalHoursTenths, 0, 0, 0, 0)
-      else
-        let rt := if isRo then cptRoTotalTenths else cptLrTotalTenths
-        let rd := cptMinDirectTenths
-        let re :=
-          if isRo then cptMinEthicsOrCompTenths + cptRoAdditionalRegCompTenths
-          else cptMinEthicsOrCompTenths
-        let rr := if isRo then cptRoAdditionalRegCompTenths else 0
-        let rn := if inp.isNewJoiner then cptNewJoinerEthicsTenths else 0
-        let combinedEc := inp.cptEthicsHoursTenths + inp.cptRegulatoryComplianceHoursTenths
-        ("post_2022_flat_hours", 0, false, rt, rd, re, rr, rn,
-          rt - inp.cptTotalHoursTenths,
-          rd - inp.cptDirectlyRelevantHoursTenths,
-          re - combinedEc,
-          rr - inp.cptRegulatoryComplianceHoursTenths,
-          rn - inp.cptEthicsHoursTenths)
+              ("pre_2022_per_competence_group", inp.licensedRaCount - 1, true)
+          else
+            ("pre_2022_per_competence_group", inp.licensedRaCount, decide (inp.licensedRaCount > 1))
+      let rt := cptPre2022PerGroupTenths * eg
+      (reg, eg, inf, rt, 0, 0, 0, 0, rt - inp.cptTotalHoursTenths, 0, 0, 0, 0)
+    else
+      let rt := if isRo then cptRoTotalTenths else cptLrTotalTenths
+      let rd := cptMinDirectTenths
+      let re :=
+        if isRo then cptMinEthicsOrCompTenths + cptRoAdditionalRegCompTenths
+        else cptMinEthicsOrCompTenths
+      let rr := if isRo then cptRoAdditionalRegCompTenths else 0
+      let rn := if inp.isNewJoiner then cptNewJoinerEthicsTenths else 0
+      let combinedEc := inp.cptEthicsHoursTenths + inp.cptRegulatoryComplianceHoursTenths
+      ("post_2022_flat_hours", 0, false, rt, rd, re, rr, rn,
+        rt - inp.cptTotalHoursTenths,
+        rd - inp.cptDirectlyRelevantHoursTenths,
+        re - combinedEc,
+        rr - inp.cptRegulatoryComplianceHoursTenths,
+        rn - inp.cptEthicsHoursTenths)
   let cptOk :=
     totSf == 0 && dirSf == 0 && ecSf == 0 && roRegSf == 0 && njEthSf == 0
   let tier := if grpInferred then VerificationTier.tier1OfficialVectors else VerificationTier.tier3Lean4Proved
@@ -458,6 +459,7 @@ theorem s194_excess_conservation (inp : EvalInput)
   omega
 
 theorem cpt_pre_2022_per_competence_group_and_type7_excluded (inp : EvalInput)
+    (hComm : isRaCommenced inp.evaluationDate inp.regulatedActivityType = true)
     (hRole : inp.individualRole ≠ .none)
     (hPre : inp.evaluationDate.toKey < cpt2022Cutoff.toKey) :
     (∀ g, inp.cptCompetenceGroupCount = some g →
@@ -467,11 +469,20 @@ theorem cpt_pre_2022_per_competence_group_and_type7_excluded (inp : EvalInput)
         (evalCore inp).cptGroupCountInferred = false ∧
         (evalCore inp).verificationTier = VerificationTier.tier3Lean4Proved) ∧
     (inp.cptCompetenceGroupCount = none → inp.regulatedActivityType = pre2022ExcludedRaType →
+      inp.licensedRaCount = 1 →
       (evalCore inp).cptRegime = "pre_2022_type7_excluded" ∧
         (evalCore inp).cptEffectiveCompetenceGroups = 0 ∧
         (evalCore inp).cptRequiredTotalTenths = 0 ∧
         (evalCore inp).cptGroupCountInferred = false ∧
         (evalCore inp).verificationTier = VerificationTier.tier3Lean4Proved) ∧
+    (inp.cptCompetenceGroupCount = none → inp.regulatedActivityType = pre2022ExcludedRaType →
+      inp.licensedRaCount > 1 →
+      (evalCore inp).cptRegime = "pre_2022_per_competence_group" ∧
+        (evalCore inp).cptEffectiveCompetenceGroups = inp.licensedRaCount - 1 ∧
+        (evalCore inp).cptRequiredTotalTenths =
+          cptPre2022PerGroupTenths * (inp.licensedRaCount - 1) ∧
+        (evalCore inp).cptGroupCountInferred = true ∧
+        (evalCore inp).verificationTier = VerificationTier.tier1OfficialVectors) ∧
     (inp.cptCompetenceGroupCount = none → inp.regulatedActivityType ≠ pre2022ExcludedRaType →
       inp.licensedRaCount > 1 →
       (evalCore inp).cptRegime = "pre_2022_per_competence_group" ∧
@@ -480,24 +491,35 @@ theorem cpt_pre_2022_per_competence_group_and_type7_excluded (inp : EvalInput)
         (evalCore inp).cptGroupCountInferred = true ∧
         (evalCore inp).verificationTier = VerificationTier.tier1OfficialVectors) := by
   have hNotPost : ¬(cpt2022Cutoff.toKey ≤ inp.evaluationDate.toKey) := by omega
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
   · intro g hg
     cases hr : inp.individualRole with
     | none => exact absurd hr hRole
-    | licensedRepresentative => simp [evalCore, hr, hNotPost, hg]
-    | responsibleOfficer => simp [evalCore, hr, hNotPost, hg]
-  · intro hNone hRa7
+    | licensedRepresentative => simp [evalCore, hComm, hr, hNotPost, hg]
+    | responsibleOfficer => simp [evalCore, hComm, hr, hNotPost, hg]
+  · intro hNone hRa7 hCnt1
+    have hComm7 : isRaCommenced inp.evaluationDate pre2022ExcludedRaType = true := by
+      rwa [← hRa7]
     cases hr : inp.individualRole with
     | none => exact absurd hr hRole
-    | licensedRepresentative => simp [evalCore, hr, hNotPost, hNone, hRa7]
-    | responsibleOfficer => simp [evalCore, hr, hNotPost, hNone, hRa7]
+    | licensedRepresentative => simp [evalCore, hRa7, hComm7, hr, hNotPost, hNone, hCnt1]
+    | responsibleOfficer => simp [evalCore, hRa7, hComm7, hr, hNotPost, hNone, hCnt1]
+  · intro hNone hRa7 hGt1
+    have hComm7 : isRaCommenced inp.evaluationDate pre2022ExcludedRaType = true := by
+      rwa [← hRa7]
+    have hNe1 : inp.licensedRaCount ≠ 1 := by omega
+    cases hr : inp.individualRole with
+    | none => exact absurd hr hRole
+    | licensedRepresentative => simp [evalCore, hRa7, hComm7, hr, hNotPost, hNone, hNe1]
+    | responsibleOfficer => simp [evalCore, hRa7, hComm7, hr, hNotPost, hNone, hNe1]
   · intro hNone hNot7 hGt1
     cases hr : inp.individualRole with
     | none => exact absurd hr hRole
-    | licensedRepresentative => simp [evalCore, hr, hNotPost, hNone, hNot7, hGt1]
-    | responsibleOfficer => simp [evalCore, hr, hNotPost, hNone, hNot7, hGt1]
+    | licensedRepresentative => simp [evalCore, hComm, hr, hNotPost, hNone, hNot7, hGt1]
+    | responsibleOfficer => simp [evalCore, hComm, hr, hNotPost, hNone, hNot7, hGt1]
 
 theorem cpt_post_2022_lr_vs_ro_required_hours (inp : EvalInput)
+    (hComm : isRaCommenced inp.evaluationDate inp.regulatedActivityType = true)
     (hPost : cpt2022Cutoff.toKey ≤ inp.evaluationDate.toKey) :
     (inp.individualRole = .licensedRepresentative →
       (evalCore inp).cptRequiredTotalTenths = cptLrTotalTenths ∧
@@ -512,11 +534,12 @@ theorem cpt_post_2022_lr_vs_ro_required_hours (inp : EvalInput)
         (evalCore inp).cptRequiredRoRegulatoryComplianceTenths = cptRoAdditionalRegCompTenths) := by
   constructor
   · intro hLr
-    simp [evalCore, hLr, hPost]
+    simp [evalCore, hComm, hLr, hPost]
   · intro hRo
-    simp [evalCore, hRo, hPost]
+    simp [evalCore, hComm, hRo, hPost]
 
 theorem cpt_post_2022_ro_requires_2h_reg_compliance (inp : EvalInput)
+    (hComm : isRaCommenced inp.evaluationDate inp.regulatedActivityType = true)
     (hRo : inp.individualRole = .responsibleOfficer)
     (hPost : cpt2022Cutoff.toKey ≤ inp.evaluationDate.toKey)
     (hOk : (evalCore inp).cptCompliant = true) :
@@ -524,11 +547,11 @@ theorem cpt_post_2022_ro_requires_2h_reg_compliance (inp : EvalInput)
       cptMinEthicsOrCompTenths + cptRoAdditionalRegCompTenths ≤
         inp.cptEthicsHoursTenths + inp.cptRegulatoryComplianceHoursTenths := by
   unfold evalCore at hOk
-  simp only [hRo, hPost, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-    beq_self_eq_true, Bool.and_eq_true, beq_iff_eq] at hOk
+  simp [hComm, hRo, hPost] at hOk
   omega
 
 theorem cpt_post_2022_new_joiner_requires_2h_ethics (inp : EvalInput)
+    (hComm : isRaCommenced inp.evaluationDate inp.regulatedActivityType = true)
     (hRole : inp.individualRole ≠ .none)
     (hPost : cpt2022Cutoff.toKey ≤ inp.evaluationDate.toKey)
     (hNj : inp.isNewJoiner = true)
@@ -538,12 +561,10 @@ theorem cpt_post_2022_new_joiner_requires_2h_ethics (inp : EvalInput)
   cases hr : inp.individualRole with
   | none => exact absurd hr hRole
   | licensedRepresentative =>
-    simp only [hr, hPost, hNj, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-      Bool.and_eq_true, beq_iff_eq] at hOk
+    simp [hComm, hr, hPost, hNj] at hOk
     omega
   | responsibleOfficer =>
-    simp only [hr, hPost, hNj, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-      beq_self_eq_true, Bool.and_eq_true, beq_iff_eq] at hOk
+    simp [hComm, hr, hPost, hNj] at hOk
     omega
 
 theorem overall_compliant_iff_no_reasons (inp : EvalInput) :

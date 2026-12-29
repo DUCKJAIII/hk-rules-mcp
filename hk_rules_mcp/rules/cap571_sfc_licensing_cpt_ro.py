@@ -189,8 +189,10 @@ TOOLS: list[dict[str, Any]] = [
                     "maximum": MAX_RA_COUNT,
                     "description": (
                         "Optional explicit pre-2022 CPT competence group count (0..13). "
-                        "Omit to exclude Type 7 (0 groups) or infer from licensed_ra_count "
-                        "(steps down to tier1_official_vectors when licensed_ra_count > 1)."
+                        "When supplied it overrides licensed_ra_count directly. "
+                        "Omit to exclude Type 7 only when licensed_ra_count == 1 (0 groups) "
+                        "or infer from licensed_ra_count (licensed_ra_count - 1 for Type 7 with >1 RA; "
+                        "steps down to tier1_official_vectors when inferred)."
                     ),
                 },
                 "is_new_joiner": {"type": "boolean", "default": False},
@@ -380,7 +382,7 @@ def eval_cap571_licensing_cpt_ro(
     # 4. SFC CPT Guidelines (non-statutory; revised regime effective 2022-01-01)
     cpt_effective_groups = 0
     cpt_group_inferred = False
-    if individual_role == "none":
+    if individual_role == "none" or not ra_commenced:
         cpt_regime = "not_applicable"
         cpt_req_total = 0
         cpt_req_direct = 0
@@ -397,10 +399,14 @@ def eval_cap571_licensing_cpt_ro(
             cpt_regime = "pre_2022_per_competence_group"
             cpt_effective_groups = cpt_competence_group_count
             cpt_group_inferred = False
-        elif regulated_activity_type == PRE_2022_EXCLUDED_RA_TYPE:
+        elif regulated_activity_type == PRE_2022_EXCLUDED_RA_TYPE and licensed_ra_count == 1:
             cpt_regime = "pre_2022_type7_excluded"
             cpt_effective_groups = 0
             cpt_group_inferred = False
+        elif regulated_activity_type == PRE_2022_EXCLUDED_RA_TYPE:
+            cpt_regime = "pre_2022_per_competence_group"
+            cpt_effective_groups = licensed_ra_count - 1
+            cpt_group_inferred = True
         else:
             cpt_regime = "pre_2022_per_competence_group"
             cpt_effective_groups = licensed_ra_count

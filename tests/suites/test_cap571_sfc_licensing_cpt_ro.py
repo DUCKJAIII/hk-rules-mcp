@@ -169,7 +169,7 @@ def test_cpt_cutoff_and_subhour_sweeps() -> None:
     assert pooled["verification_tier"] == "tier3_lean4_proved"
     assert pooled["cpt_compliant"] is True
 
-    # Pre-2022 Type 7 excluded
+    # Pre-2022 Type 7 alone excluded
     ra7 = execute_tool(
         TOOL,
         _base(
@@ -185,6 +185,39 @@ def test_cpt_cutoff_and_subhour_sweeps() -> None:
     assert ra7["cpt_group_count_inferred"] is False
     assert ra7["verification_tier"] == "tier3_lean4_proved"
     assert ra7["cpt_compliant"] is True
+
+    # Pre-2022 Type 7 with additional RAs infers (licensed_ra_count - 1) and steps down to Tier 1
+    ra7_multi = execute_tool(
+        TOOL,
+        _base(
+            evaluation_date="2021-12-31",
+            regulated_activity_type=7,
+            individual_role="licensed_representative",
+            licensed_ra_count=3,
+            cpt_total_hours_tenths=0,
+        ),
+    )
+    assert ra7_multi["cpt_regime"] == "pre_2022_per_competence_group"
+    assert ra7_multi["cpt_effective_competence_groups"] == 2
+    assert ra7_multi["cpt_required_total_tenths"] == 100
+    assert ra7_multi["cpt_group_count_inferred"] is True
+    assert ra7_multi["cpt_competence_group_warning"] is not None
+    assert ra7_multi["verification_tier"] == "tier1_official_vectors"
+    assert ra7_multi["cpt_compliant"] is False
+
+    # Uncommenced RA skips CPT gate (matching ss. 114/125/194)
+    uncomm = execute_tool(
+        TOOL,
+        _base(
+            evaluation_date="2026-12-26",
+            regulated_activity_type=11,
+            individual_role="responsible_officer",
+            cpt_total_hours_tenths=0,
+        ),
+    )
+    assert uncomm["cpt_regime"] == "not_applicable"
+    assert uncomm["cpt_compliant"] is True
+    assert uncomm["overall_compliant"] is True
 
     # Pre-2022 inferred multi-RA step-down to Tier 1 with warning
     for ra_cnt in (2, 5):
