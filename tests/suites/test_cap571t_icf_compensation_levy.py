@@ -168,15 +168,17 @@ def test_stock_connect_northbound_cutoff_and_exclusions() -> None:
 )
 def test_levy_nav_trigger_strict_cliffs(default_date: str, susp: int, rein: int) -> None:
     cases = [
-        (rein - 1, "reinstate_levy_s26_termination_required"),
-        (rein, "hold_current_status"),
-        (rein + 1, "hold_current_status"),
-        (susp - 1, "hold_current_status"),
-        (susp, "hold_current_status"),
-        (susp + 1, "suspend_levy_s25_notice_allowed"),
+        (rein - 1, True, "reinstate_levy_s26_termination_required"),
+        (rein - 1, False, "hold_current_status"),
+        (rein, True, "hold_current_status"),
+        (rein + 1, False, "hold_current_status"),
+        (susp - 1, False, "hold_current_status"),
+        (susp, False, "hold_current_status"),
+        (susp + 1, False, "suspend_levy_s25_notice_allowed"),
+        (susp + 1, True, "hold_current_status"),
     ]
-    for nav, want in cases:
-        res = execute_tool(TOOL, _base(default_date=default_date, icf_nav_cents=nav))
+    for nav, ex_active, want in cases:
+        res = execute_tool(TOOL, _base(default_date=default_date, icf_nav_cents=nav, exemption_notice_active=ex_active))
         assert res["levy_nav_checked"] is True
         assert res["levy_suspension_threshold_cents"] == susp
         assert res["levy_reinstatement_threshold_cents"] == rein
@@ -300,11 +302,11 @@ def test_levy_2005_exemption_cutoff_and_rounding_cliffs() -> None:
 
 
 def test_claim_window_boundaries_and_monotonicity() -> None:
-    # Notice 2025-01-31 -> +3m clamps to 2025-04-30; short closing date is flagged non-compliant and floored to 2025-04-30.
-    for closing, want_ok, want_eff in [
-        ("2025-04-29", False, "2025-04-30"),
-        ("2025-04-30", True, "2025-04-30"),
-        ("2025-05-01", True, "2025-05-01"),
+    # Notice 2025-01-31 -> +3m clamps to 2025-04-30; short closing date is flagged non-compliant with no synthetic bar date.
+    for closing, want_ok, want_eff, want_checked, want_on_time, want_barred in [
+        ("2025-04-29", False, None, False, None, None),
+        ("2025-04-30", True, "2025-04-30", True, True, False),
+        ("2025-05-01", True, "2025-05-01", True, True, False),
     ]:
         res = execute_tool(
             TOOL,
@@ -319,10 +321,26 @@ def test_claim_window_boundaries_and_monotonicity() -> None:
         assert res["statutory_min_deadline_date"] == "2025-04-30"
         assert res["effective_deadline_date"] == want_eff
         assert res["notice_period_compliant"] is want_ok
-        assert res["claim_lodged_on_time"] is True
-        assert res["claim_barred_absent_sfc_discretion"] is False
+        assert res["claim_timeliness_checked"] is want_checked
+        assert res["claim_lodged_on_time"] is want_on_time
+        assert res["claim_barred_absent_sfc_discretion"] is want_barred
 
-    # Lodging 1 day past the statutory 3m minimum on a short notice IS barred.
+    # Pre-notice claim lodged between default_date and notice_date is valid and timely.
+    res_pre_notice = execute_tool(
+        TOOL,
+        _base(
+            default_date="2025-01-10",
+            notice_published=True,
+            notice_date="2025-02-01",
+            notice_closing_date="2025-05-01",
+            claim_lodged_date="2025-01-20",
+        ),
+    )
+    assert res_pre_notice["claim_timeliness_checked"] is True
+    assert res_pre_notice["claim_lodged_on_time"] is True
+    assert res_pre_notice["claim_barred_absent_sfc_discretion"] is False
+
+    # Short notice + late lodging does NOT fabricate a statutory bar date.
     res_late = execute_tool(
         TOOL,
         _base(
@@ -334,9 +352,19 @@ def test_claim_window_boundaries_and_monotonicity() -> None:
         ),
     )
     assert res_late["notice_period_compliant"] is False
-    assert res_late["effective_deadline_date"] == "2025-04-30"
-    assert res_late["claim_lodged_on_time"] is False
-    assert res_late["claim_barred_absent_sfc_discretion"] is True
+    assert res_late["effective_deadline_date"] is None
+    assert res_late["claim_timeliness_checked"] is False
+    assert res_late["claim_lodged_on_time"] is None
+    assert res_late["claim_barred_absent_sfc_discretion"] is None
+
+    # Missing awareness_date when no notice is published leaves timeliness unchecked (None).
+    res_unchecked = execute_tool(
+        TOOL,
+        _base(default_date="2025-01-10", notice_published=False, claim_lodged_date="2025-06-01"),
+    )
+    assert res_unchecked["claim_timeliness_checked"] is False
+    assert res_unchecked["claim_lodged_on_time"] is None
+    assert res_unchecked["claim_barred_absent_sfc_discretion"] is None
 
     # No notice: awareness 2023-08-31 -> +6m clamps to leap-day 2024-02-29; notice_period_compliant is None.
     for lodged, want_ok in [("2024-02-28", True), ("2024-02-29", True), ("2024-03-01", False)]:
@@ -423,15 +451,6 @@ def test_http_422_bad_inputs() -> None:
                 notice_published=False,
                 awareness_date="2026-06-15",
                 claim_lodged_date="2026-06-14",
-            ),
-            "claim_lodged_date",
-        ),
-        (
-            _base(
-                default_date="2026-06-01",
-                notice_published=True,
-                notice_date="2026-06-10",
-                claim_lodged_date="2026-06-09",
             ),
             "claim_lodged_date",
         ),

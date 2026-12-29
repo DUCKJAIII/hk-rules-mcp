@@ -214,7 +214,6 @@ def test_cap571t_lean_rejects_whitespace_and_bad_dates(lean_bin: Path) -> None:
         {"default_date": "2026-06-01", "product_channel": "hk_sehk_securities", "notice_published": True, "notice_date": "2026-06-10", "notice_closing_date": "2026-06-09"},
         {"default_date": "2026-06-01", "product_channel": "hk_sehk_securities", "claim_lodged_date": "2026-05-31"},
         {"default_date": "2026-06-01", "product_channel": "hk_sehk_securities", "notice_published": False, "awareness_date": "2026-06-15", "claim_lodged_date": "2026-06-14"},
-        {"default_date": "2026-06-01", "product_channel": "hk_sehk_securities", "notice_published": True, "notice_date": "2026-06-10", "claim_lodged_date": "2026-06-09"},
     ]
     for bad_case in bad_cross:
         code, resp = _run_lean(lean_bin, _to_cli_args(bad_case))

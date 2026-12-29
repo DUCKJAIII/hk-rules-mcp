@@ -25,7 +25,7 @@
         "securities_excess_loss_cents": 5000000,
         "total_payable_cents": 15000000,
         "levy_regime": "pre_2020_1400m_1000m",
-        "levy_trigger_action": "suspend_levy_s25_notice_allowed",
+        "levy_trigger_action": "hold_current_status",
         "effective_levy_suspended": true
       }
     },
@@ -216,7 +216,7 @@
       "id": "CAP571T-ICF-011",
       "tool": "hk_cap571t_icf_eval",
       "source_type": "clean_room_synthetic",
-      "description": "Notice closing date 1 day shorter than 3-month minimum is flagged non-compliant and floored to statutory minimum; claim lodged on 3m boundary is timely.",
+      "description": "Notice closing date 1 day shorter than 3-month minimum is flagged non-compliant; no synthetic bar date is imposed.",
       "input": {
         "default_date": "2025-01-10",
         "product_channel": "hk_sehk_securities",
@@ -228,11 +228,11 @@
       "expect": {
         "deadline_basis": "cap571t_s3_2_notice_3m_min",
         "statutory_min_deadline_date": "2025-05-01",
-        "effective_deadline_date": "2025-05-01",
+        "effective_deadline_date": null,
         "notice_period_compliant": false,
-        "claim_timeliness_checked": true,
-        "claim_lodged_on_time": true,
-        "claim_barred_absent_sfc_discretion": false
+        "claim_timeliness_checked": false,
+        "claim_lodged_on_time": null,
+        "claim_barred_absent_sfc_discretion": null
       }
     },
     {

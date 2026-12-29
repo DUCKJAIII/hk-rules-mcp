@@ -314,10 +314,8 @@ def _eval_cap571t_icf(arguments: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("Field 'notice_closing_date' must be on or after 'notice_date'.")
     if claim_lodged_date is not None and claim_lodged_date < default_date:
         raise ValueError("Field 'claim_lodged_date' must be on or after 'default_date'.")
-    if claim_lodged_date is not None and awareness_date is not None and claim_lodged_date < awareness_date:
+    if claim_lodged_date is not None and (not notice_published) and awareness_date is not None and claim_lodged_date < awareness_date:
         raise ValueError("Field 'claim_lodged_date' must be on or after 'awareness_date'.")
-    if notice_published and notice_date is not None and claim_lodged_date is not None and claim_lodged_date < notice_date:
-        raise ValueError("Field 'claim_lodged_date' must be on or after 'notice_date'.")
 
     post_2020 = default_date >= amend_2019_cutoff
     compensation_regime = "post_2020_500k" if post_2020 else "pre_2020_150k"
@@ -355,7 +353,7 @@ def _eval_cap571t_icf(arguments: dict[str, Any]) -> dict[str, Any]:
         statutory_min_deadline = _add_months_clamped(notice_date, notice_min_months)
         if notice_closing_date is not None:
             notice_period_compliant = notice_closing_date >= statutory_min_deadline
-            effective_deadline = max(notice_closing_date, statutory_min_deadline)
+            effective_deadline = notice_closing_date if notice_period_compliant else None
         else:
             notice_period_compliant = None
             effective_deadline = statutory_min_deadline
@@ -368,17 +366,20 @@ def _eval_cap571t_icf(arguments: dict[str, Any]) -> dict[str, Any]:
 
     if claim_lodged_date is not None and effective_deadline is not None:
         claim_timeliness_checked = True
-        claim_lodged_on_time = claim_lodged_date <= effective_deadline
-        claim_barred_absent_sfc_discretion = not claim_lodged_on_time
+        claim_lodged_on_time: bool | None = claim_lodged_date <= effective_deadline
+        claim_barred_absent_sfc_discretion: bool | None = not claim_lodged_on_time
     else:
         claim_timeliness_checked = False
-        claim_lodged_on_time = False
-        claim_barred_absent_sfc_discretion = False
+        claim_lodged_on_time = None
+        claim_barred_absent_sfc_discretion = None
 
     levy_post_2020 = levy_assessment_date >= amend_2019_cutoff
     levy_regime = "post_2020_3000m_2000m" if levy_post_2020 else "pre_2020_1400m_1000m"
     levy_suspension_threshold_cents = post_2020_susp_nav if levy_post_2020 else pre_2020_susp_nav
     levy_reinstatement_threshold_cents = post_2020_rein_nav if levy_post_2020 else pre_2020_rein_nav
+
+    levy_exemption_2005_in_force = levy_assessment_date >= exemption_2005_cutoff
+    effective_levy_suspended = levy_exemption_2005_in_force and exemption_notice_active
 
     if icf_nav_cents is None:
         levy_nav_checked = False
@@ -386,14 +387,11 @@ def _eval_cap571t_icf(arguments: dict[str, Any]) -> dict[str, Any]:
     else:
         levy_nav_checked = True
         if icf_nav_cents > levy_suspension_threshold_cents:
-            levy_trigger_action = "suspend_levy_s25_notice_allowed"
+            levy_trigger_action = "hold_current_status" if effective_levy_suspended else "suspend_levy_s25_notice_allowed"
         elif icf_nav_cents < levy_reinstatement_threshold_cents:
-            levy_trigger_action = "reinstate_levy_s26_termination_required"
+            levy_trigger_action = "reinstate_levy_s26_termination_required" if effective_levy_suspended else "hold_current_status"
         else:
             levy_trigger_action = "hold_current_status"
-
-    levy_exemption_2005_in_force = levy_assessment_date >= exemption_2005_cutoff
-    effective_levy_suspended = levy_exemption_2005_in_force and exemption_notice_active
 
     if product_channel in ("hk_sehk_securities", "hk_securities_and_futures"):
         levy_sec_covered = True

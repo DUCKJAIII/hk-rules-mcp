@@ -159,8 +159,8 @@ structure IcfOutput where
   effectiveDeadlineDate : Option YMD
   noticePeriodCompliant : Option Bool
   claimTimelinessChecked : Bool
-  claimLodgedOnTime : Bool
-  claimBarredAbsentSfcDiscretion : Bool
+  claimLodgedOnTime : Option Bool
+  claimBarredAbsentSfcDiscretion : Option Bool
   levyRegime : String
   levySuspensionThresholdCents : Nat
   levyReinstatementThresholdCents : Nat
@@ -210,9 +210,11 @@ def channelFuturesCovered (ch : ProductChannel) : Bool :=
   | .hkSecuritiesAndFutures => true
   | _ => false
 
-def evalLevyTriggerAction (icfNavCents suspNav reinNav : Nat) : LevyTriggerAction :=
-  if suspNav < icfNavCents then .suspendS25Allowed
-  else if icfNavCents < reinNav then .reinstateS26Required
+def evalLevyTriggerAction (icfNavCents suspNav reinNav : Nat) (effSuspended : Bool) : LevyTriggerAction :=
+  if suspNav < icfNavCents then
+    if effSuspended then .holdCurrentStatus else .suspendS25Allowed
+  else if icfNavCents < reinNav then
+    if effSuspended then .reinstateS26Required else .holdCurrentStatus
   else .holdCurrentStatus
 
 def evalIcfPure (inp : IcfInput) : IcfOutput :=
@@ -239,8 +241,8 @@ def evalIcfPure (inp : IcfInput) : IcfOutput :=
       match inp.noticeClosingDate with
       | some cd =>
         let ok := decide (minDl.toKey ≤ cd.toKey)
-        let floored := if minDl.toKey ≤ cd.toKey then cd else minDl
-        (DeadlineBasis.notice3mMin, some minDl, some floored, some ok)
+        let eff := if ok then some cd else none
+        (DeadlineBasis.notice3mMin, some minDl, eff, some ok)
       | none => (DeadlineBasis.notice3mMin, some minDl, some minDl, none)
     | false, _, some ad =>
       let dl := addMonthsClamped ad noNoticeAwarenessMonths
@@ -252,20 +254,20 @@ def evalIcfPure (inp : IcfInput) : IcfOutput :=
     match inp.claimLodgedDate, effDl with
     | some ld, some dl =>
       let ok := decide (ld.toKey ≤ dl.toKey)
-      (true, ok, !ok)
+      (true, some ok, some (!ok))
     | _, _ =>
-      (false, false, false)
+      (false, none, none)
 
   let levyPost2020 := isPost2020 inp.levyAssessmentDate
   let levyRegime := if levyPost2020 then "post_2020_3000m_2000m" else "pre_2020_1400m_1000m"
   let suspNav := if levyPost2020 then post2020SuspensionNavCents else pre2020SuspensionNavCents
   let reinNav := if levyPost2020 then post2020ReinstatementNavCents else pre2020ReinstatementNavCents
+  let ex2005InForce := isExemption2005InForce inp.levyAssessmentDate
+  let effSuspended := ex2005InForce && inp.exemptionNoticeActive
   let (navChecked, triggerAction) :=
     match inp.icfNavCents with
     | none => (false, LevyTriggerAction.notEvaluated)
-    | some nav => (true, evalLevyTriggerAction nav suspNav reinNav)
-  let ex2005InForce := isExemption2005InForce inp.levyAssessmentDate
-  let effSuspended := ex2005InForce && inp.exemptionNoticeActive
+    | some nav => (true, evalLevyTriggerAction nav suspNav reinNav effSuspended)
 
   let levySecCovered := channelSecuritiesCovered inp.productChannel levyPost2020
   let statSecLevy := if levySecCovered then calcSecuritiesLevyPerSide inp.securitiesConsiderationCents else 0
@@ -361,16 +363,11 @@ def evalIcf (inp : IcfInput) : Except String IcfOutput := do
   | some ld =>
     if ld.toKey < inp.defaultDate.toKey then
       throw "Field 'claim_lodged_date' must be on or after 'default_date'."
-    match inp.awarenessDate with
-    | some ad =>
-      if ld.toKey < ad.toKey then
-        throw "Field 'claim_lodged_date' must be on or after 'awareness_date'."
-    | none => pure ()
-    if inp.noticePublished then
-      match inp.noticeDate with
-      | some nd =>
-        if ld.toKey < nd.toKey then
-          throw "Field 'claim_lodged_date' must be on or after 'notice_date'."
+    if !inp.noticePublished then
+      match inp.awarenessDate with
+      | some ad =>
+        if ld.toKey < ad.toKey then
+          throw "Field 'claim_lodged_date' must be on or after 'awareness_date'."
       | none => pure ()
   | none => pure ()
   return evalIcfPure inp
@@ -524,23 +521,28 @@ theorem levy_trigger_cutoff_and_hysteresis (inp : IcfInput) :
     (∀ nav, inp.icfNavCents = some nav →
       r.levyNavChecked = true ∧
       (r.levySuspensionThresholdCents < nav →
-        r.levyTriggerAction = .suspendS25Allowed) ∧
+        r.levyTriggerAction = if r.effectiveLevySuspended then .holdCurrentStatus else .suspendS25Allowed) ∧
       (nav < r.levyReinstatementThresholdCents →
-        r.levyTriggerAction = .reinstateS26Required) ∧
+        r.levyTriggerAction = if r.effectiveLevySuspended then .reinstateS26Required else .holdCurrentStatus) ∧
       (r.levyReinstatementThresholdCents ≤ nav ∧
         nav ≤ r.levySuspensionThresholdCents →
         r.levyTriggerAction = .holdCurrentStatus)) := by
-  dsimp [evalIcfPure, evalLevyTriggerAction]
-  refine ⟨fun h => by simp [h], ?_⟩
-  intro nav hnav
-  simp only [hnav, true_and]
-  cases isPost2020 inp.levyAssessmentDate <;> simp only [Bool.false_eq_true, ↓reduceIte,
-      pre2020SuspensionNavCents, pre2020ReinstatementNavCents,
-      post2020SuspensionNavCents, post2020ReinstatementNavCents]
-  · refine ⟨fun h => by simp [h], fun h => by simp [show ¬(140000000000 < nav) by omega, h],
-      fun ⟨h1, h2⟩ => by simp [show ¬(140000000000 < nav) by omega, show ¬(nav < 100000000000) by omega]⟩
-  · refine ⟨fun h => by simp [h], fun h => by simp [show ¬(300000000000 < nav) by omega, h],
-      fun ⟨h1, h2⟩ => by simp [show ¬(300000000000 < nav) by omega, show ¬(nav < 200000000000) by omega]⟩
+  refine ⟨fun h => by simp [evalIcfPure, h], fun nav hnav => ?_⟩
+  refine ⟨by simp [evalIcfPure, hnav], ?_, ?_, ?_⟩
+  · intro h
+    simp only [evalIcfPure, evalLevyTriggerAction, hnav] at h ⊢
+    simp [h]
+  · intro h
+    simp only [evalIcfPure, evalLevyTriggerAction, hnav] at h ⊢
+    have hnot : ¬((if isPost2020 inp.levyAssessmentDate = true then post2020SuspensionNavCents else pre2020SuspensionNavCents) < nav) := by
+      cases hp : isPost2020 inp.levyAssessmentDate <;>
+        simp [hp, pre2020SuspensionNavCents, pre2020ReinstatementNavCents, post2020SuspensionNavCents, post2020ReinstatementNavCents] at h ⊢ <;>
+        omega
+    simp [hnot, h]
+  · intro ⟨h1, h2⟩
+    simp only [evalIcfPure, evalLevyTriggerAction, hnav] at h1 h2 ⊢
+    simp [show ¬((if isPost2020 inp.levyAssessmentDate = true then post2020SuspensionNavCents else pre2020SuspensionNavCents) < nav) by omega,
+          show ¬(nav < (if isPost2020 inp.levyAssessmentDate = true then post2020ReinstatementNavCents else pre2020ReinstatementNavCents)) by omega]
 
 theorem levy_suspension_threshold_strictly_exceeds_reinstatement (inp : IcfInput) :
     let r := evalIcfPure inp
@@ -588,21 +590,21 @@ theorem claim_window_notice_vs_no_notice_exact (inp : IcfInput) :
     (∀ nd, inp.noticePublished = true → inp.noticeDate = some nd →
       r.deadlineBasis = .notice3mMin ∧
       r.statutoryMinDeadlineDate = some (addMonthsClamped nd noticeMinMonths) ∧
-      ∃ eff, r.effectiveDeadlineDate = some eff ∧ (addMonthsClamped nd noticeMinMonths).toKey ≤ eff.toKey) ∧
+      (r.noticePeriodCompliant = some false → r.effectiveDeadlineDate = none ∧ r.claimTimelinessChecked = false)) ∧
     (∀ ad, inp.noticePublished = false → inp.awarenessDate = some ad →
       r.deadlineBasis = .noNotice6m ∧
       r.noticePeriodCompliant = none ∧
       r.effectiveDeadlineDate = some (addMonthsClamped ad noNoticeAwarenessMonths)) ∧
     (r.claimTimelinessChecked = true →
-      r.claimBarredAbsentSfcDiscretion = !r.claimLodgedOnTime) := by
+      ∃ ok, r.claimLodgedOnTime = some ok ∧ r.claimBarredAbsentSfcDiscretion = some (!ok)) := by
   dsimp [evalIcfPure]
   refine ⟨?_, ?_, ?_⟩
   · intro nd hp hnd
-    cases inp.noticeClosingDate with
+    cases hcd : inp.noticeClosingDate with
     | none =>
       simp [hp, hnd]
     | some cd =>
-      simp only [hp, hnd, true_and, Option.some.injEq, exists_eq_left']
+      simp only [hp, hnd, true_and]
       by_cases hle : (addMonthsClamped nd noticeMinMonths).toKey ≤ cd.toKey
       · simp [hle]
       · simp [hle]
@@ -614,6 +616,7 @@ theorem claim_window_notice_vs_no_notice_exact (inp : IcfInput) :
     | some ld =>
       cases hpub : inp.noticePublished <;> cases hnd : inp.noticeDate <;> cases had : inp.awarenessDate <;>
         cases hcd : inp.noticeClosingDate <;> simp [hld, hpub, hnd, had, hcd] at hc ⊢
+      all_goals (split at hc <;> simp_all <;> omega)
 
 /-! ## CLI Registry Entry -/
 
@@ -715,8 +718,8 @@ def evalIcfCli
     ("effective_deadline_date", jOptIso r.effectiveDeadlineDate),
     ("notice_period_compliant", jOptBool r.noticePeriodCompliant),
     ("claim_timeliness_checked", jBool r.claimTimelinessChecked),
-    ("claim_lodged_on_time", jBool r.claimLodgedOnTime),
-    ("claim_barred_absent_sfc_discretion", jBool r.claimBarredAbsentSfcDiscretion),
+    ("claim_lodged_on_time", jOptBool r.claimLodgedOnTime),
+    ("claim_barred_absent_sfc_discretion", jOptBool r.claimBarredAbsentSfcDiscretion),
     ("levy_regime", jStr r.levyRegime),
     ("levy_suspension_threshold_cents", jNat r.levySuspensionThresholdCents),
     ("levy_reinstatement_threshold_cents", jNat r.levyReinstatementThresholdCents),
