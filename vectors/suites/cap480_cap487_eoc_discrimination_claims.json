@@ -310,15 +310,15 @@
       }
     },
     {
-      "id": "eoc_synth_11_rdo_small_employer_grace_active_2012_07_09",
+      "id": "eoc_synth_11_rdo_small_employer_grace_active_2011_07_16",
       "source_type": "clean_room_synthetic",
-      "summary": "Cap. 602 5-employee transitional grace period applies on 2012-07-09 (1 day before 2012-07-10 expiry).",
+      "summary": "Cap. 602 5-employee transitional grace period applies on 2011-07-16 (1 day before 2011-07-17 expiry, 3y from 2008-07-17 assent).",
       "tool": "hk_eoc_discrimination_claims_eval",
       "input": {
         "ordinance": "rdo_cap602",
         "claim_basis": "direct_discrimination",
-        "assessment_date": "2012-10-01",
-        "act_date": "2012-07-09",
+        "assessment_date": "2011-10-01",
+        "act_date": "2011-07-16",
         "employee_count": 5,
         "exemption_claimed": "rdo_small_employer_transitional",
         "eoc_complaint_filed": false,
@@ -339,15 +339,15 @@
       }
     },
     {
-      "id": "eoc_synth_12_rdo_small_employer_grace_expired_2012_07_10",
+      "id": "eoc_synth_12_rdo_small_employer_grace_expired_2011_07_17",
       "source_type": "clean_room_synthetic",
-      "summary": "Cap. 602 5-employee transitional grace period expired on 2012-07-10; no exemption applies.",
+      "summary": "Cap. 602 5-employee transitional grace period expired on 2011-07-17 (3rd anniversary of 2008-07-17 assent); no exemption applies.",
       "tool": "hk_eoc_discrimination_claims_eval",
       "input": {
         "ordinance": "rdo_cap602",
         "claim_basis": "direct_discrimination",
-        "assessment_date": "2012-10-01",
-        "act_date": "2012-07-10",
+        "assessment_date": "2011-10-01",
+        "act_date": "2011-07-17",
         "employee_count": 5,
         "exemption_claimed": "rdo_small_employer_transitional",
         "eoc_complaint_filed": false,

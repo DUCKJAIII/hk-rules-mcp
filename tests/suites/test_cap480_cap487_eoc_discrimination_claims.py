@@ -163,8 +163,8 @@ def test_rdo_small_employer_headcount_and_date_sweep() -> None:
         TOOL,
         _base(
             ordinance="rdo_cap602",
-            act_date="2012-07-09",
-            assessment_date="2012-10-01",
+            act_date="2011-07-16",
+            assessment_date="2011-10-01",
             employee_count=5,
             exemption_claimed="rdo_small_employer_transitional",
         ),
@@ -173,8 +173,8 @@ def test_rdo_small_employer_headcount_and_date_sweep() -> None:
         TOOL,
         _base(
             ordinance="rdo_cap602",
-            act_date="2012-07-09",
-            assessment_date="2012-10-01",
+            act_date="2011-07-16",
+            assessment_date="2011-10-01",
             employee_count=6,
             exemption_claimed="rdo_small_employer_transitional",
         ),
@@ -183,8 +183,8 @@ def test_rdo_small_employer_headcount_and_date_sweep() -> None:
         TOOL,
         _base(
             ordinance="rdo_cap602",
-            act_date="2012-07-10",
-            assessment_date="2012-10-01",
+            act_date="2011-07-17",
+            assessment_date="2011-10-01",
             employee_count=5,
             exemption_claimed="rdo_small_employer_transitional",
         ),

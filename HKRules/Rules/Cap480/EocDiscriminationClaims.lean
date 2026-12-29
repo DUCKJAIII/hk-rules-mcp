@@ -6,8 +6,8 @@
   - Family Status Discrimination Ordinance (Cap. 527, comm. 1997-11-21)
   - Race Discrimination Ordinance (Cap. 602, comm. 2009-07-10)
   Including Ord. 8 of 2020 amendments (2020-06-19 workplace-participant harassment),
-  SDO breastfeeding protection (2021-06-19), expired RDO 5-employee grace period
-  (ended 2012-07-10), 12-month EOC complaint window, 24-month District Court
+  SDO breastfeeding discrimination protection (2021-06-19), expired RDO 5-employee grace period
+  (Cap. 602 s. 10(3)/(8): 3rd anniversary of 2008-07-17 assent, ended 2011-07-17), 12-month EOC complaint window, 24-month District Court
   limitation with EOC conciliation disregard tolling, statutory exemptions, and
   reasonable-steps vicarious liability defence gating.
 
@@ -35,6 +35,7 @@ def cap480Commencement : YMD := { year := 1996, month := 12, day := 20 }
 def cap487Commencement : YMD := { year := 1996, month := 12, day := 20 }
 def cap527Commencement : YMD := { year := 1997, month := 11, day := 21 }
 def cap602Commencement : YMD := { year := 2009, month := 7, day := 10 }
+def cap602Enactment : YMD := { year := 2008, month := 7, day := 17 }
 def amendment2020Effective : YMD := { year := 2020, month := 6, day := 19 }
 def sdoBreastfeedingEffective : YMD := { year := 2021, month := 6, day := 19 }
 
@@ -227,9 +228,9 @@ def addMonthsClamped (d : YMD) (months : Nat) : YMD :=
   let nd := Nat.min d.day (daysInMonth ny nm)
   { year := ny, month := nm, day := nd }
 
-/-- Derived RDO 5-employee grace period end date: commencement + 3 years (`2012-07-10`). -/
+/-- Derived RDO 5-employee grace period end date: enactment/assent + 3 years (`2011-07-17`, Cap. 602 s. 10(8)). -/
 def rdoSmallEmployerGraceEnd : YMD :=
-  addMonthsClamped cap602Commencement (rdoSmallEmployerGraceYears * 12)
+  addMonthsClamped cap602Enactment (rdoSmallEmployerGraceYears * 12)
 
 /-- Strict calendar validation matching Python's YYYY-MM-DD bounds (`1900-01-01`..`2100-12-31`). -/
 def isValidYMD (d : YMD) : Bool :=

@@ -33,8 +33,9 @@ LEAN_THEOREMS: tuple[str, ...] = (
 STATUTORY_CUTOFFS: dict[str, str] = {
     "cap480_cap487_commencement": "1996-12-20",
     "cap527_commencement": "1997-11-21",
+    "cap602_enactment": "2008-07-17",
     "cap602_commencement": "2009-07-10",
-    "cap602_small_employer_grace_end": "2012-07-10",
+    "cap602_small_employer_grace_end": "2011-07-17",
     "eoc_2020_amendment_commencement": "2020-06-19",
     "cap480_breastfeeding_commencement": "2021-06-19",
 }
@@ -72,7 +73,7 @@ _PROPERTIES: dict[str, Any] = {
     "claim_basis": {
         "type": "string",
         "enum": list(CLAIM_BASES),
-        "description": "Alleged unlawful conduct basis under the selected ordinance.",
+        "description": "Alleged unlawful conduct basis under the selected ordinance (breastfeeding models discrimination under Ord. 8 of 2020 eff. 2021-06-19, not separate harassment claims where s. 48 does not apply).",
     },
     "assessment_date": {
         "type": "string",
@@ -93,7 +94,7 @@ _PROPERTIES: dict[str, Any] = {
         "type": "integer",
         "minimum": 0,
         "maximum": MAX_EMPLOYEES,
-        "description": "Employer headcount (used for historical Cap. 602 5-employee grace period before 2012-07-10).",
+        "description": "Employer headcount (used for historical Cap. 602 5-employee grace period before 2011-07-17, s. 10(3)/(8)).",
     },
     "exemption_claimed": {
         "type": "string",
@@ -147,7 +148,7 @@ _PROPERTIES: dict[str, Any] = {
     },
     "took_prompt_remedial_action": {
         "type": "boolean",
-        "description": "Reasonably practicable step 4: prompt impartial investigation and remedial action taken.",
+        "description": "Reasonably practicable step 4: prompt impartial investigation and remedial action taken (strictly required alongside preventive steps in this 4/4 defence model).",
     },
 }
 
@@ -172,12 +173,14 @@ TOOLS: list[dict[str, Any]] = [
         "name": "hk_eoc_discrimination_claims_eval",
         "description": (
             "Evaluates Hong Kong EOC anti-discrimination ordinances: SDO (Cap. 480), DDO (Cap. 487), "
-            "FSDO (Cap. 527), and RDO (Cap. 602). Routes commencement dates, the 2020-06-19 workplace-participant "
-            "harassment amendments, the 2021-06-19 SDO breastfeeding protection, and the expired 2012-07-10 RDO "
-            "5-employee grace period; validates statutory exemptions (GOQ, inherent requirements/unjustifiable hardship, "
-            "special measures, RDO overseas skills/terms); computes exact 12-month EOC complaint and 24-month District Court "
-            "limitation deadlines with continuing-act end-date and EOC conciliation disregard tolling; and gates the "
-            "vicarious liability reasonably-practicable-steps defence."
+            "FSDO (Cap. 527), and RDO (Cap. 602). Routes employment-field commencement dates (Cap. 480/487 "
+            "non-employment provisions commenced 1996-09-20 and are not separately modeled), the 2020-06-19 "
+            "workplace-participant harassment amendments, the 2021-06-19 SDO breastfeeding discrimination protection "
+            "(Ord. 8 of 2020), and the expired 2011-07-17 RDO 5-employee grace period (Cap. 602 s. 10(3)/(8), "
+            "3rd anniversary of 2008-07-17 enactment/assent); validates statutory exemptions (GOQ, inherent "
+            "requirements/unjustifiable hardship, special measures, RDO overseas skills/terms); computes exact "
+            "12-month EOC complaint and 24-month District Court limitation deadlines with continuing-act end-date "
+            "and EOC conciliation disregard tolling; and gates the vicarious liability reasonably-practicable-steps defence."
         ),
         "inputSchema": {
             "type": "object",
@@ -359,10 +362,10 @@ def handle_hk_eoc_discrimination_claims_eval(arguments: dict[str, Any]) -> dict[
     rdo_grace_years = facts["rdo_small_employer_grace_years"]
     amendment_2020_days = _to_civil_days(_parse_iso_tuple(facts["amendment_2020_effective_date"]))
     breastfeeding_days = _to_civil_days(_parse_iso_tuple(facts["sdo_breastfeeding_effective_date"]))
-    rdo_commencement_ymd = _parse_iso_tuple(facts["ordinances"]["rdo_cap602"]["commencement_date"])
-    rdo_grace_end_ymd = _add_months_clamped(rdo_commencement_ymd, rdo_grace_years * 12)
+    rdo_enactment_ymd = _parse_iso_tuple(facts["rdo_enactment_date"])
+    rdo_grace_end_ymd = _add_months_clamped(rdo_enactment_ymd, rdo_grace_years * 12)
     if _fmt_date(rdo_grace_end_ymd) != facts["rdo_small_employer_grace_end_date"]:
-        raise ValueError("Pinned rdo_small_employer_grace_end_date does not match commencement + grace years.")
+        raise ValueError("Pinned rdo_small_employer_grace_end_date does not match enactment + grace years.")
     rdo_grace_end_days = _to_civil_days(rdo_grace_end_ymd)
     commencement_days = _to_civil_days(_parse_iso_tuple(ord_meta["commencement_date"]))
 

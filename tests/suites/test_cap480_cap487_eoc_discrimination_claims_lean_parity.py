@@ -36,7 +36,7 @@ def lean_bin() -> Path:
         binary = base if base.is_file() else base.with_suffix(".exe")
     if not binary.is_file():
         if os.environ.get("HK_RULES_REQUIRE_LEAN") == "1":
-            raise FileNotFoundError(f"Lean binary required by HK_RULES_REQUIRE_LEAN=1 but missing at {base}")
+            raise FileNotFoundError(f"Lean binary required by HK_RULES_REQUIRE_LEAN=1 but missing at {binary}")
         pytest.skip("Lean binary not built (--fast mode)")
     return binary
 
@@ -161,7 +161,7 @@ def test_eoc_fuzz_parity(lean_bin: Path) -> None:
     rng = random.Random(418)
     cases: list[dict[str, Any]] = []
     for _ in range(60):
-        year = rng.choice([1996, 1997, 2008, 2009, 2012, 2019, 2020, 2021, 2023, 2024, 2025])
+        year = rng.choice([1996, 1997, 2008, 2009, 2011, 2012, 2019, 2020, 2021, 2023, 2024, 2025])
         month = rng.choice([1, 2, 6, 7, 10, 11, 12])
         day = rng.choice([1, 10, 19, 28, 29, 30, 31])
         while True:
