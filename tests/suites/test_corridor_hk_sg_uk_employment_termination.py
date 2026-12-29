@@ -308,6 +308,49 @@ def test_uk_age_22_and_41_boundaries() -> None:
     )
     assert (feb29["uk"]["years_under_22"], feb29["uk"]["years_22_to_40"], feb29["uk"]["total_half_weeks"]) == (1, 1, 3)
 
+    # Leap-year Feb 28 termination (term_end_excl = 2024-02-29): backwards year starts must be Mar 1 in non-leap years.
+    for dob, want_bands, want_pay in [
+        ("1982-03-01", (0, 1, 1, 5), 150000),
+        ("2001-03-01", (1, 1, 0, 3), 90000),
+        ("2000-02-29", (0, 2, 0, 4), 120000),
+    ]:
+        ly = execute_tool(
+            TOOL,
+            _base_payload(
+                commencement_date="2021-03-01",
+                termination_date="2024-02-28",
+                employee_dob=dob,
+                uk_weekly_pay_pence=60000,
+            ),
+        )
+        got = (ly["uk"]["years_under_22"], ly["uk"]["years_22_to_40"], ly["uk"]["years_41_plus"], ly["uk"]["total_half_weeks"])
+        assert got == want_bands, (dob, got, want_bands)
+        assert ly["uk"]["statutory_redundancy_pay_pence"] == want_pay, (dob, ly)
+
+    # Non-leap Feb 28 termination (term_end_excl = 2026-03-01) preserves Mar 1 across leap year 2024.
+    nly = execute_tool(
+        TOOL,
+        _base_payload(
+            commencement_date="2023-03-01",
+            termination_date="2026-02-28",
+            employee_dob="1983-03-01",
+            uk_weekly_pay_pence=60000,
+            hk_pre_transition_monthly_wage_cents=2250000,
+        ),
+    )
+    assert (nly["uk"]["years_22_to_40"], nly["uk"]["years_41_plus"], nly["uk"]["total_half_weeks"]) == (1, 2, 8)
+
+    # MAX_AGE_YEARS=120 boundary: age exactly 120 on termination_date is accepted.
+    age120 = execute_tool(
+        TOOL,
+        _base_payload(
+            commencement_date="2018-01-01",
+            termination_date="2020-12-31",
+            employee_dob="1900-01-01",
+        ),
+    )
+    assert age120["ok"] is True
+
 
 def test_hk_agreed_zero_days_and_ineligibility_gating() -> None:
     res = execute_tool(

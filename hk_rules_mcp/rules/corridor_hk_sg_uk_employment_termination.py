@@ -212,6 +212,14 @@ def _complete_years(start: dt.date, end_excl: dt.date) -> int:
     return years
 
 
+def _uk_year_start(term_end_excl: dt.date, years_back: int) -> dt.date:
+    """Start of the `years_back`-th complete year backwards from `term_end_excl` (leap Feb 28 -> Mar 1)."""
+    target_year = term_end_excl.year - years_back
+    if term_end_excl.month == 2 and term_end_excl.day == 29 and not calendar.isleap(target_year):
+        return dt.date(target_year, 3, 1)
+    return _anniversary_date(term_end_excl, -years_back)
+
+
 def _uk_age_at(dob: dt.date, as_of: dt.date) -> int:
     """Attained age under UK Family Law Reform Act 1969 s. 9 (Feb 29 -> Mar 1 in non-leap years)."""
     if as_of <= dob:
@@ -337,7 +345,7 @@ def _eval_uk_leg(
     age_22 = facts["uk_redundancy_age_22_threshold"]
     age_41 = facts["uk_redundancy_age_41_threshold"]
     for i in range(reckonable_years):
-        year_start = _anniversary_date(term_end_excl, -(i + 1))
+        year_start = _uk_year_start(term_end_excl, i + 1)
         age_at_start = _uk_age_at(dob_dt, year_start)
         if age_at_start >= age_41:
             years_41_plus += 1
@@ -408,7 +416,7 @@ def handle_hk_corridor_employment_termination_eval(arguments: dict[str, Any]) ->
         raise ValueError("Dates must satisfy commencement_date <= notice_date <= termination_date.")
     if notice_dt < HK_NOTICE_MIN_DATE:
         raise ValueError("notice_date before 2007-07-13 is not supported by HK Cap. 57 notice rules.")
-    if _complete_years(dob_dt, term_dt + dt.timedelta(days=1)) > MAX_AGE_YEARS:
+    if _complete_years(dob_dt, term_dt) > MAX_AGE_YEARS:
         raise ValueError("Employee age at termination exceeds supported maximum (120).")
 
     terminating_party = req_enum(arguments, "terminating_party", TERMINATING_PARTIES)

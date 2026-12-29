@@ -258,6 +258,14 @@ def ukRedundancyEligible (reason : DismissalReason) (completeYears : Nat) : Bool
 def ukReckonableYears (completeYears : Nat) : Nat :=
   min completeYears ukRedundancyMaxYears
 
+/-- Start of the `yearsBack`-th complete year backwards from `termEndExcl` (leap Feb 28 -> Mar 1). -/
+def ukYearStart (termEndExcl : YMD) (yearsBack : Nat) : YMD :=
+  let targetYear := termEndExcl.year - yearsBack
+  if termEndExcl.month == 2 && termEndExcl.day == 29 && daysInMonth targetYear 2 != 29 then
+    { year := targetYear, month := 3, day := 1 }
+  else
+    anniversaryBack termEndExcl yearsBack
+
 /-- Attained age under UK Family Law Reform Act 1969 s. 9 (Feb 29 -> Mar 1 in non-leap years). -/
 def ukAgeAt (dob asOf : YMD) : Nat :=
   if asOf.toKey ≤ dob.toKey then 0
@@ -274,7 +282,7 @@ def ukAgeAt (dob asOf : YMD) : Nat :=
 def tallyUkAgeBands (dob termEndExcl : YMD) (reckonYears : Nat) : Nat × Nat × Nat :=
   let rec go (i u22 b2240 p41 : Nat) : Nat × Nat × Nat :=
     if h : i < reckonYears then
-      let yearStart := anniversaryBack termEndExcl (i + 1)
+      let yearStart := ukYearStart termEndExcl (i + 1)
       let ageAtStart := ukAgeAt dob yearStart
       if ageAtStart ≥ ukAge41 then
         go (i + 1) u22 b2240 (p41 + 1)
@@ -867,7 +875,7 @@ def evalCorridorCli : List String → Except String String
       .error "Dates must satisfy commencement_date <= notice_date <= termination_date."
     if noticeDt.toKey < hkNoticeMinDateKey then
       .error "notice_date before 2007-07-13 is not supported by HK Cap. 57 notice rules."
-    if completeYearsBetween dobDt (addDays termDt 1) > maxAgeYears then
+    if completeYearsBetween dobDt termDt > maxAgeYears then
       .error "Employee age at termination exceeds supported maximum (120)."
     let party ← parsePartyStrict partyStr
     let prob ← parseBoolStrict "on_probation" probStr
