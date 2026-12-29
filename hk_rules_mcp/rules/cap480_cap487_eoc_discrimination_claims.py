@@ -203,7 +203,8 @@ def _strict_date_tuple(arguments: dict[str, Any], key: str) -> tuple[int, int, i
 
 
 def _parse_iso_tuple(iso: str) -> tuple[int, int, int]:
-    return (int(iso[0:4]), int(iso[5:7]), int(iso[8:10]))
+    parsed = req_iso_date(iso, "fact_date")
+    return (parsed.year, parsed.month, parsed.day)
 
 
 def _fmt_date(ymd: tuple[int, int, int]) -> str:

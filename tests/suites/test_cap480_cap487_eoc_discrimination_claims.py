@@ -250,6 +250,25 @@ def test_vicarious_liability_all_16_step_combinations() -> None:
         assert r["employer_vicariously_liable"] is (mask != 15)
 
 
+def test_all_four_ordinance_section_citations() -> None:
+    expected = {
+        "sdo_cap480": ("s. 46", "s. 84(4)(c)", "s. 86(1)", "s. 86(2A)", "s. 48"),
+        "ddo_cap487": ("s. 48", "s. 80(4)(c)", "s. 82(1)", "s. 82(2A)", "s. 50"),
+        "fsdo_cap527": ("s. 34", "s. 62(4)(c)", "s. 64(1)", "s. 64(3)", "s. 36"),
+        "rdo_cap602": ("s. 47", "s. 78(4)(c)", "s. 80(1)", "s. 80(3)", "s. 49"),
+    }
+    for ord_slug, cites in expected.items():
+        r = execute_tool(TOOL, _base(ordinance=ord_slug))
+        got = (
+            r["vicarious_liability_section"],
+            r["eoc_complaint_section"],
+            r["court_limitation_section"],
+            r["eoc_disregard_section"],
+            r["special_measures_section"],
+        )
+        assert got == cites, (ord_slug, got, cites)
+
+
 def test_http_422_validation() -> None:
     bad_payloads: list[dict[str, Any]] = [
         _base(ordinance="unknown_cap"),
@@ -303,6 +322,11 @@ def test_http_422_validation() -> None:
         ),
         _base(unknown_field=1),
         _base(exemption_claimed=None),
+        _base(act_end_date=None),
+        _base(eoc_complaint_date=None),
+        _base(eoc_disposed=None),
+        _base(eoc_disposal_date=None),
+        _base(court_filing_date=None),
         {k: v for k, v in _base().items() if k != "has_written_policy"},
         {k: v for k, v in _base().items() if k != "employee_count"},
         {k: v for k, v in _base().items() if k != "eoc_complaint_filed"},

@@ -11,8 +11,9 @@
   limitation with EOC conciliation disregard tolling, statutory exemptions, and
   reasonable-steps vicarious liability defence gating.
 
-  Every exported theorem is stated about `evalEocClaim`, the function the
-  `hk-rules cap480-eoc` CLI calls.
+  Core policy/gating/tolling theorems are stated about `evalEocClaim`, the function
+  the `hk-rules cap480-eoc` CLI calls; `eoc_deadlines_monotone_in_act_end_date` and
+  `eoc_civil_days_roundtrip_key_dates` are helper lemmas on calendar arithmetic.
 -/
 
 import HKRules.Kernel.EffectiveDate
@@ -87,8 +88,8 @@ def Ordinance.courtLimitationSection : Ordinance → String
 def Ordinance.eocDisregardSection : Ordinance → String
   | .sdoCap480 => "s. 86(2A)"
   | .ddoCap487 => "s. 82(2A)"
-  | .fsdoCap527 => "s. 64(2A)"
-  | .rdoCap602 => "s. 80(2A)"
+  | .fsdoCap527 => "s. 64(3)"
+  | .rdoCap602 => "s. 80(3)"
 
 def Ordinance.specialMeasuresSection : Ordinance → String
   | .sdoCap480 => "s. 48"

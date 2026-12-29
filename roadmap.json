@@ -3070,8 +3070,8 @@
         "lean4": "done"
       },
       "needs_roles": [],
-      "trap_en": "LLMs omit EOC conciliation disregard tolling under s. 86(2A)/s. 82(2A)/s. 64(2A)/s. 80(2A), treat the expired RDO 5-employee grace period (ended 2011-07-17, 3 years from 2008-07-17 assent) as permanent, apply harassment/vilification coverage to FSDO Cap. 527, apply breastfeeding protection before 2021-06-19, or treat GOQ/inherent requirements as excusing harassment or vilification.",
-      "trap_zh": "大模型常忽略平機會調解期間不計入區域法院 24 個月時效（s. 86(2A)/82(2A)/64(2A)/80(2A)）、誤以為第 602 章 5 人豁免仍有效、誤將騷擾或中傷套用至第 527 章、於 2021-06-19 前套用餵哺母乳保障，或誤以為真實職業資格可豁免騷擾或中傷。",
+      "trap_en": "LLMs omit EOC conciliation disregard tolling under s. 86(2A)/s. 82(2A)/s. 64(3)/s. 80(3), treat the expired RDO 5-employee grace period (ended 2011-07-17, 3 years from 2008-07-17 assent) as permanent, apply harassment/vilification coverage to FSDO Cap. 527, apply breastfeeding protection before 2021-06-19, or treat GOQ/inherent requirements as excusing harassment or vilification.",
+      "trap_zh": "大模型常忽略平機會調解期間不計入區域法院 24 個月時效（s. 86(2A)/82(2A)/64(3)/80(3)）、誤以為第 602 章 5 人豁免仍有效、誤將騷擾或中傷套用至第 527 章、於 2021-06-19 前套用餵哺母乳保障，或誤以為真實職業資格可豁免騷擾或中傷。",
       "source_hint": "https://www.elegislation.gov.hk/hk/cap480",
       "candidate_slugs": [
         "hk_eoc_discrimination_eval",

@@ -306,7 +306,8 @@
         "exemption_valid": false,
         "substantive_claim_actionable": true,
         "vicarious_liability_section": "s. 34",
-        "court_limitation_section": "s. 64(1)"
+        "court_limitation_section": "s. 64(1)",
+        "eoc_disregard_section": "s. 64(3)"
       }
     },
     {
@@ -401,7 +402,7 @@
     {
       "id": "eoc_synth_14_rdo_pending_eoc_toll_across_leap_year",
       "source_type": "clean_room_synthetic",
-      "summary": "Cap. 602 pending EOC complaint across leap year 2024 disregards 731 days under s. 80(2A), keeping court claim timely past 2025-01-10.",
+      "summary": "Cap. 602 pending EOC complaint across leap year 2024 disregards 731 days under s. 80(3), keeping court claim timely past 2025-01-10.",
       "tool": "hk_eoc_discrimination_claims_eval",
       "input": {
         "ordinance": "rdo_cap602",
@@ -430,7 +431,7 @@
         "court_within_24m_adjusted_limit": true,
         "eoc_toll_saved_claim": true,
         "timely_for_district_court": true,
-        "eoc_disregard_section": "s. 80(2A)"
+        "eoc_disregard_section": "s. 80(3)"
       }
     },
     {
