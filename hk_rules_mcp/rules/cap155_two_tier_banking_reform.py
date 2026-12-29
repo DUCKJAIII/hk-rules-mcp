@@ -27,6 +27,7 @@ LEAN_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Banking.TwoTierReform.cap155_deposit_tier_and_grandfathering_gates",
     "HKRules.Rules.Banking.TwoTierReform.cap155_renewal_past_sunset_always_barred",
     "HKRules.Rules.Banking.TwoTierReform.cap155_suspense_account_preserves_compliance",
+    "HKRules.Rules.Banking.TwoTierReform.cap155_rlb_500k_always_standard_floor",
     "HKRules.Rules.Banking.TwoTierReform.cap155_paid_up_capital_monotonic",
 )
 
@@ -445,34 +446,29 @@ def handle_hk_cap155_two_tier_banking_eval(arguments: dict[str, Any]) -> dict[st
             deposit_size_compliant = True
             deposit_maturity_compliant = True
             deposit_gate_compliant = True
-        elif dtc_tier_abolished:
+        elif deposit_cents >= rlb_cfg["min_deposit_cents"]:
+            deposit_handling_regime = "rlb_standard_floor"
             eff_min_deposit_cents = rlb_cfg["min_deposit_cents"]
             eff_min_maturity_months = rlb_cfg["min_maturity_months"]
-            deposit_size_compliant = deposit_cents >= eff_min_deposit_cents
+            deposit_size_compliant = True
             deposit_maturity_compliant = True
-            deposit_gate_compliant = deposit_size_compliant
-            legacy_repayment_or_suspense_required = not deposit_gate_compliant
-            deposit_handling_regime = (
-                "rlb_standard_floor"
-                if deposit_gate_compliant
-                else "grandfathering_expired_repay_or_suspense"
-            )
+            deposit_gate_compliant = True
+        elif dtc_tier_abolished:
+            deposit_handling_regime = "grandfathering_expired_repay_or_suspense"
+            eff_min_deposit_cents = rlb_cfg["min_deposit_cents"]
+            eff_min_maturity_months = rlb_cfg["min_maturity_months"]
+            deposit_size_compliant = False
+            deposit_maturity_compliant = True
+            deposit_gate_compliant = False
+            legacy_repayment_or_suspense_required = True
         elif is_renewal and maturity_dt is not None and maturity_dt >= sunset_dt:
-            if deposit_cents < rlb_cfg["min_deposit_cents"]:
-                deposit_handling_regime = "renewal_past_sunset_barred"
-                eff_min_deposit_cents = dtc_cfg["min_deposit_cents"]
-                eff_min_maturity_months = dtc_cfg["min_maturity_months"]
-                deposit_size_compliant = deposit_cents >= eff_min_deposit_cents
-                deposit_maturity_compliant = deposit_months >= eff_min_maturity_months
-                deposit_gate_compliant = False
-                legacy_repayment_or_suspense_required = True
-            else:
-                deposit_handling_regime = "rlb_standard_floor"
-                eff_min_deposit_cents = rlb_cfg["min_deposit_cents"]
-                eff_min_maturity_months = rlb_cfg["min_maturity_months"]
-                deposit_size_compliant = True
-                deposit_maturity_compliant = True
-                deposit_gate_compliant = True
+            deposit_handling_regime = "renewal_past_sunset_barred"
+            eff_min_deposit_cents = rlb_cfg["min_deposit_cents"]
+            eff_min_maturity_months = rlb_cfg["min_maturity_months"]
+            deposit_size_compliant = False
+            deposit_maturity_compliant = True
+            deposit_gate_compliant = False
+            legacy_repayment_or_suspense_required = True
         else:
             deposit_handling_regime = "grandfathered_dtc_floor_ss21de"
             legacy_grandfathering_applied = True

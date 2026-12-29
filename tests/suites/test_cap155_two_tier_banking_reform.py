@@ -212,6 +212,10 @@ def test_converted_rlb_renewal_past_sunset_500k_boundary() -> None:
     at_500k_post = execute_tool(TOOL, {**base, "assessment_date": "2032-01-01", "deposit_amount_cents": 50_000_000})
 
     assert below["deposit_handling_regime"] == "renewal_past_sunset_barred"
+    assert below["effective_min_deposit_cents"] == 50_000_000
+    assert below["effective_min_maturity_months"] == 0
+    assert below["deposit_size_compliant"] is False
+    assert below["deposit_amount_shortfall_cents"] == 1
     assert below["deposit_gate_compliant"] is False
     assert below["legacy_repayment_or_suspense_required"] is True
     assert below["overall_compliant"] is False
@@ -225,6 +229,44 @@ def test_converted_rlb_renewal_past_sunset_500k_boundary() -> None:
     assert at_500k_post["deposit_handling_regime"] == "rlb_standard_floor"
     assert at_500k_post["deposit_gate_compliant"] is True
     assert at_500k_post["overall_compliant"] is True
+
+
+@pytest.mark.parametrize("maturity_months", [0, 1])
+@pytest.mark.parametrize(
+    ("is_renewal", "maturity_date"),
+    [
+        (False, None),
+        (True, "2031-12-31"),
+        (True, "2032-01-01"),
+    ],
+)
+def test_converted_rlb_legacy_500k_short_term_always_standard_floor(
+    maturity_months: int,
+    is_renewal: bool,
+    maturity_date: str | None,
+) -> None:
+    payload = {
+        "assessment_date": "2031-11-15",
+        "institution_tier": "restricted_licence_bank",
+        "is_authorization_suspended": False,
+        "paid_up_capital_cents": 10_000_000_000,
+        "is_existing_pre_2027_dtc": True,
+        "is_converted_rlb": True,
+        "transition_effective_date": "2028-06-01",
+        "deposit_amount_cents": 50_000_000,
+        "deposit_maturity_months": maturity_months,
+        "is_legacy_pre_transition_deposit": True,
+        "is_renewal_or_rollover": is_renewal,
+        "deposit_maturity_date": maturity_date,
+    }
+    res = execute_tool(TOOL, payload)
+    assert res["deposit_handling_regime"] == "rlb_standard_floor"
+    assert res["legacy_grandfathering_applied"] is False
+    assert res["effective_min_deposit_cents"] == 50_000_000
+    assert res["effective_min_maturity_months"] == 0
+    assert res["deposit_gate_compliant"] is True
+    assert res["legacy_repayment_or_suspense_required"] is False
+    assert res["overall_compliant"] is True
 
 
 @pytest.mark.parametrize(

@@ -298,18 +298,12 @@ def evalTwoTierReformCore (inp : TwoTierReformInput) : TwoTierReformResult :=
       if inp.isConvertedRlb && inp.isLegacyPreTransitionDeposit then
         if inp.isDesignatedSuspenseAccount then
           ("suspense_account_ss21fg", false, 0, 0, true, true, true, false)
+        else if decide (rlbMinDepositCents ≤ inp.depositAmountCents) then
+          ("rlb_standard_floor", false, rlbMinDepositCents, 0, true, true, true, false)
         else if dtcTierAbolished then
-          let szOk := decide (rlbMinDepositCents ≤ inp.depositAmountCents)
-          let depRegime :=
-            if szOk then "rlb_standard_floor" else "grandfathering_expired_repay_or_suspense"
-          (depRegime, false, rlbMinDepositCents, 0, szOk, true, szOk, !szOk)
+          ("grandfathering_expired_repay_or_suspense", false, rlbMinDepositCents, 0, false, true, false, true)
         else if inp.isRenewalOrRollover && matPastSunset then
-          if decide (inp.depositAmountCents < rlbMinDepositCents) then
-            let szOk := decide (dtcMinDepositCents ≤ inp.depositAmountCents)
-            let matOk := decide (dtcMinMaturityMonths ≤ inp.depositMaturityMonths)
-            ("renewal_past_sunset_barred", false, dtcMinDepositCents, dtcMinMaturityMonths, szOk, matOk, false, true)
-          else
-            ("rlb_standard_floor", false, rlbMinDepositCents, 0, true, true, true, false)
+          ("renewal_past_sunset_barred", false, rlbMinDepositCents, 0, false, true, false, true)
         else
           let szOk := decide (dtcMinDepositCents ≤ inp.depositAmountCents)
           let matOk := decide (dtcMinMaturityMonths ≤ inp.depositMaturityMonths)
@@ -533,6 +527,10 @@ theorem cap155_renewal_past_sunset_always_barred
     (hBelowRlb : inp.depositAmountCents < rlbMinDepositCents) :
     res.depositHandlingRegime = "renewal_past_sunset_barred" ∧
     res.legacyGrandfatheringApplied = false ∧
+    res.effectiveMinDepositCents = rlbMinDepositCents ∧
+    res.effectiveMinMaturityMonths = 0 ∧
+    res.depositSizeCompliant = false ∧
+    res.depositAmountShortfallCents = rlbMinDepositCents - inp.depositAmountCents ∧
     res.depositGateCompliant = false ∧
     res.legacyRepaymentOrSuspenseRequired = true ∧
     res.overallCompliant = false := by
@@ -548,7 +546,29 @@ theorem cap155_renewal_past_sunset_always_barred
     have hTier : inp.institutionTier = .restrictedLicenceBank :=
       validateInput_converted_rlb_tier inp hVal hConv
     have hNotS : ¬ (dtcSunsetDate.toKey ≤ inp.assessmentDate.toKey) := by omega
-    simp [evalTwoTierReformCore, hTier, hConv, hLeg, hRen, hSusp, hNotS, hMat, hPast, hBelowRlb]
+    have hNotRlb : ¬ (rlbMinDepositCents ≤ inp.depositAmountCents) := by omega
+    simp [evalTwoTierReformCore, hTier, hConv, hLeg, hRen, hSusp, hNotS, hNotRlb, hMat, hPast]
+
+theorem cap155_rlb_500k_always_standard_floor
+    (inp : TwoTierReformInput) (res : TwoTierReformResult)
+    (h : evalTwoTierReform inp = .ok res)
+    (hTier : inp.institutionTier = .restrictedLicenceBank)
+    (hNotSusp : inp.isDesignatedSuspenseAccount = false)
+    (hGeRlb : rlbMinDepositCents ≤ inp.depositAmountCents) :
+    res.depositHandlingRegime = "rlb_standard_floor" ∧
+    res.legacyGrandfatheringApplied = false ∧
+    res.effectiveMinDepositCents = rlbMinDepositCents ∧
+    res.effectiveMinMaturityMonths = 0 ∧
+    res.depositGateCompliant = true ∧
+    res.legacyRepaymentOrSuspenseRequired = false := by
+  simp only [evalTwoTierReform, bind, Except.bind] at h
+  split at h
+  · contradiction
+  · injection h with hEq
+    subst hEq
+    simp only [evalTwoTierReformCore, hTier, hNotSusp, hGeRlb]
+    cases hConv : inp.isConvertedRlb <;> cases hLeg : inp.isLegacyPreTransitionDeposit <;>
+      simp [hConv, hLeg, hGeRlb]
 
 theorem cap155_suspense_account_preserves_compliance
     (inp : TwoTierReformInput) (res : TwoTierReformResult)
@@ -624,6 +644,7 @@ def twoTierReformLeanTheorems : List String := [
   "HKRules.Rules.Banking.TwoTierReform.cap155_deposit_tier_and_grandfathering_gates",
   "HKRules.Rules.Banking.TwoTierReform.cap155_renewal_past_sunset_always_barred",
   "HKRules.Rules.Banking.TwoTierReform.cap155_suspense_account_preserves_compliance",
+  "HKRules.Rules.Banking.TwoTierReform.cap155_rlb_500k_always_standard_floor",
   "HKRules.Rules.Banking.TwoTierReform.cap155_paid_up_capital_monotonic"
 ]
 

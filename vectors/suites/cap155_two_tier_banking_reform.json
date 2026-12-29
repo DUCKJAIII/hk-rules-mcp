@@ -281,6 +281,10 @@
       "expect": {
         "deposit_handling_regime": "renewal_past_sunset_barred",
         "legacy_grandfathering_applied": false,
+        "effective_min_deposit_cents": 50000000,
+        "effective_min_maturity_months": 0,
+        "deposit_size_compliant": false,
+        "deposit_amount_shortfall_cents": 35000000,
         "deposit_gate_compliant": false,
         "legacy_repayment_or_suspense_required": true,
         "overall_compliant": false
