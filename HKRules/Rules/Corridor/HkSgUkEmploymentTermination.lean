@@ -469,10 +469,12 @@ def evalCorridorEnacted (inp : CorridorInput) : CorridorResult :=
       inp.commencementDate inp.terminationDate termEndExcl inp.employeeDob completeYears
       inp.terminatingParty inp.dismissalReason inp.ukWeeklyPayPence inp.ukContractualNoticeWeeks?
   let hkRedundancyEligible :=
-    (inp.hkPaymentType == .sp) && (inp.dismissalReason == .redundancy) && hkSev.qualifyingServiceMet
+    (inp.dismissalReason == .redundancy) && decide (completeYears ≥ 2)
   let hkLspEligible :=
-    (inp.hkPaymentType == .lsp) && (inp.dismissalReason == .dismissalOther) && hkSev.qualifyingServiceMet
-  let hkPaymentEligible := hkRedundancyEligible || hkLspEligible
+    (inp.dismissalReason == .dismissalOther) && decide (completeYears ≥ 5)
+  let hkPaymentEligible :=
+    ((inp.hkPaymentType == .sp) && hkRedundancyEligible) ||
+    ((inp.hkPaymentType == .lsp) && hkLspEligible)
   let hkNoticeTier3 :=
     hkNotice.notes.isEmpty && !hkProbCrossBoundary && !hkMultiMonthDiff && !hkHolidayExtended && hkHolidayCovComplete
   let tier := corridorVerificationTier hkNoticeTier3 inp.terminationDate
@@ -726,7 +728,7 @@ private def renderJsonReceipt (inp : CorridorInput) (res : CorridorResult) : Str
   let hkErmcOff := if res.hkPaymentEligible then res.hkSev.ermcOffsetCents else 0
   let hkErvcOff := if res.hkPaymentEligible then res.hkSev.ervcOffsetCents else 0
   let hkNetPayable := if res.hkPaymentEligible then res.hkSev.netEmployerCashPayableCents else 0
-  let hkErmcRet := if res.hkPaymentEligible then res.hkSev.ermcRetainedByEmployeeCents else 0
+  let hkErmcRet := if res.hkPaymentEligible then res.hkSev.ermcRetainedByEmployeeCents else inp.hkErmcCents
   let hkCap390 := if res.hkPaymentEligible then res.hkSev.cap390kApplied else false
   let hkObj := jObj [
     ("currency", jStr "HKD"),

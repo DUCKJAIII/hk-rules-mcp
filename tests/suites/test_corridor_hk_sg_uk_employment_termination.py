@@ -203,6 +203,33 @@ def test_hk_month_end_probation_sunday_multimonth_and_mpf_warning() -> None:
     assert ext2028["holiday_coverage_complete"] is False
     assert ext2028["verification_tier"] == "tier1_official_vectors"
 
+    multi_m = execute_tool(
+        TOOL,
+        _base_payload(
+            commencement_date="2025-05-01",
+            notice_date="2026-01-30",
+            termination_date="2026-04-15",
+            agreed_notice_length=2,
+            agreed_notice_unit="months",
+        ),
+    )
+    assert multi_m["hk"]["notice"]["required_notice_length"] == 2
+    assert multi_m["hk"]["notice"]["required_notice_unit"] == "months"
+    assert multi_m["verification_tier"] == "tier1_official_vectors"
+
+    # UK s.86(1)(a) 1-month qualifying-service boundary.
+    for term_dt, want_1m, want_wks in [
+        ("2026-02-26", False, 0),
+        ("2026-02-27", True, 1),
+        ("2026-02-28", True, 1),
+    ]:
+        uk_1m = execute_tool(
+            TOOL,
+            _base_payload(commencement_date="2026-01-31", termination_date=term_dt),
+        )
+        assert uk_1m["uk"]["has_one_month_service"] is want_1m, term_dt
+        assert uk_1m["uk"]["statutory_notice_weeks"] == want_wks, term_dt
+
     mpf_warn = execute_tool(
         TOOL,
         _base_payload(
@@ -289,14 +316,14 @@ def test_hk_agreed_zero_days_and_ineligibility_gating() -> None:
     assert inelig["hk"]["severance_lsp"]["post_transition_cents"] == 0
     assert inelig["hk"]["severance_lsp"]["ermc_offset_cents"] == 0
     assert inelig["hk"]["severance_lsp"]["ervc_offset_cents"] == 0
-    assert inelig["hk"]["severance_lsp"]["ermc_retained_by_employee_cents"] == 0
+    assert inelig["hk"]["severance_lsp"]["ermc_retained_by_employee_cents"] == 3000000
     assert inelig["hk"]["severance_lsp"]["net_employer_cash_payable_cents"] == 0
     assert inelig["hk"]["severance_lsp"]["cap_390k_applied"] is False
     assert "stale_weight_warning" not in inelig["hk"]["severance_lsp"]
     assert inelig["hk"]["severance_lsp"]["formula_total_sp_lsp_cents"] > 0
     assert "qualifying_service_note" in inelig["hk"]["severance_lsp"]
 
-    # Cap. 57 s. 31R(1)(a)(i): LSP is ineligible on redundancy.
+    # Cap. 57 s. 31R(1)(a)(i): LSP is ineligible on redundancy, while comparison still reports HK redundancy eligibility.
     lsp_red = execute_tool(
         TOOL,
         _base_payload(
@@ -308,11 +335,30 @@ def test_hk_agreed_zero_days_and_ineligibility_gating() -> None:
             hk_employer_mandatory_mpf_cents=3000000,
         ),
     )
+    assert lsp_red["comparison"]["redundancy_eligibility"]["hk_redundancy_eligible"] is True
     assert lsp_red["comparison"]["redundancy_eligibility"]["hk_lsp_eligible"] is False
     assert lsp_red["hk"]["severance_lsp"]["payment_eligible"] is False
     assert lsp_red["hk"]["severance_lsp"]["total_sp_lsp_cents"] == 0
     assert lsp_red["hk"]["severance_lsp"]["ermc_offset_cents"] == 0
+    assert lsp_red["hk"]["severance_lsp"]["ermc_retained_by_employee_cents"] == 3000000
     assert lsp_red["hk"]["severance_lsp"]["net_employer_cash_payable_cents"] == 0
+    assert "eligibility_note" in lsp_red["hk"]["severance_lsp"]
+
+    # 3y dismissal_other with default hk_payment_type="sp" must NOT claim hk_lsp_eligible (requires >= 5y).
+    d3y = execute_tool(
+        TOOL,
+        _base_payload(
+            commencement_date="2023-01-01",
+            termination_date="2026-06-30",
+            dismissal_reason="dismissal_other",
+            hk_payment_type="sp",
+            hk_pre_transition_monthly_wage_cents=2250000,
+        ),
+    )
+    assert d3y["comparison"]["redundancy_eligibility"]["hk_redundancy_eligible"] is False
+    assert d3y["comparison"]["redundancy_eligibility"]["hk_lsp_eligible"] is False
+    assert d3y["hk"]["severance_lsp"]["payment_eligible"] is False
+    assert "eligibility_note" in d3y["hk"]["severance_lsp"]
 
 
 def test_probation_cross_boundary_and_2024_holiday_coverage() -> None:

@@ -512,10 +512,13 @@ def handle_hk_corridor_employment_termination_eval(arguments: dict[str, Any]) ->
     )
 
     hk_qual_met = bool(hk_sev["qualifying_service_met"])
-    hk_redundancy_eligible = hk_payment_type == "sp" and dismissal_reason == "redundancy" and hk_qual_met
-    # Under Cap. 57 s. 31R(1)(a)(i), LSP applies only to dismissals other than redundancy/lay-off.
-    hk_lsp_eligible = hk_payment_type == "lsp" and dismissal_reason == "dismissal_other" and hk_qual_met
-    hk_payment_eligible = hk_redundancy_eligible or hk_lsp_eligible
+    hk_redundancy_eligible = (dismissal_reason == "redundancy") and (complete_years >= 2)
+    # Under Cap. 57 s. 31R(1)(a)(i), LSP applies only to dismissals other than redundancy/lay-off (>= 5y service).
+    hk_lsp_eligible = (dismissal_reason == "dismissal_other") and (complete_years >= 5)
+    hk_payment_eligible = (
+        (hk_payment_type == "sp" and hk_redundancy_eligible)
+        or (hk_payment_type == "lsp" and hk_lsp_eligible)
+    )
 
     hk_notice_tier = hk_notice.get("verification_tier")
     hk_sev_tier = hk_sev.get("verification_tier")
@@ -557,13 +560,19 @@ def handle_hk_corridor_employment_termination_eval(arguments: dict[str, Any]) ->
         ),
         "formula_net_employer_cash_payable_cents": hk_sev["net_employer_cash_payable_cents"],
         "ermc_retained_by_employee_cents": (
-            hk_sev["ermc_retained_by_employee_cents"] if hk_payment_eligible else 0
+            hk_sev["ermc_retained_by_employee_cents"] if hk_payment_eligible else hk_ermc
         ),
         "cap_390k_applied": hk_sev["cap_390k_applied"] if hk_payment_eligible else False,
         "verification_tier": hk_sev_tier,
     }
     if hk_sev.get("qualifying_service_note"):
         hk_sev_summary["qualifying_service_note"] = hk_sev["qualifying_service_note"]
+    if hk_qual_met and not hk_payment_eligible:
+        hk_sev_summary["eligibility_note"] = (
+            f"Requested hk_payment_type='{hk_payment_type}' is ineligible for "
+            f"dismissal_reason='{dismissal_reason}' under Cap. 57 (SP applies to redundancy >= 2y; "
+            "LSP applies to dismissal_other >= 5y under s. 31R(1)(a)(i))."
+        )
     if hk_payment_eligible and hk_sev.get("stale_weight_warning"):
         hk_sev_summary["stale_weight_warning"] = hk_sev["stale_weight_warning"]
     if hk_sev.get("verification_scope_note"):
