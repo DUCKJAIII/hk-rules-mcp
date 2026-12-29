@@ -138,6 +138,37 @@ def test_cbni_boundary_matrix_parity(lean_bin: Path) -> None:
 
 
 def test_trade_boundary_matrix_parity(lean_bin: Path) -> None:
+    _assert_parity(
+        lean_bin,
+        {
+            "mode": "trade_cap60e",
+            "movement_date": "2010-01-01",
+            "lodgement_date": "2010-01-10",
+            "declaration_type": "non_food_import",
+            "goods_value_cents": 10_000_000,
+        },
+    )
+    _assert_parity(
+        lean_bin,
+        {
+            "mode": "trade_cap60e",
+            "movement_date": "2012-08-01",
+            "lodgement_date": "2012-08-10",
+            "declaration_type": "non_food_import",
+            "goods_value_cents": 10_000_000,
+        },
+    )
+    _assert_parity(
+        lean_bin,
+        {
+            "mode": "trade_cap60e",
+            "movement_date": "2026-01-15",
+            "lodgement_date": "2026-03-03",
+            "declaration_type": "non_food_import",
+            "goods_value_cents": 10_000_000,
+            "holidays": ["2026-03-02"],
+        },
+    )
     for mov, lodge in [
         ("2018-07-31", "2018-08-05"),
         ("2018-08-01", "2018-08-10"),
@@ -175,6 +206,7 @@ def test_cli_strict_rejects_bad_tokens(lean_bin: Path) -> None:
         ["cap629-cbni-trade", "trade_cap60e", "2026-06-01", "2026-05-31", "non_food_import", "100", "-", "-"],
         ["cap629-cbni-trade", "trade_cap60e", "2026-06-01", "2026-06-10", "non_food_import", "0100", "-", "-"],
         ["cap629-cbni-trade", "trade_cap60e", "2026-06-01", "2026-06-10\u2003", "non_food_import", "100", "-", "-"],
+        ["cap629-cbni-trade", "cbni_cap629", "2026-06-01", "departure_control_point", "20000000", "25", "false", "false", "false", "true", "true", "true", "false"],
         ["cap629-cbni-trade", "trade_cap60e", "2026-06-01", "2026-06-10", "non_food_import", "100", "2026-06-15 ", "-"],
     ]
     for args in bad_arg_lists:

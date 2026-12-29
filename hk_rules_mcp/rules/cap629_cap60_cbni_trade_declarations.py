@@ -33,7 +33,9 @@ DECLARATION_TYPES = (
     "domestic_export_non_clothing",
     "domestic_export_clothing_footwear",
 )
+TIER1 = "tier1_official_vectors"
 TIER3 = "tier3_lean4_proved"
+CAP60E_2012_CUTOFF = "2012-08-01"
 MAX_LIST_DATES = 64
 MAX_AMOUNT_CENTS = 100_000_000_000_000
 MAX_AGE_YEARS = 150
@@ -263,6 +265,10 @@ def _eval_cbni(arguments: dict[str, Any], facts: dict[str, Any]) -> dict[str, An
     officer_requested = req_bool(arguments, "customs_officer_requested_disclosure", default=True)
     declared = req_bool(arguments, "declared_or_disclosed", default=True)
     false_decl = req_bool(arguments, "made_false_declaration", default=False)
+    if crossing_mode == "departure_control_point" and not officer_requested and false_decl:
+        raise ValueError(
+            "made_false_declaration cannot be true on departure when customs_officer_requested_disclosure is false."
+        )
     first_time = req_bool(arguments, "is_first_time_cbni_breach", default=True)
     no_ml_tf = req_bool(arguments, "no_prior_ml_tf_conviction", default=True)
     suspected_crime = req_bool(arguments, "suspected_crime_or_terrorist_property", default=False)
@@ -294,10 +300,10 @@ def _eval_cbni(arguments: dict[str, Any], facts: dict[str, Any]) -> dict[str, An
         declaration_required = True
         channel = "cargo_advance_declaration"
 
-    if is_cargo:
-        responsible_party = "importer_or_exporter"
-    elif is_transit or not is_post_cutoff:
+    if is_transit or not is_post_cutoff:
         responsible_party = "none"
+    elif is_cargo:
+        responsible_party = "importer_or_exporter"
     elif is_young_person and accompanied:
         responsible_party = "accompanying_adult"
     elif is_young_person:
@@ -410,6 +416,7 @@ def _eval_trade(arguments: dict[str, Any], facts: dict[str, Any]) -> dict[str, A
     severe_weather = _req_date_list(arguments, "severe_weather_days", max_list_len, min_date, max_date)
 
     cap_in_force = movement_date.isoformat() >= cap_cutoff
+    pre_2012_schedule = movement_date.isoformat() < CAP60E_2012_CUTOFF
     charge_regime = "post_2018_capped_200" if cap_in_force else "pre_2018_uncapped"
 
     if goods_value_cents == 0:
@@ -445,8 +452,10 @@ def _eval_trade(arguments: dict[str, Any], facts: dict[str, Any]) -> dict[str, A
 
     raw_deadline = movement_date + timedelta(days=deadline_days)
     effective_deadline, rollover_days = _rollover_deadline(raw_deadline, holidays, severe_weather)
-    one_month_14d = _add_months(movement_date, 1) + timedelta(days=deadline_days)
-    two_months_14d = _add_months(movement_date, 2) + timedelta(days=deadline_days)
+    raw_one_month_14d = _add_months(movement_date, 1) + timedelta(days=deadline_days)
+    raw_two_months_14d = _add_months(movement_date, 2) + timedelta(days=deadline_days)
+    one_month_14d, _ = _rollover_deadline(raw_one_month_14d, holidays, severe_weather)
+    two_months_14d, _ = _rollover_deadline(raw_two_months_14d, holidays, severe_weather)
     is_on_time = lodgement_date <= effective_deadline
     days_late = 0 if is_on_time else (lodgement_date - effective_deadline).days
     high_value_penalty_band = goods_value_cents > late_val_thresh
@@ -467,6 +476,11 @@ def _eval_trade(arguments: dict[str, Any], facts: dict[str, Any]) -> dict[str, A
     total_payable_cents = trade_charge_cents + clothing_levy_cents + late_penalty_cents
 
     notes: list[str] = []
+    if pre_2012_schedule:
+        notes.append(
+            f"movement_date precedes {CAP60E_2012_CUTOFF} (L.N. 92 of 2012 charge halving); "
+            "post-2012-08-01 schedule applied at tier1_official_vectors."
+        )
     if rollover_days > 0:
         notes.append(
             f"Cap. 1 s. 71(1)(b) extended the 14-day deadline by {rollover_days} day(s) "
@@ -510,7 +524,7 @@ def _eval_trade(arguments: dict[str, Any], facts: dict[str, Any]) -> dict[str, A
             "Excludes electronic service-provider fees and reg. 10 short-payment assessments."
         ),
         "notes": notes,
-        "verification_tier": TIER3,
+        "verification_tier": TIER1 if pre_2012_schedule else TIER3,
         "lean_theorems": list(TRADE_LEAN_THEOREMS),
         "fact_provenance": [fact_pin_for(FACT_FILE)],
     }

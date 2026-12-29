@@ -36,6 +36,7 @@ open HKRules.Rules.Cap117.StampingRollover
 
 def ruleId : String := "cap629_cap60e.cbni_trade_declarations"
 def cap629EffectiveDate : YMD := { year := 2018, month := 7, day := 16 }
+def cap60e2012EffectiveDate : YMD := { year := 2012, month := 8, day := 1 }
 def cap60eCapEffectiveDate : YMD := { year := 2018, month := 8, day := 1 }
 def firstAllowedDate : YMD := { year := 1900, month := 1, day := 1 }
 def lastAllowedDate : YMD := { year := 2100, month := 12, day := 31 }
@@ -195,8 +196,8 @@ def cbniChannelRequired (inp : CbniInput) : String :=
 def cbniResponsibleParty (inp : CbniInput) : String :=
   let isPost := decide (inp.crossingDate.toKey ≥ cap629EffectiveDate.toKey)
   let isYoung := inp.crossingMode.isTraveller && decide (inp.travellerAgeYears < cbniYoungPersonAgeCutoff)
-  if inp.crossingMode.isCargo then "importer_or_exporter"
-  else if inp.crossingMode.isTransit || !isPost then "none"
+  if inp.crossingMode.isTransit || !isPost then "none"
+  else if inp.crossingMode.isCargo then "importer_or_exporter"
   else if isYoung && inp.accompaniedByAdult then "accompanying_adult"
   else if isYoung then "young_person_self"
   else "traveller"
@@ -362,10 +363,18 @@ def evalTrade (inp : TradeInput) : TradeResult :=
     | none => (rawDay, 0)
   let effDeadline := fromDayNum effDay
   let lodgeDay := toDayNum inp.lodgementDate
-  let oneM14 := addDays (addMonthsClamped inp.movementDate 1) tradeDeadlineDays
-  let twoM14 := addDays (addMonthsClamped inp.movementDate 2) tradeDeadlineDays
-  let oneM14Day := toDayNum oneM14
-  let twoM14Day := toDayNum twoM14
+  let rawOneM14Day := toDayNum (addDays (addMonthsClamped inp.movementDate 1) tradeDeadlineDays)
+  let rawTwoM14Day := toDayNum (addDays (addMonthsClamped inp.movementDate 2) tradeDeadlineDays)
+  let (oneM14Day, _) :=
+    match rolloverDayNum holDays weathDays 366 rawOneM14Day with
+    | some p => p
+    | none => (rawOneM14Day, 0)
+  let (twoM14Day, _) :=
+    match rolloverDayNum holDays weathDays 366 rawTwoM14Day with
+    | some p => p
+    | none => (rawTwoM14Day, 0)
+  let oneM14 := fromDayNum oneM14Day
+  let twoM14 := fromDayNum twoM14Day
   let onTime := decide (lodgeDay ≤ effDay)
   let daysLate := if onTime then 0 else lodgeDay - effDay
   let highVal := decide (inp.goodsValueCents > tradeLateValueThresholdCents)
@@ -731,6 +740,11 @@ def cbniResultToJson (r : CbniResult) : String :=
   ]
 
 def tradeResultToJson (r : TradeResult) : String :=
+  let tier :=
+    if r.movementDate.toKey < cap60e2012EffectiveDate.toKey then
+      VerificationTier.tier1OfficialVectors
+    else
+      VerificationTier.tier3Lean4Proved
   jObj [
     ("ok", jBool true),
     ("rule_id", jStr ruleId),
@@ -755,7 +769,7 @@ def tradeResultToJson (r : TradeResult) : String :=
     ("clothing_levy_cents", jNat r.clothingLevyCents),
     ("late_penalty_cents", jNat r.latePenaltyCents),
     ("total_payable_cents", jNat r.totalPayableCents),
-    ("verification_tier", jStr VerificationTier.tier3Lean4Proved.toSlug),
+    ("verification_tier", jStr tier.toSlug),
     ("lean_theorems", jArr (tradeLeanTheorems.map jStr))
   ]
 
@@ -772,6 +786,8 @@ def evalCli (args : List String) : Except String String :=
     let req ← parseBoolStrict "customs_officer_requested_disclosure" reqStr
     let decl ← parseBoolStrict "declared_or_disclosed" declStr
     let falseDecl ← parseBoolStrict "made_false_declaration" falseStr
+    if cm == .departureControlPoint && !req && falseDecl then
+      throw "made_false_declaration cannot be true on departure when customs_officer_requested_disclosure is false."
     let firstTime ← parseBoolStrict "is_first_time_cbni_breach" firstStr
     let noMl ← parseBoolStrict "no_prior_ml_tf_conviction" mlStr
     let susp ← parseBoolStrict "suspected_crime_or_terrorist_property" suspStr

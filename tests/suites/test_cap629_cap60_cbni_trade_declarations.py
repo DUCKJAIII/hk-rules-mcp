@@ -228,10 +228,37 @@ def test_trade_deadline_rollover_and_late_penalty_sweep() -> None:
     assert r_roll["rollover_days"] == 3
     assert r_roll["is_on_time"] is True
 
-    # Month-end Feb clamp: 2026-01-31 -> 1m = 2026-02-28 -> +14d = 2026-03-14
+    # Month-end Feb clamp: 2026-01-31 -> 1m = 2026-02-28 -> +14d = 2026-03-14 (Sat)
     r_clamp = execute_tool(TOOL, _trade(movement_date="2026-01-31", lodgement_date="2026-03-14"))
     assert r_clamp["one_month_14d_boundary"] == "2026-03-14"
     assert r_clamp["late_penalty_tier"] == "within_1m_14d"
+
+    # Pre-2012-08-01 steps down to tier1_official_vectors; 2012-08-01 stays tier3_lean4_proved
+    r_pre2012 = execute_tool(TOOL, _trade(movement_date="2010-01-01", lodgement_date="2010-01-10"))
+    assert r_pre2012["verification_tier"] == "tier1_official_vectors"
+    assert any("2012-08-01" in n for n in r_pre2012["notes"])
+    r_at2012 = execute_tool(TOOL, _trade(movement_date="2012-08-01", lodgement_date="2012-08-10"))
+    assert r_at2012["verification_tier"] == "tier3_lean4_proved"
+
+    # Pre-2018-07-16 cargo returns responsible_party="none"
+    r_pre_cargo = execute_tool(
+        TOOL,
+        _cbni(crossing_date="2018-07-15", crossing_mode="cargo_import", total_cbni_cents=20_000_000),
+    )
+    assert r_pre_cargo["responsible_party"] == "none"
+
+    # Late-penalty 1m+14d boundary rolls forward over Sunday + holiday (2026-01-15 -> 2026-03-01 Sun -> 2026-03-03)
+    r_roll_1m = execute_tool(
+        TOOL,
+        _trade(movement_date="2026-01-15", lodgement_date="2026-03-03", holidays=["2026-03-02"]),
+    )
+    assert r_roll_1m["one_month_14d_boundary"] == "2026-03-03"
+    assert r_roll_1m["late_penalty_tier"] == "within_1m_14d"
+    r_roll_2m = execute_tool(
+        TOOL,
+        _trade(movement_date="2026-01-15", lodgement_date="2026-03-04", holidays=["2026-03-02"]),
+    )
+    assert r_roll_2m["late_penalty_tier"] == "within_2m_14d"
 
 
 def test_crossing_modes_all_reachable() -> None:
@@ -267,6 +294,7 @@ def test_crossing_modes_all_reachable() -> None:
         _trade(severe_weather_days=["2026-06-01\u2003"]),
         _trade(holidays="2026-06-01"),
         _trade(crossing_date="2026-06-01"),  # cross-mode field
+        _cbni(crossing_mode="departure_control_point", customs_officer_requested_disclosure=False, made_false_declaration=True),
         {"mode": "trade_cap60e", "movement_date": "2026-06-01"},  # missing required
     ],
 )
