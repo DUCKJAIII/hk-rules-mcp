@@ -183,6 +183,8 @@ def _req_strict_iso_date(raw: Any, field: str) -> dt.date:
     parsed = req_iso_date(raw, field)
     if parsed.isoformat() != raw:
         raise ValueError(f"Field '{field}' must be a canonical YYYY-MM-DD string.")
+    if not (1900 <= parsed.year <= 2100):
+        raise ValueError(f"Field '{field}' year must be between 1900 and 2100.")
     return parsed
 
 
@@ -208,6 +210,18 @@ def _complete_years(start: dt.date, end_excl: dt.date) -> int:
     if _anniversary_date(start, years) > end_excl:
         years -= 1
     return years
+
+
+def _uk_age_at(dob: dt.date, as_of: dt.date) -> int:
+    """Attained age under UK Family Law Reform Act 1969 s. 9 (Feb 29 -> Mar 1 in non-leap years)."""
+    if as_of <= dob:
+        return 0
+    years = as_of.year - dob.year
+    if dob.month == 2 and dob.day == 29 and not calendar.isleap(as_of.year):
+        bday = dt.date(as_of.year, 3, 1)
+    else:
+        bday = dt.date(as_of.year, dob.month, dob.day)
+    return years - 1 if bday > as_of else years
 
 
 def _select_uk_week_pay_cap(term_iso: str, caps: list[dict[str, Any]]) -> dict[str, Any]:
@@ -324,7 +338,7 @@ def _eval_uk_leg(
     age_41 = facts["uk_redundancy_age_41_threshold"]
     for i in range(reckonable_years):
         year_start = _anniversary_date(term_end_excl, -(i + 1))
-        age_at_start = _complete_years(dob_dt, year_start)
+        age_at_start = _uk_age_at(dob_dt, year_start)
         if age_at_start >= age_41:
             years_41_plus += 1
         elif age_at_start >= age_22:
@@ -551,8 +565,8 @@ def handle_hk_corridor_employment_termination_eval(arguments: dict[str, Any]) ->
         "payment_eligible": hk_payment_eligible,
         "total_sp_lsp_cents": hk_sev["total_sp_lsp_cents"] if hk_payment_eligible else 0,
         "formula_total_sp_lsp_cents": hk_sev["total_sp_lsp_cents"],
-        "pre_transition_cents": hk_sev.get("pre_transition_cents") if hk_payment_eligible else 0,
-        "post_transition_cents": hk_sev.get("post_transition_cents") if hk_payment_eligible else 0,
+        "pre_transition_cents": hk_sev.get("pre_transition_cents", 0) if hk_payment_eligible else 0,
+        "post_transition_cents": hk_sev.get("post_transition_cents", 0) if hk_payment_eligible else 0,
         "ermc_offset_cents": hk_sev["ermc_offset_cents"] if hk_payment_eligible else 0,
         "ervc_offset_cents": hk_sev["ervc_offset_cents"] if hk_payment_eligible else 0,
         "net_employer_cash_payable_cents": (

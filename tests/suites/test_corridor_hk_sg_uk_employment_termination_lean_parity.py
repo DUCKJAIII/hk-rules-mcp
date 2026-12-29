@@ -295,6 +295,8 @@ def test_lean_parity_month_ends_sundays_multimonth_and_ext_2028() -> None:
         ("sunday_2026_06_21", {"commencement_date": "2025-05-01", "notice_date": "2026-06-14", "termination_date": "2026-06-21", "agreed_notice_length": 7, "agreed_notice_unit": "days"}),
         ("multimonth_2026_01_30", {"commencement_date": "2025-05-01", "notice_date": "2026-01-30", "termination_date": "2026-04-15", "agreed_notice_length": 2, "agreed_notice_unit": "months"}),
         ("short_ext_into_2028", {"commencement_date": "2025-05-01", "notice_date": "2027-12-24", "termination_date": "2027-12-31", "has_continuous_contract": False, "contract_term": "fixed_term", "agreed_notice_length": 6, "agreed_notice_unit": "days"}),
+        ("uk_feb29_flra1969", {"commencement_date": "2022-02-28", "termination_date": "2024-02-27", "employee_dob": "2000-02-29", "hk_pre_transition_monthly_wage_cents": 2250000}),
+        ("fixed_term_none_set", {"commencement_date": "2025-05-01", "termination_date": "2026-06-30", "has_continuous_contract": False, "contract_term": "fixed_term"}),
     ]
     for label, overrides in edge_cases:
         payload: dict[str, Any] = {

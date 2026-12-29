@@ -258,12 +258,24 @@ def ukRedundancyEligible (reason : DismissalReason) (completeYears : Nat) : Bool
 def ukReckonableYears (completeYears : Nat) : Nat :=
   min completeYears ukRedundancyMaxYears
 
+/-- Attained age under UK Family Law Reform Act 1969 s. 9 (Feb 29 -> Mar 1 in non-leap years). -/
+def ukAgeAt (dob asOf : YMD) : Nat :=
+  if asOf.toKey ≤ dob.toKey then 0
+  else
+    let years := asOf.year - dob.year
+    let bday : YMD :=
+      if dob.month == 2 && dob.day == 29 && daysInMonth asOf.year 2 != 29 then
+        { year := asOf.year, month := 3, day := 1 }
+      else
+        { year := asOf.year, month := dob.month, day := dob.day }
+    if bday.toKey > asOf.toKey then years - 1 else years
+
 /-- Tally `(yearsUnder22, years22To40, years41Plus)` counting backwards from `termEndExcl`. -/
 def tallyUkAgeBands (dob termEndExcl : YMD) (reckonYears : Nat) : Nat × Nat × Nat :=
   let rec go (i u22 b2240 p41 : Nat) : Nat × Nat × Nat :=
     if h : i < reckonYears then
       let yearStart := anniversaryBack termEndExcl (i + 1)
-      let ageAtStart := completeYearsBetween dob yearStart
+      let ageAtStart := ukAgeAt dob yearStart
       if ageAtStart ≥ ukAge41 then
         go (i + 1) u22 b2240 (p41 + 1)
       else if ageAtStart ≥ ukAge22 then

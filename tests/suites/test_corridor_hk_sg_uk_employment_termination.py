@@ -157,8 +157,24 @@ def test_hk_no_scheme_contributions_steps_down_tier() -> None:
     )
     assert res["verification_tier"] == "tier1_official_vectors"
     assert res["lean_theorems"] == []
+    assert isinstance(res["hk"]["severance_lsp"]["pre_transition_cents"], int)
+    assert isinstance(res["hk"]["severance_lsp"]["post_transition_cents"], int)
     assert "Schedule 11" in res["hk"]["severance_lsp"]["verification_scope_note"]
     assert "Schedule 11" in res["verification_scope_note"]
+
+    # Fixed-term contract without agreed notice returns notice_basis="none_set".
+    ft = execute_tool(
+        TOOL,
+        _base_payload(
+            commencement_date="2025-05-01",
+            termination_date="2026-06-30",
+            has_continuous_contract=False,
+            contract_term="fixed_term",
+        ),
+    )
+    assert ft["hk"]["notice"]["notice_basis"] == "none_set"
+    assert ft["hk"]["notice"]["required_notice_length"] is None
+    assert ft["hk"]["notice"]["required_notice_unit"] is None
 
 
 def test_hk_month_end_probation_sunday_multimonth_and_mpf_warning() -> None:
@@ -280,6 +296,18 @@ def test_uk_age_22_and_41_boundaries() -> None:
     assert (r41["uk"]["years_22_to_40"], r41["uk"]["years_41_plus"], r41["uk"]["total_half_weeks"]) == (1, 1, 5)
     assert (r40["uk"]["years_22_to_40"], r40["uk"]["years_41_plus"], r40["uk"]["total_half_weeks"]) == (2, 0, 4)
 
+    # Family Law Reform Act 1969 s. 9: Feb 29 DOB attains age 22 on Mar 1 in non-leap years (2022-02-28 is still age 21).
+    feb29 = execute_tool(
+        TOOL,
+        _base_payload(
+            commencement_date="2022-02-28",
+            termination_date="2024-02-27",
+            employee_dob="2000-02-29",
+            hk_pre_transition_monthly_wage_cents=2250000,
+        ),
+    )
+    assert (feb29["uk"]["years_under_22"], feb29["uk"]["years_22_to_40"], feb29["uk"]["total_half_weeks"]) == (1, 1, 3)
+
 
 def test_hk_agreed_zero_days_and_ineligibility_gating() -> None:
     res = execute_tool(
@@ -296,6 +324,8 @@ def test_hk_agreed_zero_days_and_ineligibility_gating() -> None:
     )
     assert res["hk"]["notice"]["required_notice_length"] == 7
     assert res["hk"]["notice"]["notice_basis"] == "statutory_minimum"
+    assert res["verification_tier"] == "tier1_official_vectors"
+    assert res["lean_theorems"] == []
     assert res["comparison"]["redundancy_eligibility"]["hk_redundancy_eligible"] is False
     assert res["comparison"]["redundancy_eligibility"]["hk_lsp_eligible"] is True
 
@@ -418,6 +448,10 @@ def test_http_422_validation_errors() -> None:
             (_base_payload(uk_weekly_pay_pence=None), "null"),
             (_base_payload(terminating_party="employee", dismissal_reason="redundancy"), "resignation"),
             (_base_payload(terminating_party="employer", dismissal_reason="resignation"), "resignation"),
+            (_base_payload(employee_dob="1899-12-31"), "1900..2100"),
+            (_base_payload(termination_date="9999-12-31"), "1900..2100"),
+            (_base_payload(commencement_date="2022-01-01", hk_scheme_contributions_payable=False, hk_employer_mandatory_mpf_cents=100), "employer_mandatory_mpf_cents"),
+            (_base_payload(commencement_date="2025-04-30", termination_date="2025-05-01"), "pre_transition_monthly_wage_cents"),
             (_base_payload(unknown_field=123), "unknown_field"),
         ]
         for payload, substr in bad_payloads:
