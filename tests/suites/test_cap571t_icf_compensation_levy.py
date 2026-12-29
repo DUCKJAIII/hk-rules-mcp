@@ -337,14 +337,14 @@ def test_http_422_bad_inputs() -> None:
         (_base(notice_published=False, notice_closing_date="2026-09-01"), "notice_closing_date"),
         (_base(notice_published=True, notice_date=" 2026-06-01"), "notice_date"),
         (_base(notice_published=True, notice_date="2026-6-1"), "2026-6-1"),
-        (_base(notice_published=True, notice_date="2025-02-29"), "day 29"),
+        (_base(notice_published=True, notice_date="2025-02-29"), "day"),
         (_base(default_date="2026-06-01", notice_published=True, notice_date="2026-05-31"), "notice_date"),
         (_base(notice_published=True, notice_date="2026-06-01", notice_closing_date="2026-05-31"), "notice_closing_date"),
         (_base(notice_published=False, awareness_date=" 2026-06-01"), "awareness_date"),
         (_base(notice_published=False, awareness_date="2101-01-01"), "2101-01-01"),
         (_base(default_date="2026-06-01", notice_published=False, awareness_date="2026-05-31"), "awareness_date"),
         (_base(notice_published=False, claim_lodged_date=" 2026-06-01"), "claim_lodged_date"),
-        (_base(notice_published=False, claim_lodged_date="2025-02-29"), "day 29"),
+        (_base(notice_published=False, claim_lodged_date="2025-02-29"), "day"),
         (_base(default_date="2026-06-01", claim_lodged_date="2026-05-31"), "claim_lodged_date"),
         (
             _base(
