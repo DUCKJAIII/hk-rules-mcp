@@ -1,6 +1,6 @@
 {
   "dataset_id": "hksar-cap456-cap424-consumer-product-safety",
-  "ordinance": "Cap. 456 ss. 4, 6-9, 13, 28; Cap. 456A ss. 2-3; Cap. 424 ss. 3, 5, 8, 10-12, 14, 31; Cap. 424C ss. 5-7, 9-11, 13-15",
+  "ordinance": "Cap. 456 ss. 4, 6-9, 13, 28; Cap. 456A ss. 2-3; Cap. 424 ss. 3, 5, 8, 10-12, 14, 31; Cap. 424B (repealed 2014-07-01); Cap. 424C ss. 5-7, 9-11, 13-15",
   "source_provider": "Department of Justice (Hong Kong e-Legislation)",
   "upstream_url": "https://www.elegislation.gov.hk/hk/cap456",
   "secondary_urls": [
@@ -12,6 +12,7 @@
   "cap456_commencement_date": "1995-10-20",
   "cap456a_commencement_date": "1998-04-01",
   "cap424_commencement_date": "1993-07-01",
+  "cap424b_commencement_date": "1998-04-01",
   "cap424c_commencement_date": "2014-07-01",
   "first_conviction_max_fine_cents": 10000000,
   "first_conviction_max_imprisonment_months": 12,
@@ -53,9 +54,17 @@
     "toy_cap424": "Cap. 424C s. 6",
     "childrens_product_cap424": "Cap. 424C s. 11"
   },
+  "warning_section_cites_cap424b": {
+    "toy_cap424": "Cap. 424B (repealed 2014-07-01)",
+    "childrens_product_cap424": "Cap. 424B (repealed 2014-07-01)"
+  },
   "identification_section_cites": {
     "toy_cap424": "Cap. 424C s. 5",
     "childrens_product_cap424": "Cap. 424C s. 10"
+  },
+  "identification_section_cites_cap424b": {
+    "toy_cap424": "Cap. 424B (repealed 2014-07-01)",
+    "childrens_product_cap424": "Cap. 424B (repealed 2014-07-01)"
   },
   "appeal_section_cites": {
     "consumer_goods_cap456": "Cap. 456 s. 13",

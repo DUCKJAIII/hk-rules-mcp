@@ -127,14 +127,14 @@
         "is_repeat_conviction": false,
         "has_safety_warning": false,
         "notice_type": "prohibition_notice",
-        "notice_date": "2026-03-01",
-        "appeal_filing_date": "2026-03-15",
+        "notice_date": "2026-03-02",
+        "appeal_filing_date": "2026-03-16",
         "prohibition_duration_months": 6
       },
       "expect": {
         "notice_section_cite": "Cap. 456 s. 8",
         "appeal_section_cite": "Cap. 456 s. 13",
-        "appeal_deadline": "2026-03-15",
+        "appeal_deadline": "2026-03-16",
         "appeal_timely": true,
         "prohibition_exceeds_6m_cap": false,
         "breaches_detected": [],
@@ -182,14 +182,19 @@
       "expect": {
         "ordinance_cap": "Cap. 424",
         "regime_in_force": true,
-        "bilingual_regulation_in_force": false,
+        "bilingual_regulation_in_force": true,
         "cap424c_in_force": false,
-        "bilingual_warning_compliant": null,
-        "identification_marking_compliant": null,
+        "warning_section_cite": "Cap. 424B (repealed 2014-07-01)",
+        "bilingual_warning_compliant": false,
+        "identification_section_cite": "Cap. 424B (repealed 2014-07-01)",
+        "identification_marking_compliant": false,
         "class1_phthalate_applicable": false,
         "class1_phthalate_exceeds_cap": null,
-        "breaches_detected": [],
-        "overall_compliant": true
+        "breaches_detected": [
+          "bilingual_warning_noncompliant",
+          "identification_marking_missing"
+        ],
+        "overall_compliant": false
       }
     },
     {

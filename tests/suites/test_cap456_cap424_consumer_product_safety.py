@@ -97,6 +97,7 @@ def test_cap456_cap424_statutes_pack_and_zero_floats() -> None:
         assert cutoffs["cap424_commencement"] == "1993-07-01"
         assert cutoffs["cap456_commencement"] == "1995-10-20"
         assert cutoffs["cap456a_bilingual_warning_commencement"] == "1998-04-01"
+        assert cutoffs["cap424b_labelling_commencement"] == "1998-04-01"
         assert cutoffs["cap424c_phthalates_labelling_commencement"] == "2014-07-01"
     finally:
         RATE_LIMITER.configure(limit_rpm=None)
@@ -147,14 +148,57 @@ def test_cap456_cap424_commencement_boundary_sweeps() -> None:
     assert on456a["bilingual_regulation_in_force"] is True
     assert on456a["bilingual_warning_compliant"] is False
 
-    # Cap. 424C: 2014-06-30 vs 2014-07-01
+    # Cap. 424B (1998-03-31 vs 1998-04-01): bilingual warnings & identification markings active before Cap. 424C
+    pre424b = execute_tool(
+        TOOL,
+        {
+            "assessment_date": "1998-03-31",
+            "regime": "toy_cap424",
+            "is_repeat_conviction": False,
+            "has_safety_warning": True,
+            "warning_has_english": True,
+            "warning_has_chinese": False,
+            "warning_legible_conspicuous": True,
+            "has_identification_marking": False,
+        },
+    )
+    on424b = execute_tool(
+        TOOL,
+        {
+            "assessment_date": "1998-04-01",
+            "regime": "toy_cap424",
+            "is_repeat_conviction": False,
+            "has_safety_warning": True,
+            "warning_has_english": True,
+            "warning_has_chinese": False,
+            "warning_legible_conspicuous": True,
+            "has_identification_marking": False,
+        },
+    )
+    assert pre424b["bilingual_regulation_in_force"] is False
+    assert pre424b["identification_marking_compliant"] is None
+    assert pre424b["overall_compliant"] is True
+    assert on424b["bilingual_regulation_in_force"] is True
+    assert on424b["cap424c_in_force"] is False
+    assert on424b["warning_section_cite"] == "Cap. 424B (repealed 2014-07-01)"
+    assert on424b["bilingual_warning_compliant"] is False
+    assert on424b["identification_section_cite"] == "Cap. 424B (repealed 2014-07-01)"
+    assert on424b["identification_marking_compliant"] is False
+    assert on424b["appeal_deadline_note"] is None
+
+    # Cap. 424C: 2014-06-30 vs 2014-07-01 (phthalates + citation transition)
     pre424c = execute_tool(
         TOOL,
         {
             "assessment_date": "2014-06-30",
             "regime": "toy_cap424",
             "is_repeat_conviction": False,
-            "has_safety_warning": False,
+            "has_safety_warning": True,
+            "warning_has_english": True,
+            "warning_has_chinese": True,
+            "warning_legible_conspicuous": True,
+            "has_identification_marking": True,
+            "identification_has_hk_address": True,
             "plasticized_material_weight_mg": 1000,
             "class1_phthalate_weight_mg": 10,
         },
@@ -165,15 +209,39 @@ def test_cap456_cap424_commencement_boundary_sweeps() -> None:
             "assessment_date": "2014-07-01",
             "regime": "toy_cap424",
             "is_repeat_conviction": False,
-            "has_safety_warning": False,
+            "has_safety_warning": True,
+            "warning_has_english": True,
+            "warning_has_chinese": True,
+            "warning_legible_conspicuous": True,
+            "has_identification_marking": True,
+            "identification_has_hk_address": True,
             "plasticized_material_weight_mg": 1000,
             "class1_phthalate_weight_mg": 10,
         },
     )
     assert pre424c["cap424c_in_force"] is False
+    assert pre424c["warning_section_cite"] == "Cap. 424B (repealed 2014-07-01)"
+    assert pre424c["identification_section_cite"] == "Cap. 424B (repealed 2014-07-01)"
     assert pre424c["class1_phthalate_exceeds_cap"] is None
     assert on424c["cap424c_in_force"] is True
+    assert on424c["warning_section_cite"] == "Cap. 424C s. 6"
+    assert on424c["identification_section_cite"] == "Cap. 424C s. 5"
     assert on424c["class1_phthalate_exceeds_cap"] is True
+
+    # Appeal deadline note emitted when a notice is active
+    r_notice = execute_tool(
+        TOOL,
+        {
+            "assessment_date": "2026-03-20",
+            "regime": "consumer_goods_cap456",
+            "is_repeat_conviction": False,
+            "has_safety_warning": False,
+            "notice_type": "prohibition_notice",
+            "notice_date": "2026-03-02",
+        },
+    )
+    assert r_notice["appeal_deadline_note"] is not None
+    assert "Cap. 1 s. 71(1)(b)" in r_notice["appeal_deadline_note"]
 
 
 def test_cap456_cap424_phthalate_appeal_and_prohibition_cliffs() -> None:

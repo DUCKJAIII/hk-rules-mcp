@@ -7,6 +7,7 @@
     * Cap. 424 commenced 1993-07-01
     * Cap. 456 commenced 1995-10-20
     * Cap. 456A bilingual warning regulation commenced 1998-04-01
+    * Cap. 424B identification & bilingual warning regulation (1998-04-01..2014-06-30, repealed 2014-07-01)
     * Cap. 424C identification, bilingual warning, and phthalate caps commenced 2014-07-01
   - Penalty ceilings: first conviction HK$100,000 / 12 months; repeat HK$500,000 / 24 months;
     continuing offence HK$1,000/day (Cap. 456 s. 28; Cap. 424 s. 31(1)-(2))
@@ -31,8 +32,14 @@ open HKRules.Kernel.Json
 def cap424From : YMD := { year := 1993, month := 7, day := 1 }
 def cap456From : YMD := { year := 1995, month := 10, day := 20 }
 def cap456aFrom : YMD := { year := 1998, month := 4, day := 1 }
+def cap424bFrom : YMD := { year := 1998, month := 4, day := 1 }
 def cap424cFrom : YMD := { year := 2014, month := 7, day := 1 }
 def lastAllowedDate : YMD := { year := 2099, month := 12, day := 31 }
+
+def appealDeadlineNoteText : String :=
+  "Raw 14-calendar-day statutory period (Cap. 456 s. 13 / Cap. 424 s. 14). " ++
+  "Check Cap. 1 s. 71(1)(b): if appeal_deadline falls on a Sunday, general holiday, " ++
+  "or gale/black rainstorm warning day, the period extends to the next non-excluded day."
 
 def firstFineCents : Nat := 10000000
 def firstImprisonmentMonths : Nat := 12
@@ -214,6 +221,7 @@ structure SafetyResult where
   noticeSectionCite? : Option String
   appealSectionCite? : Option String
   appealDeadline? : Option YMD
+  appealDeadlineNote? : Option String
   appealTimely? : Option Bool
   prohibitionExceeds6mCap? : Option Bool
   breachesDetected : List String
@@ -229,7 +237,8 @@ def evalSafety (inp : SafetyInput) : SafetyResult :=
     else decide (cap424From.toKey ≤ inp.assessmentDate.toKey)
   let bilingualInForce :=
     if isCap456 then decide (cap456aFrom.toKey ≤ inp.assessmentDate.toKey)
-    else decide (cap424cFrom.toKey ≤ inp.assessmentDate.toKey)
+    else decide (cap424bFrom.toKey ≤ inp.assessmentDate.toKey)
+  let idInForce := (!isCap456) && decide (cap424bFrom.toKey ≤ inp.assessmentDate.toKey)
   let cap424cInForce := (!isCap456) && decide (cap424cFrom.toKey ≤ inp.assessmentDate.toKey)
 
   let baseFine :=
@@ -250,7 +259,8 @@ def evalSafety (inp : SafetyInput) : SafetyResult :=
         (inp.warningHasEnglish?.getD false) &&
         (inp.warningHasChinese?.getD false) &&
         (inp.warningLegibleConspicuous?.getD false)
-      (some inp.regime.warningCite, some ok)
+      let cite := if isCap456 || cap424cInForce then inp.regime.warningCite else "Cap. 424B (repealed 2014-07-01)"
+      (some cite, some ok)
     else
       (Option.none, Option.none)
   let warnCite? := warnPair.1
@@ -259,8 +269,8 @@ def evalSafety (inp : SafetyInput) : SafetyResult :=
     if warnCompliant? = some false then ["bilingual_warning_noncompliant"] else []
 
   let idPair : Option String × Option Bool × List String :=
-    if cap424cInForce then
-      let cite := inp.regime.identificationCite?
+    if idInForce then
+      let cite := if cap424cInForce then inp.regime.identificationCite? else some "Cap. 424B (repealed 2014-07-01)"
       match inp.hasIdentificationMarking? with
       | Option.none => (cite, Option.none, [])
       | some true =>
@@ -326,6 +336,8 @@ def evalSafety (inp : SafetyInput) : SafetyResult :=
       | some nd => some (addDays nd appealWindowDays)
       | Option.none => Option.none
     else Option.none
+  let aDeadlineNote? : Option String :=
+    if noticeActive then some appealDeadlineNoteText else Option.none
   let aTimely? : Option Bool :=
     match aDeadline?, inp.appealFilingDate? with
     | some dl, some fd => some (decide (fd.toKey ≤ dl.toKey))
@@ -368,6 +380,7 @@ def evalSafety (inp : SafetyInput) : SafetyResult :=
     noticeSectionCite? := if inp.noticeDate?.isSome then nCite? else Option.none
     appealSectionCite? := aCite?
     appealDeadline? := aDeadline?
+    appealDeadlineNote? := aDeadlineNote?
     appealTimely? := aTimely?
     prohibitionExceeds6mCap? := prohibExceeds?
     breachesDetected := breaches
@@ -432,7 +445,7 @@ theorem evalSafety_no_warning_no_warning_breach (inp : SafetyInput)
     simp only [List.mem_append] at hmem
     rcases hmem with (((((h0 | h1) | h2) | h3) | h4) | h5)
     · simp at h0
-    · cases hb : (!decide (inp.regime = Regime.consumerGoodsCap456) && decide (cap424cFrom.toKey ≤ inp.assessmentDate.toKey))
+    · cases hb : (!decide (inp.regime = Regime.consumerGoodsCap456) && decide (cap424bFrom.toKey ≤ inp.assessmentDate.toKey))
       · simp [hb] at h1
       · simp [hb] at h1
         cases hid : inp.hasIdentificationMarking? with
@@ -452,13 +465,13 @@ theorem evalSafety_no_warning_no_warning_breach (inp : SafetyInput)
       | some nd => simp [hnd] at h5
 
 theorem evalSafety_identification_marking_exact (inp : SafetyInput)
-    (h424c : (evalSafety inp).cap424cInForce = true)
+    (hnot456 : inp.regime ≠ .consumerGoodsCap456)
+    (h424b : cap424bFrom.toKey ≤ inp.assessmentDate.toKey)
     (hid : inp.hasIdentificationMarking? = some true) :
     (evalSafety inp).identificationMarkingCompliant? =
       some (inp.identificationHasHkAddress?.getD false) := by
-  dsimp only [evalSafety] at h424c ⊢
-  rw [h424c, hid]
-  simp
+  dsimp only [evalSafety]
+  simp [hnot456, h424b, hid]
 
 theorem evalSafety_phthalate_cap_cross_mult_exact (inp : SafetyInput) (totalMg wMg : Nat)
     (happ : (evalSafety inp).class1PhthalateApplicable = true)
@@ -475,7 +488,7 @@ theorem evalSafety_phthalate_cap_monotone (w1 w2 total : Nat)
   have h1 : total < w1 * 1000 := of_decide_eq_true hex
   exact decide_eq_true (Nat.lt_of_lt_of_le h1 (Nat.mul_le_mul_right 1000 hle))
 
-theorem evalSafety_phthalate_no_floor_ppm_trap (w total : Nat) (hpos : total > 0) :
+theorem evalSafety_phthalate_no_floor_ppm_trap (w total : Nat) (_hpos : total > 0) :
     (exceedsPhthalateCap w total = false → floorPpm w total ≤ 1000) ∧
       (w * 1000 > total → exceedsPhthalateCap w total = true) := by
   refine ⟨?_, ?_⟩
@@ -505,9 +518,12 @@ theorem evalSafety_pre_2014_cap424c_inactive (inp : SafetyInput)
     r.cap424cInForce = false ∧
       r.class1PhthalateApplicable = false ∧
       r.class2PhthalateApplicable = false ∧
-      r.identificationMarkingCompliant? = Option.none := by
+      (inp.assessmentDate.toKey < cap424bFrom.toKey → r.identificationMarkingCompliant? = Option.none) := by
   have hnot : ¬ (cap424cFrom.toKey ≤ inp.assessmentDate.toKey) := Nat.not_le_of_gt hpre
-  simp [evalSafety, hnot]
+  refine ⟨by simp [evalSafety, hnot], by simp [evalSafety, hnot], by simp [evalSafety, hnot], ?_⟩
+  intro hpreB
+  have hnotB : ¬ (cap424bFrom.toKey ≤ inp.assessmentDate.toKey) := Nat.not_le_of_gt hpreB
+  simp [evalSafety, hnotB]
 
 theorem evalSafety_appeal_timely_iff_le_deadline (inp : SafetyInput) (dl fd : YMD)
     (hdl : (evalSafety inp).appealDeadline? = some dl)
@@ -738,6 +754,7 @@ def evalSafetyCli
     ("appeal_section_cite", jOptStr r.appealSectionCite?),
     ("notice_date", jOptYmd noticeDate?),
     ("appeal_deadline", jOptYmd r.appealDeadline?),
+    ("appeal_deadline_note", jOptStr r.appealDeadlineNote?),
     ("appeal_filing_date", jOptYmd appealDate?),
     ("appeal_timely", jOptBool r.appealTimely?),
     ("prohibition_duration_months", jOptNat prohibM?),

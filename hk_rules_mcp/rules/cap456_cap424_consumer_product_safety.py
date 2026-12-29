@@ -38,8 +38,15 @@ STATUTORY_CUTOFFS = {
     "cap424_commencement": "1993-07-01",
     "cap456_commencement": "1995-10-20",
     "cap456a_bilingual_warning_commencement": "1998-04-01",
+    "cap424b_labelling_commencement": "1998-04-01",
     "cap424c_phthalates_labelling_commencement": "2014-07-01",
 }
+
+APPEAL_DEADLINE_NOTE_TEXT = (
+    "Raw 14-calendar-day statutory period (Cap. 456 s. 13 / Cap. 424 s. 14). "
+    "Check Cap. 1 s. 71(1)(b): if appeal_deadline falls on a Sunday, general holiday, "
+    "or gale/black rainstorm warning day, the period extends to the next non-excluded day."
+)
 
 EARLIEST_ALLOWED_DATE = dt.date(1993, 7, 1)
 LAST_ALLOWED_DATE = dt.date(2099, 12, 31)
@@ -85,13 +92,14 @@ TOOLS: list[dict[str, Any]] = [
         "name": "hk_cap456_cap424_safety_eval",
         "description": (
             "Cap. 456 Consumer Goods Safety Ordinance / Cap. 456A and Cap. 424 Toys and Children's "
-            "Products Safety Ordinance / Cap. 424C evaluator: first vs repeat conviction penalty "
-            "ceilings (HK$100k/12m vs HK$500k/24m + HK$1k/day continuing offence), enforcement notice "
-            "citations (notice to warn, prohibition notice 6-month cap, recall notice), 14-day "
-            "Appeal Board notice deadline (Cap. 456 s. 13 / Cap. 424 s. 14), bilingual English and "
-            "Chinese safety warning gates (Cap. 456A eff. 1998-04-01; Cap. 424C eff. 2014-07-01), "
-            "Cap. 424C identification marking with HK address, and exact integer 0.1% (1/1000) "
-            "Class 1 (BBP/DBP/DEHP) and Class 2 (DIDP/DINP/DNOP mouthable) phthalate concentration caps."
+            "Products Safety Ordinance / historical Cap. 424B (1998-04-01..2014-06-30) & Cap. 424C (eff. 2014-07-01) "
+            "evaluator: first vs repeat conviction penalty ceilings (HK$100k/12m vs HK$500k/24m + HK$1k/day "
+            "continuing offence), enforcement notice citations (notice to warn, prohibition notice 6-month cap, "
+            "recall notice), 14-day Appeal Board notice deadline (Cap. 456 s. 13 / Cap. 424 s. 14; see Cap. 1 "
+            "s. 71(1)(b) rollover note), bilingual English and Chinese safety warning gates (Cap. 456A & "
+            "Cap. 424B eff. 1998-04-01; Cap. 424C eff. 2014-07-01), Cap. 424B/424C identification marking with "
+            "HK address, and exact integer 0.1% (1/1000) Class 1 (BBP/DBP/DEHP) and Class 2 (DIDP/DINP/DNOP "
+            "mouthable) phthalate concentration caps (Cap. 424C eff. 2014-07-01)."
         ),
         "inputSchema": {
             "type": "object",
@@ -133,11 +141,11 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "has_identification_marking": {
                     "type": "boolean",
-                    "description": "Cap. 424C only: whether name/trademark identification marking is present.",
+                    "description": "Cap. 424B (1998-04-01..2014-06-30) / Cap. 424C (from 2014-07-01): whether name/trademark identification marking is present.",
                 },
                 "identification_has_hk_address": {
                     "type": "boolean",
-                    "description": "Cap. 424C only; required when has_identification_marking is true: whether a local HK address is marked.",
+                    "description": "Cap. 424B/424C; required when has_identification_marking is true: whether a local HK address is marked.",
                 },
                 "child_under_4_designated_product": {
                     "type": "boolean",
@@ -147,7 +155,11 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "integer",
                     "minimum": 1,
                     "maximum": MAX_WEIGHT_MG,
-                    "description": "Cap. 424C only: total weight of accessible plasticized material in milligrams (1..1,000,000,000).",
+                    "description": (
+                        "Cap. 424C only: total weight of accessible plasticized material in milligrams (1..1,000,000,000). "
+                        "For partially mouthable items (Cap. 424C ss. 9 & 15), supply the mouthable component part's "
+                        "plasticized material weight as denominator for Class 2 checks (evaluate whole-item Class 1 separately if denominators differ)."
+                    ),
                 },
                 "class1_phthalate_weight_mg": {
                     "type": "integer",
@@ -159,7 +171,10 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "integer",
                     "minimum": 0,
                     "maximum": MAX_WEIGHT_MG,
-                    "description": "Cap. 424C only: total DIDP+DINP+DNOP weight in milligrams (requires can_be_mouthed; <= plasticized_material_weight_mg).",
+                    "description": (
+                        "Cap. 424C only: total DIDP+DINP+DNOP weight in milligrams (requires can_be_mouthed; <= plasticized_material_weight_mg). "
+                        "For partially mouthable items (ss. 9 & 15), test against the mouthable part's plasticized weight."
+                    ),
                 },
                 "can_be_mouthed": {
                     "type": "boolean",
@@ -451,6 +466,7 @@ def eval_cap456_cap424_safety(
     cap456_from = dt.date.fromisoformat(facts["cap456_commencement_date"])
     cap456a_from = dt.date.fromisoformat(facts["cap456a_commencement_date"])
     cap424_from = dt.date.fromisoformat(facts["cap424_commencement_date"])
+    cap424b_from = dt.date.fromisoformat(facts["cap424b_commencement_date"])
     cap424c_from = dt.date.fromisoformat(facts["cap424c_commencement_date"])
 
     first_fine = int(facts["first_conviction_max_fine_cents"])
@@ -465,7 +481,8 @@ def eval_cap456_cap424_safety(
 
     ordinance_cap = "Cap. 456" if is_cap456 else "Cap. 424"
     regime_in_force = (assess_d >= cap456_from) if is_cap456 else (assess_d >= cap424_from)
-    bilingual_in_force = (assess_d >= cap456a_from) if is_cap456 else (assess_d >= cap424c_from)
+    bilingual_in_force = (assess_d >= cap456a_from) if is_cap456 else (assess_d >= cap424b_from)
+    cap424b_or_c_id_in_force = (not is_cap456) and (assess_d >= cap424b_from)
     cap424c_in_force = (not is_cap456) and (assess_d >= cap424c_from)
 
     if not regime_in_force:
@@ -488,7 +505,10 @@ def eval_cap456_cap424_safety(
     breaches: list[str] = []
 
     if checked_has_warn and bilingual_in_force:
-        warn_cite: str | None = str(facts["warning_section_cites"][checked_regime])
+        if is_cap456 or cap424c_in_force:
+            warn_cite: str | None = str(facts["warning_section_cites"][checked_regime])
+        else:
+            warn_cite = str(facts["warning_section_cites_cap424b"][checked_regime])
         warn_compliant: bool | None = bool(checked_warn_en and checked_warn_zh and checked_warn_legible)
         if not warn_compliant:
             breaches.append("bilingual_warning_noncompliant")
@@ -496,8 +516,11 @@ def eval_cap456_cap424_safety(
         warn_cite = None
         warn_compliant = None
 
-    if cap424c_in_force:
-        id_cite: str | None = str(facts["identification_section_cites"][checked_regime])
+    if cap424b_or_c_id_in_force:
+        if cap424c_in_force:
+            id_cite: str | None = str(facts["identification_section_cites"][checked_regime])
+        else:
+            id_cite = str(facts["identification_section_cites_cap424b"][checked_regime])
         if checked_has_id is None:
             id_compliant: bool | None = None
         elif checked_has_id:
@@ -547,6 +570,7 @@ def eval_cap456_cap424_safety(
         appeal_cite: str | None = str(facts["appeal_section_cites"][checked_regime])
         appeal_deadline_d = notice_d + dt.timedelta(days=appeal_days)
         appeal_deadline_iso: str | None = appeal_deadline_d.isoformat()
+        appeal_deadline_note: str | None = APPEAL_DEADLINE_NOTE_TEXT
         if appeal_d is not None:
             appeal_timely: bool | None = appeal_d <= appeal_deadline_d
             if not appeal_timely:
@@ -563,6 +587,7 @@ def eval_cap456_cap424_safety(
         notice_cite = None
         appeal_cite = None
         appeal_deadline_iso = None
+        appeal_deadline_note = None
         appeal_timely = None
         prohib_exceeds = None
 
@@ -603,6 +628,7 @@ def eval_cap456_cap424_safety(
         "appeal_section_cite": appeal_cite,
         "notice_date": notice_d.isoformat() if notice_d is not None else None,
         "appeal_deadline": appeal_deadline_iso,
+        "appeal_deadline_note": appeal_deadline_note,
         "appeal_filing_date": appeal_d.isoformat() if appeal_d is not None else None,
         "appeal_timely": appeal_timely,
         "prohibition_duration_months": checked_prohib_m,
