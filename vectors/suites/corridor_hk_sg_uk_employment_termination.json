@@ -175,7 +175,7 @@
         "employee_dob": "1988-06-01",
         "terminating_party": "employer",
         "dismissal_reason": "redundancy",
-        "hk_payment_type": "lsp",
+        "hk_payment_type": "sp",
         "hk_termination_monthly_wage_cents": 3000000,
         "hk_pre_transition_monthly_wage_cents": 2250000,
         "uk_weekly_pay_pence": 70000
@@ -185,11 +185,11 @@
         "complete_service_years": 5
       },
       "expect_nested": {
-        "hk.severance_lsp.payment_type": "lsp",
+        "hk.severance_lsp.payment_type": "sp",
         "hk.severance_lsp.qualifying_service_met": true,
         "hk.severance_lsp.payment_eligible": true,
-        "comparison.redundancy_eligibility.hk_redundancy_eligible": false,
-        "comparison.redundancy_eligibility.hk_lsp_eligible": true,
+        "comparison.redundancy_eligibility.hk_redundancy_eligible": true,
+        "comparison.redundancy_eligibility.hk_lsp_eligible": false,
         "sg.required_notice_days": 28,
         "sg.notice_section": "s.10(3)(d)",
         "sg.retrenchment_eligible": true,

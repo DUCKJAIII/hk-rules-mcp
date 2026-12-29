@@ -402,6 +402,10 @@ def handle_hk_corridor_employment_termination_eval(arguments: dict[str, Any]) ->
     has_continuous_contract = req_bool(arguments, "has_continuous_contract", default=True)
     contract_term = req_enum(arguments, "contract_term", CONTRACT_TERMS, default="open_ended")
     dismissal_reason = req_enum(arguments, "dismissal_reason", DISMISSAL_REASONS, default="redundancy")
+    if terminating_party == "employee" and dismissal_reason != "resignation":
+        raise ValueError("terminating_party='employee' requires dismissal_reason='resignation'.")
+    if terminating_party == "employer" and dismissal_reason == "resignation":
+        raise ValueError("terminating_party='employer' cannot use dismissal_reason='resignation'.")
     hk_payment_type = req_enum(arguments, "hk_payment_type", HK_PAYMENT_TYPES, default="sp")
 
     if ("agreed_notice_length" in arguments) != ("agreed_notice_unit" in arguments):
@@ -509,7 +513,8 @@ def handle_hk_corridor_employment_termination_eval(arguments: dict[str, Any]) ->
 
     hk_qual_met = bool(hk_sev["qualifying_service_met"])
     hk_redundancy_eligible = hk_payment_type == "sp" and dismissal_reason == "redundancy" and hk_qual_met
-    hk_lsp_eligible = hk_payment_type == "lsp" and dismissal_reason != "resignation" and hk_qual_met
+    # Under Cap. 57 s. 31R(1)(a)(i), LSP applies only to dismissals other than redundancy/lay-off.
+    hk_lsp_eligible = hk_payment_type == "lsp" and dismissal_reason == "dismissal_other" and hk_qual_met
     hk_payment_eligible = hk_redundancy_eligible or hk_lsp_eligible
 
     hk_notice_tier = hk_notice.get("verification_tier")
@@ -543,21 +548,23 @@ def handle_hk_corridor_employment_termination_eval(arguments: dict[str, Any]) ->
         "payment_eligible": hk_payment_eligible,
         "total_sp_lsp_cents": hk_sev["total_sp_lsp_cents"] if hk_payment_eligible else 0,
         "formula_total_sp_lsp_cents": hk_sev["total_sp_lsp_cents"],
-        "pre_transition_cents": hk_sev.get("pre_transition_cents"),
-        "post_transition_cents": hk_sev.get("post_transition_cents"),
-        "ermc_offset_cents": hk_sev["ermc_offset_cents"],
-        "ervc_offset_cents": hk_sev["ervc_offset_cents"],
+        "pre_transition_cents": hk_sev.get("pre_transition_cents") if hk_payment_eligible else 0,
+        "post_transition_cents": hk_sev.get("post_transition_cents") if hk_payment_eligible else 0,
+        "ermc_offset_cents": hk_sev["ermc_offset_cents"] if hk_payment_eligible else 0,
+        "ervc_offset_cents": hk_sev["ervc_offset_cents"] if hk_payment_eligible else 0,
         "net_employer_cash_payable_cents": (
             hk_sev["net_employer_cash_payable_cents"] if hk_payment_eligible else 0
         ),
         "formula_net_employer_cash_payable_cents": hk_sev["net_employer_cash_payable_cents"],
-        "ermc_retained_by_employee_cents": hk_sev["ermc_retained_by_employee_cents"],
-        "cap_390k_applied": hk_sev["cap_390k_applied"],
+        "ermc_retained_by_employee_cents": (
+            hk_sev["ermc_retained_by_employee_cents"] if hk_payment_eligible else 0
+        ),
+        "cap_390k_applied": hk_sev["cap_390k_applied"] if hk_payment_eligible else False,
         "verification_tier": hk_sev_tier,
     }
     if hk_sev.get("qualifying_service_note"):
         hk_sev_summary["qualifying_service_note"] = hk_sev["qualifying_service_note"]
-    if hk_sev.get("stale_weight_warning"):
+    if hk_payment_eligible and hk_sev.get("stale_weight_warning"):
         hk_sev_summary["stale_weight_warning"] = hk_sev["stale_weight_warning"]
     if hk_sev.get("verification_scope_note"):
         hk_sev_summary["verification_scope_note"] = hk_sev["verification_scope_note"]

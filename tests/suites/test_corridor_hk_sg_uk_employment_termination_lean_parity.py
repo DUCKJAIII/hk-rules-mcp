@@ -28,6 +28,11 @@ def _holidays_csv() -> str:
     return ",".join(keys) if keys else "-"
 
 
+def _holiday_covered_years_csv() -> str:
+    years = sorted(mcp_server.load_holiday_coverage_years())
+    return ",".join(str(y) for y in years) if years else "-"
+
+
 def _cli_args(inp: dict[str, Any]) -> list[str]:
     return [
         "corridor-hk-sg-uk-employment-termination",
@@ -51,6 +56,7 @@ def _cli_args(inp: dict[str, Any]) -> list[str]:
         str(inp["uk_weekly_pay_pence"]),
         str(inp["uk_contractual_notice_weeks"]) if "uk_contractual_notice_weeks" in inp else "-",
         _holidays_csv(),
+        _holiday_covered_years_csv(),
     ]
 
 
@@ -181,12 +187,14 @@ def test_lean_parity_randomized_sweep() -> None:
         dob_year = comm_year - rng.randint(18, 55)
         straddles = (comm_year, comm_month, comm_day) < (2025, 5, 1) <= (term_year, term_month, term_day)
         term_wage = rng.randint(1000000, 5000000)
+        party = rng.choice(("employer", "employee"))
+        reason = "resignation" if party == "employee" else rng.choice(("redundancy", "dismissal_other"))
         payload: dict[str, Any] = {
             "commencement_date": f"{comm_year:04d}-{comm_month:02d}-{comm_day:02d}",
             "termination_date": f"{term_year:04d}-{term_month:02d}-{term_day:02d}",
             "employee_dob": f"{dob_year:04d}-03-15",
-            "terminating_party": rng.choice(("employer", "employee")),
-            "dismissal_reason": rng.choice(("redundancy", "dismissal_other", "resignation")),
+            "terminating_party": party,
+            "dismissal_reason": reason,
             "hk_payment_type": rng.choice(("sp", "lsp")),
             "hk_termination_monthly_wage_cents": term_wage,
             "hk_employer_mandatory_mpf_cents": rng.randint(0, 4000000),

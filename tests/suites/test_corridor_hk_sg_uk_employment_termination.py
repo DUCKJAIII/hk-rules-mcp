@@ -279,13 +279,40 @@ def test_hk_agreed_zero_days_and_ineligibility_gating() -> None:
             termination_date="2025-04-01",
             dismissal_reason="redundancy",
             hk_payment_type="sp",
+            hk_employer_mandatory_mpf_cents=3000000,
+            hk_employer_voluntary_mpf_or_gratuity_cents=500000,
         ),
     )
     assert inelig["hk"]["severance_lsp"]["payment_eligible"] is False
     assert inelig["hk"]["severance_lsp"]["total_sp_lsp_cents"] == 0
+    assert inelig["hk"]["severance_lsp"]["pre_transition_cents"] == 0
+    assert inelig["hk"]["severance_lsp"]["post_transition_cents"] == 0
+    assert inelig["hk"]["severance_lsp"]["ermc_offset_cents"] == 0
+    assert inelig["hk"]["severance_lsp"]["ervc_offset_cents"] == 0
+    assert inelig["hk"]["severance_lsp"]["ermc_retained_by_employee_cents"] == 0
     assert inelig["hk"]["severance_lsp"]["net_employer_cash_payable_cents"] == 0
+    assert inelig["hk"]["severance_lsp"]["cap_390k_applied"] is False
+    assert "stale_weight_warning" not in inelig["hk"]["severance_lsp"]
     assert inelig["hk"]["severance_lsp"]["formula_total_sp_lsp_cents"] > 0
     assert "qualifying_service_note" in inelig["hk"]["severance_lsp"]
+
+    # Cap. 57 s. 31R(1)(a)(i): LSP is ineligible on redundancy.
+    lsp_red = execute_tool(
+        TOOL,
+        _base_payload(
+            commencement_date="2020-01-01",
+            termination_date="2026-06-30",
+            dismissal_reason="redundancy",
+            hk_payment_type="lsp",
+            hk_pre_transition_monthly_wage_cents=2250000,
+            hk_employer_mandatory_mpf_cents=3000000,
+        ),
+    )
+    assert lsp_red["comparison"]["redundancy_eligibility"]["hk_lsp_eligible"] is False
+    assert lsp_red["hk"]["severance_lsp"]["payment_eligible"] is False
+    assert lsp_red["hk"]["severance_lsp"]["total_sp_lsp_cents"] == 0
+    assert lsp_red["hk"]["severance_lsp"]["ermc_offset_cents"] == 0
+    assert lsp_red["hk"]["severance_lsp"]["net_employer_cash_payable_cents"] == 0
 
 
 def test_probation_cross_boundary_and_2024_holiday_coverage() -> None:
@@ -321,27 +348,36 @@ def test_probation_cross_boundary_and_2024_holiday_coverage() -> None:
 
 
 def test_http_422_validation_errors() -> None:
-    RATE_LIMITER.configure(limit_rpm=None)
+    RATE_LIMITER.configure(limit_rpm=500)
     client = TestClient(app)
     try:
+        ok_resp = client.post(f"/v1/eval/{TOOL}", json=_base_payload())
+        assert ok_resp.status_code == 200, ok_resp.text
         bad_payloads = [
-            _base_payload(commencement_date=" 2025-05-01"),
-            _base_payload(termination_date="2026-6-30"),
-            _base_payload(employee_dob="2026-01-01"),
-            _base_payload(notice_date="2027-01-01"),
-            _base_payload(notice_date="2007-07-12", commencement_date="2007-01-01"),
-            _base_payload(sg_contractual_notice_days=30),
-            _base_payload(sg_has_contractual_notice=True),
-            _base_payload(agreed_notice_length=30),
-            _base_payload(agreed_notice_length=0, agreed_notice_unit="weeks"),
-            _base_payload(agreed_notice_length=0, agreed_notice_unit="months"),
-            _base_payload(agreed_notice_length=105, agreed_notice_unit="weeks"),
-            _base_payload(agreed_notice_length=25, agreed_notice_unit="months"),
-            _base_payload(uk_weekly_pay_pence=-1),
-            _base_payload(unknown_field=123),
+            (_base_payload(commencement_date=" 2025-05-01"), "commencement_date"),
+            (_base_payload(termination_date="2026-6-30"), "2026-6-30"),
+            (_base_payload(employee_dob="2026-01-01"), "employee_dob"),
+            (_base_payload(notice_date="2027-01-01"), "commencement_date"),
+            (_base_payload(notice_date="2007-07-12", commencement_date="2007-01-01"), "2007-07-13"),
+            (_base_payload(sg_contractual_notice_days=30), "sg_contractual_notice_days"),
+            (_base_payload(sg_has_contractual_notice=True), "sg_contractual_notice_days"),
+            (_base_payload(agreed_notice_length=30), "agreed_notice"),
+            (_base_payload(agreed_notice_length=0, agreed_notice_unit="weeks"), "agreed_notice_length"),
+            (_base_payload(agreed_notice_length=0, agreed_notice_unit="months"), "agreed_notice_length"),
+            (_base_payload(agreed_notice_length=105, agreed_notice_unit="weeks"), "agreed_notice_length"),
+            (_base_payload(agreed_notice_length=25, agreed_notice_unit="months"), "agreed_notice_length"),
+            (_base_payload(uk_weekly_pay_pence=-1), "uk_weekly_pay_pence"),
+            (_base_payload(uk_weekly_pay_pence=True), "uk_weekly_pay_pence"),
+            (_base_payload(uk_weekly_pay_pence=1.5), "uk_weekly_pay_pence"),
+            (_base_payload(uk_weekly_pay_pence=None), "null"),
+            (_base_payload(terminating_party="employee", dismissal_reason="redundancy"), "resignation"),
+            (_base_payload(terminating_party="employer", dismissal_reason="resignation"), "resignation"),
+            (_base_payload(unknown_field=123), "unknown_field"),
         ]
-        for payload in bad_payloads:
-            resp = client.post(f"/v1/eval/{TOOL}", json={"arguments": payload})
+        for payload, substr in bad_payloads:
+            resp = client.post(f"/v1/eval/{TOOL}", json=payload)
             assert resp.status_code == 422, f"Expected 422 for {payload!r}, got {resp.status_code}: {resp.text}"
+            detail = str(resp.json().get("detail", ""))
+            assert substr in detail, (payload, substr, detail)
     finally:
         RATE_LIMITER.configure(limit_rpm=None)
