@@ -222,7 +222,7 @@ def test_converted_rlb_renewal_past_sunset_500k_boundary() -> None:
     assert at_500k_pre["legacy_repayment_or_suspense_required"] is False
     assert at_500k_pre["overall_compliant"] is True
 
-    assert at_500k_post["deposit_handling_regime"] == "grandfathering_expired_repay_or_suspense"
+    assert at_500k_post["deposit_handling_regime"] == "rlb_standard_floor"
     assert at_500k_post["deposit_gate_compliant"] is True
     assert at_500k_post["overall_compliant"] is True
 

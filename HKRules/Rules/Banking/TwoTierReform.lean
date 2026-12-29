@@ -300,7 +300,9 @@ def evalTwoTierReformCore (inp : TwoTierReformInput) : TwoTierReformResult :=
           ("suspense_account_ss21fg", false, 0, 0, true, true, true, false)
         else if dtcTierAbolished then
           let szOk := decide (rlbMinDepositCents ≤ inp.depositAmountCents)
-          ("grandfathering_expired_repay_or_suspense", false, rlbMinDepositCents, 0, szOk, true, szOk, !szOk)
+          let depRegime :=
+            if szOk then "rlb_standard_floor" else "grandfathering_expired_repay_or_suspense"
+          (depRegime, false, rlbMinDepositCents, 0, szOk, true, szOk, !szOk)
         else if inp.isRenewalOrRollover && matPastSunset then
           if decide (inp.depositAmountCents < rlbMinDepositCents) then
             let szOk := decide (dtcMinDepositCents ≤ inp.depositAmountCents)

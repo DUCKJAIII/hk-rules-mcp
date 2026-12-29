@@ -446,13 +446,17 @@ def handle_hk_cap155_two_tier_banking_eval(arguments: dict[str, Any]) -> dict[st
             deposit_maturity_compliant = True
             deposit_gate_compliant = True
         elif dtc_tier_abolished:
-            deposit_handling_regime = "grandfathering_expired_repay_or_suspense"
             eff_min_deposit_cents = rlb_cfg["min_deposit_cents"]
             eff_min_maturity_months = rlb_cfg["min_maturity_months"]
             deposit_size_compliant = deposit_cents >= eff_min_deposit_cents
             deposit_maturity_compliant = True
             deposit_gate_compliant = deposit_size_compliant
             legacy_repayment_or_suspense_required = not deposit_gate_compliant
+            deposit_handling_regime = (
+                "rlb_standard_floor"
+                if deposit_gate_compliant
+                else "grandfathering_expired_repay_or_suspense"
+            )
         elif is_renewal and maturity_dt is not None and maturity_dt >= sunset_dt:
             if deposit_cents < rlb_cfg["min_deposit_cents"]:
                 deposit_handling_regime = "renewal_past_sunset_barred"
