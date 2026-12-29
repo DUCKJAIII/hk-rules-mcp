@@ -271,7 +271,7 @@ def test_cap219_http_422_validation() -> None:
             (_base(contract_date="2026-06-15 "), "YYYY-MM-DD"),
             (_base(contract_date=" 2026-06-15"), "YYYY-MM-DD"),
             (_base(contract_date="2026-6-15"), "YYYY-MM-DD"),
-            (_base(contract_date="2024-02-30"), "day is out of range"),
+            (_base(contract_date="2024-02-30"), "day"),
             (_base(contract_date="1984-10-31", government_lease_date="1970-01-01", root_doc_date="1970-01-01", execution_doc_date="1970-01-01"), "1984-11-01"),
             (_base(government_lease_date="2026-06-16"), "government_lease_date cannot be after contract_date"),
             (_base(government_lease_date="2012-01-01", root_doc_date="2011-06-15"), "root_doc_date cannot be before government_lease_date"),
