@@ -6,7 +6,7 @@
     and `HKRules.Rules.Cap57.SeveranceLsp` (`evalSeveranceLsp`, `splitServiceYearsDays`, `anniversaryDate`)
   - Singapore Employment Act 1968: s. 10(3) notice ladder (1d, 1w, 2w, 4w) and s. 45 2-year
     retrenchment benefit eligibility gate (no statutory formula amount)
-  - UK Employment Rights Act 1996: s. 86 notice ladder (0w, 1w..12w; employee 1w cap; contractual
+  - UK Employment Rights Act 1996: s. 86 notice ladder (0w, 1w..12w; employee 1w floor; contractual
     floor under s. 86(3)), s. 155 2-year redundancy gate, s. 162 age-tiered 20-year backwards
     reckoning formula (0.5w / 1w / 1.5w), and s. 227(1) dated week's pay cap
     (S.I. 2023/318 GBP 643, S.I. 2024/213 GBP 700, S.I. 2025/348 GBP 719, S.I. 2026/310 GBP 751)
@@ -481,9 +481,9 @@ def evalCorridorEnacted (inp : CorridorInput) : CorridorResult :=
       inp.commencementDate inp.terminationDate termEndExcl inp.employeeDob completeYears
       inp.terminatingParty inp.dismissalReason inp.ukWeeklyPayPence inp.ukContractualNoticeWeeks?
   let hkRedundancyEligible :=
-    (inp.dismissalReason == .redundancy) && decide (completeYears ≥ 2)
+    inp.hasContinuousContract && (inp.dismissalReason == .redundancy) && decide (completeYears ≥ 2)
   let hkLspEligible :=
-    (inp.dismissalReason == .dismissalOther) && decide (completeYears ≥ 5)
+    inp.hasContinuousContract && (inp.dismissalReason == .dismissalOther) && decide (completeYears ≥ 5)
   let hkPaymentEligible :=
     ((inp.hkPaymentType == .sp) && hkRedundancyEligible) ||
     ((inp.hkPaymentType == .lsp) && hkLspEligible)

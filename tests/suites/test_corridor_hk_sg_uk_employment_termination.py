@@ -157,8 +157,8 @@ def test_hk_no_scheme_contributions_steps_down_tier() -> None:
     )
     assert res["verification_tier"] == "tier1_official_vectors"
     assert res["lean_theorems"] == []
-    assert isinstance(res["hk"]["severance_lsp"]["pre_transition_cents"], int)
-    assert isinstance(res["hk"]["severance_lsp"]["post_transition_cents"], int)
+    assert "pre_transition_cents" not in res["hk"]["severance_lsp"]
+    assert "post_transition_cents" not in res["hk"]["severance_lsp"]
     assert "Schedule 11" in res["hk"]["severance_lsp"]["verification_scope_note"]
     assert "Schedule 11" in res["verification_scope_note"]
 
@@ -389,6 +389,24 @@ def test_hk_agreed_zero_days_and_ineligibility_gating() -> None:
     assert d3y["comparison"]["redundancy_eligibility"]["hk_lsp_eligible"] is False
     assert d3y["hk"]["severance_lsp"]["payment_eligible"] is False
     assert "eligibility_note" in d3y["hk"]["severance_lsp"]
+
+    # Non-continuous contract is ineligible for HK SP/LSP under Cap. 57 ss. 31B(1)/31R(1).
+    non_cont = execute_tool(
+        TOOL,
+        _base_payload(
+            commencement_date="2020-01-01",
+            termination_date="2026-06-30",
+            has_continuous_contract=False,
+            dismissal_reason="redundancy",
+            hk_payment_type="sp",
+            hk_pre_transition_monthly_wage_cents=2250000,
+        ),
+    )
+    assert non_cont["comparison"]["redundancy_eligibility"]["hk_redundancy_eligible"] is False
+    assert non_cont["comparison"]["redundancy_eligibility"]["hk_lsp_eligible"] is False
+    assert non_cont["hk"]["severance_lsp"]["payment_eligible"] is False
+    assert non_cont["hk"]["severance_lsp"]["total_sp_lsp_cents"] == 0
+    assert "eligibility_note" in non_cont["hk"]["severance_lsp"]
 
 
 def test_probation_cross_boundary_and_2024_holiday_coverage() -> None:

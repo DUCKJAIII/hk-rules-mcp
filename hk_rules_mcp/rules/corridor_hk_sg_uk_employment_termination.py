@@ -526,9 +526,9 @@ def handle_hk_corridor_employment_termination_eval(arguments: dict[str, Any]) ->
     )
 
     hk_qual_met = bool(hk_sev["qualifying_service_met"])
-    hk_redundancy_eligible = (dismissal_reason == "redundancy") and (complete_years >= 2)
-    # Under Cap. 57 s. 31R(1)(a)(i), LSP applies only to dismissals other than redundancy/lay-off (>= 5y service).
-    hk_lsp_eligible = (dismissal_reason == "dismissal_other") and (complete_years >= 5)
+    hk_redundancy_eligible = has_continuous_contract and (dismissal_reason == "redundancy") and (complete_years >= 2)
+    # Under Cap. 57 ss. 31B(1)/31R(1)(a)(i), continuous contract is required; LSP applies only to dismissal_other (>= 5y).
+    hk_lsp_eligible = has_continuous_contract and (dismissal_reason == "dismissal_other") and (complete_years >= 5)
     hk_payment_eligible = (
         (hk_payment_type == "sp" and hk_redundancy_eligible)
         or (hk_payment_type == "lsp" and hk_lsp_eligible)
@@ -565,8 +565,6 @@ def handle_hk_corridor_employment_termination_eval(arguments: dict[str, Any]) ->
         "payment_eligible": hk_payment_eligible,
         "total_sp_lsp_cents": hk_sev["total_sp_lsp_cents"] if hk_payment_eligible else 0,
         "formula_total_sp_lsp_cents": hk_sev["total_sp_lsp_cents"],
-        "pre_transition_cents": hk_sev.get("pre_transition_cents", 0) if hk_payment_eligible else 0,
-        "post_transition_cents": hk_sev.get("post_transition_cents", 0) if hk_payment_eligible else 0,
         "ermc_offset_cents": hk_sev["ermc_offset_cents"] if hk_payment_eligible else 0,
         "ervc_offset_cents": hk_sev["ervc_offset_cents"] if hk_payment_eligible else 0,
         "net_employer_cash_payable_cents": (
@@ -579,13 +577,17 @@ def handle_hk_corridor_employment_termination_eval(arguments: dict[str, Any]) ->
         "cap_390k_applied": hk_sev["cap_390k_applied"] if hk_payment_eligible else False,
         "verification_tier": hk_sev_tier,
     }
+    if hk_scheme_payable:
+        hk_sev_summary["pre_transition_cents"] = hk_sev["pre_transition_cents"] if hk_payment_eligible else 0
+        hk_sev_summary["post_transition_cents"] = hk_sev["post_transition_cents"] if hk_payment_eligible else 0
     if hk_sev.get("qualifying_service_note"):
         hk_sev_summary["qualifying_service_note"] = hk_sev["qualifying_service_note"]
     if hk_qual_met and not hk_payment_eligible:
         hk_sev_summary["eligibility_note"] = (
             f"Requested hk_payment_type='{hk_payment_type}' is ineligible for "
-            f"dismissal_reason='{dismissal_reason}' under Cap. 57 (SP applies to redundancy >= 2y; "
-            "LSP applies to dismissal_other >= 5y under s. 31R(1)(a)(i))."
+            f"dismissal_reason='{dismissal_reason}' (has_continuous_contract={has_continuous_contract}) "
+            "under Cap. 57 (continuous contract required; SP applies to redundancy >= 2y; "
+            "LSP applies to dismissal_other >= 5y under ss. 31B(1)/31R(1)(a)(i))."
         )
     if hk_payment_eligible and hk_sev.get("stale_weight_warning"):
         hk_sev_summary["stale_weight_warning"] = hk_sev["stale_weight_warning"]
