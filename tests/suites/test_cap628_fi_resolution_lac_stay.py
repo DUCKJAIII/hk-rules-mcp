@@ -206,6 +206,44 @@ def test_cap628_ncwol_rct_leap_year_and_extension() -> None:
     assert r_ext["rct_application_days_after_deadline"] == 5
     assert r_ext["decision_effect_status"] == "pending_rct_review"
 
+    # s. 107(3) "beginning on": 3 months beginning on 2026-06-15 ends 2026-09-14
+    r_beg_ok = execute_tool(
+        TOOL,
+        _base(
+            assessment_date="2026-09-15",
+            ncwol_notice_date="2026-06-15",
+            rct_review_application_date="2026-09-14",
+        ),
+    )
+    assert r_beg_ok["rct_review_deadline_date"] == "2026-09-14"
+    assert r_beg_ok["rct_application_timely"] is True
+    assert r_beg_ok["rct_application_days_after_deadline"] == 0
+
+    r_beg_late = execute_tool(
+        TOOL,
+        _base(
+            assessment_date="2026-09-15",
+            ncwol_notice_date="2026-06-15",
+            rct_review_application_date="2026-09-15",
+        ),
+    )
+    assert r_beg_late["rct_review_deadline_date"] == "2026-09-14"
+    assert r_beg_late["rct_application_timely"] is False
+    assert r_beg_late["rct_application_days_after_deadline"] == 1
+
+    # Cap. 628C post-2021-08-27: HK-law contract not required; foreign-law with clause compliant
+    r_hk = execute_tool(TOOL, _base(contract_governed_by_foreign_law=False))
+    assert r_hk["contractual_stay_required"] is False
+    assert r_hk["contractual_stay_compliant"] is True
+    assert r_hk["contractual_stay_status"] == "not_required"
+
+    r_for_ok = execute_tool(
+        TOOL, _base(contract_governed_by_foreign_law=True, contractual_stay_clause_included=True)
+    )
+    assert r_for_ok["contractual_stay_required"] is True
+    assert r_for_ok["contractual_stay_compliant"] is True
+    assert r_for_ok["contractual_stay_status"] == "compliant"
+
     # Uncovered holiday years (before 2025 & after 2027) step verification_tier down honestly
     for pub in ("2024-01-01", "2028-01-01"):
         r_uncovered = execute_tool(TOOL, _base(stay_publication_date=pub))

@@ -5,8 +5,8 @@
     * Part 5 s. 90(4)(b) temporary suspension of termination rights (ends no later than
       expiry of the 1st business day following publication day, rolling over weekends,
       public holidays, and Cap. 1 s. 71(2) severe-weather days)
-    * Part 7 ss. 102-104 No Creditor Worse Off than in Liquidation (NCWOL) safeguard
-    * Part 7 ss. 106(a) & 107(3)-(4) 3-month Resolution Compensation Tribunal review window
+    * Part 6 ss. 102-104 No Creditor Worse Off than in Liquidation (NCWOL) safeguard
+    * Part 6 ss. 106(a) & 107(3)-(4) 3-month (beginning on notice date) Resolution Compensation Tribunal review window
       (with good-cause extension)
   - Loss-absorbing Capacity Requirements -- Banking Sector Rules (Cap. 628B, eff. 2018-12-14):
     * rr. 18-22 external LAC RWA/leverage ratios & G-SIB TLAC floors (16%/6% eff. 2019-01-01;
@@ -105,6 +105,20 @@ def addMonthsClamped (d : YMD) (months : Nat) : YMD :=
   let m := (total % 12) + 1
   let maxD := daysInMonth y m
   { year := y, month := m, day := min d.day maxD }
+
+def prevDay (d : YMD) : YMD :=
+  if d.day > 1 then
+    { year := d.year, month := d.month, day := d.day - 1 }
+  else if d.month > 1 then
+    let pm := d.month - 1
+    { year := d.year, month := pm, day := daysInMonth d.year pm }
+  else
+    { year := d.year - 1, month := 12, day := 31 }
+
+/-- Last day of a period of months counting `start` as Day 1 (Cap. 628 s. 107(3)). -/
+def periodBeginningWith (start : YMD) (months : Nat) : YMD :=
+  let endD := addMonthsClamped start months
+  if endD.day == start.day then prevDay endD else endD
 
 def ceilBps (a b : Nat) : Nat :=
   (a * b + bpsDenom - 1) / bpsDenom
@@ -300,20 +314,20 @@ private def buildCap628FiroResult
 
   let rctDeadlineOut : Option String :=
     if !firoInForce then none
-    else inp.ncwolNoticeDate.map (fun nd => (addMonthsClamped nd rctReviewPeriodMonths).toISO)
+    else inp.ncwolNoticeDate.map (fun nd => (periodBeginningWith nd rctReviewPeriodMonths).toISO)
   let rctTimely : Option Bool :=
     if !firoInForce then none
     else
       match inp.ncwolNoticeDate, inp.rctReviewApplicationDate with
       | some nd, some ad =>
-        some (decide (ad.toKey ≤ (addMonthsClamped nd rctReviewPeriodMonths).toKey) || inp.rctExtensionGranted)
+        some (decide (ad.toKey ≤ (periodBeginningWith nd rctReviewPeriodMonths).toKey) || inp.rctExtensionGranted)
       | _, _ => none
   let rctDaysLate :=
     if !firoInForce then 0
     else
       match inp.ncwolNoticeDate, inp.rctReviewApplicationDate with
       | some nd, some ad =>
-        let dl := addMonthsClamped nd rctReviewPeriodMonths
+        let dl := periodBeginningWith nd rctReviewPeriodMonths
         if ad.toKey ≤ dl.toKey then 0 else toDayNum ad - toDayNum dl
       | _, _ => 0
   let effectStatus :=
@@ -533,12 +547,24 @@ theorem cap628b_gsib_tlac_floors_exact
     r.gsibLreFloorBps ≤ r.modelledExternalLreBps ∧
     (inp.capitalComponentBps + inp.resolutionComponentBps ≤ r.modelledExternalRwaBps) ∧
     (inp.leverageCapitalComponentBps + inp.leverageResolutionComponentBps ≤ r.modelledExternalLreBps) ∧
-    (inp.isGsib = false → r.gsibRwaFloorBps = 0 ∧ r.gsibLreFloorBps = 0) := by
+    r.modelledExternalRwaBps = max (inp.capitalComponentBps + inp.resolutionComponentBps) r.gsibRwaFloorBps ∧
+    r.modelledExternalLreBps = max (inp.leverageCapitalComponentBps + inp.leverageResolutionComponentBps) r.gsibLreFloorBps ∧
+    (inp.isGsib = false → r.gsibRwaFloorBps = 0 ∧ r.gsibLreFloorBps = 0) ∧
+    (inp.isGsib = true → tlacPhase2Date.toKey ≤ inp.assessmentDate.toKey →
+      r.gsibRwaFloorBps = 1800 ∧ r.gsibLreFloorBps = 675) ∧
+    (inp.isGsib = true → tlacPhase1Date.toKey ≤ inp.assessmentDate.toKey →
+      inp.assessmentDate.toKey < tlacPhase2Date.toKey →
+      r.gsibRwaFloorBps = 1600 ∧ r.gsibLreFloorBps = 600) := by
   obtain ⟨_, _, _, _, _, hr⟩ := evalCap628Firo_inv inp r h
   subst hr
   unfold buildCap628FiroResult; dsimp only
-  refine ⟨Nat.le_max_right _ _, Nat.le_max_right _ _, Nat.le_max_left _ _, Nat.le_max_left _ _, ?_⟩
-  intro hng; simp [hng]
+  refine ⟨Nat.le_max_right _ _, Nat.le_max_right _ _, Nat.le_max_left _ _, Nat.le_max_left _ _,
+    rfl, rfl, ?_, ?_, ?_⟩
+  · intro hng; simp [hng]
+  · intro hg h2; simp [hg, h2, gsibRwaFloorPhase2Bps, gsibLreFloorPhase2Bps]
+  · intro hg h1 hlt2
+    have hnot2 : ¬ (tlacPhase2Date.toKey ≤ inp.assessmentDate.toKey) := by omega
+    simp [hg, hnot2, h1, gsibRwaFloorPhase1Bps, gsibLreFloorPhase1Bps]
 
 theorem cap628b_internal_lac_scalar_bounds
     (inp : Cap628FiroInput) (r : Cap628FiroResult)
@@ -660,7 +686,9 @@ theorem cap628c_contractual_stay_gate_exact
     (∀ fl, inp.contractGovernedByForeignLaw = some fl →
       r.contractualStayRequired = some (r.stayRulesInForce && fl) ∧
       (r.contractualStayRequired = some false →
-        r.contractualStayCompliant = some true ∧ r.contractualStayStatus = "not_required")) := by
+        r.contractualStayCompliant = some true ∧ r.contractualStayStatus = "not_required") ∧
+      (r.contractualStayRequired = some true →
+        r.contractualStayCompliant = inp.contractualStayClauseIncluded)) := by
   obtain ⟨_, _, _, _, _, hr⟩ := evalCap628Firo_inv inp r h
   subst hr
   unfold buildCap628FiroResult; dsimp only
@@ -685,7 +713,8 @@ theorem cap628_ncwol_and_rct_timeliness_exact
       (if r.firoInForce then inp.hypotheticalLiquidationRecoveryCents - inp.actualResolutionRecoveryCents else 0) ∧
     (∀ nd ad, r.firoInForce = true →
       inp.ncwolNoticeDate = some nd → inp.rctReviewApplicationDate = some ad →
-      r.rctApplicationTimely = some (decide (ad.toKey ≤ (addMonthsClamped nd rctReviewPeriodMonths).toKey) || inp.rctExtensionGranted)) := by
+      r.rctReviewDeadlineDate = some (periodBeginningWith nd rctReviewPeriodMonths).toISO ∧
+      r.rctApplicationTimely = some (decide (ad.toKey ≤ (periodBeginningWith nd rctReviewPeriodMonths).toKey) || inp.rctExtensionGranted)) := by
   obtain ⟨_, _, _, _, _, hr⟩ := evalCap628Firo_inv inp r h
   subst hr
   unfold buildCap628FiroResult; dsimp only

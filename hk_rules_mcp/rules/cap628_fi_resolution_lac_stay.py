@@ -203,7 +203,10 @@ TOOLS: list[dict[str, Any]] = [
             "and 18%/6.75% eff. 2022-01-01; r. 26 internal LAC scalar 75%-90%/100%; Sch. 1 12-month & HK$2M external "
             "debt gates), Cap. 628 s. 90(4)(b) temporary termination-rights stay expiry (1st following business day "
             "with HK holiday and severe-weather rollover), Cap. 628C contractual stay recognition (eff. 2021-08-27), "
-            "and Part 7 NCWOL compensation & s. 107(3) 3-month Resolution Compensation Tribunal review window."
+            "and Part 6 NCWOL compensation with s. 107(3) 3-month (beginning on notice date) "
+            "Resolution Compensation Tribunal review window. For material_subsidiary, required_lac_*_bps "
+            "displays ceiling-rounded whole bps while required_lac_*_cents uses the exact unrounded "
+            "product (amount * ext_bps * scalar_bps / 10^8)."
         ),
         "inputSchema": {
             "type": "object",
@@ -254,6 +257,12 @@ def _add_months_clamped(d: dt.date, months: int) -> dt.date:
     month = (total % 12) + 1
     day = min(d.day, _days_in_month(year, month))
     return dt.date(year, month, day)
+
+
+def _period_beginning_with(start: dt.date, months: int) -> dt.date:
+    """Last day of a period of months counting `start` as Day 1 (Cap. 628 s. 107(3))."""
+    end = _add_months_clamped(start, months)
+    return end - dt.timedelta(days=1) if end.day == start.day else end
 
 
 def _ceil_bps_amount(amount_cents: int, bps: int) -> int:
@@ -528,7 +537,7 @@ def handle_hk_cap628_fi_resolution_eval(arguments: dict[str, Any]) -> dict[str, 
     elif ncwol_notice_date is None:
         decision_effect_status = "no_notice_issued"
     else:
-        deadline_date = _add_months_clamped(ncwol_notice_date, rct_review_period_months)
+        deadline_date = _period_beginning_with(ncwol_notice_date, rct_review_period_months)
         rct_deadline_out = deadline_date.isoformat()
         if rct_app_date is not None:
             rct_application_timely = (rct_app_date <= deadline_date) or rct_extension_granted
