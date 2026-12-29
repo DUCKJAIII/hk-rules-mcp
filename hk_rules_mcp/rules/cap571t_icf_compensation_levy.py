@@ -239,6 +239,11 @@ def _eval_cap571t_icf(arguments: dict[str, Any]) -> dict[str, Any]:
     unknown_keys = sorted(set(arguments.keys()) - set(_PROPERTIES.keys()))
     if unknown_keys:
         raise ValueError(f"Unknown argument(s): {', '.join(unknown_keys)}.")
+    for fname, spec in _PROPERTIES.items():
+        schema_type = spec.get("type")
+        allows_null = isinstance(schema_type, list) and "null" in schema_type
+        if not allows_null and fname in arguments and arguments[fname] is None:
+            raise ValueError(f"Field '{fname}' cannot be null.")
 
     facts = load_fact_json(FACT_FILE)
     sfo_commencement = _req_bounded_iso_date(facts["sfo_commencement_date"], "sfo_commencement_date")

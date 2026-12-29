@@ -358,6 +358,25 @@ def test_claim_window_boundaries_and_monotonicity() -> None:
     assert res_pre_notice["claim_lodged_on_time"] is True
     assert res_pre_notice["claim_barred_absent_sfc_discretion"] is False
 
+    # Valid 3-month notice + late lodging (+1 day) IS time-barred absent SFC discretion.
+    res_valid_late = execute_tool(
+        TOOL,
+        _base(
+            default_date="2025-01-15",
+            notice_published=True,
+            notice_date="2025-01-31",
+            notice_closing_date="2025-04-30",
+            claim_lodged_date="2025-05-01",
+        ),
+    )
+    assert res_valid_late["notice_period_compliant"] is True
+    assert res_valid_late["effective_deadline_date"] == "2025-04-30"
+    assert res_valid_late["claim_timeliness_checked"] is True
+    assert res_valid_late["claim_lodged_on_time"] is False
+    assert res_valid_late["claim_barred_absent_sfc_discretion"] is True
+    assert len(res_valid_late["lean_theorem_kinds"]) == len(LEAN_THEOREMS)
+    assert all(v == "general_property" for v in res_valid_late["lean_theorem_kinds"].values())
+
     # Short notice + late lodging does NOT fabricate a statutory bar date.
     res_late = execute_tool(
         TOOL,
@@ -425,16 +444,31 @@ def test_http_422_bad_inputs() -> None:
         (_base(default_date="1900-01-01"), "2003-04-01"),
         (_base(default_date="2003-03-31"), "2003-04-01"),
         (_base(levy_assessment_date="2003-03-31"), "2003-04-01"),
+        (_base(levy_assessment_date=" 2026-06-01"), "levy_assessment_date"),
+        (_base(levy_assessment_date="2026-6-1"), "2026-6-1"),
+        (_base(levy_assessment_date="2101-01-01"), "2101-01-01"),
         (_base(default_date="2101-01-01"), "2101-01-01"),
         (_base(default_date=None), "default_date"),
         (_base(product_channel=None), "product_channel"),
+        (_base(claimant_status=None), "claimant_status"),
+        (_base(securities_loss_cents=None), "securities_loss_cents"),
+        (_base(futures_loss_cents=None), "futures_loss_cents"),
+        (_base(notice_published=None), "notice_published"),
+        (_base(exemption_notice_active=None), "exemption_notice_active"),
+        (_base(securities_consideration_cents=None), "securities_consideration_cents"),
+        (_base(standard_futures_contracts=None), "standard_futures_contracts"),
+        (_base(mini_futures_contracts=None), "mini_futures_contracts"),
+        (_base(stock_futures_contracts=None), "stock_futures_contracts"),
         (_base(product_channel="crypto_exchange"), "product_channel"),
         (_base(claimant_status="unknown"), "claimant_status"),
         (_base(securities_loss_cents=-1), "securities_loss_cents"),
         (_base(securities_loss_cents=1.5), "securities_loss_cents"),
+        (_base(securities_loss_cents="100"), "securities_loss_cents"),
         (_base(securities_loss_cents=MAX_AMOUNT_CENTS + 1), "securities_loss_cents"),
         (_base(securities_loss_cents=True), "securities_loss_cents"),
         (_base(futures_loss_cents=-1), "futures_loss_cents"),
+        (_base(futures_loss_cents=True), "futures_loss_cents"),
+        (_base(futures_loss_cents=1.5), "futures_loss_cents"),
         (_base(futures_loss_cents=MAX_AMOUNT_CENTS + 1), "futures_loss_cents"),
         (_base(icf_nav_cents=-1), "icf_nav_cents"),
         (_base(icf_nav_cents=MAX_AMOUNT_CENTS + 1), "icf_nav_cents"),
@@ -443,6 +477,7 @@ def test_http_422_bad_inputs() -> None:
         (_base(exemption_notice_active=1), "exemption_notice_active"),
         (_base(securities_consideration_cents=-1), "securities_consideration_cents"),
         (_base(securities_consideration_cents=MAX_AMOUNT_CENTS + 1), "securities_consideration_cents"),
+        (_base(standard_futures_contracts=-1), "standard_futures_contracts"),
         (_base(standard_futures_contracts=MAX_CONTRACTS + 1), "standard_futures_contracts"),
         (_base(mini_futures_contracts=-1), "mini_futures_contracts"),
         (_base(mini_futures_contracts=MAX_CONTRACTS + 1), "mini_futures_contracts"),
@@ -474,7 +509,7 @@ def test_http_422_bad_inputs() -> None:
         ),
         (_base(notice_published=True, notice_date="2026-06-01", unexpected_field=1), "unexpected_field"),
     ]
-    RATE_LIMITER.configure(limit_rpm=None)
+    RATE_LIMITER.configure(limit_rpm=500)
     try:
         client = TestClient(app)
         for bad, expected_substr in bad_cases:
