@@ -258,6 +258,48 @@ def test_cap219_s23_s23a_boundaries() -> None:
     assert no_pre_2003["execution_presumption_basis"] == "no_statutory_presumption"
 
 
+def test_cap219_s6_2_parol_short_lease_and_s23a_sale_only() -> None:
+    oral_short = execute_tool(
+        TOOL,
+        _base(
+            disposition_kind="lease",
+            instrument_executed_by_deed=False,
+            contract_in_writing=False,
+            contract_signed_by_party_charged=False,
+            part_performance_or_court_sale=False,
+            lease_term_months=12,
+            lease_in_possession=True,
+            lease_at_best_rent=True,
+            lease_premium_cents=0,
+        ),
+    )
+    assert oral_short["s4_2d_lease_exempt"] is True
+    assert oral_short["s3_enforceable"] is True
+    assert oral_short["s3_basis"] == "s6_2_parol_short_lease"
+    assert oral_short["overall_compliant"] is True
+
+    lease_no_s23a = execute_tool(
+        TOOL,
+        _base(
+            disposition_kind="lease",
+            instrument_executed_by_deed=False,
+            lease_term_months=12,
+            lease_in_possession=True,
+            lease_at_best_rent=True,
+            lease_premium_cents=0,
+            execution_doc_date="2011-06-15",
+            executed_by_corporation=True,
+            appears_duly_executed=False,
+            attested_by_potential_officers=False,
+            contrary_proof_exists=True,
+        ),
+    )
+    assert lease_no_s23a["s23a_2_conclusive_presumption"] is False
+    assert lease_no_s23a["s23a_1_rebuttable_presumption"] is False
+    assert lease_no_s23a["execution_presumed_valid"] is False
+    assert lease_no_s23a["overall_compliant"] is False
+
+
 def test_cap219_http_422_validation() -> None:
     RATE_LIMITER.configure(limit_rpm=200)
     client = TestClient(app)
@@ -277,9 +319,14 @@ def test_cap219_http_422_validation() -> None:
             (_base(government_lease_date="2012-01-01", root_doc_date="2011-06-15"), "root_doc_date cannot be before government_lease_date"),
             (_base(root_doc_date="2026-06-16"), "root_doc_date cannot be after contract_date"),
             (_base(execution_doc_date="2026-06-16"), "execution_doc_date cannot be after contract_date"),
+            (_base(government_lease_date="2020-01-01", root_doc_date="2020-01-01", root_doc_type="government_lease", execution_doc_date="2019-12-31"), "execution_doc_date cannot be before government_lease_date"),
             (_base(root_doc_type="government_lease", root_doc_date="2011-06-15"), "root_doc_date must equal government_lease_date"),
             (_base(root_doc_type="invalid_root"), "root_doc_type"),
             (_base(disposition_kind="lease", lease_term_months=0), "lease_term_months must be >= 1"),
+            (_base(disposition_kind="assignment_legal_estate", lease_term_months=12), "Lease-specific fields"),
+            (_base(disposition_kind="assignment_legal_estate", lease_in_possession=True), "Lease-specific fields"),
+            (_base(disposition_kind="assignment_legal_estate", lease_at_best_rent=True), "Lease-specific fields"),
+            (_base(disposition_kind="assignment_legal_estate", lease_premium_cents=1), "Lease-specific fields"),
             (_base(lease_term_months=-1), "lease_term_months"),
             (_base(lease_term_months=MAX_LEASE_MONTHS + 1), "lease_term_months"),
             (_base(lease_premium_cents=MAX_PREMIUM_CENTS + 1), "lease_premium_cents"),

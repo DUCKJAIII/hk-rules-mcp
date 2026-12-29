@@ -109,11 +109,14 @@ def test_cap219_lean_parity_fuzz(lean_bin: Path) -> None:
         r_year = rng.randint(g_year, c_year)
         r_type = rng.choice(list(ROOT_DOC_TYPES))
         r_date = g_date if r_type == "government_lease" else f"{r_year:04d}-01-01"
-        e_year = rng.randint(1950, c_year)
+        e_year = rng.randint(g_year, c_year)
         e_date = f"{e_year:04d}-01-01"
         disp = rng.choice(list(DISPOSITION_KINDS))
-        term = rng.choice([1, 12, 35, 36, 37, 120]) if disp == "lease" else rng.choice([0, 36, 48])
-        prem = rng.choice([0, 1, 50_000, MAX_PREMIUM_CENTS])
+        is_lease = disp == "lease"
+        term = rng.choice([1, 12, 35, 36, 37, 120]) if is_lease else 0
+        in_poss = rng.choice([True, False]) if is_lease else False
+        best_rent = rng.choice([True, False]) if is_lease else False
+        prem = rng.choice([0, 1, 50_000, MAX_PREMIUM_CENTS]) if is_lease else 0
         cases.append(
             {
                 "contract_date": c_date,
@@ -128,8 +131,8 @@ def test_cap219_lean_parity_fuzz(lean_bin: Path) -> None:
                 "disposition_kind": disp,
                 "instrument_executed_by_deed": rng.choice([True, False]),
                 "lease_term_months": term,
-                "lease_in_possession": rng.choice([True, False]),
-                "lease_at_best_rent": rng.choice([True, False]),
+                "lease_in_possession": in_poss,
+                "lease_at_best_rent": best_rent,
                 "lease_premium_cents": prem,
                 "execution_doc_date": e_date,
                 "executed_by_corporation": rng.choice([True, False]),

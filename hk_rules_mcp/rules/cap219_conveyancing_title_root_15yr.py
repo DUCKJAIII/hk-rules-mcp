@@ -231,6 +231,8 @@ def _to_day_num(d: dt.date) -> int:
 
 
 def handle_hk_cap219_title_root_eval(arguments: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(arguments, dict):
+        raise ValueError("Input must be a JSON object.")
     unknown = arguments.keys() - _ALLOWED_KEYS
     if unknown:
         raise ValueError(f"Unknown argument(s): {', '.join(sorted(unknown))}")
@@ -278,12 +280,20 @@ def handle_hk_cap219_title_root_eval(arguments: dict[str, Any]) -> dict[str, Any
         raise ValueError("root_doc_date cannot be before government_lease_date.")
     if root_doc_date > contract_date:
         raise ValueError("root_doc_date cannot be after contract_date.")
+    if exec_doc_date < gov_lease_date:
+        raise ValueError("execution_doc_date cannot be before government_lease_date.")
     if exec_doc_date > contract_date:
         raise ValueError("execution_doc_date cannot be after contract_date.")
     if root_doc_type == "government_lease" and root_doc_date != gov_lease_date:
         raise ValueError("root_doc_date must equal government_lease_date when root_doc_type is government_lease.")
     if disposition_kind == "lease" and lease_term_months < 1:
         raise ValueError("lease_term_months must be >= 1 when disposition_kind is lease.")
+    if disposition_kind != "lease" and (
+        lease_term_months != 0 or lease_in_possession or lease_at_best_rent or lease_premium_cents != 0
+    ):
+        raise ValueError(
+            "Lease-specific fields must be 0/false for non-lease dispositions."
+        )
 
     # Section 13 proof of title & good root of title
     if contract_date >= s13_15yr_date:
@@ -308,16 +318,6 @@ def handle_hk_cap219_title_root_eval(arguments: dict[str, Any]) -> dict[str, Any
     root_whole_satisfied = True if root_doc_type == "government_lease" else root_deals_whole
     s13_satisfied = root_meets_age and root_type_valid and root_whole_satisfied and chain_unbroken
 
-    # Section 3 written contract requirement & s. 3(2) saving
-    s3_writing_satisfied = contract_in_writing and contract_signed
-    s3_enforceable = s3_writing_satisfied or part_perf_or_court
-    if s3_writing_satisfied:
-        s3_basis = "s3_1_signed_writing"
-    elif part_perf_or_court:
-        s3_basis = "s3_2_part_performance_or_court_sale"
-    else:
-        s3_basis = "unenforceable_no_writing"
-
     # Section 4 deed requirement vs s. 4(2)(d) short-lease & other s. 4(2) carve-outs
     max_short_lease_months = facts["s4_2d_short_lease_max_months"]
     max_premium_cents = facts["s4_2d_max_premium_cents"]
@@ -341,16 +341,34 @@ def handle_hk_cap219_title_root_eval(arguments: dict[str, Any]) -> dict[str, Any
     else:
         s4_basis = "s4_1_deed_missing"
 
-    # Sections 23 & 23A execution and capacity presumptions
+    # Section 3 written contract requirement, s. 3(2) saving & s. 6(2) parol short lease in possession
+    s3_writing_satisfied = contract_in_writing and contract_signed
+    s3_enforceable = s3_writing_satisfied or part_perf_or_court or s4_2d_lease_exempt
+    if s3_writing_satisfied:
+        s3_basis = "s3_1_signed_writing"
+    elif part_perf_or_court:
+        s3_basis = "s3_2_part_performance_or_court_sale"
+    elif s4_2d_lease_exempt:
+        s3_basis = "s6_2_parol_short_lease"
+    else:
+        s3_basis = "unenforceable_no_writing"
+
+    # Sections 23 & 23A execution and capacity presumptions (s. 23A applies to vendor proof of title, not leases)
     s23a_in_force = contract_date >= s23a_start
+    s23a_eligible_disposition = disposition_kind != "lease"
     s23a_years = facts["s23a_2_conclusive_years"]
     s23a_cutoff_date = _subtract_years(contract_date, s23a_years)
     exec_meets_15yr = exec_doc_date <= s23a_cutoff_date
     exec_pre_2003 = exec_doc_date < s23a_start
 
-    s23a_2_conclusive = s23a_in_force and executed_by_corp and exec_meets_15yr
+    s23a_2_conclusive = s23a_in_force and s23a_eligible_disposition and executed_by_corp and exec_meets_15yr
     s23a_1_rebuttable = (
-        s23a_in_force and executed_by_corp and exec_pre_2003 and attested_by_officers and (not contrary_proof)
+        s23a_in_force
+        and s23a_eligible_disposition
+        and executed_by_corp
+        and exec_pre_2003
+        and attested_by_officers
+        and (not contrary_proof)
     )
     s23_general = appears_duly_executed and (not contrary_proof)
     execution_presumed_valid = s23a_2_conclusive or s23a_1_rebuttable or s23_general
@@ -362,7 +380,14 @@ def handle_hk_cap219_title_root_eval(arguments: dict[str, Any]) -> dict[str, Any
     elif s23_general:
         exec_basis = "s23_general_rebuttable"
     elif contrary_proof and (
-        appears_duly_executed or (s23a_in_force and executed_by_corp and exec_pre_2003 and attested_by_officers)
+        appears_duly_executed
+        or (
+            s23a_in_force
+            and s23a_eligible_disposition
+            and executed_by_corp
+            and exec_pre_2003
+            and attested_by_officers
+        )
     ):
         exec_basis = "rebutted_by_contrary_proof"
     else:

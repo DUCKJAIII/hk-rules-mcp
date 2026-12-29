@@ -162,13 +162,6 @@ def evalTitleRootPure (inp : TitleRootInput) : TitleRootResult :=
   let rootWhole := if rootIsGov then true else inp.rootDealsWithWholeEstate
   let s13Satisfied := rootMeetsAge && rootTypeValid && rootWhole && inp.chainUnbroken
 
-  let s3Writing := inp.contractInWriting && inp.contractSignedByPartyCharged
-  let s3Enforceable := s3Writing || inp.partPerformanceOrCourtSale
-  let s3Basis :=
-    if s3Writing then "s3_1_signed_writing"
-    else if inp.partPerformanceOrCourtSale then "s3_2_part_performance_or_court_sale"
-    else "unenforceable_no_writing"
-
   let s42dLease :=
     decide (inp.dispositionKind = .lease) &&
     decide (inp.leaseTermMonths ≤ s42dShortLeaseMaxMonths) &&
@@ -185,13 +178,22 @@ def evalTitleRootPure (inp : TitleRootInput) : TitleRootResult :=
     else if inp.instrumentExecutedByDeed then "s4_1_deed_executed"
     else "s4_1_deed_missing"
 
+  let s3Writing := inp.contractInWriting && inp.contractSignedByPartyCharged
+  let s3Enforceable := s3Writing || inp.partPerformanceOrCourtSale || s42dLease
+  let s3Basis :=
+    if s3Writing then "s3_1_signed_writing"
+    else if inp.partPerformanceOrCourtSale then "s3_2_part_performance_or_court_sale"
+    else if s42dLease then "s6_2_parol_short_lease"
+    else "unenforceable_no_writing"
+
   let s23aInForce := decide (s23aCommencement.toKey ≤ inp.contractDate.toKey)
+  let s23aEligibleDisp := decide (inp.dispositionKind ≠ .lease)
   let s23aCutoff := subtractYears inp.contractDate s23aConclusiveYears
   let execMeets15 := decide (inp.executionDocDate.toKey ≤ s23aCutoff.toKey)
   let execPre2003 := decide (inp.executionDocDate.toKey < s23aCommencement.toKey)
-  let s23a2Conclusive := s23aInForce && inp.executedByCorporation && execMeets15
+  let s23a2Conclusive := s23aInForce && s23aEligibleDisp && inp.executedByCorporation && execMeets15
   let s23a1Rebuttable :=
-    s23aInForce && inp.executedByCorporation && execPre2003 &&
+    s23aInForce && s23aEligibleDisp && inp.executedByCorporation && execPre2003 &&
     inp.attestedByPotentialOfficers && (!inp.contraryProofExists)
   let s23General := inp.appearsDulyExecuted && (!inp.contraryProofExists)
   let execValid := s23a2Conclusive || s23a1Rebuttable || s23General
@@ -201,7 +203,7 @@ def evalTitleRootPure (inp : TitleRootInput) : TitleRootResult :=
     else if s23General then "s23_general_rebuttable"
     else if inp.contraryProofExists &&
             (inp.appearsDulyExecuted ||
-             (s23aInForce && inp.executedByCorporation && execPre2003 && inp.attestedByPotentialOfficers))
+             (s23aInForce && s23aEligibleDisp && inp.executedByCorporation && execPre2003 && inp.attestedByPotentialOfficers))
     then "rebutted_by_contrary_proof"
     else "no_statutory_presumption"
 
@@ -250,12 +252,17 @@ def evalTitleRoot (inp : TitleRootInput) : Except String TitleRootResult := do
     throw "root_doc_date cannot be before government_lease_date."
   if inp.rootDocDate.toKey > inp.contractDate.toKey then
     throw "root_doc_date cannot be after contract_date."
+  if inp.executionDocDate.toKey < inp.governmentLeaseDate.toKey then
+    throw "execution_doc_date cannot be before government_lease_date."
   if inp.executionDocDate.toKey > inp.contractDate.toKey then
     throw "execution_doc_date cannot be after contract_date."
   if inp.rootDocType == .governmentLease && inp.rootDocDate.toKey != inp.governmentLeaseDate.toKey then
     throw "root_doc_date must equal government_lease_date when root_doc_type is government_lease."
   if inp.dispositionKind == .lease && inp.leaseTermMonths < 1 then
     throw "lease_term_months must be >= 1 when disposition_kind is lease."
+  if inp.dispositionKind != .lease &&
+     (inp.leaseTermMonths != 0 || inp.leaseInPossession || inp.leaseAtBestRent || inp.leasePremiumCents != 0) then
+    throw "Lease-specific fields must be 0/false for non-lease dispositions."
   return evalTitleRootPure inp
 
 /-! ## Universal General-Property Theorems -/
@@ -310,7 +317,9 @@ theorem cap219_s13_good_root_requires_unbroken_chain (inp : TitleRootInput)
 
 theorem cap219_s3_writing_and_part_performance (inp : TitleRootInput) :
     (evalTitleRootPure inp).s3Enforceable =
-      ((inp.contractInWriting && inp.contractSignedByPartyCharged) || inp.partPerformanceOrCourtSale) ∧
+      ((inp.contractInWriting && inp.contractSignedByPartyCharged) ||
+       inp.partPerformanceOrCourtSale ||
+       (evalTitleRootPure inp).s42dLeaseExempt) ∧
     ((evalTitleRootPure inp).s3WritingSatisfied = true →
       (evalTitleRootPure inp).s3Basis = "s3_1_signed_writing") := by
   constructor
@@ -346,6 +355,7 @@ theorem cap219_s4_deed_monotone (inp : TitleRootInput)
 
 theorem cap219_s23a_2_conclusive_overrides_contrary_proof (inp : TitleRootInput)
     (hin : s23aCommencement.toKey ≤ inp.contractDate.toKey)
+    (hnotlease : inp.dispositionKind ≠ .lease)
     (hcorp : inp.executedByCorporation = true)
     (hage : inp.executionDocDate.toKey ≤ (subtractYears inp.contractDate 15).toKey) :
     (evalTitleRootPure inp).s23a2ConclusivePresumption = true ∧
@@ -353,7 +363,7 @@ theorem cap219_s23a_2_conclusive_overrides_contrary_proof (inp : TitleRootInput)
     (evalTitleRootPure inp).executionPresumptionBasis = "s23a_2_conclusive_15yr_corporate" := by
   unfold evalTitleRootPure
   dsimp only
-  simp [s23aConclusiveYears, hin, hcorp, hage]
+  simp [s23aConclusiveYears, hin, hnotlease, hcorp, hage]
 
 theorem cap219_s23_rebuttable_fails_on_contrary_proof (inp : TitleRootInput)
     (hnoconcl : (evalTitleRootPure inp).s23a2ConclusivePresumption = false)
@@ -361,7 +371,11 @@ theorem cap219_s23_rebuttable_fails_on_contrary_proof (inp : TitleRootInput)
     (evalTitleRootPure inp).executionPresumedValid = false := by
   unfold evalTitleRootPure at hnoconcl ⊢
   dsimp only at hnoconcl ⊢
-  simp [hnoconcl, hcontra]
+  simp [hcontra]
+  intro h1 h2 h3
+  by_cases hle : inp.executionDocDate.toKey ≤ (subtractYears inp.contractDate s23aConclusiveYears).toKey
+  · simp [h1, h2, h3, hle] at hnoconcl
+  · omega
 
 theorem cap219_overall_compliant_decomposition (inp : TitleRootInput) :
     (evalTitleRootPure inp).overallCompliant =
