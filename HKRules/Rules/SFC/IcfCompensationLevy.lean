@@ -22,6 +22,7 @@ open HKRules.Kernel.Json
 
 /-! ## Statutory Parameters -/
 
+def sfoCommencement : YMD := { year := 2003, month := 4, day := 1 }
 def exemption2005Cutoff : YMD := { year := 2005, month := 12, day := 19 }
 def amendments2019Cutoff : YMD := { year := 2020, month := 1, day := 1 }
 
@@ -118,6 +119,7 @@ def LevyTriggerAction.toSlug : LevyTriggerAction → String
 
 structure IcfInput where
   defaultDate : YMD
+  levyAssessmentDate : YMD
   productChannel : ProductChannel
   claimantStatus : ClaimantStatus
   securitiesLossCents : Nat
@@ -137,6 +139,7 @@ structure IcfInput where
 
 structure IcfOutput where
   defaultDate : YMD
+  levyAssessmentDate : YMD
   compensationRegime : String
   productChannel : ProductChannel
   claimantStatus : ClaimantStatus
@@ -238,7 +241,7 @@ def evalIcfPure (inp : IcfInput) : IcfOutput :=
         let ok := decide (minDl.toKey ≤ cd.toKey)
         let floored := if minDl.toKey ≤ cd.toKey then cd else minDl
         (DeadlineBasis.notice3mMin, some minDl, some floored, some ok)
-      | none => (DeadlineBasis.notice3mMin, some minDl, some minDl, some true)
+      | none => (DeadlineBasis.notice3mMin, some minDl, some minDl, none)
     | false, _, some ad =>
       let dl := addMonthsClamped ad noNoticeAwarenessMonths
       (DeadlineBasis.noNotice6m, some dl, some dl, none)
@@ -253,23 +256,26 @@ def evalIcfPure (inp : IcfInput) : IcfOutput :=
     | _, _ =>
       (false, false, false)
 
-  let levyRegime := if post2020 then "post_2020_3000m_2000m" else "pre_2020_1400m_1000m"
-  let suspNav := if post2020 then post2020SuspensionNavCents else pre2020SuspensionNavCents
-  let reinNav := if post2020 then post2020ReinstatementNavCents else pre2020ReinstatementNavCents
+  let levyPost2020 := isPost2020 inp.levyAssessmentDate
+  let levyRegime := if levyPost2020 then "post_2020_3000m_2000m" else "pre_2020_1400m_1000m"
+  let suspNav := if levyPost2020 then post2020SuspensionNavCents else pre2020SuspensionNavCents
+  let reinNav := if levyPost2020 then post2020ReinstatementNavCents else pre2020ReinstatementNavCents
   let (navChecked, triggerAction) :=
     match inp.icfNavCents with
     | none => (false, LevyTriggerAction.notEvaluated)
     | some nav => (true, evalLevyTriggerAction nav suspNav reinNav)
-  let ex2005InForce := isExemption2005InForce inp.defaultDate
+  let ex2005InForce := isExemption2005InForce inp.levyAssessmentDate
   let effSuspended := ex2005InForce && inp.exemptionNoticeActive
 
-  let statSecLevy := calcSecuritiesLevyPerSide inp.securitiesConsiderationCents
-  let statFutLevy := calcFuturesLevyPerSide inp.standardFuturesContracts inp.miniFuturesContracts inp.stockFuturesContracts
+  let levySecCovered := channelSecuritiesCovered inp.productChannel levyPost2020
+  let statSecLevy := if levySecCovered then calcSecuritiesLevyPerSide inp.securitiesConsiderationCents else 0
+  let statFutLevy := if futCovered then calcFuturesLevyPerSide inp.standardFuturesContracts inp.miniFuturesContracts inp.stockFuturesContracts else 0
   let statTotalLevy := statSecLevy + statFutLevy
   let payableTotalLevy := if effSuspended then 0 else statTotalLevy
 
   {
     defaultDate := inp.defaultDate
+    levyAssessmentDate := inp.levyAssessmentDate
     compensationRegime := compRegime
     productChannel := inp.productChannel
     claimantStatus := inp.claimantStatus
@@ -307,6 +313,10 @@ def evalIcfPure (inp : IcfInput) : IcfOutput :=
   }
 
 def evalIcf (inp : IcfInput) : Except String IcfOutput := do
+  if inp.defaultDate.toKey < sfoCommencement.toKey then
+    throw "Field 'default_date' must be on or after '2003-04-01' (SFO commencement)."
+  if inp.levyAssessmentDate.toKey < sfoCommencement.toKey then
+    throw "Field 'levy_assessment_date' must be on or after '2003-04-01' (SFO commencement)."
   if inp.securitiesLossCents > maxAmountCents then
     throw s!"Field 'securities_loss_cents' exceeds maximum {maxAmountCents}."
   if inp.futuresLossCents > maxAmountCents then
@@ -326,6 +336,8 @@ def evalIcf (inp : IcfInput) : Except String IcfOutput := do
     throw s!"Field 'stock_futures_contracts' exceeds maximum {maxContracts}."
   if inp.noticePublished && inp.noticeDate.isNone then
     throw "Field 'notice_date' is required when 'notice_published' is true."
+  if inp.noticePublished && inp.awarenessDate.isSome then
+    throw "Field 'awareness_date' cannot be provided when 'notice_published' is true."
   if !inp.noticePublished && inp.noticeDate.isSome then
     throw "Field 'notice_date' cannot be provided when 'notice_published' is false."
   if !inp.noticePublished && inp.noticeClosingDate.isSome then
@@ -522,7 +534,7 @@ theorem levy_trigger_cutoff_and_hysteresis (inp : IcfInput) :
   refine ⟨fun h => by simp [h], ?_⟩
   intro nav hnav
   simp only [hnav, true_and]
-  cases isPost2020 inp.defaultDate <;> simp only [Bool.false_eq_true, ↓reduceIte,
+  cases isPost2020 inp.levyAssessmentDate <;> simp only [Bool.false_eq_true, ↓reduceIte,
       pre2020SuspensionNavCents, pre2020ReinstatementNavCents,
       post2020SuspensionNavCents, post2020ReinstatementNavCents]
   · refine ⟨fun h => by simp [h], fun h => by simp [show ¬(140000000000 < nav) by omega, h],
@@ -534,21 +546,32 @@ theorem levy_suspension_threshold_strictly_exceeds_reinstatement (inp : IcfInput
     let r := evalIcfPure inp
     r.levyReinstatementThresholdCents < r.levySuspensionThresholdCents := by
   dsimp [evalIcfPure]
-  cases isPost2020 inp.defaultDate <;> decide
+  cases isPost2020 inp.levyAssessmentDate <;> decide
 
 theorem levy_exemption_2005_cutoff_and_payable_zero (inp : IcfInput) :
     let r := evalIcfPure inp
-    (inp.defaultDate.toKey < exemption2005Cutoff.toKey →
+    (inp.levyAssessmentDate.toKey < exemption2005Cutoff.toKey →
       r.levyExemption2005InForce = false ∧
       r.effectiveLevySuspended = false ∧
       r.payableTotalLevyPerSideCents = r.statutoryTotalLevyPerSideCents) ∧
+    (exemption2005Cutoff.toKey ≤ inp.levyAssessmentDate.toKey →
+      inp.exemptionNoticeActive = true →
+      r.effectiveLevySuspended = true ∧ r.payableTotalLevyPerSideCents = 0) ∧
+    (inp.exemptionNoticeActive = false →
+      r.payableTotalLevyPerSideCents = r.statutoryTotalLevyPerSideCents) ∧
     (r.effectiveLevySuspended = true → r.payableTotalLevyPerSideCents = 0) := by
   dsimp [evalIcfPure, isExemption2005InForce]
-  constructor
+  refine ⟨?_, ?_, ?_, ?_⟩
   · intro h
-    have hf : decide (exemption2005Cutoff.toKey ≤ inp.defaultDate.toKey) = false :=
+    have hf : decide (exemption2005Cutoff.toKey ≤ inp.levyAssessmentDate.toKey) = false :=
       decide_eq_false (by omega)
     simp [hf]
+  · intro h hact
+    have ht : decide (exemption2005Cutoff.toKey ≤ inp.levyAssessmentDate.toKey) = true :=
+      decide_eq_true h
+    simp [ht, hact]
+  · intro hact
+    simp [hact]
   · intro h
     simp [h]
 
@@ -643,10 +666,13 @@ private def jOptBool : Option Bool → String
 
 def evalIcfCli
     (defDateStr chStr stStr secLossStr futLossStr notPubStr notDateStr notCloseStr awareStr lodgeStr
-      navStr exActStr consStr stdFutStr miniFutStr stockFutStr : String) :
+      navStr exActStr consStr stdFutStr miniFutStr stockFutStr levyDateStr : String) :
     Except String String := do
+  let defDate ← parseIsoStrict "default_date" defDateStr
+  let levyDateOpt ← parseOptIsoStrict "levy_assessment_date" levyDateStr
   let inp : IcfInput := {
-    defaultDate := ← parseIsoStrict "default_date" defDateStr
+    defaultDate := defDate
+    levyAssessmentDate := levyDateOpt.getD defDate
     productChannel := ← parseChannel chStr
     claimantStatus := ← parseClaimantStatus stStr
     securitiesLossCents := ← parseNatStrict "securities_loss_cents" secLossStr
@@ -669,6 +695,7 @@ def evalIcfCli
     ("rule_id", jStr "sfc.cap571t.icf_compensation_levy"),
     ("verification_tier", jStr "tier3_lean4_proved"),
     ("default_date", jStr r.defaultDate.toISO),
+    ("levy_assessment_date", jStr r.levyAssessmentDate.toISO),
     ("compensation_regime", jStr r.compensationRegime),
     ("product_channel", jStr r.productChannel.toSlug),
     ("claimant_status", jStr r.claimantStatus.toSlug),
@@ -709,9 +736,9 @@ def evalIcfCli
 private def runIcfCli (args : List String) : IO UInt32 := do
   match args with
   | [defDateStr, chStr, stStr, secLossStr, futLossStr, notPubStr, notDateStr, notCloseStr,
-      awareStr, lodgeStr, navStr, exActStr, consStr, stdFutStr, miniFutStr, stockFutStr] =>
+      awareStr, lodgeStr, navStr, exActStr, consStr, stdFutStr, miniFutStr, stockFutStr, levyDateStr] =>
     match evalIcfCli defDateStr chStr stStr secLossStr futLossStr notPubStr notDateStr notCloseStr
-        awareStr lodgeStr navStr exActStr consStr stdFutStr miniFutStr stockFutStr with
+        awareStr lodgeStr navStr exActStr consStr stdFutStr miniFutStr stockFutStr levyDateStr with
     | .ok out =>
       IO.println out
       return 0
@@ -719,7 +746,7 @@ private def runIcfCli (args : List String) : IO UInt32 := do
       IO.println (jObj [("ok", jBool false), ("error", jStr err)])
       return 1
   | _ =>
-    IO.eprintln "Usage: hk-rules cap571t-icf <default_date> <channel> <claimant_status> <sec_loss> <fut_loss> <notice_pub> <notice_date|none> <notice_close|none> <aware_date|none> <lodge_date|none> <icf_nav> <exemption_active> <sec_consideration> <std_fut> <mini_fut> <stock_fut>"
+    IO.eprintln "Usage: hk-rules cap571t-icf <default_date> <channel> <claimant_status> <sec_loss> <fut_loss> <notice_pub> <notice_date|none> <notice_close|none> <aware_date|none> <lodge_date|none> <icf_nav> <exemption_active> <sec_consideration> <std_fut> <mini_fut> <stock_fut> <levy_assessment_date|none>"
     return 1
 
 /-- Drop-in CLI command table auto-registered by `HKRulesRegistry`. -/

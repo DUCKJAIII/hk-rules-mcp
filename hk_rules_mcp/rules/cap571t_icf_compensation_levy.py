@@ -35,6 +35,7 @@ LEAN_THEOREMS: tuple[str, ...] = (
 )
 
 STATUTORY_CUTOFFS: dict[str, str] = {
+    "sfo_commencement": "2003-04-01",
     "cap571ab_levy_exemption_2005": "2005-12-19",
     "cap571t_ac_ab_2019_amendments": "2020-01-01",
 }
@@ -63,8 +64,18 @@ _PROPERTIES: dict[str, Any] = {
         "type": "string",
         "format": "date",
         "description": (
-            "Intermediary default or assessment date in YYYY-MM-DD format (1900-01-01 to 2100-12-31). "
-            "2005-12-19 activates G.N. 5808 levy exemption; 2020-01-01 activates L.N. 130/131/132 of 2019."
+            "Intermediary default date in YYYY-MM-DD format (>= 2003-04-01 SFO commencement, up to 2100-12-31). "
+            "2020-01-01 activates L.N. 130/132 of 2019 compensation limits and Northbound coverage."
+        ),
+    },
+    "levy_assessment_date": {
+        "type": ["string", "null"],
+        "format": "date",
+        "default": None,
+        "description": (
+            "Optional Cap. 571AB levy/NAV assessment date (YYYY-MM-DD, >= 2003-04-01). "
+            "Defaults to default_date when omitted or null. 2005-12-19 activates G.N. 5808 exemption; "
+            "2020-01-01 activates L.N. 131 of 2019 NAV trigger thresholds and Northbound levy."
         ),
     },
     "product_channel": {
@@ -228,6 +239,7 @@ def _eval_cap571t_icf(arguments: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"Unknown argument(s): {', '.join(unknown_keys)}.")
 
     facts = load_fact_json(FACT_FILE)
+    sfo_commencement = _req_bounded_iso_date(facts["sfo_commencement_date"], "sfo_commencement_date")
     exemption_2005_cutoff = _req_bounded_iso_date(facts["levy_exemption_2005_cutoff_date"], "levy_exemption_2005_cutoff_date")
     amend_2019_cutoff = _req_bounded_iso_date(facts["amendments_2019_cutoff_date"], "amendments_2019_cutoff_date")
 
@@ -253,6 +265,8 @@ def _eval_cap571t_icf(arguments: dict[str, Any]) -> dict[str, Any]:
     stock_fut_cents = int(rates["stock_futures_per_side_cents"])
 
     default_date = _req_bounded_iso_date(arguments.get("default_date"), "default_date")
+    levy_assessment_date_opt = _opt_bounded_iso_date(arguments, "levy_assessment_date")
+    levy_assessment_date = levy_assessment_date_opt if levy_assessment_date_opt is not None else default_date
     product_channel = req_enum(arguments, "product_channel", PRODUCT_CHANNELS)
     claimant_status = req_enum(arguments, "claimant_status", CLAIMANT_STATUSES, default="qualifying_retail_client")
     securities_loss_cents = req_int(arguments, "securities_loss_cents", default=0, min_val=0, max_val=MAX_AMOUNT_CENTS)
@@ -280,8 +294,14 @@ def _eval_cap571t_icf(arguments: dict[str, Any]) -> dict[str, Any]:
         arguments, "stock_futures_contracts", default=0, min_val=0, max_val=MAX_CONTRACTS
     )
 
+    if default_date < sfo_commencement:
+        raise ValueError("Field 'default_date' must be on or after '2003-04-01' (SFO commencement).")
+    if levy_assessment_date < sfo_commencement:
+        raise ValueError("Field 'levy_assessment_date' must be on or after '2003-04-01' (SFO commencement).")
     if notice_published and notice_date is None:
         raise ValueError("Field 'notice_date' is required when 'notice_published' is true.")
+    if notice_published and awareness_date is not None:
+        raise ValueError("Field 'awareness_date' cannot be provided when 'notice_published' is true.")
     if not notice_published and notice_date is not None:
         raise ValueError("Field 'notice_date' cannot be provided when 'notice_published' is false.")
     if not notice_published and notice_closing_date is not None:
@@ -337,7 +357,7 @@ def _eval_cap571t_icf(arguments: dict[str, Any]) -> dict[str, Any]:
             notice_period_compliant = notice_closing_date >= statutory_min_deadline
             effective_deadline = max(notice_closing_date, statutory_min_deadline)
         else:
-            notice_period_compliant = True
+            notice_period_compliant = None
             effective_deadline = statutory_min_deadline
     elif awareness_date is not None:
         deadline_basis = "cap571t_s4_3_b_no_notice_6m"
@@ -355,9 +375,10 @@ def _eval_cap571t_icf(arguments: dict[str, Any]) -> dict[str, Any]:
         claim_lodged_on_time = False
         claim_barred_absent_sfc_discretion = False
 
-    levy_regime = "post_2020_3000m_2000m" if post_2020 else "pre_2020_1400m_1000m"
-    levy_suspension_threshold_cents = post_2020_susp_nav if post_2020 else pre_2020_susp_nav
-    levy_reinstatement_threshold_cents = post_2020_rein_nav if post_2020 else pre_2020_rein_nav
+    levy_post_2020 = levy_assessment_date >= amend_2019_cutoff
+    levy_regime = "post_2020_3000m_2000m" if levy_post_2020 else "pre_2020_1400m_1000m"
+    levy_suspension_threshold_cents = post_2020_susp_nav if levy_post_2020 else pre_2020_susp_nav
+    levy_reinstatement_threshold_cents = post_2020_rein_nav if levy_post_2020 else pre_2020_rein_nav
 
     if icf_nav_cents is None:
         levy_nav_checked = False
@@ -371,14 +392,29 @@ def _eval_cap571t_icf(arguments: dict[str, Any]) -> dict[str, Any]:
         else:
             levy_trigger_action = "hold_current_status"
 
-    levy_exemption_2005_in_force = default_date >= exemption_2005_cutoff
+    levy_exemption_2005_in_force = levy_assessment_date >= exemption_2005_cutoff
     effective_levy_suspended = levy_exemption_2005_in_force and exemption_notice_active
 
-    statutory_sec_levy = (securities_consideration_cents * sec_rate_num + (sec_rate_den // 2)) // sec_rate_den
+    if product_channel in ("hk_sehk_securities", "hk_securities_and_futures"):
+        levy_sec_covered = True
+    elif product_channel == "stock_connect_northbound_securities":
+        levy_sec_covered = levy_post_2020
+    else:
+        levy_sec_covered = False
+
+    statutory_sec_levy = (
+        (securities_consideration_cents * sec_rate_num + (sec_rate_den // 2)) // sec_rate_den
+        if levy_sec_covered
+        else 0
+    )
     statutory_fut_levy = (
-        standard_futures_contracts * std_fut_cents
-        + mini_futures_contracts * mini_fut_cents
-        + stock_futures_contracts * stock_fut_cents
+        (
+            standard_futures_contracts * std_fut_cents
+            + mini_futures_contracts * mini_fut_cents
+            + stock_futures_contracts * stock_fut_cents
+        )
+        if futures_covered
+        else 0
     )
     statutory_total_levy = statutory_sec_levy + statutory_fut_levy
     payable_total_levy = 0 if effective_levy_suspended else statutory_total_levy
@@ -388,6 +424,7 @@ def _eval_cap571t_icf(arguments: dict[str, Any]) -> dict[str, Any]:
         "rule_id": RULE_ID,
         "verification_tier": VERIFICATION_TIER,
         "default_date": default_date.isoformat(),
+        "levy_assessment_date": levy_assessment_date.isoformat(),
         "compensation_regime": compensation_regime,
         "product_channel": product_channel,
         "claimant_status": claimant_status,

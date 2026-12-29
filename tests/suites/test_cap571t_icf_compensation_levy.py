@@ -66,10 +66,13 @@ def test_cap571t_fact_pin_and_no_dead_keys() -> None:
     assert pin["upstream_url"].startswith("https://www.elegislation.gov.hk/")
     assert "covered_until" not in facts
     assert "coverage_kind" not in facts
+    assert STATUTORY_CUTOFFS["sfo_commencement"] == "2003-04-01"
     assert STATUTORY_CUTOFFS["cap571ab_levy_exemption_2005"] == "2005-12-19"
     assert STATUTORY_CUTOFFS["cap571t_ac_ab_2019_amendments"] == "2020-01-01"
 
     src = (REPO_ROOT / "hk_rules_mcp" / "rules" / "cap571t_icf_compensation_levy.py").read_text(encoding="utf-8")
+    for top_key in ("sfo_commencement_date", "levy_exemption_2005_cutoff_date", "amendments_2019_cutoff_date"):
+        assert f'"{top_key}"' in src, f"Unused fact key {top_key}"
     for group in ("compensation_limits", "claim_windows", "levy_triggers", "levy_rates"):
         for key in facts[group]:
             assert f'"{key}"' in src, f"Unused fact key {group}.{key}"
@@ -205,6 +208,7 @@ def test_levy_2005_exemption_cutoff_and_rounding_cliffs() -> None:
         TOOL,
         _base(
             default_date="2005-12-18",
+            product_channel="hk_securities_and_futures",
             exemption_notice_active=True,
             securities_consideration_cents=25_000,
             standard_futures_contracts=2,
@@ -222,6 +226,7 @@ def test_levy_2005_exemption_cutoff_and_rounding_cliffs() -> None:
         TOOL,
         _base(
             default_date="2005-12-19",
+            product_channel="hk_securities_and_futures",
             exemption_notice_active=True,
             securities_consideration_cents=25_000,
             standard_futures_contracts=2,
@@ -239,6 +244,59 @@ def test_levy_2005_exemption_cutoff_and_rounding_cliffs() -> None:
         )
         assert res["statutory_securities_levy_per_side_cents"] == want
         assert res["payable_total_levy_per_side_cents"] == want
+
+    # Uncovered channels and mismatched product classes carry zero statutory levy.
+    for ch, d, want_sec, want_fut in [
+        ("otc_non_exchange_product", "2026-06-01", 0, 0),
+        ("stock_connect_southbound_securities", "2026-06-01", 0, 0),
+        ("stock_connect_northbound_securities", "2019-12-31", 0, 0),
+        ("stock_connect_northbound_securities", "2020-01-01", 200, 0),
+        ("hk_sehk_securities", "2026-06-01", 200, 0),
+        ("hk_hkfe_futures", "2026-06-01", 0, 50),
+    ]:
+        res = execute_tool(
+            TOOL,
+            _base(
+                default_date=d,
+                product_channel=ch,
+                exemption_notice_active=False,
+                securities_consideration_cents=10_000_000,
+                standard_futures_contracts=1,
+            ),
+        )
+        assert res["statutory_securities_levy_per_side_cents"] == want_sec, (ch, d, res)
+        assert res["statutory_futures_levy_per_side_cents"] == want_fut, (ch, d, res)
+        assert res["payable_total_levy_per_side_cents"] == want_sec + want_fut, (ch, d, res)
+
+    # Exact SFO commencement day is accepted; split-date routes claim and levy independently.
+    r_sfo = execute_tool(TOOL, _base(default_date="2003-04-01", securities_loss_cents=100))
+    assert r_sfo["compensation_regime"] == "pre_2020_150k"
+    assert r_sfo["levy_assessment_date"] == "2003-04-01"
+
+    r_split = execute_tool(
+        TOOL,
+        _base(
+            default_date="2019-12-31",
+            levy_assessment_date="2020-01-01",
+            product_channel="stock_connect_northbound_securities",
+            securities_loss_cents=20_000_000,
+            icf_nav_cents=200_000_000_000,
+            exemption_notice_active=False,
+            securities_consideration_cents=10_000_000,
+        ),
+    )
+    assert r_split["claim_eligible"] is False
+    assert r_split["levy_regime"] == "post_2020_3000m_2000m"
+    assert r_split["levy_trigger_action"] == "hold_current_status"
+    assert r_split["statutory_securities_levy_per_side_cents"] == 200
+
+    # Omitted notice_closing_date yields None (unverified), never True.
+    r_omitted_close = execute_tool(
+        TOOL,
+        _base(default_date="2025-11-01", notice_published=True, notice_date="2025-11-30"),
+    )
+    assert r_omitted_close["notice_period_compliant"] is None
+    assert r_omitted_close["effective_deadline_date"] == "2026-02-28"
 
 
 def test_claim_window_boundaries_and_monotonicity() -> None:
@@ -318,21 +376,34 @@ def test_http_422_bad_inputs() -> None:
         (_base(default_date="2026-06-01 "), "default_date"),
         (_base(default_date="2026-6-1"), "2026-6-1"),
         (_base(default_date="1899-12-31"), "1899-12-31"),
+        (_base(default_date="1900-01-01"), "2003-04-01"),
+        (_base(default_date="2003-03-31"), "2003-04-01"),
+        (_base(levy_assessment_date="2003-03-31"), "2003-04-01"),
         (_base(default_date="2101-01-01"), "2101-01-01"),
+        (_base(default_date=None), "default_date"),
+        (_base(product_channel=None), "product_channel"),
         (_base(product_channel="crypto_exchange"), "product_channel"),
         (_base(claimant_status="unknown"), "claimant_status"),
         (_base(securities_loss_cents=-1), "securities_loss_cents"),
+        (_base(securities_loss_cents=1.5), "securities_loss_cents"),
         (_base(securities_loss_cents=MAX_AMOUNT_CENTS + 1), "securities_loss_cents"),
         (_base(securities_loss_cents=True), "securities_loss_cents"),
         (_base(futures_loss_cents=-1), "futures_loss_cents"),
+        (_base(futures_loss_cents=MAX_AMOUNT_CENTS + 1), "futures_loss_cents"),
         (_base(icf_nav_cents=-1), "icf_nav_cents"),
         (_base(icf_nav_cents=MAX_AMOUNT_CENTS + 1), "icf_nav_cents"),
         (_base(icf_nav_cents=True), "icf_nav_cents"),
+        (_base(notice_published="true"), "notice_published"),
+        (_base(exemption_notice_active=1), "exemption_notice_active"),
         (_base(securities_consideration_cents=-1), "securities_consideration_cents"),
+        (_base(securities_consideration_cents=MAX_AMOUNT_CENTS + 1), "securities_consideration_cents"),
         (_base(standard_futures_contracts=MAX_CONTRACTS + 1), "standard_futures_contracts"),
         (_base(mini_futures_contracts=-1), "mini_futures_contracts"),
+        (_base(mini_futures_contracts=MAX_CONTRACTS + 1), "mini_futures_contracts"),
         (_base(stock_futures_contracts=-1), "stock_futures_contracts"),
+        (_base(stock_futures_contracts=MAX_CONTRACTS + 1), "stock_futures_contracts"),
         (_base(notice_published=True), "notice_date"),
+        (_base(notice_published=True, notice_date="2026-06-01", awareness_date="2026-06-02"), "awareness_date"),
         (_base(notice_published=False, notice_date="2026-06-01"), "notice_date"),
         (_base(notice_published=False, notice_closing_date="2026-09-01"), "notice_closing_date"),
         (_base(notice_published=True, notice_date=" 2026-06-01"), "notice_date"),

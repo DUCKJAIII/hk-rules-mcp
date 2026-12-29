@@ -74,6 +74,7 @@ def _to_cli_args(args: dict[str, Any]) -> list[str]:
         str(args.get("standard_futures_contracts", 0)),
         str(args.get("mini_futures_contracts", 0)),
         str(args.get("stock_futures_contracts", 0)),
+        _d(args.get("levy_assessment_date")),
     ]
 
 
@@ -97,12 +98,22 @@ def test_cap571t_vectors_parity(lean_bin: Path) -> None:
 def test_cap571t_boundary_and_fuzz_parity(lean_bin: Path) -> None:
     cases: list[dict[str, Any]] = [
         {
-            "default_date": "1900-01-01",
+            "default_date": "2003-04-01",
             "product_channel": "hk_securities_and_futures",
             "securities_loss_cents": 0,
             "futures_loss_cents": 0,
             "icf_nav_cents": 0,
             "exemption_notice_active": True,
+        },
+        {
+            "default_date": "2019-12-31",
+            "levy_assessment_date": "2020-01-01",
+            "product_channel": "stock_connect_northbound_securities",
+            "securities_loss_cents": 10_000_000,
+            "icf_nav_cents": 200_000_000_001,
+            "exemption_notice_active": False,
+            "securities_consideration_cents": 10_000_000,
+            "standard_futures_contracts": 1,
         },
         {
             "default_date": "2100-12-31",
@@ -130,10 +141,13 @@ def test_cap571t_boundary_and_fuzz_parity(lean_bin: Path) -> None:
         0,
         99_999_999_999,
         100_000_000_000,
+        139_999_999_999,
         140_000_000_000,
         140_000_000_001,
         199_999_999_999,
         200_000_000_000,
+        200_000_000_001,
+        299_999_999_999,
         300_000_000_000,
         300_000_000_001,
     ]
@@ -155,6 +169,7 @@ def test_cap571t_boundary_and_fuzz_parity(lean_bin: Path) -> None:
             "standard_futures_contracts": rng.randint(0, 20),
             "mini_futures_contracts": rng.randint(0, 20),
             "stock_futures_contracts": rng.randint(0, 20),
+            "levy_assessment_date": rng.choice([None, *dates]),
         }
         floor_date = def_date
         if pub:
@@ -188,7 +203,10 @@ def test_cap571t_lean_rejects_whitespace_and_bad_dates(lean_bin: Path) -> None:
         assert resp["ok"] is False
 
     bad_cross = [
+        {"default_date": "2003-03-31", "product_channel": "hk_sehk_securities"},
+        {"default_date": "2026-06-01", "levy_assessment_date": "2003-03-31", "product_channel": "hk_sehk_securities"},
         {"default_date": "2026-06-01", "product_channel": "hk_sehk_securities", "notice_published": True},
+        {"default_date": "2026-06-01", "product_channel": "hk_sehk_securities", "notice_published": True, "notice_date": "2026-06-01", "awareness_date": "2026-06-02"},
         {"default_date": "2026-06-01", "product_channel": "hk_sehk_securities", "notice_published": False, "notice_date": "2026-06-01"},
         {"default_date": "2026-06-01", "product_channel": "hk_sehk_securities", "notice_published": False, "notice_closing_date": "2026-09-01"},
         {"default_date": "2026-06-01", "product_channel": "hk_sehk_securities", "notice_published": True, "notice_date": "2026-05-31"},
