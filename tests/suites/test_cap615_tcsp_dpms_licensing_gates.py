@@ -183,10 +183,90 @@ def test_cap615_tcsp_validity_renewal_change_and_disciplinary_sweeps() -> None:
             change_occurred=True,
             change_date="2023-11-30",
             notification_date="2023-12-31",
+            disciplinary_breach=True,
+            remedial_non_compliance_days=5,
         ),
     )
-    assert deemed["change_notification_applicable"] is False
-    assert deemed["change_deadline_date"] is None
+    assert deemed["deemed_transitional_exempt"] is True
+    assert deemed["change_notification_applicable"] is True
+    assert deemed["change_deadline_date"] == "2023-12-29"
+    assert deemed["change_notification_compliant"] is False
+    assert deemed["disciplinary_power_applies"] is True
+    assert deemed["disciplinary_pecuniary_available"] is True
+    assert deemed["disciplinary_max_fine_cents"] == 50_000_000
+    assert deemed["disciplinary_daily_total_cap_cents"] == 5_000_000
+    assert deemed["governing_section"] == "Cap. 615 s. 53ZVF"
+    # Post-2023-12-31 pending DPMS application remains deemed Cat B under s. 53ZW.
+    dpms_pend = execute_tool(
+        TOOL,
+        _base_dpms(
+            assessment_date="2024-01-01",
+            registration_status="dpms_deemed_transitional",
+            existing_dealer_pre_commencement=True,
+            applied_during_transitional_pending=True,
+            payment_channel="cash",
+            transaction_amount_cents=12_000_000,
+        ),
+    )
+    assert dpms_pend["in_transitional_window"] is False
+    assert dpms_pend["deemed_transitional_exempt"] is True
+    assert dpms_pend["unlicensed_offence"] is False
+    # Cap. 615 s. 53ZQ TCSP 120-day transitional window (2018-03-01..2018-06-28) & pending continuity.
+    tcsp_deemed = execute_tool(
+        TOOL,
+        _base_tcsp(
+            assessment_date="2018-06-28",
+            registration_status="none",
+            existing_dealer_pre_commencement=True,
+        ),
+    )
+    assert tcsp_deemed["in_transitional_window"] is True
+    assert tcsp_deemed["deemed_transitional_exempt"] is True
+    assert tcsp_deemed["unlicensed_offence"] is False
+    tcsp_expired = execute_tool(
+        TOOL,
+        _base_tcsp(
+            assessment_date="2018-06-29",
+            registration_status="none",
+            existing_dealer_pre_commencement=True,
+        ),
+    )
+    assert tcsp_expired["in_transitional_window"] is False
+    assert tcsp_expired["deemed_transitional_exempt"] is False
+    assert tcsp_expired["unlicensed_offence"] is True
+    tcsp_pend = execute_tool(
+        TOOL,
+        _base_tcsp(
+            assessment_date="2018-06-29",
+            registration_status="none",
+            existing_dealer_pre_commencement=True,
+            applied_during_transitional_pending=True,
+        ),
+    )
+    assert tcsp_pend["deemed_transitional_exempt"] is True
+    assert tcsp_pend["unlicensed_offence"] is False
+    # "beginning on" 1-month deadline: 2025-06-01 -> 2025-06-30, 2025-06-15 -> 2025-07-14.
+    beg_on = execute_tool(
+        TOOL,
+        _base_tcsp(
+            assessment_date="2025-07-01",
+            change_occurred=True,
+            change_date="2025-06-01",
+            notification_date="2025-06-30",
+        ),
+    )
+    assert beg_on["change_deadline_date"] == "2025-06-30"
+    assert beg_on["change_notification_compliant"] is True
+    beg_late = execute_tool(
+        TOOL,
+        _base_tcsp(
+            assessment_date="2025-07-01",
+            change_occurred=True,
+            change_date="2025-06-01",
+            notification_date="2025-07-01",
+        ),
+    )
+    assert beg_late["change_notification_compliant"] is False
     no_chg = execute_tool(TOOL, _base_tcsp(change_occurred=False))
     assert no_chg["change_notification_applicable"] is False
     assert no_chg["change_deadline_date"] is None
@@ -322,6 +402,8 @@ def test_cap615_tcsp_dpms_http_422_validation() -> None:
             (_base_tcsp(renewal_days_before_expiry=MAX_DAYS + 1), "renewal_days_before_expiry"),
             (_base_tcsp(remedial_non_compliance_days=MAX_DAYS + 1), "remedial_non_compliance_days"),
             (_base_tcsp(disciplinary_breach=False, remedial_non_compliance_days=1), "disciplinary_breach"),
+            (_base_tcsp(existing_dealer_pre_commencement=False, applied_during_transitional_pending=True), "applied_during_transitional_pending"),
+            (_base_tcsp(applied_during_transitional_pending=None), "null"),
             (_base_tcsp(change_occurred=True), "change_date"),
             (_base_tcsp(change_occurred=True, change_date="2024-05-01"), "notification_date"),
             (

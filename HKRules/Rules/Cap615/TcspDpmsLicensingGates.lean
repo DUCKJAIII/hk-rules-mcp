@@ -35,6 +35,9 @@ def maxDays : Nat :=
 def tcspCommencementKey : Nat :=
   20180301
 
+def tcspTransitionalEndKey : Nat :=
+  20180628
+
 def dpmsCommencementKey : Nat :=
   20230401
 
@@ -112,6 +115,20 @@ def addCalendarMonthsClamped (d : YMD) (months : Nat) : YMD :=
   let day := if d.day ≤ maxDay then d.day else maxDay
   { year := year, month := month, day := day }
 
+def prevDay (d : YMD) : YMD :=
+  if d.day > 1 then
+    { year := d.year, month := d.month, day := d.day - 1 }
+  else if d.month > 1 then
+    let pm := d.month - 1
+    { year := d.year, month := pm, day := daysInMonth d.year pm }
+  else
+    { year := d.year - 1, month := 12, day := 31 }
+
+/-- Last day of a period of months counting `start` as Day 1 (Cap. 615 ss. 53W, 53ZVA). -/
+def periodBeginningWith (start : YMD) (months : Nat) : YMD :=
+  let endD := addCalendarMonthsClamped start months
+  if endD.day == start.day then prevDay endD else endD
+
 structure TcspDpmsInput where
   assessmentDate : YMD
   regime : Regime
@@ -119,6 +136,7 @@ structure TcspDpmsInput where
   paymentChannel : PaymentChannel
   transactionAmountCents : Cents
   existingDealerPreCommencement : Bool
+  appliedDuringTransitionalPending : Bool
   licenceDurationMonths : Nat
   renewalApplicationLodged : Bool
   renewalDaysBeforeExpiry : Nat
@@ -164,7 +182,7 @@ def evalTcspDpmsCore (inp : TcspDpmsInput) : TcspDpmsResult :=
   let aKey := inp.assessmentDate.toKey
   let changeDeadlineDt : Option YMD :=
     match inp.changeOccurred, inp.changeDate with
-    | true, some cd => some (addCalendarMonthsClamped cd changeNotificationMaxMonths)
+    | true, some cd => some (periodBeginningWith cd changeNotificationMaxMonths)
     | _, _ => none
   let onTimeChangeNotice : Bool :=
     match changeDeadlineDt, inp.notificationDate with
@@ -178,21 +196,25 @@ def evalTcspDpmsCore (inp : TcspDpmsInput) : TcspDpmsResult :=
 
   let inTransitionalWindow : Bool :=
     match inp.regime with
-    | .tcsp => false
+    | .tcsp => regimeInForce && decide (aKey ≤ tcspTransitionalEndKey)
     | .dpms => regimeInForce && decide (aKey ≤ dpmsTransitionalEndKey)
 
   let deemedTransitionalExempt : Bool :=
     match inp.regime with
-    | .tcsp => false
+    | .tcsp =>
+      regimeInForce && inp.existingDealerPreCommencement &&
+        (inp.registrationStatus == .none) &&
+        (inTransitionalWindow || inp.appliedDuringTransitionalPending)
     | .dpms =>
-      inTransitionalWindow && inp.existingDealerPreCommencement &&
-        (inp.registrationStatus == .dpmsDeemedTransitional)
+      regimeInForce && inp.existingDealerPreCommencement &&
+        (inp.registrationStatus == .dpmsDeemedTransitional) &&
+        (inTransitionalWindow || inp.appliedDuringTransitionalPending)
 
   let effectiveStage : String :=
     if !regimeInForce then "pre_commencement"
     else
       match inp.regime with
-      | .tcsp => "in_force"
+      | .tcsp => if inTransitionalWindow then "transitional_window" else "in_force"
       | .dpms => if inTransitionalWindow then "transitional_window" else "full_enforcement"
 
   let authorizationRequired : String :=
@@ -209,7 +231,7 @@ def evalTcspDpmsCore (inp : TcspDpmsInput) : TcspDpmsResult :=
     if !regimeInForce then true
     else
       match inp.regime with
-      | .tcsp => inp.registrationStatus == .tcspLicensed
+      | .tcsp => (inp.registrationStatus == .tcspLicensed) || deemedTransitionalExempt
       | .dpms =>
         if inp.transactionAmountCents < dpmsThresholdCents then true
         else if inp.paymentChannel == .cash then
@@ -228,29 +250,32 @@ def evalTcspDpmsCore (inp : TcspDpmsInput) : TcspDpmsResult :=
       | .tcsp => inp.registrationStatus == .tcspLicensed
       | .dpms => inp.registrationStatus == .dpmsCatB
 
-  let registeredDpms : Bool :=
-    (inp.registrationStatus == .dpmsCatA) || (inp.registrationStatus == .dpmsCatB)
+  let licensedOrDeemedTcsp : Bool :=
+    (inp.registrationStatus == .tcspLicensed) || deemedTransitionalExempt
+
+  let registeredOrDeemedDpms : Bool :=
+    (inp.registrationStatus == .dpmsCatA) || (inp.registrationStatus == .dpmsCatB) || deemedTransitionalExempt
 
   let changeNotificationApplicable : Bool :=
     if !regimeInForce then false
     else
       match inp.regime with
-      | .tcsp => inp.changeOccurred && (inp.registrationStatus == .tcspLicensed)
-      | .dpms => inp.changeOccurred && registeredDpms
+      | .tcsp => inp.changeOccurred && licensedOrDeemedTcsp
+      | .dpms => inp.changeOccurred && registeredOrDeemedDpms
 
   let disciplinaryPowerApplies : Bool :=
     if !regimeInForce then false
     else
       match inp.regime with
-      | .tcsp => inp.disciplinaryBreach && (inp.registrationStatus == .tcspLicensed)
-      | .dpms => inp.disciplinaryBreach && registeredDpms
+      | .tcsp => inp.disciplinaryBreach && licensedOrDeemedTcsp
+      | .dpms => inp.disciplinaryBreach && registeredOrDeemedDpms
 
   let disciplinaryPecuniaryAvailable : Bool :=
     if !disciplinaryPowerApplies then false
     else
       match inp.regime with
       | .tcsp => true
-      | .dpms => inp.registrationStatus == .dpmsCatB
+      | .dpms => (inp.registrationStatus == .dpmsCatB) || deemedTransitionalExempt
 
   let governingSection : String :=
     if !regimeInForce then "pre_commencement"
@@ -262,7 +287,7 @@ def evalTcspDpmsCore (inp : TcspDpmsInput) : TcspDpmsResult :=
         else "Cap. 615 Part 5A"
       | .dpms =>
         if unlicensedOffence then "Cap. 615 s. 53ZUE"
-        else if disciplinaryPowerApplies && (inp.registrationStatus == .dpmsCatB) then "Cap. 615 s. 53ZVF"
+        else if disciplinaryPowerApplies && ((inp.registrationStatus == .dpmsCatB) || deemedTransitionalExempt) then "Cap. 615 s. 53ZVF"
         else if disciplinaryPowerApplies && (inp.registrationStatus == .dpmsCatA) then "Cap. 615 s. 53ZVE"
         else "Cap. 615 Part 5C"
 
@@ -335,6 +360,8 @@ def evalTcspDpms (inp : TcspDpmsInput) : Except String TcspDpmsResult := do
   | .tcsp, .cash => .error "payment_channel must be 'not_applicable' for regime='tcsp'."
   | .tcsp, .nonCash => .error "payment_channel must be 'not_applicable' for regime='tcsp'."
   | _, _ => pure ()
+  if inp.appliedDuringTransitionalPending && !inp.existingDealerPreCommencement then
+    .error "applied_during_transitional_pending requires existing_dealer_pre_commencement=true."
   if !inp.disciplinaryBreach && inp.remedialNonComplianceDays > 0 then
     .error "remedial_non_compliance_days must be 0 when disciplinary_breach is false."
   match inp.changeOccurred, inp.changeDate, inp.notificationDate with
@@ -359,23 +386,37 @@ theorem cap615_tcsp_commencement_cutoff_2018_03_01 (inp : TcspDpmsInput) (hReg :
         r.authorizationCompliant = true ∧
         r.unlicensedOffence = false ∧
         r.effectiveStage = "pre_commencement") ∧
-    (tcspCommencementKey ≤ inp.assessmentDate.toKey →
+    (tcspCommencementKey ≤ inp.assessmentDate.toKey ∧ inp.assessmentDate.toKey ≤ tcspTransitionalEndKey →
       r.regimeInForce = true ∧
+        r.inTransitionalWindow = true ∧
+        r.effectiveStage = "transitional_window" ∧
         r.authorizationRequired = "tcsp_licensed" ∧
-        r.authorizationCompliant = (inp.registrationStatus == .tcspLicensed) ∧
-        r.unlicensedOffence = !(inp.registrationStatus == .tcspLicensed) ∧
-        r.effectiveStage = "in_force") := by
+        r.deemedTransitionalExempt =
+          (inp.existingDealerPreCommencement && (inp.registrationStatus == .none))) ∧
+    (tcspTransitionalEndKey < inp.assessmentDate.toKey →
+      r.regimeInForce = true ∧
+        r.inTransitionalWindow = false ∧
+        r.effectiveStage = "in_force" ∧
+        r.authorizationRequired = "tcsp_licensed" ∧
+        r.deemedTransitionalExempt =
+          (inp.existingDealerPreCommencement && (inp.registrationStatus == .none) && inp.appliedDuringTransitionalPending)) := by
   intro r
   have hR : r = evalTcspDpmsCore inp := rfl
   rw [hR]
   unfold evalTcspDpmsCore
   rw [hReg]
-  constructor
+  refine ⟨?_, ?_, ?_⟩
   · intro hPre
     have hNot : ¬ (tcspCommencementKey ≤ inp.assessmentDate.toKey) := by omega
     simp [hNot]
-  · intro hIn
-    simp [hIn]
+  · rintro ⟨hGe, hLe⟩
+    simp [hGe, hLe]
+  · intro hAfter
+    have hGe : tcspCommencementKey ≤ inp.assessmentDate.toKey := by
+      unfold tcspCommencementKey tcspTransitionalEndKey at *
+      omega
+    have hNotLe : ¬ (inp.assessmentDate.toKey ≤ tcspTransitionalEndKey) := by omega
+    simp [hGe, hNotLe]
 
 theorem cap615_tcsp_validity_and_renewal_gates
     (inp : TcspDpmsInput)
@@ -410,7 +451,8 @@ theorem cap615_dpms_commencement_and_transitional_window (inp : TcspDpmsInput) (
       r.regimeInForce = true ∧
         r.inTransitionalWindow = false ∧
         r.effectiveStage = "full_enforcement" ∧
-        r.deemedTransitionalExempt = false) := by
+        r.deemedTransitionalExempt =
+          (inp.existingDealerPreCommencement && (inp.registrationStatus == .dpmsDeemedTransitional) && inp.appliedDuringTransitionalPending)) := by
   intro r
   have hR : r = evalTcspDpmsCore inp := rfl
   rw [hR]
@@ -541,12 +583,23 @@ theorem cap615_disciplinary_penalty_ceilings (inp : TcspDpmsInput) :
     dsimp only at hReg ⊢
     simp [hReg, hA]
 
+private theorem prevDay_bounds (d : YMD) (hm1 : 1 ≤ d.month) (hm2 : d.month ≤ 12)
+    (hd : d.day ≤ daysInMonth d.year d.month) :
+    1 ≤ (prevDay d).month ∧ (prevDay d).month ≤ 12 ∧
+      (prevDay d).day ≤ daysInMonth (prevDay d).year (prevDay d).month := by
+  unfold prevDay
+  split
+  · dsimp only; exact ⟨hm1, hm2, by omega⟩
+  · split
+    · dsimp only; exact ⟨by omega, by omega, Nat.le_refl _⟩
+    · dsimp only; exact ⟨by omega, by omega, by simp [daysInMonth]⟩
+
 theorem cap615_change_notification_one_month_deadline (inp : TcspDpmsInput) (cd nd : YMD)
     (hChg : inp.changeOccurred = true)
     (hCd : inp.changeDate = some cd)
     (hNd : inp.notificationDate = some nd) :
     let r := evalTcspDpmsCore inp
-    let deadline := addCalendarMonthsClamped cd 1
+    let deadline := periodBeginningWith cd 1
     1 ≤ deadline.month ∧
       deadline.month ≤ 12 ∧
       deadline.day ≤ daysInMonth deadline.year deadline.month ∧
@@ -556,22 +609,37 @@ theorem cap615_change_notification_one_month_deadline (inp : TcspDpmsInput) (cd 
       (r.changeNotificationApplicable = false →
         r.changeDeadlineDate = none) := by
   intro r deadline
-  have hD : deadline = addCalendarMonthsClamped cd 1 := rfl
-  have hm1 : 1 ≤ deadline.month := by
-    rw [hD]; unfold addCalendarMonthsClamped; dsimp only; omega
-  have hm2 : deadline.month ≤ 12 := by
-    rw [hD]; unfold addCalendarMonthsClamped; dsimp only; omega
-  have hdLe : deadline.day ≤ daysInMonth deadline.year deadline.month := by
-    rw [hD]; unfold addCalendarMonthsClamped
-    dsimp only
+  let endD := addCalendarMonthsClamped cd 1
+  have hE1 : 1 ≤ endD.month := by
+    change 1 ≤ (addCalendarMonthsClamped cd 1).month
+    unfold addCalendarMonthsClamped; dsimp only; omega
+  have hE2 : endD.month ≤ 12 := by
+    change (addCalendarMonthsClamped cd 1).month ≤ 12
+    unfold addCalendarMonthsClamped; dsimp only; omega
+  have hEd : endD.day ≤ daysInMonth endD.year endD.month := by
+    change (addCalendarMonthsClamped cd 1).day ≤
+      daysInMonth (addCalendarMonthsClamped cd 1).year (addCalendarMonthsClamped cd 1).month
+    unfold addCalendarMonthsClamped; dsimp only
     split <;> omega
-  refine ⟨hm1, hm2, hdLe, ?_, ?_⟩
+  have hBounds : 1 ≤ deadline.month ∧ deadline.month ≤ 12 ∧
+      deadline.day ≤ daysInMonth deadline.year deadline.month := by
+    change 1 ≤ (if endD.day == cd.day then prevDay endD else endD).month ∧
+      (if endD.day == cd.day then prevDay endD else endD).month ≤ 12 ∧
+      (if endD.day == cd.day then prevDay endD else endD).day ≤
+        daysInMonth (if endD.day == cd.day then prevDay endD else endD).year
+          (if endD.day == cd.day then prevDay endD else endD).month
+    split
+    · exact prevDay_bounds endD hE1 hE2 hEd
+    · exact ⟨hE1, hE2, hEd⟩
+  have hD : deadline = periodBeginningWith cd 1 := rfl
+  refine ⟨hBounds.1, hBounds.2.1, hBounds.2.2, ?_, ?_⟩
   · intro hApp
     have hR : r = evalTcspDpmsCore inp := rfl
     rw [hR] at hApp ⊢
     unfold evalTcspDpmsCore at hApp ⊢
-    simp [hChg, hCd, hNd, changeNotificationMaxMonths] at hApp ⊢
-    simp [hApp, hD]
+    dsimp only at hApp ⊢
+    simp only [hApp, ↓reduceIte]
+    simp only [hChg, hCd, hNd, changeNotificationMaxMonths, Option.map_some, ← hD, and_self]
   · intro hNotApp
     have hR : r = evalTcspDpmsCore inp := rfl
     rw [hR] at hNotApp ⊢
@@ -685,13 +753,14 @@ private def parsePaymentChannel (s : String) : Except String PaymentChannel :=
 /--
   `hk-rules cap615-tcsp-dpms <assessment_date> <regime> <registration_status>
   <payment_channel> <transaction_amount_cents> <existing_dealer_pre_commencement>
-  <licence_duration_months> <renewal_application_lodged> <renewal_days_before_expiry>
+  <applied_during_transitional_pending> <licence_duration_months>
+  <renewal_application_lodged> <renewal_days_before_expiry>
   <change_occurred> <change_date|none> <notification_date|none> <disciplinary_breach>
   <remedial_non_compliance_days>`.
 -/
 def evalTcspDpmsCli (args : List String) : Except String String := do
   match args with
-  | [dateStr, regStr, statusStr, chStr, amtStr, preStr, durStr, renLodgedStr,
+  | [dateStr, regStr, statusStr, chStr, amtStr, preStr, appPendStr, durStr, renLodgedStr,
      renDaysStr, chgOccStr, chgDateStr, notifDateStr, discStr, remDaysStr] =>
     let inp : TcspDpmsInput := {
       assessmentDate := ← parseIsoStrict "assessment_date" dateStr
@@ -700,6 +769,7 @@ def evalTcspDpmsCli (args : List String) : Except String String := do
       paymentChannel := ← parsePaymentChannel chStr
       transactionAmountCents := ← parseStrictNat "transaction_amount_cents" amtStr
       existingDealerPreCommencement := ← parseBoolStrict "existing_dealer_pre_commencement" preStr
+      appliedDuringTransitionalPending := ← parseBoolStrict "applied_during_transitional_pending" appPendStr
       licenceDurationMonths := ← parseStrictNat "licence_duration_months" durStr
       renewalApplicationLodged := ← parseBoolStrict "renewal_application_lodged" renLodgedStr
       renewalDaysBeforeExpiry := ← parseStrictNat "renewal_days_before_expiry" renDaysStr
@@ -744,11 +814,11 @@ def evalTcspDpmsCli (args : List String) : Except String String := do
       ("overall_compliant", jBool r.overallCompliant),
       ("lean_theorems", jArr (cap615TcspDpmsLeanTheorems.map jStr))
     ]
-  | _ => .error "expected 14 arguments"
+  | _ => .error "expected 15 arguments"
 
 private def runTcspDpmsCli (args : List String) : IO UInt32 := do
-  if args.length != 14 then
-    IO.eprintln "Usage: hk-rules cap615-tcsp-dpms <assessment_date> <regime> <registration_status> <payment_channel> <transaction_amount_cents> <existing_dealer_pre_commencement> <licence_duration_months> <renewal_application_lodged> <renewal_days_before_expiry> <change_occurred> <change_date|none> <notification_date|none> <disciplinary_breach> <remedial_non_compliance_days>"
+  if args.length != 15 then
+    IO.eprintln "Usage: hk-rules cap615-tcsp-dpms <assessment_date> <regime> <registration_status> <payment_channel> <transaction_amount_cents> <existing_dealer_pre_commencement> <applied_during_transitional_pending> <licence_duration_months> <renewal_application_lodged> <renewal_days_before_expiry> <change_occurred> <change_date|none> <notification_date|none> <disciplinary_breach> <remedial_non_compliance_days>"
     return 1
   match evalTcspDpmsCli args with
   | .ok out =>

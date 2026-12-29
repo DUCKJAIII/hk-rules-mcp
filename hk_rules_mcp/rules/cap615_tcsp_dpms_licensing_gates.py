@@ -35,6 +35,7 @@ LEAN_THEOREMS: tuple[str, ...] = (
 
 STATUTORY_CUTOFFS: dict[str, str] = {
     "cap615_part5a_tcsp_commencement": "2018-03-01",
+    "cap615_part5a_tcsp_transitional_end": "2018-06-28",
     "cap615_part5c_dpms_commencement": "2023-04-01",
     "cap615_part5c_dpms_transitional_end": "2023-12-31",
 }
@@ -93,7 +94,12 @@ _PROPERTIES: dict[str, Any] = {
     },
     "existing_dealer_pre_commencement": {
         "type": "boolean",
-        "description": "True if the DPMS dealer was carrying on business in Hong Kong immediately before 2023-04-01.",
+        "description": "True if the TCSP (pre-2018-03-01, s. 53ZQ) or DPMS dealer (pre-2023-04-01, s. 53ZW) held valid BR and operated immediately before commencement.",
+    },
+    "applied_during_transitional_pending": {
+        "type": "boolean",
+        "default": False,
+        "description": "True if an existing pre-commencement TCSP (by 2018-06-28, s. 53ZQ) or DPMS dealer (by 2023-12-31, s. 53ZW) applied during the transitional window and awaits final determination.",
     },
     "licence_duration_months": {
         "type": "integer",
@@ -109,11 +115,11 @@ _PROPERTIES: dict[str, Any] = {
         "type": "integer",
         "minimum": 0,
         "maximum": MAX_DAYS,
-        "description": "Days before expiry that the renewal application was lodged (s. 53K / s. 53ZUQ gate: >= 60 days).",
+        "description": "Days before expiry that the renewal application was lodged (s. 53K / s. 53ZUQ gate: >= 60 days; initial Cat B 3y validity is s. 53ZUP).",
     },
     "change_occurred": {
         "type": "boolean",
-        "description": "True if registrable particulars changed, triggering the 1-month notification rule (s. 53W / s. 53ZVA).",
+        "description": "True if registrable particulars changed, triggering the 1-month 'beginning on' notification rule (s. 53W / s. 53ZVA).",
     },
     "change_date": {
         "type": "string",
@@ -165,12 +171,12 @@ TOOLS: list[dict[str, Any]] = [
         "name": "hk_cap615_tcsp_dpms_eval",
         "description": (
             "Evaluates Hong Kong Anti-Money Laundering and Counter-Terrorist Financing Ordinance (Cap. 615) "
-            "Part 5A Trust or Company Service Provider (TCSP, eff. 2018-03-01) licensing gates "
-            "(s. 53O 3-year validity, s. 53K >= 60-day renewal window, s. 53W 1-month change notification, "
+            "Part 5A Trust or Company Service Provider (TCSP, eff. 2018-03-01, s. 53ZQ 120-day transitional window to 2018-06-28) licensing gates "
+            "(s. 53O 3-year validity, s. 53K >= 60-day renewal window, s. 53W 1-month 'beginning on' change notification, "
             "s. 53F HK$100,000 / 6-month unlicensed offence, s. 53Z HK$500,000 + HK$10,000/day disciplinary cap) "
-            "and Part 5C Dealers in Precious Metals and Stones (DPMS, eff. 2023-04-01, transitional end 2023-12-31) "
+            "and Part 5C Dealers in Precious Metals and Stones (DPMS, eff. 2023-04-01, s. 53ZW transitional end 2023-12-31) "
             "Category A vs Category B registration gates (HK$120,000 specified transaction / cash cliff, "
-            "s. 53ZUQ Cat B 3-year validity and >= 60-day renewal, s. 53ZVA 1-month change notification, "
+            "s. 53ZUP/s. 53ZUQ Cat B 3-year validity and >= 60-day renewal, s. 53ZVA 1-month 'beginning on' change notification, "
             "s. 53ZUE HK$100,000 / 6-month offence, s. 53ZVE Cat A non-pecuniary vs s. 53ZVF Cat B "
             "HK$500,000 + HK$10,000/day disciplinary cap)."
         ),
@@ -209,6 +215,12 @@ def _add_calendar_months_clamped(d: dt.date, months: int) -> dt.date:
     return dt.date(year, month, day)
 
 
+def _period_beginning_with(start: dt.date, months: int) -> dt.date:
+    """Last day of a period of months counting `start` as Day 1 (Cap. 615 ss. 53W, 53ZVA)."""
+    end = _add_calendar_months_clamped(start, months)
+    return end - dt.timedelta(days=1) if end.day == start.day else end
+
+
 def handle_hk_cap615_tcsp_dpms_eval(arguments: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(arguments, dict):
         raise ValueError("Input must be a JSON object.")
@@ -229,6 +241,7 @@ def handle_hk_cap615_tcsp_dpms_eval(arguments: dict[str, Any]) -> dict[str, Any]
     payment_channel = req_enum(arguments, "payment_channel", PAYMENT_CHANNELS)
     amount_cents = req_int(arguments, "transaction_amount_cents", min_val=0, max_val=MAX_AMOUNT_CENTS)
     existing_pre = _require_bool_explicit(arguments, "existing_dealer_pre_commencement")
+    applied_pending = req_bool(arguments, "applied_during_transitional_pending", default=False)
     duration_months = req_int(arguments, "licence_duration_months", min_val=0, max_val=MAX_MONTHS)
     renewal_lodged = _require_bool_explicit(arguments, "renewal_application_lodged")
     renewal_days = req_int(arguments, "renewal_days_before_expiry", min_val=0, max_val=MAX_DAYS)
@@ -241,11 +254,14 @@ def handle_hk_cap615_tcsp_dpms_eval(arguments: dict[str, Any]) -> dict[str, Any]
     if regime == "tcsp" and payment_channel != "not_applicable":
         raise ValueError("payment_channel must be 'not_applicable' for regime='tcsp'.")
 
+    if applied_pending and not existing_pre:
+        raise ValueError("applied_during_transitional_pending requires existing_dealer_pre_commencement=true.")
     if not disciplinary_breach and remedial_days > 0:
         raise ValueError("remedial_non_compliance_days must be 0 when disciplinary_breach is false.")
 
     facts = load_fact_json(FACT_FILE)
     tcsp_start = facts["tcsp_commencement_date"]
+    tcsp_trans_end = facts["tcsp_transitional_end_date"]
     dpms_start = facts["dpms_commencement_date"]
     dpms_trans_end = facts["dpms_transitional_end_date"]
     dpms_threshold_cents = facts["dpms_specified_transaction_threshold_cents"]
@@ -268,7 +284,7 @@ def handle_hk_cap615_tcsp_dpms_eval(arguments: dict[str, Any]) -> dict[str, Any]
             raise ValueError("change_date cannot be after assessment_date.")
         if notif_dt > assessment_dt:
             raise ValueError("notification_date cannot be after assessment_date.")
-        change_deadline_dt = _add_calendar_months_clamped(change_dt, change_max_months)
+        change_deadline_dt = _period_beginning_with(change_dt, change_max_months)
         computed_change_deadline_date: str | None = change_deadline_dt.isoformat()
         on_time_change_notice = notif_dt <= change_deadline_dt
     else:
@@ -279,8 +295,10 @@ def handle_hk_cap615_tcsp_dpms_eval(arguments: dict[str, Any]) -> dict[str, Any]
 
     if regime == "tcsp":
         regime_in_force = assessment_date >= tcsp_start
-        in_transitional_window = False
-        deemed_transitional_exempt = False
+        in_transitional_window = regime_in_force and (assessment_date <= tcsp_trans_end)
+        deemed_transitional_exempt = (
+            regime_in_force and existing_pre and (registration_status == "none") and (in_transitional_window or applied_pending)
+        )
         if not regime_in_force:
             effective_stage = "pre_commencement"
             authorization_required = "none"
@@ -292,13 +310,14 @@ def handle_hk_cap615_tcsp_dpms_eval(arguments: dict[str, Any]) -> dict[str, Any]
             disciplinary_pecuniary_available = False
             governing_section = "pre_commencement"
         else:
-            effective_stage = "in_force"
+            effective_stage = "transitional_window" if in_transitional_window else "in_force"
             authorization_required = "tcsp_licensed"
-            authorization_compliant = registration_status == "tcsp_licensed"
+            authorization_compliant = (registration_status == "tcsp_licensed") or deemed_transitional_exempt
             unlicensed_offence = not authorization_compliant
-            expiring_licence_held = authorization_compliant
-            change_notification_applicable = change_occurred and authorization_compliant
-            disciplinary_power_applies = disciplinary_breach and authorization_compliant
+            expiring_licence_held = registration_status == "tcsp_licensed"
+            licensed_or_deemed = (registration_status == "tcsp_licensed") or deemed_transitional_exempt
+            change_notification_applicable = change_occurred and licensed_or_deemed
+            disciplinary_power_applies = disciplinary_breach and licensed_or_deemed
             disciplinary_pecuniary_available = disciplinary_power_applies
             if unlicensed_offence:
                 governing_section = "Cap. 615 s. 53F"
@@ -310,7 +329,10 @@ def handle_hk_cap615_tcsp_dpms_eval(arguments: dict[str, Any]) -> dict[str, Any]
         regime_in_force = assessment_date >= dpms_start
         in_transitional_window = regime_in_force and (assessment_date <= dpms_trans_end)
         deemed_transitional_exempt = (
-            in_transitional_window and existing_pre and (registration_status == "dpms_deemed_transitional")
+            regime_in_force
+            and existing_pre
+            and (registration_status == "dpms_deemed_transitional")
+            and (in_transitional_window or applied_pending)
         )
         if not regime_in_force:
             effective_stage = "pre_commencement"
@@ -337,13 +359,15 @@ def handle_hk_cap615_tcsp_dpms_eval(arguments: dict[str, Any]) -> dict[str, Any]
                 )
             unlicensed_offence = (authorization_required != "none") and (not authorization_compliant)
             expiring_licence_held = registration_status == "dpms_cat_b"
-            registered_dpms = registration_status in ("dpms_cat_a", "dpms_cat_b")
-            change_notification_applicable = change_occurred and registered_dpms
-            disciplinary_power_applies = disciplinary_breach and registered_dpms
-            disciplinary_pecuniary_available = disciplinary_power_applies and (registration_status == "dpms_cat_b")
+            registered_or_deemed_dpms = (registration_status in ("dpms_cat_a", "dpms_cat_b")) or deemed_transitional_exempt
+            change_notification_applicable = change_occurred and registered_or_deemed_dpms
+            disciplinary_power_applies = disciplinary_breach and registered_or_deemed_dpms
+            disciplinary_pecuniary_available = disciplinary_power_applies and (
+                registration_status == "dpms_cat_b" or deemed_transitional_exempt
+            )
             if unlicensed_offence:
                 governing_section = "Cap. 615 s. 53ZUE"
-            elif disciplinary_power_applies and registration_status == "dpms_cat_b":
+            elif disciplinary_power_applies and (registration_status == "dpms_cat_b" or deemed_transitional_exempt):
                 governing_section = "Cap. 615 s. 53ZVF"
             elif disciplinary_power_applies and registration_status == "dpms_cat_a":
                 governing_section = "Cap. 615 s. 53ZVE"
