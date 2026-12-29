@@ -243,6 +243,62 @@ def test_cap456_cap424_commencement_boundary_sweeps() -> None:
     assert r_notice["appeal_deadline_note"] is not None
     assert "Cap. 1 s. 71(1)(b)" in r_notice["appeal_deadline_note"]
 
+    # Sunday rollover (2026-03-01 + 14d = 2026-03-15 Sun -> 2026-03-16 Mon)
+    r_sun = execute_tool(
+        TOOL,
+        {
+            "assessment_date": "2026-03-16",
+            "regime": "consumer_goods_cap456",
+            "is_repeat_conviction": False,
+            "has_safety_warning": False,
+            "notice_type": "prohibition_notice",
+            "notice_date": "2026-03-01",
+            "appeal_filing_date": "2026-03-16",
+        },
+    )
+    assert r_sun["appeal_deadline"] == "2026-03-16"
+    assert r_sun["appeal_timely"] is True
+    assert r_sun["holiday_coverage_complete"] is True
+    assert r_sun["verification_tier"] == "tier3_lean4_proved"
+
+    # Christmas + Boxing Day + Sunday rollover (2026-12-11 + 14d = 2026-12-25 -> 2026-12-28 Mon)
+    r_xmas = execute_tool(
+        TOOL,
+        {
+            "assessment_date": "2026-12-28",
+            "regime": "consumer_goods_cap456",
+            "is_repeat_conviction": False,
+            "has_safety_warning": False,
+            "notice_type": "recall_notice",
+            "notice_date": "2026-12-11",
+            "appeal_filing_date": "2026-12-28",
+        },
+    )
+    assert r_xmas["appeal_deadline"] == "2026-12-28"
+    assert r_xmas["appeal_timely"] is True
+    assert r_xmas["holiday_coverage_complete"] is True
+    assert r_xmas["verification_tier"] == "tier3_lean4_proved"
+
+    # Uncovered holiday years (2024 & 2028) step verification_tier down honestly
+    for assess_d, notice_d, expected_dl in (
+        ("2024-03-10", "2024-02-20", "2024-03-05"),
+        ("2028-01-20", "2028-01-01", "2028-01-15"),
+    ):
+        r_unc = execute_tool(
+            TOOL,
+            {
+                "assessment_date": assess_d,
+                "regime": "consumer_goods_cap456",
+                "is_repeat_conviction": False,
+                "has_safety_warning": False,
+                "notice_type": "notice_to_warn",
+                "notice_date": notice_d,
+            },
+        )
+        assert r_unc["appeal_deadline"] == expected_dl
+        assert r_unc["holiday_coverage_complete"] is False
+        assert r_unc["verification_tier"] == "tier1_official_vectors"
+
 
 def test_cap456_cap424_phthalate_appeal_and_prohibition_cliffs() -> None:
     # 0.1% boundary: 99 / 100000 (below), 100 / 100000 (exact), 101 / 100000 (over)

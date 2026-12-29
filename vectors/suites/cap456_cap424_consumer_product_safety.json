@@ -357,6 +357,50 @@
         "breaches_detected": ["prohibition_duration_over_6m"],
         "overall_compliant": false
       }
+    },
+    {
+      "id": "cap456_015_appeal_sunday_rollover_cap1_s71b",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap456_cap424_safety_eval",
+      "input": {
+        "assessment_date": "2026-03-16",
+        "regime": "consumer_goods_cap456",
+        "is_repeat_conviction": false,
+        "has_safety_warning": false,
+        "notice_type": "prohibition_notice",
+        "notice_date": "2026-03-01",
+        "appeal_filing_date": "2026-03-16"
+      },
+      "expect": {
+        "appeal_deadline": "2026-03-16",
+        "appeal_timely": true,
+        "holiday_coverage_complete": true,
+        "verification_tier": "tier3_lean4_proved",
+        "breaches_detected": [],
+        "overall_compliant": true
+      }
+    },
+    {
+      "id": "cap456_016_appeal_christmas_holiday_sunday_rollover",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_cap456_cap424_safety_eval",
+      "input": {
+        "assessment_date": "2026-12-28",
+        "regime": "consumer_goods_cap456",
+        "is_repeat_conviction": false,
+        "has_safety_warning": false,
+        "notice_type": "recall_notice",
+        "notice_date": "2026-12-11",
+        "appeal_filing_date": "2026-12-28"
+      },
+      "expect": {
+        "appeal_deadline": "2026-12-28",
+        "appeal_timely": true,
+        "holiday_coverage_complete": true,
+        "verification_tier": "tier3_lean4_proved",
+        "breaches_detected": [],
+        "overall_compliant": true
+      }
     }
   ]
 }

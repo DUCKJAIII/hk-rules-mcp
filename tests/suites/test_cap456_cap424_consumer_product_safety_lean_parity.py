@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from hk_rules_mcp.lean_theorem_kinds import GENERAL_PROPERTY, LEAN_THEOREM_KINDS
-from hk_rules_mcp.mcp_server import execute_tool
+from hk_rules_mcp.mcp_server import execute_tool, load_holidays
 from hk_rules_mcp.rules.cap456_cap424_consumer_product_safety import (
     LEAN_THEOREMS,
     NOTICE_TYPES,
@@ -23,7 +23,15 @@ from hk_rules_mcp.rules.cap456_cap424_consumer_product_safety import (
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOL = "hk_cap456_cap424_safety_eval"
 VECTORS_PATH = REPO_ROOT / "vectors" / "suites" / "cap456_cap424_consumer_product_safety.json"
-PYTHON_ONLY_KEYS = {"fact_provenance", "lean_theorem_kinds"}
+PYTHON_ONLY_KEYS = {
+    "fact_provenance",
+    "lean_theorem_kinds",
+    "holiday_coverage_years",
+    "holiday_coverage_complete",
+    "stale_weight_warning",
+}
+_SORTED_HOLIDAYS = sorted(load_holidays())
+_HOLIDAY_CSV = ",".join(_SORTED_HOLIDAYS) if _SORTED_HOLIDAYS else "-"
 
 
 def _default_lean_bin() -> Path:
@@ -83,6 +91,7 @@ def _payload_to_cli_args(payload: dict[str, Any]) -> list[str]:
         payload.get("notice_date", "-"),
         payload.get("appeal_filing_date", "-"),
         _i(payload.get("prohibition_duration_months")),
+        _HOLIDAY_CSV,
     ]
 
 
@@ -111,6 +120,11 @@ def _assert_parity(lean_bin: Path, payload: dict[str, Any], label: str) -> None:
     lean_res = json.loads(proc.stdout)
     py_cmp = _strip_python_only(py_res)
     lean_cmp = _strip_python_only(lean_res)
+    if py_res.get("holiday_coverage_complete") is False:
+        assert py_res["verification_tier"] == "tier1_official_vectors"
+        assert lean_res["verification_tier"] == "tier3_lean4_proved"
+        py_cmp.pop("verification_tier", None)
+        lean_cmp.pop("verification_tier", None)
     assert py_cmp == lean_cmp, f"{label} mismatch:\nPY  : {py_cmp}\nLEAN: {lean_cmp}"
 
 
@@ -184,7 +198,7 @@ def test_cap456_cap424_lean_rejects_bad_cli_args(lean_bin: Path) -> None:
         "cap456-cap424-safety",
         "2026-01-01", "toy_cap424", "false", "0", "false",
         "-", "-", "-", "-", "-", "-", "-", "-", "-", "-",
-        "none", "-", "-", "-",
+        "none", "-", "-", "-", _HOLIDAY_CSV,
     ]
     # Leading zero
     bad_zero = list(base)

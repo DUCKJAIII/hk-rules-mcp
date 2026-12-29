@@ -37,9 +37,9 @@ def cap424cFrom : YMD := { year := 2014, month := 7, day := 1 }
 def lastAllowedDate : YMD := { year := 2099, month := 12, day := 31 }
 
 def appealDeadlineNoteText : String :=
-  "Raw 14-calendar-day statutory period (Cap. 456 s. 13 / Cap. 424 s. 14). " ++
-  "Check Cap. 1 s. 71(1)(b): if appeal_deadline falls on a Sunday, general holiday, " ++
-  "or gale/black rainstorm warning day, the period extends to the next non-excluded day."
+  "Rolled forward from Sundays and pinned HK general holidays under Cap. 1 s. 71(1)(b); " ++
+  "assumes no gale (No. 8 or above) or black rainstorm warning on the deadline day " ++
+  "(which would extend the period further)."
 
 def firstFineCents : Nat := 10000000
 def firstImprisonmentMonths : Nat := 12
@@ -166,6 +166,29 @@ def addDays (d : YMD) : Nat → YMD
   | 0 => d
   | n + 1 => addDays (addOneDay d) n
 
+def toDayNum (d : YMD) : Nat :=
+  let y := if d.month ≤ 2 then d.year - 1 else d.year
+  let era := y / 400
+  let yoe := y - era * 400
+  let mp := if d.month > 2 then d.month - 3 else d.month + 9
+  let doy := (153 * mp + 2) / 5 + d.day - 1
+  let doe := yoe * 365 + yoe / 4 - yoe / 100 + doy
+  era * 146097 + doe
+
+def dayOfWeek (z : Nat) : Nat :=
+  (z + 3) % 7
+
+def isCap1S71bExcluded (holidays : List YMD) (d : YMD) : Bool :=
+  dayOfWeek (toDayNum d) == 0 || holidays.contains d
+
+def rollCap1S71b (holidays : List YMD) : Nat → YMD → YMD
+  | 0, d => d
+  | fuel + 1, d =>
+    if isCap1S71bExcluded holidays d then
+      rollCap1S71b holidays fuel (addOneDay d)
+    else
+      d
+
 def floorPpm (weightMg totalMg : Nat) : Nat :=
   (weightMg * 1000000) / totalMg
 
@@ -194,6 +217,7 @@ structure SafetyInput where
   noticeDate? : Option YMD
   appealFilingDate? : Option YMD
   prohibitionDurationMonths? : Option Nat
+  holidayDates : List YMD := []
   deriving Repr, DecidableEq
 
 structure SafetyResult where
@@ -333,7 +357,7 @@ def evalSafety (inp : SafetyInput) : SafetyResult :=
   let aDeadline? : Option YMD :=
     if noticeActive then
       match inp.noticeDate? with
-      | some nd => some (addDays nd appealWindowDays)
+      | some nd => some (rollCap1S71b inp.holidayDates 60 (addDays nd appealWindowDays))
       | Option.none => Option.none
     else Option.none
   let aDeadlineNote? : Option String :=
@@ -490,8 +514,9 @@ theorem evalSafety_phthalate_cap_monotone (w1 w2 total : Nat)
 
 theorem evalSafety_phthalate_no_floor_ppm_trap (w total : Nat) (_hpos : total > 0) :
     (exceedsPhthalateCap w total = false → floorPpm w total ≤ 1000) ∧
-      (w * 1000 > total → exceedsPhthalateCap w total = true) := by
-  refine ⟨?_, ?_⟩
+      (w * 1000 > total → exceedsPhthalateCap w total = true) ∧
+      (∃ w0 t0, t0 > 0 ∧ floorPpm w0 t0 = 1000 ∧ exceedsPhthalateCap w0 t0 = true) := by
+  refine ⟨?_, ?_, ⟨1001, 1000001, by decide⟩⟩
   · intro hok
     have hle : w * 1000 ≤ total := Nat.le_of_not_gt (by
       intro hgt
@@ -612,10 +637,25 @@ private def jOptYmd : Option YMD → String
   | some d => jStr d.toISO
   | Option.none => "null"
 
+private def parseHolidayISO (s : String) : Except String YMD := do
+  if s.trimAscii.toString != s || s.length != 10 then
+    throw s!"Field 'holiday_dates' must be strict YYYY-MM-DD without surrounding whitespace."
+  match parseISO s with
+  | some d =>
+    if d.toISO != s then
+      throw s!"Field 'holiday_dates' must be a valid calendar date YYYY-MM-DD."
+    return d
+  | Option.none =>
+    throw s!"Field 'holiday_dates' must be a valid calendar date YYYY-MM-DD."
+
+private def parseDateListStrict (s : String) : Except String (List YMD) :=
+  if s == "-" then .ok []
+  else (s.splitOn ",").mapM parseHolidayISO
+
 def evalSafetyCli
     (assessStr regimeStr repeatStr contStr hasWarnStr warnEnStr warnZhStr warnLegStr
      hasIdStr idHkStr u4ProdStr plastStr c1Str c2Str mouthStr
-     noticeStr noticeDateStr appealDateStr prohibMonthsStr : String) : Except String String := do
+     noticeStr noticeDateStr appealDateStr prohibMonthsStr holidayCsvStr : String) : Except String String := do
   let assessDate ← parseStrictISO "assessment_date" assessStr
   let regime ← match Regime.parse regimeStr with
     | some r => .ok r
@@ -641,6 +681,7 @@ def evalSafetyCli
   let noticeDate? ← parseOptISO "notice_date" noticeDateStr
   let appealDate? ← parseOptISO "appeal_filing_date" appealDateStr
   let prohibM? ← parseOptNat "prohibition_duration_months" prohibMonthsStr 1 maxProhibitionMonthsInput
+  let holidayDates ← parseDateListStrict holidayCsvStr
 
   if hasWarn then
     if warnEn?.isNone then throw "Field 'warning_has_english' is required when has_safety_warning is true."
@@ -715,6 +756,7 @@ def evalSafetyCli
     noticeDate? := noticeDate?
     appealFilingDate? := appealDate?
     prohibitionDurationMonths? := prohibM?
+    holidayDates := holidayDates
   }
 
   return jObj [
@@ -768,10 +810,10 @@ private def runSafetyCli (args : List String) : IO UInt32 := do
   match args with
   | [assessStr, regimeStr, repeatStr, contStr, hasWarnStr, warnEnStr, warnZhStr, warnLegStr,
      hasIdStr, idHkStr, u4ProdStr, plastStr, c1Str, c2Str, mouthStr,
-     noticeStr, noticeDateStr, appealDateStr, prohibMonthsStr] =>
+     noticeStr, noticeDateStr, appealDateStr, prohibMonthsStr, holidayCsvStr] =>
     match evalSafetyCli assessStr regimeStr repeatStr contStr hasWarnStr warnEnStr warnZhStr warnLegStr
             hasIdStr idHkStr u4ProdStr plastStr c1Str c2Str mouthStr
-            noticeStr noticeDateStr appealDateStr prohibMonthsStr with
+            noticeStr noticeDateStr appealDateStr prohibMonthsStr holidayCsvStr with
     | .ok out =>
       IO.println out
       return 0
@@ -779,7 +821,7 @@ private def runSafetyCli (args : List String) : IO UInt32 := do
       IO.println (jObj [("ok", jBool false), ("error", jStr err)])
       return 1
   | _ =>
-    IO.println (jObj [("ok", jBool false), ("error", jStr "Usage: hk-rules cap456-cap424-safety <19 args>")])
+    IO.println (jObj [("ok", jBool false), ("error", jStr "Usage: hk-rules cap456-cap424-safety <20 args>")])
     return 1
 
 /-- Drop-in CLI command table auto-registered by `HKRulesRegistry`. -/

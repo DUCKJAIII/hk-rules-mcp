@@ -16,6 +16,7 @@ from hk_rules_mcp.rules import (
 
 PACK = "statutes"
 FACT_FILE = "facts/cap456_cap424_consumer_product_safety.json"
+HOLIDAY_FILE = "facts/hk_public_holidays.json"
 RULE_ID = "cap456_cap424.consumer_product_safety"
 VERIFICATION_TIER = "tier3_lean4_proved"
 LEAN_THEOREMS = (
@@ -43,9 +44,9 @@ STATUTORY_CUTOFFS = {
 }
 
 APPEAL_DEADLINE_NOTE_TEXT = (
-    "Raw 14-calendar-day statutory period (Cap. 456 s. 13 / Cap. 424 s. 14). "
-    "Check Cap. 1 s. 71(1)(b): if appeal_deadline falls on a Sunday, general holiday, "
-    "or gale/black rainstorm warning day, the period extends to the next non-excluded day."
+    "Rolled forward from Sundays and pinned HK general holidays under Cap. 1 s. 71(1)(b); "
+    "assumes no gale (No. 8 or above) or black rainstorm warning on the deadline day "
+    "(which would extend the period further)."
 )
 
 EARLIEST_ALLOWED_DATE = dt.date(1993, 7, 1)
@@ -95,8 +96,9 @@ TOOLS: list[dict[str, Any]] = [
             "Products Safety Ordinance / historical Cap. 424B (1998-04-01..2014-06-30) & Cap. 424C (eff. 2014-07-01) "
             "evaluator: first vs repeat conviction penalty ceilings (HK$100k/12m vs HK$500k/24m + HK$1k/day "
             "continuing offence), enforcement notice citations (notice to warn, prohibition notice 6-month cap, "
-            "recall notice), 14-day Appeal Board notice deadline (Cap. 456 s. 13 / Cap. 424 s. 14; see Cap. 1 "
-            "s. 71(1)(b) rollover note), bilingual English and Chinese safety warning gates (Cap. 456A & "
+            "recall notice), 14-day Appeal Board notice deadline (Cap. 456 s. 13 / Cap. 424 s. 14; "
+            "rolled forward from Sundays and pinned HK general holidays under Cap. 1 s. 71(1)(b), stepping "
+            "verification_tier down outside holiday coverage), bilingual English and Chinese safety warning gates (Cap. 456A & "
             "Cap. 424B eff. 1998-04-01; Cap. 424C eff. 2014-07-01), Cap. 424B/424C identification marking with "
             "HK address, and exact integer 0.1% (1/1000) Class 1 (BBP/DBP/DEHP) and Class 2 (DIDP/DINP/DNOP "
             "mouthable) phthalate concentration caps (Cap. 424C eff. 2014-07-01)."
@@ -121,7 +123,11 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "integer",
                     "minimum": 0,
                     "maximum": MAX_CONTINUING_DAYS,
-                    "description": "Days a continuing offence persisted after conviction (HK$1,000/day; default 0).",
+                    "description": (
+                        "Days a continuing offence persisted after conviction (HK$1,000/day under parent Ordinance "
+                        "Cap. 456 s. 28 / Cap. 424 s. 31(2); default 0). Standalone Cap. 456A s. 2(3) warning-only "
+                        "offences do not carry a daily continuing fine; pass 0."
+                    ),
                 },
                 "has_safety_warning": {
                     "type": "boolean",
@@ -469,15 +475,15 @@ def eval_cap456_cap424_safety(
     cap424b_from = dt.date.fromisoformat(facts["cap424b_commencement_date"])
     cap424c_from = dt.date.fromisoformat(facts["cap424c_commencement_date"])
 
-    first_fine = int(facts["first_conviction_max_fine_cents"])
-    first_months = int(facts["first_conviction_max_imprisonment_months"])
-    repeat_fine = int(facts["repeat_conviction_max_fine_cents"])
-    repeat_months = int(facts["repeat_conviction_max_imprisonment_months"])
-    daily_fine = int(facts["continuing_offence_daily_fine_cents"])
-    appeal_days = int(facts["appeal_window_days"])
-    prohib_cap_months = int(facts["prohibition_notice_max_months"])
-    phthalate_cap_ppm = int(facts["phthalate_cap_ppm"])
-    phthalate_denom = int(facts["phthalate_cap_denominator"])
+    first_fine = facts["first_conviction_max_fine_cents"]
+    first_months = facts["first_conviction_max_imprisonment_months"]
+    repeat_fine = facts["repeat_conviction_max_fine_cents"]
+    repeat_months = facts["repeat_conviction_max_imprisonment_months"]
+    daily_fine = facts["continuing_offence_daily_fine_cents"]
+    appeal_days = facts["appeal_window_days"]
+    prohib_cap_months = facts["prohibition_notice_max_months"]
+    phthalate_cap_ppm = facts["phthalate_cap_ppm"]
+    phthalate_denom = facts["phthalate_cap_denominator"]
 
     ordinance_cap = "Cap. 456" if is_cap456 else "Cap. 424"
     regime_in_force = (assess_d >= cap456_from) if is_cap456 else (assess_d >= cap424_from)
@@ -501,15 +507,17 @@ def eval_cap456_cap424_safety(
     continuing_fine = checked_cont_days * daily_rate
     total_max_fine = base_fine + continuing_fine
 
-    penalty_cite = str(facts["penalty_section_cites"][checked_regime])
+    penalty_cite = facts["penalty_section_cites"][checked_regime]
     breaches: list[str] = []
 
     if checked_has_warn and bilingual_in_force:
         if is_cap456 or cap424c_in_force:
-            warn_cite: str | None = str(facts["warning_section_cites"][checked_regime])
+            warn_cite: str | None = facts["warning_section_cites"][checked_regime]
         else:
-            warn_cite = str(facts["warning_section_cites_cap424b"][checked_regime])
-        warn_compliant: bool | None = bool(checked_warn_en and checked_warn_zh and checked_warn_legible)
+            warn_cite = facts["warning_section_cites_cap424b"][checked_regime]
+        warn_compliant: bool | None = (
+            checked_warn_en is True and checked_warn_zh is True and checked_warn_legible is True
+        )
         if not warn_compliant:
             breaches.append("bilingual_warning_noncompliant")
     else:
@@ -518,13 +526,13 @@ def eval_cap456_cap424_safety(
 
     if cap424b_or_c_id_in_force:
         if cap424c_in_force:
-            id_cite: str | None = str(facts["identification_section_cites"][checked_regime])
+            id_cite: str | None = facts["identification_section_cites"][checked_regime]
         else:
-            id_cite = str(facts["identification_section_cites_cap424b"][checked_regime])
+            id_cite = facts["identification_section_cites_cap424b"][checked_regime]
         if checked_has_id is None:
             id_compliant: bool | None = None
         elif checked_has_id:
-            id_compliant = bool(checked_id_hk)
+            id_compliant = checked_id_hk is True
             if not id_compliant:
                 breaches.append("identification_marking_missing_hk_address")
         else:
@@ -565,10 +573,21 @@ def eval_cap456_cap424_safety(
         and regime_in_force
         and notice_d >= regime_start_d
     )
+    years_checked: list[int] = []
+    coverage_years: frozenset[int] = frozenset()
     if notice_in_force and notice_d is not None:
-        notice_cite: str | None = str(facts["notice_section_cites"][checked_regime][checked_notice])
-        appeal_cite: str | None = str(facts["appeal_section_cites"][checked_regime])
+        from hk_rules_mcp import mcp_server
+
+        holidays = mcp_server.load_holidays()
+        coverage_years = mcp_server.load_holiday_coverage_years()
+        notice_cite: str | None = facts["notice_section_cites"][checked_regime][checked_notice]
+        appeal_cite: str | None = facts["appeal_section_cites"][checked_regime]
         appeal_deadline_d = notice_d + dt.timedelta(days=appeal_days)
+        years_checked.append(appeal_deadline_d.year)
+        while appeal_deadline_d.weekday() == 6 or appeal_deadline_d.isoformat() in holidays:
+            appeal_deadline_d = appeal_deadline_d + dt.timedelta(days=1)
+            if appeal_deadline_d.year not in years_checked:
+                years_checked.append(appeal_deadline_d.year)
         appeal_deadline_iso: str | None = appeal_deadline_d.isoformat()
         appeal_deadline_note: str | None = APPEAL_DEADLINE_NOTE_TEXT
         if appeal_d is not None:
@@ -591,7 +610,11 @@ def eval_cap456_cap424_safety(
         appeal_timely = None
         prohib_exceeds = None
 
-    return {
+    fact_provenance = [fact_pin_for(FACT_FILE)]
+    if notice_in_force:
+        fact_provenance.append(fact_pin_for(HOLIDAY_FILE))
+
+    res: dict[str, Any] = {
         "ok": True,
         "rule_id": RULE_ID,
         "verification_tier": VERIFICATION_TIER,
@@ -636,8 +659,13 @@ def eval_cap456_cap424_safety(
         "breaches_detected": breaches,
         "overall_compliant": len(breaches) == 0,
         "lean_theorems": list(LEAN_THEOREMS),
-        "fact_provenance": [fact_pin_for(FACT_FILE)],
+        "fact_provenance": fact_provenance,
     }
+    if notice_in_force:
+        from hk_rules_mcp import mcp_server
+
+        mcp_server._apply_holiday_coverage_guard(res, tuple(years_checked), coverage_years)
+    return res
 
 
 def handle_hk_cap456_cap424_safety_eval(arguments: dict[str, Any]) -> dict[str, Any]:
