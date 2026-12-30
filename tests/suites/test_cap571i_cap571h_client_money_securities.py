@@ -103,9 +103,11 @@ def test_cap571i_segregation_and_notice_boundary_sweeps() -> None:
         )
         assert r["all_gates_passed"] is ok
         assert "legacy_pre_sfo_grace_business_days" not in r
-        assert r["penalty_indictable_fine_hkd"] == (0 if ok else 10000)
+        assert r["penalty_indictable_fine_hkd"] == 0
+        assert r["penalty_summary_fine_hkd"] == (0 if ok else 10000)
+        assert r["penalty_section"] == ("none" if ok else "Cap. 571I s. 12(3)")
 
-    # s.11 SFC notice: 0 / 1 / 2 (with fraud -> Level 6)
+    # s.11 SFC notice: 0 / 1 / 2 (with fraud -> s. 12(4) Level 6 summary-only)
     for bd, ok in ((0, True), (1, True), (2, False)):
         r = execute_tool(
             TOOL_NAME,
@@ -120,7 +122,9 @@ def test_cap571i_segregation_and_notice_boundary_sweeps() -> None:
         )
         assert r["all_gates_passed"] is ok
         assert "legacy_pre_sfo_grace_business_days" not in r
-        assert r["penalty_indictable_fine_hkd"] == (0 if ok else 100000)
+        assert r["penalty_indictable_fine_hkd"] == 0
+        assert r["penalty_summary_fine_hkd"] == (0 if ok else 100000)
+        assert r["penalty_section"] == ("none" if ok else "Cap. 571I s. 12(4)")
 
 
 def test_cap571h_safe_custody_and_standing_authority_sweeps() -> None:
@@ -176,6 +180,10 @@ def test_cap571h_safe_custody_and_standing_authority_sweeps() -> None:
             },
         )
         assert r["all_gates_passed"] is ok
+        if not ok:
+            assert r["penalty_section"] == "Cap. 571I s. 12(3)"
+            assert r["penalty_indictable_fine_hkd"] == 0
+            assert r["penalty_summary_fine_hkd"] == 10000
 
     # Non-PI 12-month boundary: 2027-01-14 / 2027-01-15 / 2027-01-16
     for exp, ok in (("2027-01-14", True), ("2027-01-15", True), ("2027-01-16", False)):
@@ -192,6 +200,7 @@ def test_cap571h_safe_custody_and_standing_authority_sweeps() -> None:
             },
         )
         assert r["all_gates_passed"] is ok
+        assert r["penalty_section"] == "none"
 
     # Leap-year non-PI 12-month clamping: 2024-02-29 -> 2025-02-28 (ok) vs 2025-03-01 (exceeds)
     for exp, ok in (("2025-02-28", True), ("2025-03-01", False)):
@@ -208,6 +217,7 @@ def test_cap571h_safe_custody_and_standing_authority_sweeps() -> None:
             },
         )
         assert r["all_gates_passed"] is ok
+        assert r["penalty_section"] == "none"
 
     # PI standing authority exempt from 12m cap, but deemed renewal still enforces 14d/7d gates
     r_pi_ren = execute_tool(
@@ -227,10 +237,26 @@ def test_cap571h_safe_custody_and_standing_authority_sweeps() -> None:
     )
     assert r_pi_ren["exceeds_12_month_cap"] is False
     assert r_pi_ren["all_gates_passed"] is False
+    assert r_pi_ren["penalty_section"] == "none"
     assert r_pi_ren["deficiencies"] == [
         "standing_authority_reminder_less_than_14_days",
         "standing_authority_confirmation_exceeds_7_days",
     ]
+
+    # Safe custody not deposited: Cap. 571H s. 13(3) (no fraud) vs s. 13(4) (fraud)
+    for fraud, want_sec in ((False, "Cap. 571H s. 13(3)"), (True, "Cap. 571H s. 13(4)")):
+        r_dep = execute_tool(
+            TOOL_NAME,
+            {
+                "evaluation_mode": "cap571h_safe_custody",
+                "event_date": "2026-06-01",
+                "action_date": "2026-06-04",
+                "deposited_in_safe_custody": False,
+                "business_days_elapsed": 2,
+                "intent_to_defraud": fraud,
+            },
+        )
+        assert r_dep["penalty_section"] == want_sec
 
 
 def test_cap571h_repledging_boundary_and_cutoff_sweeps() -> None:
@@ -309,6 +335,7 @@ def test_cap571h_repledging_boundary_and_cutoff_sweeps() -> None:
     assert r_zero["max_repledged_value_cents"] == 0
     assert r_zero["excess_repledged_value_cents"] == 500
     assert r_zero["uncured_s8a_breach"] is True
+    assert r_zero["penalty_section"] == "Cap. 571H s. 13(4)"
     assert r_zero["penalty_indictable_fine_hkd"] == 1000000
     assert r_zero["reporting_breach_max_fine_hkd"] == 100000
 

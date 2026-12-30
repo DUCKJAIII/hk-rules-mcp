@@ -263,6 +263,29 @@ def test_cap571i_cap571h_lean_boundary_cliff_parity() -> None:
             "confirmation_sent_days_after_expiry": 8,
             "intent_to_defraud": False,
         },
+        # Leap-year clamp pass case (2024-02-29 -> 2025-02-28)
+        {
+            "evaluation_mode": "standing_authority",
+            "authority_regime": "cap571h_client_securities",
+            "is_professional_investor": False,
+            "authority_start_date": "2024-02-29",
+            "authority_expiry_date": "2025-02-28",
+            "is_deemed_renewal": False,
+            "intent_to_defraud": False,
+        },
+        # Cap. 571I confirmation overdue with fraud -> s. 12(4) summary-only Level 6
+        {
+            "evaluation_mode": "standing_authority",
+            "authority_regime": "cap571i_client_money",
+            "is_professional_investor": False,
+            "authority_start_date": "2026-01-01",
+            "authority_expiry_date": "2027-01-01",
+            "is_deemed_renewal": True,
+            "reminder_notice_days_before_expiry": 14,
+            "client_objected_before_expiry": False,
+            "confirmation_sent_days_after_expiry": 8,
+            "intent_to_defraud": True,
+        },
     ]
     for idx, inp in enumerate(cases):
         py_res = execute_tool(TOOL_NAME, inp)

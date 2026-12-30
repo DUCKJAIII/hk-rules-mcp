@@ -107,7 +107,7 @@ structure PenaltyReceipt where
   deriving Repr, DecidableEq
 
 def evalPenalty (compliant coreBreach intentToDefraud : Bool)
-    (secCoreStd secCoreFraud secMinor : String) : PenaltyReceipt :=
+    (secCoreStd secCoreFraud secMinorStd secMinorFraud : String) : PenaltyReceipt :=
   if compliant then
     { sectionRef := "none"
       indictableFineHkd := 0
@@ -129,8 +129,8 @@ def evalPenalty (compliant coreBreach intentToDefraud : Bool)
         summaryImprisonmentMonths := coreBreachSummaryMonths }
   else
     let fine := if intentToDefraud then fineLevel6Hkd else fineLevel3Hkd
-    { sectionRef := secMinor
-      indictableFineHkd := fine
+    { sectionRef := if intentToDefraud then secMinorFraud else secMinorStd
+      indictableFineHkd := 0
       indictableImprisonmentMonths := 0
       summaryFineHkd := fine
       summaryImprisonmentMonths := 0 }
@@ -193,7 +193,7 @@ def evalCap571iClientMoney (evType : MoneyEventType) (bdElapsed : Nat)
     allGatesPassed := compliant
     deficiencies := defic
     penalty := evalPenalty compliant coreBreach intentToDefraud
-      "Cap. 571I s. 12(1)" "Cap. 571I s. 12(2)" "Cap. 571I s. 12(3)" }
+      "Cap. 571I s. 12(1)" "Cap. 571I s. 12(2)" "Cap. 571I s. 12(3)" "Cap. 571I s. 12(4)" }
 
 structure SafeCustodyResult where
   deposited : Bool
@@ -215,7 +215,7 @@ def evalCap571hSafeCustody (deposited : Bool) (bdElapsed : Nat)
     allGatesPassed := deposited
     deficiencies := ds
     penalty := evalPenalty deposited true intentToDefraud
-      "Cap. 571H s. 13(1)" "Cap. 571H s. 13(2)" "Cap. 571H s. 13(3)" }
+      "Cap. 571H s. 13(3)" "Cap. 571H s. 13(4)" "Cap. 571H s. 13(1)" "Cap. 571H s. 13(2)" }
 
 structure StandingAuthorityResult where
   sectionRef : String
@@ -242,9 +242,12 @@ def evalStandingAuthority (regime : AuthorityRegime) (isPi : Bool)
             then ["standing_authority_confirmation_exceeds_7_days"] else []
   let ds := d1 ++ d2 ++ d3 ++ d4
   let ok := ds.isEmpty
-  let minorSec := match regime with
-    | .cap571iClientMoney => "Cap. 571I s. 12(3)"
-    | .cap571hClientSecurities => "Cap. 571H s. 13(3)"
+  let confirmationOffence :=
+    isRenewal && (!exceeds12m) && decide (standingAuthorityReminderDays ≤ reminderDays) &&
+      (!clientObjected) && decide (standingAuthorityConfirmDays < confirmDays)
+  let (minorStd, minorFraud) := match regime with
+    | .cap571iClientMoney => ("Cap. 571I s. 12(3)", "Cap. 571I s. 12(4)")
+    | .cap571hClientSecurities => ("Cap. 571H s. 13(1)", "Cap. 571H s. 13(2)")
   let secRef := match regime with
     | .cap571iClientMoney => "Cap. 571I s. 8"
     | .cap571hClientSecurities => "Cap. 571H s. 4"
@@ -255,7 +258,8 @@ def evalStandingAuthority (regime : AuthorityRegime) (isPi : Bool)
     exceeds12MonthCap := exceeds12m
     allGatesPassed := ok
     deficiencies := ds
-    penalty := evalPenalty ok false intentToDefraud minorSec minorSec minorSec }
+    penalty := evalPenalty (!confirmationOffence) false intentToDefraud
+      minorStd minorFraud minorStd minorFraud }
 
 structure RepledgingResult where
   regimeName : String
@@ -310,7 +314,7 @@ def evalRepledgingLimit (assessmentDate : YMD) (licensedPre : Bool)
     allGatesPassed := !exceeds
     deficiencies := ds
     penalty := evalPenalty (!uncured) true intentToDefraud
-      "Cap. 571H s. 13(1)" "Cap. 571H s. 13(2)" "Cap. 571H s. 13(3)" }
+      "Cap. 571H s. 13(3)" "Cap. 571H s. 13(4)" "Cap. 571H s. 13(1)" "Cap. 571H s. 13(2)" }
 
 /-! ## Universal General-Property Theorems -/
 
@@ -399,18 +403,22 @@ theorem repledging_excess_zero_when_within_cap
   simp [h]
 
 theorem penalty_zero_when_compliant
-    (coreBreach fraud : Bool) (s1 s2 s3 : String) :
-    let p := evalPenalty true coreBreach fraud s1 s2 s3
+    (coreBreach fraud : Bool) (s1 s2 s3 s4 : String) :
+    let p := evalPenalty true coreBreach fraud s1 s2 s3 s4
     p.indictableFineHkd = 0 ∧ p.indictableImprisonmentMonths = 0 ∧
     p.summaryFineHkd = 0 ∧ p.summaryImprisonmentMonths = 0 := by
   simp [evalPenalty]
 
 theorem fraud_penalty_strictly_dominates_non_fraud
-    (coreBreach : Bool) (s1 s2 s3 : String) :
-    (evalPenalty false coreBreach false s1 s2 s3).indictableFineHkd <
-    (evalPenalty false coreBreach true s1 s2 s3).indictableFineHkd ∧
-    (evalPenalty false coreBreach false s1 s2 s3).summaryFineHkd <
-    (evalPenalty false coreBreach true s1 s2 s3).summaryFineHkd := by
+    (coreBreach : Bool) (s1 s2 s3 s4 : String) :
+    (evalPenalty false coreBreach false s1 s2 s3 s4).summaryFineHkd <
+    (evalPenalty false coreBreach true s1 s2 s3 s4).summaryFineHkd ∧
+    (coreBreach = true →
+      (evalPenalty false coreBreach false s1 s2 s3 s4).indictableFineHkd <
+      (evalPenalty false coreBreach true s1 s2 s3 s4).indictableFineHkd) ∧
+    (coreBreach = false →
+      (evalPenalty false coreBreach false s1 s2 s3 s4).indictableFineHkd = 0 ∧
+      (evalPenalty false coreBreach true s1 s2 s3 s4).indictableFineHkd = 0) := by
   cases coreBreach <;>
     simp [evalPenalty, fineLevel3Hkd, fineLevel6Hkd, coreBreachIndictableFineHkd,
       fraudCoreIndictableFineHkd, fraudCoreSummaryFineHkd]

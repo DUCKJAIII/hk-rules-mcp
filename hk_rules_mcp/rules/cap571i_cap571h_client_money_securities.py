@@ -8,6 +8,7 @@ from typing import Any
 from hk_rules_mcp.rules import (
     fact_pin_for,
     load_fact_json,
+    req_bool,
     req_enum,
     req_int,
     req_iso_date,
@@ -268,10 +269,7 @@ def _req_iso_date_strict(raw: Any, field: str) -> dt.date:
 def _req_bool_strict(arguments: dict[str, Any], key: str) -> bool:
     if key not in arguments or arguments[key] is None:
         raise ValueError(f"Missing required boolean field: {key}")
-    val = arguments[key]
-    if not isinstance(val, bool):
-        raise ValueError(f"Field {key!r} must be a boolean.")
-    return val
+    return req_bool(arguments, key, default=False)
 
 
 def _reject_unexpected_keys(arguments: dict[str, Any], allowed: frozenset[str], context: str) -> None:
@@ -313,7 +311,8 @@ def _penalty_receipt(
     intent_to_defraud: bool,
     section_core_std: str,
     section_core_fraud: str,
-    section_minor: str,
+    section_minor_std: str,
+    section_minor_fraud: str,
 ) -> dict[str, Any]:
     if compliant:
         return {
@@ -341,8 +340,8 @@ def _penalty_receipt(
         }
     fine = facts["fine_level_6_hkd"] if intent_to_defraud else facts["fine_level_3_hkd"]
     return {
-        "penalty_section": section_minor,
-        "penalty_indictable_fine_hkd": fine,
+        "penalty_section": section_minor_fraud if intent_to_defraud else section_minor_std,
+        "penalty_indictable_fine_hkd": 0,
         "penalty_indictable_imprisonment_months": 0,
         "penalty_summary_fine_hkd": fine,
         "penalty_summary_imprisonment_months": 0,
@@ -443,7 +442,8 @@ def handle_cap571i_cap571h_client_assets_eval(arguments: dict[str, Any]) -> dict
             intent_to_defraud=intent_to_defraud,
             section_core_std="Cap. 571I s. 12(1)",
             section_core_fraud="Cap. 571I s. 12(2)",
-            section_minor="Cap. 571I s. 12(3)",
+            section_minor_std="Cap. 571I s. 12(3)",
+            section_minor_fraud="Cap. 571I s. 12(4)",
         )
         res.update(
             {
@@ -493,9 +493,10 @@ def handle_cap571i_cap571h_client_assets_eval(arguments: dict[str, Any]) -> dict
             compliant=compliant,
             core_breach=True,
             intent_to_defraud=intent_to_defraud,
-            section_core_std="Cap. 571H s. 13(1)",
-            section_core_fraud="Cap. 571H s. 13(2)",
-            section_minor="Cap. 571H s. 13(3)",
+            section_core_std="Cap. 571H s. 13(3)",
+            section_core_fraud="Cap. 571H s. 13(4)",
+            section_minor_std="Cap. 571H s. 13(1)",
+            section_minor_fraud="Cap. 571H s. 13(2)",
         )
         res.update(
             {
@@ -564,15 +565,28 @@ def handle_cap571i_cap571h_client_assets_eval(arguments: dict[str, Any]) -> dict
                 deficiencies.append("standing_authority_confirmation_exceeds_7_days")
 
         compliant = len(deficiencies) == 0
-        minor_sec = "Cap. 571I s. 12(3)" if regime == "cap571i_client_money" else "Cap. 571H s. 13(3)"
+        # Only a valid deemed renewal missing the 7-day post-expiry written confirmation
+        # breaches Cap. 571I s. 8(4) / Cap. 571H s. 4(4) (s. 12(3)-(4) / s. 13(1)-(2)).
+        confirmation_offence = (
+            is_renewal
+            and (not exceeds_12m_cap)
+            and (reminder_days >= req_reminder_days)
+            and (not client_objected)
+            and (confirmation_days > max_confirm_days)
+        )
+        if regime == "cap571i_client_money":
+            minor_std, minor_fraud = "Cap. 571I s. 12(3)", "Cap. 571I s. 12(4)"
+        else:
+            minor_std, minor_fraud = "Cap. 571H s. 13(1)", "Cap. 571H s. 13(2)"
         pen = _penalty_receipt(
             facts=facts,
-            compliant=compliant,
+            compliant=not confirmation_offence,
             core_breach=False,
             intent_to_defraud=intent_to_defraud,
-            section_core_std=minor_sec,
-            section_core_fraud=minor_sec,
-            section_minor=minor_sec,
+            section_core_std=minor_std,
+            section_core_fraud=minor_fraud,
+            section_minor_std=minor_std,
+            section_minor_fraud=minor_fraud,
         )
         section_ref = "Cap. 571I s. 8" if regime == "cap571i_client_money" else "Cap. 571H s. 4"
         res.update(
@@ -649,9 +663,10 @@ def handle_cap571i_cap571h_client_assets_eval(arguments: dict[str, Any]) -> dict
         compliant=not uncured_breach,
         core_breach=True,
         intent_to_defraud=intent_to_defraud,
-        section_core_std="Cap. 571H s. 13(1)",
-        section_core_fraud="Cap. 571H s. 13(2)",
-        section_minor="Cap. 571H s. 13(3)",
+        section_core_std="Cap. 571H s. 13(3)",
+        section_core_fraud="Cap. 571H s. 13(4)",
+        section_minor_std="Cap. 571H s. 13(1)",
+        section_minor_fraud="Cap. 571H s. 13(2)",
     )
     res.update(
         {
