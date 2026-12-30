@@ -21,6 +21,7 @@ VERIFICATION_TIER = "tier3_lean4_proved"
 STATUTORY_CUTOFFS = {
     "cap571_s103_commencement": "2003-04-01",
     "cap32_sch17_safe_harbours_commencement": "2004-12-03",
+    "cap571_structured_products_commencement": "2011-05-13",
 }
 
 EVALUATION_MODES = (
@@ -110,6 +111,8 @@ TOOLS: list[dict[str, Any]] = [
             "prospectus safe harbours (commenced 2004-12-03; bridged via s.103(2)(ga): PI-only s.1, "
             "<=50 offerees s.2 with 12m aggregation, <=HK$5M consideration s.3 with 12m aggregation, "
             ">=HK$500k min denomination s.4, and Eighteenth Schedule Pt. 3 warning gate). "
+            "product_type='structured_product' requires assessment_date/offer_date >= 2011-05-13 "
+            "(Structured Products Amendment Ordinance 2011 commencement). "
             "Uses three strictly discriminated evaluation modes with zero silent defaults."
         ),
         "inputSchema": {
@@ -133,7 +136,10 @@ TOOLS: list[dict[str, Any]] = [
                 "product_type": {
                     "type": "string",
                     "enum": list(PRODUCT_TYPES),
-                    "description": "Investment product class (s103_authorization_check and sch17_safe_harbour_check only).",
+                    "description": (
+                        "Investment product class (s103_authorization_check and sch17_safe_harbour_check only; "
+                        "'structured_product' requires date >= 2011-05-13)."
+                    ),
                 },
                 "exemption_basis": {
                     "type": "string",
@@ -289,6 +295,7 @@ def eval_cap571_s103_offers_prospectus(
     facts = load_fact_json(FACT_FILE)
     s103_commencement = dt.date.fromisoformat(str(facts["s103_commencement_date"]))
     sch17_commencement = dt.date.fromisoformat(str(facts["sch17_commencement_date"]))
+    sp_commencement = dt.date.fromisoformat(str(facts["structured_products_commencement_date"]))
     max_offerees = int(facts["sch17_max_non_pi_offerees_12m"])
     min_denom_threshold = int(facts["sch17_min_denomination_cents"])
     max_total_consideration = int(facts["sch17_max_total_consideration_12m_cents"])
@@ -330,6 +337,11 @@ def eval_cap571_s103_offers_prospectus(
         )
         if product_type not in PRODUCT_TYPES:
             raise ValueError(f"Unsupported product_type: {product_type!r}")
+        if product_type == "structured_product" and assessment_date < sp_commencement:
+            raise ValueError(
+                "product_type='structured_product' requires assessment_date >= 2011-05-13 "
+                "(Structured Products Amendment Ordinance 2011 commencement)."
+            )
         if exemption_basis not in EXEMPTION_BASES:
             raise ValueError(f"Unsupported exemption_basis: {exemption_basis!r}")
         if intended_public_in_hk is None:
@@ -402,6 +414,11 @@ def eval_cap571_s103_offers_prospectus(
             )
         if product_type not in PRODUCT_TYPES:
             raise ValueError(f"Unsupported product_type: {product_type!r}")
+        if product_type == "structured_product" and offer_date < sp_commencement:
+            raise ValueError(
+                "product_type='structured_product' requires offer_date >= 2011-05-13 "
+                "(Structured Products Amendment Ordinance 2011 commencement)."
+            )
         if (
             prior_12m_same_class_offerees is None
             or current_non_pi_offerees is None
@@ -436,37 +453,28 @@ def eval_cap571_s103_offers_prospectus(
         warning_satisfied = has_eighteenth_sch_part3_warning
         scope_note = (
             "Evaluates whether Cap. 32 Sch. 17 bridges Cap. 571 s.103(2)(ga), assuming no separate "
-            "s.105 or s.103(3)(j)/(k) exemption applies. Differs from hk_pi_private_placement_eval "
+            "s.105 or s.103(3)(j)/(k) exemption applies. Before 2004-12-03 or for non-share/debenture "
+            "products, Sch. 17 is inapplicable (offence_committed=false here; check s.105 or "
+            "s.103(3)(j)/(k) via s103_authorization_check). Differs from hk_pi_private_placement_eval "
             "(which omits the 2004-12-03 cutoff, 12m prior aggregation, and 18th Sch. Pt. 3 warning gate)."
         )
-        statutory_refs.extend(["Cap. 571 s.103(1)", "Cap. 571 s.103(2)(ga)"])
 
         if not sch17_regime_active:
-            offence_committed = True
+            offence_committed = False
             outcome_code = "sch17_before_2004_12_03"
-            statutory_refs.extend(
-                [
-                    "Cap. 571 s.103(4)(a)",
-                    "Cap. 571 s.103(4)(b)",
-                    f"Cap. 221 Sch. 8 Level {summary_fine_level}",
-                ]
-            )
+            statutory_refs.append("Cap. 571 s.103(1)")
         elif product_type != "shares_or_debentures":
-            offence_committed = True
+            offence_committed = False
             outcome_code = "sch17_ineligible_product_type"
-            statutory_refs.extend(
-                [
-                    "Cap. 571 s.103(4)(a)",
-                    "Cap. 571 s.103(4)(b)",
-                    f"Cap. 221 Sch. 8 Level {summary_fine_level}",
-                ]
-            )
+            statutory_refs.extend(["Cap. 571 s.103(1)", "Cap. 571 s.103(2)(ga)"])
         else:
-            statutory_refs.append("Cap. 32 Sch. 17 Pt. 1 ss.1-4")
+            statutory_refs.extend(
+                ["Cap. 571 s.103(1)", "Cap. 571 s.103(2)(ga)", "Cap. 32 Sch. 17 Pt. 1 ss.1-4"]
+            )
             raw_pi_only = all_offerees_are_pi and current_non_pi_offerees == 0
             raw_max_50 = (not all_offerees_are_pi) and (0 < agg_offerees <= max_offerees)
-            raw_max_5m = 0 < agg_consideration <= max_total_consideration
-            raw_min_500k = min_denomination_cents >= min_denom_threshold
+            raw_max_5m = (not all_offerees_are_pi) and (0 < agg_consideration <= max_total_consideration)
+            raw_min_500k = (not all_offerees_are_pi) and (min_denomination_cents >= min_denom_threshold)
 
             if raw_pi_only:
                 matched_sch17_harbours.append("pi_only_s1")

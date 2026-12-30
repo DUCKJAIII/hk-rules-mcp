@@ -33,6 +33,9 @@ def s103CommencementDate : YMD := { year := 2003, month := 4, day := 1 }
 /-- Cap. 32 Seventeenth Schedule & Cap. 571 s.103(2)(ga) commencement: 3 December 2004. -/
 def sch17CommencementDate : YMD := { year := 2004, month := 12, day := 3 }
 
+/-- Structured Products Amendment Ordinance 2011 commencement: 13 May 2011. -/
+def structuredProductsCommencementDate : YMD := { year := 2011, month := 5, day := 13 }
+
 def sch17MaxNonPiOfferees12m : Nat := 50
 def sch17MinDenominationCents : Nat := 50000000
 def sch17MaxTotalConsideration12mCents : Nat := 500000000
@@ -196,7 +199,7 @@ def s103AuthScopeNote : String :=
   "Evaluates Cap. 571 s.103(1) public-offer marketing scope and selected s.103(2)/(3)/s.105 authorization or exemption basis (Cap. 571 s.103(4) ceilings apply if unauthorized)."
 
 def sch17ScopeNote : String :=
-  "Evaluates whether Cap. 32 Sch. 17 bridges Cap. 571 s.103(2)(ga), assuming no separate s.105 or s.103(3)(j)/(k) exemption applies. Differs from hk_pi_private_placement_eval (which omits the 2004-12-03 cutoff, 12m prior aggregation, and 18th Sch. Pt. 3 warning gate)."
+  "Evaluates whether Cap. 32 Sch. 17 bridges Cap. 571 s.103(2)(ga), assuming no separate s.105 or s.103(3)(j)/(k) exemption applies. Before 2004-12-03 or for non-share/debenture products, Sch. 17 is inapplicable (offence_committed=false here; check s.105 or s.103(3)(j)/(k) via s103_authorization_check). Differs from hk_pi_private_placement_eval (which omits the 2004-12-03 cutoff, 12m prior aggregation, and 18th Sch. Pt. 3 warning gate)."
 
 def penaltyScopeNote : String :=
   "Computes statutory maximum fine and imprisonment ceilings under Cap. 571 s.103(4) assuming a proven offence on the selected conviction track."
@@ -311,18 +314,16 @@ def evalSch17Harbour (inp : Sch17HarbourInput) : OffersProspectusResult :=
   let aggConsideration := inp.prior12mSameClassConsiderationCents + inp.currentOfferConsiderationCents
   let (harbours, exempt, offence, code, refs) :=
     if !regimeActive then
-      ([], false, true, "sch17_before_2004_12_03",
-        ["Cap. 571 s.103(1)", "Cap. 571 s.103(2)(ga)", "Cap. 571 s.103(4)(a)",
-         "Cap. 571 s.103(4)(b)", "Cap. 221 Sch. 8 Level 6"])
+      ([], false, false, "sch17_before_2004_12_03",
+        ["Cap. 571 s.103(1)"])
     else if inp.productType != .sharesOrDebentures then
-      ([], false, true, "sch17_ineligible_product_type",
-        ["Cap. 571 s.103(1)", "Cap. 571 s.103(2)(ga)", "Cap. 571 s.103(4)(a)",
-         "Cap. 571 s.103(4)(b)", "Cap. 221 Sch. 8 Level 6"])
+      ([], false, false, "sch17_ineligible_product_type",
+        ["Cap. 571 s.103(1)", "Cap. 571 s.103(2)(ga)"])
     else
       let rawPiOnly := inp.allOffereesArePi && (inp.currentNonPiOfferees == 0)
       let rawMax50 := !inp.allOffereesArePi && decide (0 < aggOfferees ∧ aggOfferees ≤ sch17MaxNonPiOfferees12m)
-      let rawMax5m := decide (0 < aggConsideration ∧ aggConsideration ≤ sch17MaxTotalConsideration12mCents)
-      let rawMin500k := decide (sch17MinDenominationCents ≤ inp.minDenominationCents)
+      let rawMax5m := !inp.allOffereesArePi && decide (0 < aggConsideration ∧ aggConsideration ≤ sch17MaxTotalConsideration12mCents)
+      let rawMin500k := !inp.allOffereesArePi && decide (sch17MinDenominationCents ≤ inp.minDenominationCents)
       let w := inp.hasEighteenthSchPart3Warning
       let h1 := if rawPiOnly then ["pi_only_s1"] else []
       let h2 := if w && rawMax50 then ["max_50_offerees_s2"] else []
@@ -473,7 +474,9 @@ theorem sch17_before_cutoff_has_no_harbours (inp : Sch17HarbourInput)
     (evalSch17Harbour inp).sch17RegimeActive? = some false ∧
       (evalSch17Harbour inp).matchedSch17Harbours = [] ∧
       (evalSch17Harbour inp).s1032gaBridgeApplies = false ∧
-      (evalSch17Harbour inp).offenceCommitted = true ∧
+      (evalSch17Harbour inp).offenceCommitted = false ∧
+      (evalSch17Harbour inp).indictmentMaxFineCents = 0 ∧
+      "Cap. 571 s.103(2)(ga)" ∉ (evalSch17Harbour inp).statutoryRefs ∧
       (evalSch17Harbour inp).outcomeCode = "sch17_before_2004_12_03" := by
   have hnot : ¬ (sch17CommencementDate.toKey ≤ inp.offerDate.toKey) := Nat.not_le.mpr hBefore
   simp [evalSch17Harbour, hnot]
@@ -483,7 +486,8 @@ theorem sch17_non_corporate_products_excluded (inp : Sch17HarbourInput)
     (hProd : inp.productType ≠ .sharesOrDebentures) :
     (evalSch17Harbour inp).matchedSch17Harbours = [] ∧
       (evalSch17Harbour inp).s1032gaBridgeApplies = false ∧
-      (evalSch17Harbour inp).offenceCommitted = true ∧
+      (evalSch17Harbour inp).offenceCommitted = false ∧
+      (evalSch17Harbour inp).indictmentMaxFineCents = 0 ∧
       (evalSch17Harbour inp).outcomeCode = "sch17_ineligible_product_type" := by
   cases h : inp.productType with
   | sharesOrDebentures => exact absurd h hProd
@@ -495,13 +499,12 @@ theorem sch17_pi_only_does_not_require_warning (inp : Sch17HarbourInput)
     (hActive : sch17CommencementDate.toKey ≤ inp.offerDate.toKey)
     (hProd : inp.productType = .sharesOrDebentures)
     (hPi : inp.allOffereesArePi = true)
-    (hZeroNonPi : inp.currentNonPiOfferees = 0)
-    (hNoWarn : inp.hasEighteenthSchPart3Warning = false) :
+    (hZeroNonPi : inp.currentNonPiOfferees = 0) :
     (evalSch17Harbour inp).matchedSch17Harbours = ["pi_only_s1"] ∧
       (evalSch17Harbour inp).prospectusExempt = true ∧
       (evalSch17Harbour inp).s1032gaBridgeApplies = true ∧
       (evalSch17Harbour inp).offenceCommitted = false := by
-  simp [evalSch17Harbour, hActive, hProd, hPi, hZeroNonPi, hNoWarn]
+  simp [evalSch17Harbour, hActive, hProd, hPi, hZeroNonPi]
 
 theorem sch17_capped_harbours_require_18th_sch_warning (inp : Sch17HarbourInput)
     (hActive : sch17CommencementDate.toKey ≤ inp.offerDate.toKey)
@@ -522,9 +525,8 @@ theorem sch17_50_offeree_and_5m_aggregation_exact (inp : Sch17HarbourInput) :
   simp [evalSch17Harbour]
 
 theorem sch17_bridge_and_offence_iff (inp : Sch17HarbourInput)
-    (_hOffMin : s103CommencementDate.toKey ≤ inp.offerDate.toKey)
-    (_hChron : inp.offerDate.toKey ≤ inp.assessmentDate.toKey)
-    (_hNoPiContra : (inp.allOffereesArePi && decide (0 < inp.currentNonPiOfferees)) = false) :
+    (hActive : sch17CommencementDate.toKey ≤ inp.offerDate.toKey)
+    (hProd : inp.productType = .sharesOrDebentures) :
     ((evalSch17Harbour inp).s1032gaBridgeApplies = true ↔
         (evalSch17Harbour inp).prospectusExempt = true) ∧
       ((evalSch17Harbour inp).prospectusExempt = true ↔
@@ -538,16 +540,11 @@ theorem sch17_bridge_and_offence_iff (inp : Sch17HarbourInput)
       (t.2.1 = true ↔ t.1.isEmpty = false) ∧ (t.1.isEmpty = false ↔ t.2.2.1 = false) := by
     intro m c r1 r2 r3
     cases hm : m.isEmpty <;> cases c <;> simp [hm]
-  simp only [evalSch17Harbour]
-  split
-  · simp
-  · split
-    · simp
-    · exact ⟨trivial, helper _ _ _ _ _⟩
+  simp only [evalSch17Harbour, hActive, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+    hProd, bne_self_eq_false]
+  exact ⟨trivial, helper _ _ _ _ _⟩
 
 theorem sch17_threshold_cliffs (inp : Sch17HarbourInput)
-    (_hOffMin : s103CommencementDate.toKey ≤ inp.offerDate.toKey)
-    (_hChron : inp.offerDate.toKey ≤ inp.assessmentDate.toKey)
     (hActive : sch17CommencementDate.toKey ≤ inp.offerDate.toKey)
     (hProd : inp.productType = .sharesOrDebentures)
     (hNotPi : inp.allOffereesArePi = false)
@@ -707,19 +704,22 @@ def runCap571S103Cli (args : List String) : IO UInt32 := do
         match parseProductType prodStr with
         | some p => .ok p
         | none => .error s!"Unsupported product_type: {prodStr}"
-      let ex ←
-        match parseExemptionBasis exStr with
-        | some e => .ok e
-        | none => .error s!"Unsupported exemption_basis: {exStr}"
-      let pub ← parseBoolStrict "intended_public_in_hk" pubStr
-      let days ← parseStrictNat "continuing_offence_days" daysStr
-      .ok (renderOffersProspectusJson (evalS103Auth {
-        assessmentDate := dt
-        productType := prod
-        exemptionBasis := ex
-        intendedPublicInHk := pub
-        continuingOffenceDays := days
-      }))
+      if prod == .structuredProduct && dt.toKey < structuredProductsCommencementDate.toKey then
+        .error "product_type='structured_product' requires assessment_date >= 2011-05-13 (Structured Products Amendment Ordinance 2011 commencement)."
+      else
+        let ex ←
+          match parseExemptionBasis exStr with
+          | some e => .ok e
+          | none => .error s!"Unsupported exemption_basis: {exStr}"
+        let pub ← parseBoolStrict "intended_public_in_hk" pubStr
+        let days ← parseStrictNat "continuing_offence_days" daysStr
+        .ok (renderOffersProspectusJson (evalS103Auth {
+          assessmentDate := dt
+          productType := prod
+          exemptionBasis := ex
+          intendedPublicInHk := pub
+          continuingOffenceDays := days
+        }))
     | ["sch17_safe_harbour_check", dtStr, offDtStr, prodStr, pOffStr, cOffStr, allPiStr,
        minDenStr, pConStr, cConStr, warnStr, daysStr] => do
       let dt ← parseIsoStrict "assessment_date" dtStr
@@ -734,30 +734,33 @@ def runCap571S103Cli (args : List String) : IO UInt32 := do
           match parseProductType prodStr with
           | some p => .ok p
           | none => .error s!"Unsupported product_type: {prodStr}"
-        let pOff ← parseStrictNat "prior_12m_same_class_offerees" pOffStr
-        let cOff ← parseStrictNat "current_non_pi_offerees" cOffStr
-        let allPi ← parseBoolStrict "all_offerees_are_pi" allPiStr
-        if allPi && cOff > 0 then
-          .error "Contradictory inputs: all_offerees_are_pi=true requires current_non_pi_offerees=0"
+        if prod == .structuredProduct && offDt.toKey < structuredProductsCommencementDate.toKey then
+          .error "product_type='structured_product' requires offer_date >= 2011-05-13 (Structured Products Amendment Ordinance 2011 commencement)."
         else
-          let minDen ← parseStrictNat "min_denomination_cents" minDenStr
-          let pCon ← parseStrictNat "prior_12m_same_class_consideration_cents" pConStr
-          let cCon ← parseStrictNat "current_offer_consideration_cents" cConStr
-          let warn ← parseBoolStrict "has_eighteenth_sch_part3_warning" warnStr
-          let days ← parseStrictNat "continuing_offence_days" daysStr
-          .ok (renderOffersProspectusJson (evalSch17Harbour {
-            assessmentDate := dt
-            offerDate := offDt
-            productType := prod
-            prior12mSameClassOfferees := pOff
-            currentNonPiOfferees := cOff
-            allOffereesArePi := allPi
-            minDenominationCents := minDen
-            prior12mSameClassConsiderationCents := pCon
-            currentOfferConsiderationCents := cCon
-            hasEighteenthSchPart3Warning := warn
-            continuingOffenceDays := days
-          }))
+          let pOff ← parseStrictNat "prior_12m_same_class_offerees" pOffStr
+          let cOff ← parseStrictNat "current_non_pi_offerees" cOffStr
+          let allPi ← parseBoolStrict "all_offerees_are_pi" allPiStr
+          if allPi && cOff > 0 then
+            .error "Contradictory inputs: all_offerees_are_pi=true requires current_non_pi_offerees=0"
+          else
+            let minDen ← parseStrictNat "min_denomination_cents" minDenStr
+            let pCon ← parseStrictNat "prior_12m_same_class_consideration_cents" pConStr
+            let cCon ← parseStrictNat "current_offer_consideration_cents" cConStr
+            let warn ← parseBoolStrict "has_eighteenth_sch_part3_warning" warnStr
+            let days ← parseStrictNat "continuing_offence_days" daysStr
+            .ok (renderOffersProspectusJson (evalSch17Harbour {
+              assessmentDate := dt
+              offerDate := offDt
+              productType := prod
+              prior12mSameClassOfferees := pOff
+              currentNonPiOfferees := cOff
+              allOffereesArePi := allPi
+              minDenominationCents := minDen
+              prior12mSameClassConsiderationCents := pCon
+              currentOfferConsiderationCents := cCon
+              hasEighteenthSchPart3Warning := warn
+              continuingOffenceDays := days
+            }))
     | ["penalty_ceiling_calc", dtStr, trackStr, daysStr] => do
       let dt ← parseIsoStrict "assessment_date" dtStr
       validateAssessmentDate dt

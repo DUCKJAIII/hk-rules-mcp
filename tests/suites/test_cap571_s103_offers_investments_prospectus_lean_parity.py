@@ -121,8 +121,55 @@ def _cli_args_for(inp: dict[str, Any]) -> list[str]:
 
 def test_cap571_s103_vectors_match_lean_exactly(lean_bin: Path) -> None:
     suite = json.loads(VECTOR_FILE.read_text(encoding="utf-8"))
-    for vec in suite["vectors"]:
-        inp = vec["input"]
+    extra_cases: list[tuple[str, dict[str, Any]]] = [
+        (
+            "extra_pre_2004_12_03_pi_only",
+            {
+                "evaluation_mode": "sch17_safe_harbour_check",
+                "assessment_date": "2004-12-03",
+                "offer_date": "2004-12-02",
+                "product_type": "shares_or_debentures",
+                "prior_12m_same_class_offerees": 0,
+                "current_non_pi_offerees": 0,
+                "all_offerees_are_pi": True,
+                "min_denomination_cents": 50000000,
+                "prior_12m_same_class_consideration_cents": 0,
+                "current_offer_consideration_cents": 100000000,
+                "has_eighteenth_sch_part3_warning": True,
+                "continuing_offence_days": 0,
+            },
+        ),
+        (
+            "extra_pi_only_unmasked_with_warning",
+            {
+                "evaluation_mode": "sch17_safe_harbour_check",
+                "assessment_date": "2026-06-01",
+                "offer_date": "2026-06-01",
+                "product_type": "shares_or_debentures",
+                "prior_12m_same_class_offerees": 10,
+                "current_non_pi_offerees": 0,
+                "all_offerees_are_pi": True,
+                "min_denomination_cents": 50000000,
+                "prior_12m_same_class_consideration_cents": 0,
+                "current_offer_consideration_cents": 100000000,
+                "has_eighteenth_sch_part3_warning": True,
+                "continuing_offence_days": 0,
+            },
+        ),
+        (
+            "extra_structured_product_2011_05_13",
+            {
+                "evaluation_mode": "s103_authorization_check",
+                "assessment_date": "2011-05-13",
+                "product_type": "structured_product",
+                "exemption_basis": "licensed_intermediary_s103_2_a",
+                "intended_public_in_hk": True,
+                "continuing_offence_days": 1,
+            },
+        ),
+    ]
+    all_cases = [(v["id"], v["input"]) for v in suite["vectors"]] + extra_cases
+    for case_id, inp in all_cases:
         py_res = execute_tool("hk_cap571_s103_offers_prospectus_eval", inp)
         proc = subprocess.run(
             [str(lean_bin), *_cli_args_for(inp)],
@@ -131,11 +178,11 @@ def test_cap571_s103_vectors_match_lean_exactly(lean_bin: Path) -> None:
             encoding="utf-8",
             check=False,
         )
-        assert proc.returncode == 0, f"{vec['id']}: rc={proc.returncode} stdout={proc.stdout} stderr={proc.stderr}"
+        assert proc.returncode == 0, f"{case_id}: rc={proc.returncode} stdout={proc.stdout} stderr={proc.stderr}"
         lean_res = json.loads(proc.stdout)
         for field in PARITY_FIELDS:
             assert py_res[field] == lean_res[field], (
-                f"{vec['id']} field {field!r}: py={py_res[field]!r} != lean={lean_res[field]!r}"
+                f"{case_id} field {field!r}: py={py_res[field]!r} != lean={lean_res[field]!r}"
             )
 
 
@@ -182,6 +229,43 @@ def test_cap571_s103_lean_cli_rejects_invalid_inputs(lean_bin: Path) -> None:
         ],
         # Wrong arity
         ["cap571-s103-prospectus", "penalty_ceiling_calc", "2026-06-01"],
+        # Pre-2011-05-13 structured_product rejected in both modes
+        ["cap571-s103-prospectus", "s103_authorization_check", "2011-05-12", "structured_product", "none", "true", "0"],
+        [
+            "cap571-s103-prospectus",
+            "sch17_safe_harbour_check",
+            "2011-05-13",
+            "2011-05-12",
+            "structured_product",
+            "0",
+            "5",
+            "false",
+            "0",
+            "0",
+            "100",
+            "true",
+            "0",
+        ],
+        # Pre-commencement offer_date, invalid calendar date, invalid enums, negative days
+        [
+            "cap571-s103-prospectus",
+            "sch17_safe_harbour_check",
+            "2026-06-01",
+            "2003-03-31",
+            "shares_or_debentures",
+            "0",
+            "5",
+            "false",
+            "0",
+            "0",
+            "100",
+            "true",
+            "0",
+        ],
+        ["cap571-s103-prospectus", "penalty_ceiling_calc", "2026-02-30", "summary", "0"],
+        ["cap571-s103-prospectus", "s103_authorization_check", "2026-06-01", "shares_or_debentures", "bad_basis", "true", "0"],
+        ["cap571-s103-prospectus", "s103_authorization_check", "2026-06-01", "bad_product", "none", "true", "0"],
+        ["cap571-s103-prospectus", "penalty_ceiling_calc", "2026-06-01", "summary", "-1"],
     ]
     for args in bad_cli_cases:
         proc = subprocess.run(

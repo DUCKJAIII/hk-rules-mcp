@@ -196,7 +196,34 @@ def test_cap32_sch17_threshold_sweeps() -> None:
         ),
     )
     assert r_before["sch17_regime_active"] is False
+    assert r_before["offence_committed"] is False
+    assert r_before["indictment_max_fine_cents"] == 0
+    assert "Cap. 571 s.103(2)(ga)" not in r_before["statutory_refs"]
     assert r_before["outcome_code"] == "sch17_before_2004_12_03"
+
+    r_before_pi = execute_tool(
+        "hk_cap571_s103_offers_prospectus_eval",
+        _sch17_base(
+            assessment_date="2004-12-03",
+            offer_date="2004-12-02",
+            all_offerees_are_pi=True,
+            current_non_pi_offerees=0,
+        ),
+    )
+    assert r_before_pi["offence_committed"] is False
+    assert r_before_pi["indictment_max_fine_cents"] == 0
+    assert "Cap. 571 s.103(2)(ga)" not in r_before_pi["statutory_refs"]
+
+    r_sp_on_cutoff = execute_tool(
+        "hk_cap571_s103_offers_prospectus_eval",
+        _auth_base(
+            assessment_date="2011-05-13",
+            product_type="structured_product",
+            exemption_basis="pi_only_s103_3_k",
+        ),
+    )
+    assert r_sp_on_cutoff["s103_exempt_or_authorized"] is True
+    assert r_sp_on_cutoff["offence_committed"] is False
 
     r_on = execute_tool(
         "hk_cap571_s103_offers_prospectus_eval",
@@ -228,20 +255,21 @@ def test_cap32_sch17_threshold_sweeps() -> None:
     assert r_pi_no_warn["matched_sch17_harbours"] == ["pi_only_s1"]
     assert r_pi_no_warn["offence_committed"] is False
 
-    # PI-only with warning and prior non-PI offerees <= 50 must still ONLY emit pi_only_s1
+    # PI-only with warning and s.2/s.3/s.4 thresholds all met must still ONLY emit pi_only_s1
     r_pi_with_warn = execute_tool(
         "hk_cap571_s103_offers_prospectus_eval",
         _sch17_base(
             prior_12m_same_class_offerees=10,
             current_non_pi_offerees=0,
             all_offerees_are_pi=True,
-            min_denomination_cents=10000000,
-            prior_12m_same_class_consideration_cents=600000000,
-            current_offer_consideration_cents=100000000,
+            min_denomination_cents=50_000_000,
+            prior_12m_same_class_consideration_cents=0,
+            current_offer_consideration_cents=100_000_000,
             has_eighteenth_sch_part3_warning=True,
         ),
     )
     assert r_pi_with_warn["matched_sch17_harbours"] == ["pi_only_s1"]
+    assert "Cap. 32 Sch. 18 Pt. 3" not in r_pi_with_warn["statutory_refs"]
     assert r_pi_with_warn["offence_committed"] is False
 
 
@@ -281,6 +309,19 @@ def test_cap571_s103_rest_422_validation() -> None:
             # Pre-commencement assessment_date & offer_date
             (_penalty_base(assessment_date="2003-03-31"), "predates Cap. 571 s.103"),
             (_sch17_base(offer_date="2003-03-31"), "predates Cap. 571 s.103"),
+            # Pre-2011-05-13 structured_product rejected in both modes
+            (
+                _auth_base(assessment_date="2011-05-12", product_type="structured_product"),
+                "2011-05-13",
+            ),
+            (
+                _sch17_base(
+                    assessment_date="2011-05-13",
+                    offer_date="2011-05-12",
+                    product_type="structured_product",
+                ),
+                "2011-05-13",
+            ),
             # Chronological violation: offer_date > assessment_date
             (
                 _sch17_base(assessment_date="2026-05-01", offer_date="2026-05-02"),
