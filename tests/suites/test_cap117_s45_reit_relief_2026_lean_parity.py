@@ -12,11 +12,15 @@ import pytest
 
 from hk_rules_mcp.lean_theorem_kinds import GENERAL_PROPERTY, LEAN_THEOREM_KINDS
 from hk_rules_mcp.mcp_server import RATE_LIMITER, execute_tool
-from hk_rules_mcp.rules.cap117_s45_reit_relief_2026 import LEAN_THEOREMS
+from hk_rules_mcp.rules.cap117_s45_reit_relief_2026 import (
+    LEAN_THEOREMS,
+    REIT_LEAN_THEOREMS,
+    S45_LEAN_THEOREMS,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOL = "hk_cap117_s45_reit_relief_eval"
-PYTHON_ONLY_KEYS = {"fact_provenance", "lean_theorem_kinds"}
+PYTHON_ONLY_KEYS = {"fact_provenance", "lean_theorem_kinds", "schedule_coverage_warning"}
 
 
 def _resolve_lean_bin() -> Path | None:
@@ -92,7 +96,7 @@ def _assert_parity(binary: Path, case: dict[str, Any]) -> None:
 def test_cap117_s45_reit_tier3_metadata() -> None:
     RATE_LIMITER.configure(limit_rpm=None)
     try:
-        res = execute_tool(
+        res_s45 = execute_tool(
             TOOL,
             {
                 "mode": "s45_intra_group",
@@ -104,9 +108,28 @@ def test_cap117_s45_reit_tier3_metadata() -> None:
                 "no_third_party_arrangement": True,
             },
         )
-        assert res["verification_tier"] == "tier3_lean4_proved"
-        assert len(LEAN_THEOREMS) == 12
-        assert res["lean_theorems"] == list(LEAN_THEOREMS)
+        assert res_s45["verification_tier"] == "tier3_lean4_proved"
+        assert len(S45_LEAN_THEOREMS) == 13
+        assert len(REIT_LEAN_THEOREMS) == 8
+        assert LEAN_THEOREMS == S45_LEAN_THEOREMS + REIT_LEAN_THEOREMS
+        assert res_s45["lean_theorems"] == list(S45_LEAN_THEOREMS)
+
+        res_reit = execute_tool(
+            TOOL,
+            {
+                "mode": "reit_listing_waiver",
+                "execution_date": "2026-11-06",
+                "stamp_duty_payable_cents": 200_000_000,
+                "is_prospective_sehk_listing_reit": True,
+                "asset_kind": "direct_non_residential_property",
+                "listing_date": "2027-05-06",
+                "remains_listed_2yr": True,
+                "holds_assets_2yr": True,
+            },
+        )
+        assert res_reit["verification_tier"] == "tier3_lean4_proved"
+        assert res_reit["lean_theorems"] == list(REIT_LEAN_THEOREMS)
+
         for fq in LEAN_THEOREMS:
             assert LEAN_THEOREM_KINDS[fq] == GENERAL_PROPERTY
     finally:
@@ -135,6 +158,16 @@ def test_cap117_s45_reit_boundary_cliff_lean_parity(lean_bin: Path) -> None:
             }
             for bps in (8999, 9000, 9001)
         ],
+        # Legacy separate legal personality check
+        {
+            "mode": "s45_intra_group",
+            "execution_date": "2026-02-24",
+            "stamp_duty_payable_cents": 50_000_000,
+            "has_issued_share_capital": True,
+            "has_separate_legal_personality": False,
+            "issued_share_capital_bps": 10000,
+            "no_third_party_arrangement": True,
+        },
         # Bill 3 75% cliff (voting only)
         *[
             {
@@ -148,6 +181,19 @@ def test_cap117_s45_reit_boundary_cliff_lean_parity(lean_bin: Path) -> None:
             }
             for bps in (7499, 7500, 7501)
         ],
+        # Sunday rollover (2026-04-03 + 30d = 2026-05-03 Sun -> 2026-05-04 Mon)
+        {
+            "mode": "s45_intra_group",
+            "execution_date": "2026-04-03",
+            "stamp_duty_payable_cents": 150_000_000,
+            "has_issued_share_capital": True,
+            "has_separate_legal_personality": True,
+            "issued_share_capital_bps": 10000,
+            "beneficial_interest_bps": 10000,
+            "no_third_party_arrangement": True,
+            "cessation_date": "2026-04-03",
+            "notification_date": "2026-05-04",
+        },
         # REIT SPV 95% cliff
         *[
             {
@@ -163,6 +209,48 @@ def test_cap117_s45_reit_boundary_cliff_lean_parity(lean_bin: Path) -> None:
             }
             for bps in (9499, 9500, 9501)
         ],
+        # REIT pre-briefing excluded
+        {
+            "mode": "reit_listing_waiver",
+            "execution_date": "2026-11-05",
+            "stamp_duty_payable_cents": 250_000_000,
+            "is_prospective_sehk_listing_reit": True,
+            "asset_kind": "direct_non_residential_property",
+            "listing_date": "2027-04-01",
+            "remains_listed_2yr": True,
+            "holds_assets_2yr": True,
+        },
+        # REIT omitted listing_date -> zero projected relief
+        {
+            "mode": "reit_listing_waiver",
+            "execution_date": "2026-11-06",
+            "stamp_duty_payable_cents": 250_000_000,
+            "is_prospective_sehk_listing_reit": True,
+            "asset_kind": "direct_non_residential_property",
+            "remains_listed_2yr": True,
+            "holds_assets_2yr": True,
+        },
+        # Post-2027-06-30 schedule coverage step-down (s45 and reit)
+        {
+            "mode": "s45_intra_group",
+            "execution_date": "2027-07-01",
+            "stamp_duty_payable_cents": 100_000_000,
+            "has_issued_share_capital": True,
+            "has_separate_legal_personality": True,
+            "issued_share_capital_bps": 10000,
+            "beneficial_interest_bps": 10000,
+            "no_third_party_arrangement": True,
+        },
+        {
+            "mode": "reit_listing_waiver",
+            "execution_date": "2027-07-01",
+            "stamp_duty_payable_cents": 200_000_000,
+            "is_prospective_sehk_listing_reit": True,
+            "asset_kind": "direct_non_residential_property",
+            "listing_date": "2027-12-01",
+            "remains_listed_2yr": True,
+            "holds_assets_2yr": True,
+        },
         # Cessation notification day 30 vs day 31
         *[
             {
@@ -172,6 +260,7 @@ def test_cap117_s45_reit_boundary_cliff_lean_parity(lean_bin: Path) -> None:
                 "has_issued_share_capital": True,
                 "has_separate_legal_personality": True,
                 "issued_share_capital_bps": 10000,
+                "beneficial_interest_bps": 10000,
                 "no_third_party_arrangement": True,
                 "cessation_date": "2027-03-01",
                 "notification_date": nd,
@@ -194,6 +283,7 @@ def test_cap117_s45_reit_bad_cli_args_rejected(lean_bin: Path) -> None:
                 "has_issued_share_capital": True,
                 "has_separate_legal_personality": True,
                 "issued_share_capital_bps": "07500",
+                "beneficial_interest_bps": 7500,
                 "no_third_party_arrangement": True,
             }
         ),
@@ -205,6 +295,8 @@ def test_cap117_s45_reit_bad_cli_args_rejected(lean_bin: Path) -> None:
                 "stamp_duty_payable_cents": 100,
                 "has_issued_share_capital": True,
                 "has_separate_legal_personality": True,
+                "issued_share_capital_bps": 7500,
+                "beneficial_interest_bps": 7500,
                 "no_third_party_arrangement": True,
             }
         ),
@@ -215,6 +307,31 @@ def test_cap117_s45_reit_bad_cli_args_rejected(lean_bin: Path) -> None:
                 "execution_date": "2026-02-29",
                 "stamp_duty_payable_cents": 100,
                 "has_issued_share_capital": True,
+                "has_separate_legal_personality": True,
+                "issued_share_capital_bps": 7500,
+                "beneficial_interest_bps": 7500,
+                "no_third_party_arrangement": True,
+            }
+        ),
+        # Omitted issued_share_capital_bps when has_cap=1
+        _cli_args(
+            {
+                "mode": "s45_intra_group",
+                "execution_date": "2026-02-25",
+                "stamp_duty_payable_cents": 100,
+                "has_issued_share_capital": True,
+                "has_separate_legal_personality": True,
+                "beneficial_interest_bps": 7500,
+                "no_third_party_arrangement": True,
+            }
+        ),
+        # Omitted both Bill 3 bps
+        _cli_args(
+            {
+                "mode": "s45_intra_group",
+                "execution_date": "2026-02-25",
+                "stamp_duty_payable_cents": 100,
+                "has_issued_share_capital": False,
                 "has_separate_legal_personality": True,
                 "no_third_party_arrangement": True,
             }
@@ -227,6 +344,8 @@ def test_cap117_s45_reit_bad_cli_args_rejected(lean_bin: Path) -> None:
                 "stamp_duty_payable_cents": 100,
                 "has_issued_share_capital": True,
                 "has_separate_legal_personality": True,
+                "issued_share_capital_bps": 7500,
+                "beneficial_interest_bps": 7500,
                 "no_third_party_arrangement": True,
                 "cessation_date": "2026-05-01",
                 "notification_date": "2026-04-30",

@@ -7,17 +7,27 @@ import datetime as dt
 import re
 from typing import Any
 
-from hk_rules_mcp.rules import fact_pin_for, load_fact_json, req_enum, req_int
+from hk_rules_mcp.rules import (
+    apply_schedule_coverage_guard,
+    fact_pin_for,
+    load_fact_json,
+    req_enum,
+    req_int,
+    req_iso_date,
+)
 
 PACK = "statutes"
 FACT_FILE = "facts/cap117_s45_reit_relief_2026.json"
 RULE_ID = "cap117.s45_reit_relief_2026"
 VERIFICATION_TIER = "tier3_lean4_proved"
+SCHEDULE_LABEL = "Cap. 117 s. 45 / REIT 2026-27 legislative schedule"
 
 STATUTORY_SCOPE_NOTE = (
     "Cap. 117 s. 45 post-2026-02-25 reflects Stamp Duty (Amendment) (No. 3) Bill 2026 "
     "(pending enactment; retrospective effective date 2026-02-25). REIT waiver reflects "
     "LC Paper CB(1)1365/2026(06) (legislative proposal, bill targeted H1 2027, not yet enacted). "
+    "30-day adjudication/notification deadlines apply Cap. 1 s. 71(1)(b) Sunday rollover "
+    "(use hk_stamp_duty_deadline_eval for public-holiday and T8+/Black Rainstorm rollover). "
     "Cap. 112 UFE funds-of-one, digital assets, precious metals and commodities are covered by "
     "hk_ufe_fund_eval."
 )
@@ -27,20 +37,34 @@ STATUTORY_CUTOFFS: dict[str, str] = {
     "cap117_reit_proposal_cb1_1365_2026": "2026-11-06",
 }
 
-LEAN_THEOREMS: tuple[str, ...] = (
+S45_LEAN_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap117.S45ReitRelief2026.s45_legacy_threshold_is_9000",
     "HKRules.Rules.Cap117.S45ReitRelief2026.s45_bill3_threshold_is_7500",
     "HKRules.Rules.Cap117.S45ReitRelief2026.s45_bill3_relaxes_threshold_monotone",
+    "HKRules.Rules.Cap117.S45ReitRelief2026.s45_legacy_requires_separate_legal_personality",
     "HKRules.Rules.Cap117.S45ReitRelief2026.s45_legacy_requires_share_capital",
+    "HKRules.Rules.Cap117.S45ReitRelief2026.s45_legacy_90pct_cliff",
     "HKRules.Rules.Cap117.S45ReitRelief2026.s45_third_party_arrangement_blocks_relief",
     "HKRules.Rules.Cap117.S45ReitRelief2026.s45_bill3_admits_non_share_capital_at_75pct",
     "HKRules.Rules.Cap117.S45ReitRelief2026.s45_clawback_triggers_before_anniversary",
+    "HKRules.Rules.Cap117.S45ReitRelief2026.s45_no_clawback_on_or_after_anniversary",
+    "HKRules.Rules.Cap117.S45ReitRelief2026.s45_sunday_rollover_never_sunday",
     "HKRules.Rules.Cap117.S45ReitRelief2026.s45_duty_conservation",
+    "HKRules.Rules.Cap117.S45ReitRelief2026.s45_enacted_and_projected_duty_conservation",
+)
+
+REIT_LEAN_THEOREMS: tuple[str, ...] = (
+    "HKRules.Rules.Cap117.S45ReitRelief2026.reit_pre_briefing_always_excluded",
     "HKRules.Rules.Cap117.S45ReitRelief2026.reit_residential_always_excluded",
     "HKRules.Rules.Cap117.S45ReitRelief2026.reit_already_listed_always_excluded",
     "HKRules.Rules.Cap117.S45ReitRelief2026.reit_spv_95pct_cliff",
+    "HKRules.Rules.Cap117.S45ReitRelief2026.reit_enacted_duty_always_full",
     "HKRules.Rules.Cap117.S45ReitRelief2026.reit_duty_conservation",
+    "HKRules.Rules.Cap117.S45ReitRelief2026.reit_projected_duty_conservation",
+    "HKRules.Rules.Cap117.S45ReitRelief2026.reit_omitted_listing_date_zero_projected_relief",
 )
+
+LEAN_THEOREMS: tuple[str, ...] = S45_LEAN_THEOREMS + REIT_LEAN_THEOREMS
 
 MODES: tuple[str, ...] = ("s45_intra_group", "reit_listing_waiver")
 REIT_ASSET_KINDS: tuple[str, ...] = (
@@ -93,11 +117,14 @@ TOOLS: list[dict[str, Any]] = [
             "(1) s. 45 intra-group relief routing pre-2026-02-25 enacted 90% issued-share-capital "
             "law against the Stamp Duty (Amendment) (No. 3) Bill 2026 retrospective 75% "
             "associating-interest regime (separate legal personality, beneficial interest or voting "
-            "rights, 2-year clawback, 30-day adjudication & cessation notification windows, s. 45(7) "
-            "Level 2 HK$5,000 fine); and (2) the proposed REIT non-residential stamp duty waiver "
-            "per LC Paper CB(1)1365/2026(06) (not yet enacted; bill targeted H1 2027), covering "
-            "prospective SEHK listings, >=95% SPV non-residential share, residential exclusion, "
-            "6-month listing deadline, and 2-year holding/listing clawback. "
+            "rights, 2-year clawback, 30-day adjudication & cessation notification windows with "
+            "Cap. 1 s. 71(1)(b) Sunday rollover, s. 45(7) Level 2 HK$5,000 fine), separating "
+            "enacted statutory_duty_*_cents from Bill 3 projected_duty_*_cents; and (2) the proposed "
+            "REIT non-residential stamp duty waiver per LC Paper CB(1)1365/2026(06) (not yet enacted; "
+            "bill targeted H1 2027), covering briefing-date gating (>=2026-11-06), prospective SEHK "
+            "listings, >=95% SPV non-residential share, residential exclusion, 6-month listing "
+            "deadline, and 2-year holding/listing clawback, reporting enacted duty in full and "
+            "proposal relief in projected_duty_*_cents. "
             "Note: Cap. 112 UFE funds-of-one, digital assets, precious metals and commodities are "
             "evaluated by hk_ufe_fund_eval."
         ),
@@ -134,19 +161,19 @@ TOOLS: list[dict[str, Any]] = [
                     "type": ["integer", "null"],
                     "minimum": 0,
                     "maximum": 10000,
-                    "description": "s45 mode: direct/indirect issued share capital held in bps (0..10000).",
+                    "description": "s45 mode: required when has_issued_share_capital=true; direct/indirect issued share capital held in bps (0..10000).",
                 },
                 "beneficial_interest_bps": {
                     "type": ["integer", "null"],
                     "minimum": 0,
                     "maximum": 10000,
-                    "description": "s45 mode: direct/indirect beneficial interest in bps (0..10000).",
+                    "description": "s45 mode: direct/indirect beneficial interest in bps (0..10000). At least one of beneficial_interest_bps or voting_rights_bps is required post-2026-02-25.",
                 },
                 "voting_rights_bps": {
                     "type": ["integer", "null"],
                     "minimum": 0,
                     "maximum": 10000,
-                    "description": "s45 mode: direct/indirect voting rights controlled in bps (0..10000).",
+                    "description": "s45 mode: direct/indirect voting rights controlled in bps (0..10000). At least one of beneficial_interest_bps or voting_rights_bps is required post-2026-02-25.",
                 },
                 "no_third_party_arrangement": {
                     "type": ["boolean", "null"],
@@ -177,7 +204,7 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "listing_date": {
                     "type": ["string", "null"],
-                    "description": "reit mode (optional): SEHK listing date in strict YYYY-MM-DD format.",
+                    "description": "reit mode (optional): SEHK listing date in strict YYYY-MM-DD format; projected waiver remains 0 until confirmed within 6 months.",
                 },
                 "remains_listed_2yr": {
                     "type": ["boolean", "null"],
@@ -196,15 +223,17 @@ TOOLS: list[dict[str, Any]] = [
 def _parse_strict_iso_date(raw: Any, field: str) -> dt.date:
     if not isinstance(raw, str) or len(raw) != 10 or not _STRICT_ISO_RE.match(raw):
         raise ValueError(f"Field {field!r} must be an exact 10-character YYYY-MM-DD date.")
-    year = int(raw[0:4])
-    month = int(raw[5:7])
-    day = int(raw[8:10])
-    if year < MIN_YEAR or year > MAX_YEAR:
+    parsed = req_iso_date(raw, field)
+    if parsed.year < MIN_YEAR or parsed.year > MAX_YEAR:
         raise ValueError(f"Field {field!r} year must be between {MIN_YEAR} and {MAX_YEAR}.")
-    try:
-        return dt.date(year, month, day)
-    except ValueError as exc:
-        raise ValueError(f"Field {field!r} is not a valid calendar date: {exc}") from exc
+    return parsed
+
+
+def _add_days_sunday_rollover(d: dt.date, days: int) -> dt.date:
+    raw = d + dt.timedelta(days=days)
+    if raw.weekday() == 6:
+        return raw + dt.timedelta(days=1)
+    return raw
 
 
 def _add_years_clamp(d: dt.date, years: int) -> dt.date:
@@ -228,10 +257,10 @@ def _require_bool_no_default(arguments: dict[str, Any], key: str, mode: str) -> 
     return val
 
 
-def _require_opt_int_bps(arguments: dict[str, Any], key: str, denom_bps: int) -> int:
+def _parse_opt_int_bps(arguments: dict[str, Any], key: str, denom_bps: int) -> int | None:
     val = arguments.get(key)
     if val is None:
-        return 0
+        return None
     if isinstance(val, bool) or not isinstance(val, int):
         raise ValueError(f"Field {key!r} must be an integer between 0 and {denom_bps}.")
     if val < 0 or val > denom_bps:
@@ -279,15 +308,28 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
         has_cap = _require_bool_no_default(arguments, "has_issued_share_capital", mode)
         has_sep = _require_bool_no_default(arguments, "has_separate_legal_personality", mode)
         no_third = _require_bool_no_default(arguments, "no_third_party_arrangement", mode)
-        cap_bps = _require_opt_int_bps(arguments, "issued_share_capital_bps", denom_bps)
-        ben_bps = _require_opt_int_bps(arguments, "beneficial_interest_bps", denom_bps)
-        vote_bps = _require_opt_int_bps(arguments, "voting_rights_bps", denom_bps)
+        cap_bps_opt = _parse_opt_int_bps(arguments, "issued_share_capital_bps", denom_bps)
+        ben_bps_opt = _parse_opt_int_bps(arguments, "beneficial_interest_bps", denom_bps)
+        vote_bps_opt = _parse_opt_int_bps(arguments, "voting_rights_bps", denom_bps)
 
-        if not has_cap and cap_bps > 0:
+        if has_cap and cap_bps_opt is None:
+            raise ValueError("Field 'issued_share_capital_bps' is required when 'has_issued_share_capital' is true.")
+        if not has_cap and cap_bps_opt is not None and cap_bps_opt > 0:
             raise ValueError(
                 "Contradictory inputs: 'issued_share_capital_bps' cannot be positive "
                 "when 'has_issued_share_capital' is false."
             )
+
+        is_legacy = exec_dt < s45_bill3_cutoff
+        if not is_legacy and ben_bps_opt is None and vote_bps_opt is None:
+            raise ValueError(
+                "At least one of 'beneficial_interest_bps' or 'voting_rights_bps' is required "
+                "for post-2026-02-25 Bill 3 evaluation."
+            )
+
+        cap_bps = cap_bps_opt if cap_bps_opt is not None else 0
+        ben_bps = ben_bps_opt if ben_bps_opt is not None else 0
+        vote_bps = vote_bps_opt if vote_bps_opt is not None else 0
 
         raw_cess = arguments.get("cessation_date")
         raw_notif = arguments.get("notification_date")
@@ -301,33 +343,45 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
         if cess_dt is not None and notif_dt is not None and notif_dt < cess_dt:
             raise ValueError("Chronological error: 'notification_date' must be on or after 'cessation_date'.")
 
-        is_legacy = exec_dt < s45_bill3_cutoff
         threshold_bps = legacy_thr if is_legacy else bill3_thr
         regime_label = "cap117_s45_legacy_90pct" if is_legacy else "cap117_s45_bill3_2026_75pct"
         leg_status = "enacted" if is_legacy else "bill_pending_enactment_retrospective_20260225"
 
-        if not no_third:
-            eligible = False
-        elif is_legacy:
-            eligible = has_cap and cap_bps >= legacy_thr
-        else:
-            eligible = has_sep and (ben_bps >= bill3_thr or vote_bps >= bill3_thr)
-
-        adj_due = exec_dt + dt.timedelta(days=adj_days)
+        adj_due = _add_days_sunday_rollover(exec_dt, adj_days)
         claw_end = _add_years_clamp(exec_dt, claw_years)
-        clawback = eligible and (cess_dt is not None) and (cess_dt < claw_end)
-        notif_due = (cess_dt + dt.timedelta(days=notif_days)) if (clawback and cess_dt is not None) else None
+
+        enacted_eligible = no_third and has_sep and has_cap and (cap_bps >= legacy_thr)
+        enacted_clawback = enacted_eligible and (cess_dt is not None) and (cess_dt < claw_end)
+        enacted_relieved = duty_cents if (enacted_eligible and not enacted_clawback) else 0
+        enacted_due = duty_cents - enacted_relieved
+
+        if is_legacy:
+            eligible = enacted_eligible
+            clawback = enacted_clawback
+            projected_relieved = enacted_relieved
+            projected_due = enacted_due
+        else:
+            eligible = no_third and has_sep and ((ben_bps >= bill3_thr) or (vote_bps >= bill3_thr))
+            clawback = eligible and (cess_dt is not None) and (cess_dt < claw_end)
+            projected_relieved = duty_cents if (eligible and not clawback) else 0
+            projected_due = duty_cents - projected_relieved
+
+        notif_due = (
+            _add_days_sunday_rollover(cess_dt, notif_days)
+            if (clawback and cess_dt is not None)
+            else None
+        )
         notif_on_time: bool | None = (notif_dt <= notif_due) if (notif_due is not None and notif_dt is not None) else None
         level2_exposed = notif_on_time is False
-        max_fine = level2_fine_cents if clawback else 0
-        relieved = duty_cents if (eligible and not clawback) else 0
-        due = duty_cents - relieved
+        max_fine = level2_fine_cents if level2_exposed else 0
 
         reason: str | None
         if not no_third:
             reason = "s45_third_party_arrangement_disqualified"
         elif is_legacy:
-            if not has_cap:
+            if not has_sep:
+                reason = "s45_no_separate_legal_personality"
+            elif not has_cap:
                 reason = "s45_legacy_requires_issued_share_capital"
             elif cap_bps < legacy_thr:
                 reason = "s45_below_90pct_share_capital_threshold"
@@ -345,7 +399,7 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
             else:
                 reason = None
 
-        return {
+        res: dict[str, Any] = {
             "ok": True,
             "rule_id": RULE_ID,
             "verification_tier": VERIFICATION_TIER,
@@ -354,8 +408,10 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
             "regime_label": regime_label,
             "legislative_status": leg_status,
             "stamp_duty_payable_cents": duty_cents,
-            "statutory_duty_relieved_cents": relieved,
-            "statutory_duty_due_cents": due,
+            "statutory_duty_relieved_cents": enacted_relieved,
+            "statutory_duty_due_cents": enacted_due,
+            "projected_duty_relieved_cents": projected_relieved,
+            "projected_duty_due_cents": projected_due,
             "primary_disqualification_reason": reason,
             "s45_association_threshold_bps": threshold_bps,
             "s45_requires_issued_share_capital": is_legacy,
@@ -378,9 +434,18 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
             "reit_holding_period_ends_date": None,
             "reit_clawback_triggered": None,
             "statutory_scope_note": STATUTORY_SCOPE_NOTE,
-            "lean_theorems": list(LEAN_THEOREMS),
+            "lean_theorems": list(S45_LEAN_THEOREMS),
             "fact_provenance": [fact_pin_for(FACT_FILE)],
         }
+        guarded = apply_schedule_coverage_guard(
+            res,
+            fact_file=FACT_FILE,
+            governing_date=exec_dt.isoformat(),
+            schedule_label=SCHEDULE_LABEL,
+        )
+        if not guarded["schedule_coverage_complete"]:
+            guarded["lean_theorems"] = []
+        return guarded
 
     # mode == "reit_listing_waiver"
     for k in sorted(_S45_KEYS):
@@ -413,7 +478,7 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("Chronological error: 'listing_date' must be on or after 'execution_date'.")
 
     published = exec_dt >= reit_prop_cutoff
-    if not is_prosp:
+    if not published or not is_prosp:
         eligible = False
     elif asset_kind == "direct_non_residential_property":
         eligible = True
@@ -427,10 +492,14 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
     hold_end = _add_years_clamp(list_dt, hold_years) if list_dt is not None else None
     missed_6m = within_6m is False
     clawback = eligible and (missed_6m or (not rem_listed) or (not holds_2yr))
-    relieved = duty_cents if (eligible and not clawback) else 0
-    due = duty_cents - relieved
+    enacted_relieved = 0
+    enacted_due = duty_cents
+    projected_relieved = duty_cents if (eligible and (within_6m is True) and not clawback) else 0
+    projected_due = duty_cents - projected_relieved
 
-    if not is_prosp:
+    if not published:
+        reason = "reit_transfer_precedes_proposal_briefing_date"
+    elif not is_prosp:
         reason = "reit_not_prospective_sehk_listing"
     elif asset_kind == "residential_property":
         reason = "reit_residential_property_excluded"
@@ -442,10 +511,12 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
         reason = "reit_delisted_within_2_years_clawback"
     elif not holds_2yr:
         reason = "reit_asset_disposed_within_2_years_clawback"
+    elif list_dt is None:
+        reason = "reit_listing_date_pending_6_month_confirmation"
     else:
         reason = None
 
-    return {
+    res = {
         "ok": True,
         "rule_id": RULE_ID,
         "verification_tier": VERIFICATION_TIER,
@@ -454,8 +525,10 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
         "regime_label": "cap117_reit_waiver_proposal_cb1_1365_2026",
         "legislative_status": "legislative_proposal_not_yet_enacted",
         "stamp_duty_payable_cents": duty_cents,
-        "statutory_duty_relieved_cents": relieved,
-        "statutory_duty_due_cents": due,
+        "statutory_duty_relieved_cents": enacted_relieved,
+        "statutory_duty_due_cents": enacted_due,
+        "projected_duty_relieved_cents": projected_relieved,
+        "projected_duty_due_cents": projected_due,
         "primary_disqualification_reason": reason,
         "s45_association_threshold_bps": None,
         "s45_requires_issued_share_capital": None,
@@ -478,9 +551,18 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
         "reit_holding_period_ends_date": hold_end.isoformat() if hold_end is not None else None,
         "reit_clawback_triggered": clawback,
         "statutory_scope_note": STATUTORY_SCOPE_NOTE,
-        "lean_theorems": list(LEAN_THEOREMS),
+        "lean_theorems": list(REIT_LEAN_THEOREMS),
         "fact_provenance": [fact_pin_for(FACT_FILE)],
     }
+    guarded = apply_schedule_coverage_guard(
+        res,
+        fact_file=FACT_FILE,
+        governing_date=exec_dt.isoformat(),
+        schedule_label=SCHEDULE_LABEL,
+    )
+    if not guarded["schedule_coverage_complete"]:
+        guarded["lean_theorems"] = []
+    return guarded
 
 
 HANDLERS = {

@@ -9,6 +9,8 @@
     "https://www.info.gov.hk/gia/general/202610/02/P2026100200300.htm"
   ],
   "retrieved_date": "2026-12-26",
+  "covered_until": "2027-06-30",
+  "coverage_kind": "annual_review",
   "rates_denominator_bps": 10000,
   "effective_dates": {
     "s45_bill3_2026_retrospective": "2026-02-25",

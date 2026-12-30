@@ -65,7 +65,24 @@ def test_cap117_s45_legacy_and_bill3_threshold_sweeps() -> None:
         assert res["s45_eligible_at_execution"] is want
         assert res["s45_association_threshold_bps"] == 9000
         assert res["legislative_status"] == "enacted"
+        assert res["statutory_duty_due_cents"] == (0 if want else 100_000_000)
+        assert res["projected_duty_due_cents"] == res["statutory_duty_due_cents"]
         assert res["reit_waiver_eligible_at_transfer"] is None
+
+    # Pre-2026-02-25 legacy s. 45 requires separate legal personality even at 100% share capital
+    res_no_sep = execute_tool(
+        TOOL,
+        {
+            **S45_BASE,
+            "execution_date": "2026-02-24",
+            "has_separate_legal_personality": False,
+            "issued_share_capital_bps": 10000,
+        },
+    )
+    assert res_no_sep["s45_eligible_at_execution"] is False
+    assert res_no_sep["statutory_duty_due_cents"] == 100_000_000
+    assert res_no_sep["projected_duty_due_cents"] == 100_000_000
+    assert res_no_sep["primary_disqualification_reason"] == "s45_no_separate_legal_personality"
 
     # Post-2026-02-25 Bill 3 75% cliff (non-share-capital LLP): 7499 / 7500 / 7501
     for bps, want in ((7499, False), (7500, True), (7501, True)):
@@ -82,6 +99,44 @@ def test_cap117_s45_legacy_and_bill3_threshold_sweeps() -> None:
         assert res["s45_eligible_at_execution"] is want
         assert res["s45_association_threshold_bps"] == 7500
         assert res["legislative_status"] == "bill_pending_enactment_retrospective_20260225"
+        assert res["statutory_duty_due_cents"] == 100_000_000
+        assert res["projected_duty_due_cents"] == (0 if want else 100_000_000)
+
+
+def test_cap117_s45_sunday_rollover_and_timely_notification() -> None:
+    # 2026-04-03 + 30 days = 2026-05-03 (Sunday) -> rolls to Monday 2026-05-04
+    res_sun = execute_tool(
+        TOOL,
+        {
+            **S45_BASE,
+            "execution_date": "2026-04-03",
+            "issued_share_capital_bps": 10000,
+            "beneficial_interest_bps": 10000,
+            "cessation_date": "2026-04-03",
+            "notification_date": "2026-05-04",
+        },
+    )
+    assert res_sun["s45_adjudication_deadline_date"] == "2026-05-04"
+    assert res_sun["s45_notification_due_date"] == "2026-05-04"
+    assert res_sun["s45_notification_on_time"] is True
+    assert res_sun["s45_level2_fine_exposed"] is False
+    assert res_sun["s45_failure_to_notify_max_fine_cents"] == 0
+
+    # Notification 1 day after rolled deadline exposes Level 2 HK$5,000 max fine
+    res_late = execute_tool(
+        TOOL,
+        {
+            **S45_BASE,
+            "execution_date": "2026-04-03",
+            "issued_share_capital_bps": 10000,
+            "beneficial_interest_bps": 10000,
+            "cessation_date": "2026-04-03",
+            "notification_date": "2026-05-05",
+        },
+    )
+    assert res_late["s45_notification_on_time"] is False
+    assert res_late["s45_level2_fine_exposed"] is True
+    assert res_late["s45_failure_to_notify_max_fine_cents"] == 500_000
 
 
 def test_cap117_reit_spv_and_clawback_sweeps() -> None:
@@ -90,7 +145,19 @@ def test_cap117_reit_spv_and_clawback_sweeps() -> None:
         res = execute_tool(TOOL, {**REIT_BASE, "spv_non_residential_asset_bps": bps})
         assert res["reit_waiver_eligible_at_transfer"] is want
         assert res["legislative_status"] == "legislative_proposal_not_yet_enacted"
+        assert res["statutory_duty_relieved_cents"] == 0
+        assert res["statutory_duty_due_cents"] == 200_000_000
+        assert res["projected_duty_relieved_cents"] == (200_000_000 if want else 0)
+        assert res["projected_duty_due_cents"] == (0 if want else 200_000_000)
         assert res["s45_eligible_at_execution"] is None
+
+    # Pre-briefing transfer (2026-11-05 < 2026-11-06) is excluded
+    res_pre = execute_tool(TOOL, {**REIT_BASE, "execution_date": "2026-11-05"})
+    assert res_pre["reit_proposal_published_on_or_after"] is False
+    assert res_pre["reit_waiver_eligible_at_transfer"] is False
+    assert res_pre["projected_duty_relieved_cents"] == 0
+    assert res_pre["projected_duty_due_cents"] == 200_000_000
+    assert res_pre["primary_disqualification_reason"] == "reit_transfer_precedes_proposal_briefing_date"
 
     # Already HK-listed REIT excluded
     res_listed = execute_tool(TOOL, {**REIT_BASE, "is_prospective_sehk_listing_reit": False})
@@ -99,19 +166,40 @@ def test_cap117_reit_spv_and_clawback_sweeps() -> None:
     # Delisted / disposed within 2yr triggers clawback
     res_delist = execute_tool(TOOL, {**REIT_BASE, "remains_listed_2yr": False})
     assert res_delist["reit_clawback_triggered"] is True
+    assert res_delist["projected_duty_relieved_cents"] == 0
     assert res_delist["primary_disqualification_reason"] == "reit_delisted_within_2_years_clawback"
 
     res_disp = execute_tool(TOOL, {**REIT_BASE, "holds_assets_2yr": False})
     assert res_disp["reit_clawback_triggered"] is True
+    assert res_disp["projected_duty_relieved_cents"] == 0
     assert res_disp["primary_disqualification_reason"] == "reit_asset_disposed_within_2_years_clawback"
 
-    # Listing date omitted -> listing_within_6m and holding_period_ends_date are null
+    # Listing date omitted -> no projected relief until confirmed within 6 months
     no_list = dict(REIT_BASE)
     no_list.pop("listing_date")
     res_nolist = execute_tool(TOOL, no_list)
     assert res_nolist["reit_listing_within_6m"] is None
     assert res_nolist["reit_holding_period_ends_date"] is None
     assert res_nolist["reit_clawback_triggered"] is False
+    assert res_nolist["statutory_duty_due_cents"] == 200_000_000
+    assert res_nolist["projected_duty_relieved_cents"] == 0
+    assert res_nolist["projected_duty_due_cents"] == 200_000_000
+    assert res_nolist["primary_disqualification_reason"] == "reit_listing_date_pending_6_month_confirmation"
+
+
+def test_cap117_s45_reit_schedule_coverage_step_down() -> None:
+    covered = execute_tool(TOOL, {**S45_BASE, "execution_date": "2027-06-30"})
+    assert covered["schedule_coverage_complete"] is True
+    assert covered["schedule_covered_until"] == "2027-06-30"
+    assert covered["verification_tier"] == "tier3_lean4_proved"
+    assert len(covered["lean_theorems"]) == 13
+
+    past = execute_tool(TOOL, {**S45_BASE, "execution_date": "2027-07-01"})
+    assert past["schedule_coverage_complete"] is False
+    assert past["schedule_covered_until"] == "2027-06-30"
+    assert past["verification_tier"] == "tier1_official_vectors"
+    assert past["lean_theorems"] == []
+    assert past["schedule_coverage_warning"].startswith("2027-07-01 is after 2027-06-30")
 
 
 def test_cap117_s45_reit_http_422_bad_inputs() -> None:
@@ -124,6 +212,13 @@ def test_cap117_s45_reit_http_422_bad_inputs() -> None:
         ({**S45_BASE, "execution_date": "2026-02-25\n"}, ("10-character", "YYYY-MM-DD")),
         # Invalid calendar day (accepts both Py 3.12 and Py 3.14 ValueError phrasing)
         ({**S45_BASE, "execution_date": "2026-02-30"}, ("day is out of range", "range 1..")),
+        # Omitted issued_share_capital_bps when has_issued_share_capital=True
+        ({k: v for k, v in S45_BASE.items() if k != "issued_share_capital_bps"}, ("issued_share_capital_bps",)),
+        # Omitted both beneficial_interest_bps and voting_rights_bps in Bill 3 mode
+        (
+            {k: v for k, v in S45_BASE.items() if k not in ("beneficial_interest_bps", "voting_rights_bps")},
+            ("beneficial_interest_bps",),
+        ),
         # Contradictory share capital bps when has_issued_share_capital=False
         ({**S45_BASE, "has_issued_share_capital": False, "issued_share_capital_bps": 1000}, ("cannot be positive",)),
         # Chronological error: cessation before execution
