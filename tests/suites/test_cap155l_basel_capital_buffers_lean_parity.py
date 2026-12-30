@@ -51,7 +51,7 @@ def _b(v: bool) -> str:
 
 
 def _to_cli_args(args: dict[str, Any]) -> list[str]:
-    return [
+    cli = [
         args["assessment_date"],
         str(args["cet1_capital_cents"]),
         str(args["at1_capital_cents"]),
@@ -64,6 +64,9 @@ def _to_cli_args(args: dict[str, Any]) -> list[str]:
         args["dsib_hla_bucket"],
         str(args.get("distributable_profit_cents", 0)),
     ]
+    if "ccyb_tenth_bps" in args:
+        cli.append(str(args["ccyb_tenth_bps"]))
+    return cli
 
 
 def _assert_parity(binary: Path, args: dict[str, Any]) -> None:
@@ -109,6 +112,34 @@ def test_cap155l_boundary_and_fuzz_parity(lean_bin: Path) -> None:
             "gsib_hla_bucket": "bucket_5",
             "dsib_hla_bucket": "bucket_5",
             "distributable_profit_cents": MAX_AMOUNT_CENTS,
+        },
+        {
+            "assessment_date": "2016-06-15",
+            "cet1_capital_cents": 6_375_001,
+            "at1_capital_cents": 1_500_000,
+            "tier2_capital_cents": 2_000_000,
+            "actual_rwa_cents": 100_000_000,
+            "use_internal_models": False,
+            "standardized_rwa_cents": 0,
+            "ccyb_bps": 0,
+            "ccyb_tenth_bps": 625,
+            "gsib_hla_bucket": "bucket_2",
+            "dsib_hla_bucket": "bucket_4",
+            "distributable_profit_cents": 1_000_000,
+        },
+        {
+            "assessment_date": "2018-06-15",
+            "cet1_capital_cents": 10_875_001,
+            "at1_capital_cents": 1_500_000,
+            "tier2_capital_cents": 2_000_000,
+            "actual_rwa_cents": 100_000_000,
+            "use_internal_models": False,
+            "standardized_rwa_cents": 0,
+            "ccyb_bps": 0,
+            "ccyb_tenth_bps": 1875,
+            "gsib_hla_bucket": "none",
+            "dsib_hla_bucket": "bucket_5",
+            "distributable_profit_cents": 1_000_000,
         },
     ]
 
@@ -203,3 +234,9 @@ def test_cap155l_cli_rejects_malformed_inputs(lean_bin: Path) -> None:
         timeout=10,
     )
     assert proc.returncode == 1
+
+    # 12-arg CLI rejections (mismatch, out-of-range, leading zero).
+    for tenth in ("625", "2501", "0625", "-1"):
+        code, body = _run_lean(lean_bin, [*base, tenth])
+        assert code == 1, (tenth, body)
+        assert body["ok"] is False

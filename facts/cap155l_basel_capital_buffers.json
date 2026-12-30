@@ -20,7 +20,20 @@
     "2018": 1875,
     "2019_plus": 2500
   },
+  "buffer_phase_in_pct": {
+    "2016": 25,
+    "2017": 50,
+    "2018": 75,
+    "2019_plus": 100
+  },
+  "ccyb_cap_tenth_bps": {
+    "2016": 625,
+    "2017": 1250,
+    "2018": 1875,
+    "2019_plus": 2500
+  },
   "max_ccyb_bps": 250,
+  "max_ccyb_tenth_bps": 2500,
   "hla_buckets_bps": {
     "none": 0,
     "bucket_1": 100,

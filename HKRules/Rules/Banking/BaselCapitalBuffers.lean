@@ -8,7 +8,7 @@
   - Part 11 ss. 356-358 Basel III Final Reform output floor phase-in (L.N. 167 of 2023, L.N. 132 of 2024):
     2025: 50%, 2026: 55%, 2027: 60%, 2028: 65%, 2029: 70%, 2030+: 72.5%
 
-  Exact integer math throughout (zero Float): `bpsDenom = 10000`, `tenthBpsScale = 100000`
+  Exact integer math throughout (no floating point): `bpsDenom = 10000`, `tenthBpsScale = 100000`
   so transitional CCoB rates (625, 1250, 1875, 2500 tenth-bps) and quartile comparisons
   cross-multiply with zero rounding loss.
 -/
@@ -37,7 +37,7 @@ def minTotalConstBps : Nat := 800
 
 def maxAmountCents : Nat := 100000000000000000
 def maxCcybBps : Nat := 250
-def minYear : Nat := 1900
+def maxCcybTenthBps : Nat := 2500
 def maxYear : Nat := 2100
 
 /-! ## Types -/
@@ -67,7 +67,7 @@ structure BaselCapitalInput where
   actualRwaCents : Nat
   useInternalModels : Bool
   standardizedRwaCents : Nat
-  ccybBps : Nat
+  ccybTenthBps : Nat
   gsibHlaBucket : HlaBucket
   dsibHlaBucket : HlaBucket
   distributableProfitCents : Nat := 0
@@ -97,9 +97,14 @@ structure BaselCapitalResult where
   totalMinCompliant : Bool
   pillar1Compliant : Bool
   ccobTenthBps : Nat
+  bufferPhaseInPct : Nat
+  ccybCapTenthBps : Nat
+  effectiveCcybTenthBps : Nat
   effectiveCcybBps : Nat
+  ccybCapped : Bool
   gsibHlaBps : Nat
   dsibHlaBps : Nat
+  effectiveHlaTenthBps : Nat
   effectiveHlaBps : Nat
   hlaSource : String
   bufferLevelTenthBps : Nat
@@ -118,6 +123,20 @@ structure BaselCapitalResult where
 /-! ## Helpers & Evaluator -/
 
 def ccobTenthBpsFor (d : YMD) : Nat :=
+  if d.year < 2016 then 0
+  else if d.year ≥ 2019 then 2500
+  else if d.year == 2016 then 625
+  else if d.year == 2017 then 1250
+  else 1875
+
+def bufferPhasePctFor (d : YMD) : Nat :=
+  if d.year < 2016 then 0
+  else if d.year ≥ 2019 then 100
+  else if d.year == 2016 then 25
+  else if d.year == 2017 then 50
+  else 75
+
+def ccybCapTenthBpsFor (d : YMD) : Nat :=
   if d.year < 2016 then 0
   else if d.year ≥ 2019 then 2500
   else if d.year == 2016 then 625
@@ -170,8 +189,8 @@ def BaselCapitalInput.firstError (inp : BaselCapitalInput) : Option String :=
     some s!"Field 'actual_rwa_cents' out of range (1..{maxAmountCents})."
   else if maxAmountCents < inp.standardizedRwaCents then
     some s!"Field 'standardized_rwa_cents' out of range (0..{maxAmountCents})."
-  else if maxCcybBps < inp.ccybBps then
-    some s!"Field 'ccyb_bps' out of range (0..{maxCcybBps})."
+  else if maxCcybTenthBps < inp.ccybTenthBps then
+    some s!"Field 'ccyb_tenth_bps' out of range (0..{maxCcybTenthBps})."
   else if maxAmountCents < inp.distributableProfitCents then
     some s!"Field 'distributable_profit_cents' out of range (0..{maxAmountCents})."
   else if outputFloorCommencementDate.toKey ≤ inp.assessmentDate.toKey &&
@@ -208,15 +227,20 @@ def BaselCapitalInput.receipt (inp : BaselCapitalInput) : BaselCapitalResult :=
   let totalOk := decide (minTotal * effRwa ≤ totalCents * bpsDenom)
   let p1Ok := cet1Ok && tier1Ok && totalOk
   let ccobTenth := ccobTenthBpsFor inp.assessmentDate
-  let effCcyb := if ccobInForce then inp.ccybBps else 0
+  let phasePct := bufferPhasePctFor inp.assessmentDate
+  let ccybCap := ccybCapTenthBpsFor inp.assessmentDate
+  let effCcybTenth := Nat.min inp.ccybTenthBps ccybCap
+  let effCcyb := effCcybTenth / 10
+  let ccybCapped := ccobInForce && decide (ccybCap < inp.ccybTenthBps)
   let gsibBps := inp.gsibHlaBucket.toBps
   let dsibBps := inp.dsibHlaBucket.toBps
-  let effHla := if ccobInForce then Nat.max gsibBps dsibBps else 0
+  let effHlaTenth := (Nat.max gsibBps dsibBps * phasePct) / 10
+  let effHla := effHlaTenth / 10
   let hlaSrc :=
-    if effHla == 0 then "none"
+    if effHlaTenth == 0 then "none"
     else if dsibBps ≤ gsibBps then "gsib"
     else "dsib"
-  let bufTenth := ccobTenth + effCcyb * 10 + effHla * 10
+  let bufTenth := ccobTenth + effCcybTenth + effHlaTenth
   let bufBps := bufTenth / 10
   let targetTenth := minCet1 * 10 + bufTenth
   let netNum := netCet1NumFor inp.cet1CapitalCents inp.at1CapitalCents inp.tier2CapitalCents effRwa
@@ -253,9 +277,14 @@ def BaselCapitalInput.receipt (inp : BaselCapitalInput) : BaselCapitalResult :=
     totalMinCompliant := totalOk
     pillar1Compliant := p1Ok
     ccobTenthBps := ccobTenth
+    bufferPhaseInPct := phasePct
+    ccybCapTenthBps := ccybCap
+    effectiveCcybTenthBps := effCcybTenth
     effectiveCcybBps := effCcyb
+    ccybCapped := ccybCapped
     gsibHlaBps := gsibBps
     dsibHlaBps := dsibBps
+    effectiveHlaTenthBps := effHlaTenth
     effectiveHlaBps := effHla
     hlaSource := hlaSrc
     bufferLevelTenthBps := bufTenth
@@ -356,16 +385,35 @@ theorem cap155l_pillar1_minimums_exact
   rw [Bool.and_eq_true] at hOv
   exact hOv
 
-/-- Cap. 155L s. 3M CCoB phase-in schedule in exact tenth-bps (`625` / `1250` / `1875` / `2500`). -/
+private theorem ccyb_le_max_of_ok (inp : BaselCapitalInput) (hErr : inp.firstError = none) :
+    inp.ccybTenthBps ≤ maxCcybTenthBps := by
+  unfold BaselCapitalInput.firstError at hErr
+  split at hErr <;> try contradiction
+  split at hErr <;> try contradiction
+  split at hErr <;> try contradiction
+  split at hErr <;> try contradiction
+  split at hErr <;> try contradiction
+  split at hErr <;> try contradiction
+  split at hErr <;> try contradiction
+  split at hErr <;> try contradiction
+  omega
+
+/-- Cap. 155L s. 3M CCoB phase-in, ss. 3T(2)/3V(2) HLA phase-in pct, and s. 3O/s. 3Q CCyB transitional cap. -/
 theorem cap155l_ccob_phase_in_schedule
     (inp : BaselCapitalInput) (r : BaselCapitalResult) (h : evalBaselCapital inp = .ok r) :
-    (inp.assessmentDate.year < 2016 → r.ccobTenthBps = 0) ∧
-    (inp.assessmentDate.year = 2016 → r.ccobTenthBps = 625) ∧
-    (inp.assessmentDate.year = 2017 → r.ccobTenthBps = 1250) ∧
-    (inp.assessmentDate.year = 2018 → r.ccobTenthBps = 1875) ∧
-    (2019 ≤ inp.assessmentDate.year → r.ccobTenthBps = 2500 ∧ r.bufferLevelBps = r.bufferLevelTenthBps / 10) := by
+    (inp.assessmentDate.year < 2016 →
+      r.ccobTenthBps = 0 ∧ r.bufferPhaseInPct = 0 ∧ r.ccybCapTenthBps = 0) ∧
+    (inp.assessmentDate.year = 2016 →
+      r.ccobTenthBps = 625 ∧ r.bufferPhaseInPct = 25 ∧ r.ccybCapTenthBps = 625) ∧
+    (inp.assessmentDate.year = 2017 →
+      r.ccobTenthBps = 1250 ∧ r.bufferPhaseInPct = 50 ∧ r.ccybCapTenthBps = 1250) ∧
+    (inp.assessmentDate.year = 2018 →
+      r.ccobTenthBps = 1875 ∧ r.bufferPhaseInPct = 75 ∧ r.ccybCapTenthBps = 1875) ∧
+    (2019 ≤ inp.assessmentDate.year →
+      r.ccobTenthBps = 2500 ∧ r.bufferPhaseInPct = 100 ∧ r.ccybCapTenthBps = 2500 ∧
+      r.bufferLevelBps = r.bufferLevelTenthBps / 10) := by
   obtain ⟨-, rfl⟩ := (eval_ok_iff inp r).mp h
-  unfold BaselCapitalInput.receipt ccobTenthBpsFor
+  unfold BaselCapitalInput.receipt ccobTenthBpsFor bufferPhasePctFor ccybCapTenthBpsFor
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro hLt; simp [hLt]
@@ -376,24 +424,54 @@ theorem cap155l_ccob_phase_in_schedule
     have hNotLt : ¬ inp.assessmentDate.year < 2016 := by omega
     simp [hNotLt, hFull]
 
-/-- Cap. 155L s. 3G / ss. 3S-3V: effective HLA takes the higher of G-SIB and D-SIB (never the sum). -/
+/-- Cap. 155L s. 3G / ss. 3S-3V: effective HLA takes the phased higher of G-SIB and D-SIB (never the sum),
+    and effective CCyB obeys the transitional cap. -/
 theorem cap155l_hla_takes_max_not_sum
     (inp : BaselCapitalInput) (r : BaselCapitalResult) (h : evalBaselCapital inp = .ok r) :
     (r.ccobInForce = true →
+      r.effectiveHlaTenthBps = (Nat.max inp.gsibHlaBucket.toBps inp.dsibHlaBucket.toBps * r.bufferPhaseInPct) / 10 ∧
+      r.effectiveHlaTenthBps ≤ ((inp.gsibHlaBucket.toBps + inp.dsibHlaBucket.toBps) * r.bufferPhaseInPct) / 10 ∧
+      r.effectiveCcybTenthBps = Nat.min inp.ccybTenthBps r.ccybCapTenthBps ∧
+      r.effectiveCcybTenthBps ≤ r.ccybCapTenthBps ∧
+      r.bufferLevelTenthBps = r.ccobTenthBps + r.effectiveCcybTenthBps + r.effectiveHlaTenthBps) ∧
+    (2019 ≤ inp.assessmentDate.year →
       r.effectiveHlaBps = Nat.max inp.gsibHlaBucket.toBps inp.dsibHlaBucket.toBps ∧
-      r.effectiveHlaBps ≤ inp.gsibHlaBucket.toBps + inp.dsibHlaBucket.toBps ∧
-      r.bufferLevelTenthBps = r.ccobTenthBps + inp.ccybBps * 10 + r.effectiveHlaBps * 10) ∧
-    (r.ccobInForce = false → r.effectiveHlaBps = 0 ∧ r.hlaSource = "none") := by
-  obtain ⟨-, rfl⟩ := (eval_ok_iff inp r).mp h
+      r.effectiveCcybTenthBps = inp.ccybTenthBps) ∧
+    (r.ccobInForce = false →
+      r.effectiveHlaTenthBps = 0 ∧ r.effectiveHlaBps = 0 ∧
+      r.effectiveCcybTenthBps = 0 ∧ r.hlaSource = "none") := by
+  obtain ⟨hErr, rfl⟩ := (eval_ok_iff inp r).mp h
+  have hCcybLe : inp.ccybTenthBps ≤ maxCcybTenthBps := ccyb_le_max_of_ok inp hErr
   unfold BaselCapitalInput.receipt
   dsimp only
-  constructor
-  · intro hC
-    refine ⟨by simp [hC], ?_, by simp [hC]⟩
-    simp only [hC, ↓reduceIte, Nat.max_def]
-    split <;> omega
+  refine ⟨?_, ?_, ?_⟩
+  · intro _
+    refine ⟨rfl, ?_, rfl, Nat.min_le_right _ _, rfl⟩
+    have hMaxLe : Nat.max inp.gsibHlaBucket.toBps inp.dsibHlaBucket.toBps ≤
+        inp.gsibHlaBucket.toBps + inp.dsibHlaBucket.toBps :=
+      Nat.max_le.mpr ⟨Nat.le_add_right _ _, Nat.le_add_left _ _⟩
+    exact Nat.div_le_div_right (Nat.mul_le_mul_right _ hMaxLe)
+  · intro hFull
+    have hNotLt : ¬ inp.assessmentDate.year < 2016 := by omega
+    have hPhase : bufferPhasePctFor inp.assessmentDate = 100 := by
+      unfold bufferPhasePctFor; simp [hNotLt, hFull]
+    have hCap : ccybCapTenthBpsFor inp.assessmentDate = 2500 := by
+      unfold ccybCapTenthBpsFor; simp [hNotLt, hFull]
+    constructor
+    · rw [hPhase]
+      omega
+    · rw [hCap]
+      have hLe : inp.ccybTenthBps ≤ 2500 := hCcybLe
+      exact Nat.min_eq_left hLe
   · intro hNoC
-    simp [hNoC]
+    have hLt : inp.assessmentDate.year < 2016 := by
+      simp only [decide_eq_false_iff_not, Nat.not_le] at hNoC
+      exact hNoC
+    have hPhase : bufferPhasePctFor inp.assessmentDate = 0 := by
+      unfold bufferPhasePctFor; simp [hLt]
+    have hCap : ccybCapTenthBpsFor inp.assessmentDate = 0 := by
+      unfold ccybCapTenthBpsFor; simp [hLt]
+    simp [hPhase, hCap]
 
 /-- Part 11 ss. 356-358 output floor phase-in (50%..72.5%) and binding max(actual, floored) rule. -/
 theorem cap155l_output_floor_phase_in_and_binding
@@ -576,7 +654,7 @@ theorem cap155l_mda_bounded_and_monotone
     (hSameAct : inp₁.actualRwaCents = inp₂.actualRwaCents)
     (hSameIm : inp₁.useInternalModels = inp₂.useInternalModels)
     (hSameStd : inp₁.standardizedRwaCents = inp₂.standardizedRwaCents)
-    (hSameCcyb : inp₁.ccybBps = inp₂.ccybBps)
+    (hSameCcyb : inp₁.ccybTenthBps = inp₂.ccybTenthBps)
     (hSameGsib : inp₁.gsibHlaBucket = inp₂.gsibHlaBucket)
     (hSameDsib : inp₁.dsibHlaBucket = inp₂.dsibHlaBucket)
     (hProf : inp₁.distributableProfitCents ≤ inp₂.distributableProfitCents) :
@@ -615,7 +693,7 @@ theorem cap155l_higher_cet1_preserves_compliance_and_band
     (hSameAct : inp₁.actualRwaCents = inp₂.actualRwaCents)
     (hSameIm : inp₁.useInternalModels = inp₂.useInternalModels)
     (hSameStd : inp₁.standardizedRwaCents = inp₂.standardizedRwaCents)
-    (hSameCcyb : inp₁.ccybBps = inp₂.ccybBps)
+    (hSameCcyb : inp₁.ccybTenthBps = inp₂.ccybTenthBps)
     (hSameGsib : inp₁.gsibHlaBucket = inp₂.gsibHlaBucket)
     (hSameDsib : inp₁.dsibHlaBucket = inp₂.dsibHlaBucket) :
     (r₁.pillar1Compliant = true → r₂.pillar1Compliant = true) ∧
@@ -714,11 +792,78 @@ private def parseHlaBucket (label s : String) : Except String HlaBucket :=
 /--
   `hk-rules cap155l-basel-capital <assessment_date> <cet1_capital_cents> <at1_capital_cents>
   <tier2_capital_cents> <actual_rwa_cents> <use_internal_models> <standardized_rwa_cents>
-  <ccyb_bps> <gsib_hla_bucket> <dsib_hla_bucket> <distributable_profit_cents>`.
+  <ccyb_bps> <gsib_hla_bucket> <dsib_hla_bucket> <distributable_profit_cents> [ccyb_tenth_bps]`.
 -/
+private def resolveCcybTenthBps (ccybBpsStr : String) (ccybTenthOpt : Option String) : Except String Nat := do
+  let ccybBps ← parseNatStrict "ccyb_bps" ccybBpsStr
+  if maxCcybBps < ccybBps then
+    throw s!"Field 'ccyb_bps' out of range (0..{maxCcybBps})."
+  match ccybTenthOpt with
+  | none => return ccybBps * 10
+  | some tenthStr =>
+    let tenth ← parseNatStrict "ccyb_tenth_bps" tenthStr
+    if maxCcybTenthBps < tenth then
+      throw s!"Field 'ccyb_tenth_bps' out of range (0..{maxCcybTenthBps})."
+    if ccybBps != 0 && tenth != ccybBps * 10 then
+      throw "When ccyb_tenth_bps is provided with non-zero ccyb_bps, ccyb_tenth_bps must equal ccyb_bps * 10."
+    return tenth
+
+private def renderReceipt (r : BaselCapitalResult) : String :=
+  jObj [
+    ("ok", jBool true),
+    ("rule_id", jStr "hkma.cap155l.basel_capital_buffers"),
+    ("verification_tier", jStr "tier3_lean4_proved"),
+    ("assessment_date", jStr r.assessmentDate.toISO),
+    ("regime", jStr r.regime),
+    ("s3b_in_force", jBool r.s3bInForce),
+    ("ccob_in_force", jBool r.ccobInForce),
+    ("output_floor_in_force", jBool r.outputFloorInForce),
+    ("output_floor_applied", jBool r.outputFloorApplied),
+    ("output_floor_bps", jNat r.outputFloorBps),
+    ("floored_rwa_cents", jNat r.flooredRwaCents),
+    ("effective_rwa_cents", jNat r.effectiveRwaCents),
+    ("output_floor_binding", jBool r.outputFloorBinding),
+    ("tier1_capital_cents", jNat r.tier1CapitalCents),
+    ("total_capital_cents", jNat r.totalCapitalCents),
+    ("min_cet1_bps", jNat r.minCet1Bps),
+    ("min_tier1_bps", jNat r.minTier1Bps),
+    ("min_total_bps", jNat r.minTotalBps),
+    ("cet1_ratio_bps", jNat r.cet1RatioBps),
+    ("tier1_ratio_bps", jNat r.tier1RatioBps),
+    ("total_ratio_bps", jNat r.totalRatioBps),
+    ("cet1_min_compliant", jBool r.cet1MinCompliant),
+    ("tier1_min_compliant", jBool r.tier1MinCompliant),
+    ("total_min_compliant", jBool r.totalMinCompliant),
+    ("pillar1_compliant", jBool r.pillar1Compliant),
+    ("ccob_tenth_bps", jNat r.ccobTenthBps),
+    ("buffer_phase_in_pct", jNat r.bufferPhaseInPct),
+    ("ccyb_cap_tenth_bps", jNat r.ccybCapTenthBps),
+    ("effective_ccyb_tenth_bps", jNat r.effectiveCcybTenthBps),
+    ("effective_ccyb_bps", jNat r.effectiveCcybBps),
+    ("ccyb_capped", jBool r.ccybCapped),
+    ("gsib_hla_bps", jNat r.gsibHlaBps),
+    ("dsib_hla_bps", jNat r.dsibHlaBps),
+    ("effective_hla_tenth_bps", jNat r.effectiveHlaTenthBps),
+    ("effective_hla_bps", jNat r.effectiveHlaBps),
+    ("hla_source", jStr r.hlaSource),
+    ("buffer_level_tenth_bps", jNat r.bufferLevelTenthBps),
+    ("buffer_level_bps", jNat r.bufferLevelBps),
+    ("total_cet1_target_tenth_bps", jNat r.totalCet1TargetTenthBps),
+    ("net_cet1_ratio_tenth_bps", jNat r.netCet1RatioTenthBps),
+    ("net_cet1_ratio_bps", jNat r.netCet1RatioBps),
+    ("distribution_band", jStr r.distributionBand),
+    ("max_distribution_pct", jNat r.maxDistributionPct),
+    ("distribution_restricted", jBool r.distributionRestricted),
+    ("max_distributable_amount_cents", jNat r.maxDistributableAmountCents),
+    ("buffer_compliant", jBool r.bufferCompliant),
+    ("overall_compliant", jBool r.overallCompliant),
+    ("lean_theorems", jArr (cap155lLeanTheorems.map jStr))
+  ]
+
 def evalBaselCapitalCli (args : List String) : Except String String := do
   match args with
   | [dateStr, cet1Str, at1Str, t2Str, actRwaStr, imStr, stdRwaStr, ccybStr, gsibStr, dsibStr, profStr] =>
+    let ccybTenth ← resolveCcybTenthBps ccybStr none
     let inp : BaselCapitalInput := {
       assessmentDate := ← parseIsoStrict "assessment_date" dateStr
       cet1CapitalCents := ← parseNatStrict "cet1_capital_cents" cet1Str
@@ -727,62 +872,35 @@ def evalBaselCapitalCli (args : List String) : Except String String := do
       actualRwaCents := ← parseNatStrict "actual_rwa_cents" actRwaStr
       useInternalModels := ← parseBoolStrict "use_internal_models" imStr
       standardizedRwaCents := ← parseNatStrict "standardized_rwa_cents" stdRwaStr
-      ccybBps := ← parseNatStrict "ccyb_bps" ccybStr
+      ccybTenthBps := ccybTenth
       gsibHlaBucket := ← parseHlaBucket "gsib_hla_bucket" gsibStr
       dsibHlaBucket := ← parseHlaBucket "dsib_hla_bucket" dsibStr
       distributableProfitCents := ← parseNatStrict "distributable_profit_cents" profStr
     }
     let r ← evalBaselCapital inp
-    return jObj [
-      ("ok", jBool true),
-      ("rule_id", jStr "hkma.cap155l.basel_capital_buffers"),
-      ("verification_tier", jStr "tier3_lean4_proved"),
-      ("assessment_date", jStr r.assessmentDate.toISO),
-      ("regime", jStr r.regime),
-      ("s3b_in_force", jBool r.s3bInForce),
-      ("ccob_in_force", jBool r.ccobInForce),
-      ("output_floor_in_force", jBool r.outputFloorInForce),
-      ("output_floor_applied", jBool r.outputFloorApplied),
-      ("output_floor_bps", jNat r.outputFloorBps),
-      ("floored_rwa_cents", jNat r.flooredRwaCents),
-      ("effective_rwa_cents", jNat r.effectiveRwaCents),
-      ("output_floor_binding", jBool r.outputFloorBinding),
-      ("tier1_capital_cents", jNat r.tier1CapitalCents),
-      ("total_capital_cents", jNat r.totalCapitalCents),
-      ("min_cet1_bps", jNat r.minCet1Bps),
-      ("min_tier1_bps", jNat r.minTier1Bps),
-      ("min_total_bps", jNat r.minTotalBps),
-      ("cet1_ratio_bps", jNat r.cet1RatioBps),
-      ("tier1_ratio_bps", jNat r.tier1RatioBps),
-      ("total_ratio_bps", jNat r.totalRatioBps),
-      ("cet1_min_compliant", jBool r.cet1MinCompliant),
-      ("tier1_min_compliant", jBool r.tier1MinCompliant),
-      ("total_min_compliant", jBool r.totalMinCompliant),
-      ("pillar1_compliant", jBool r.pillar1Compliant),
-      ("ccob_tenth_bps", jNat r.ccobTenthBps),
-      ("effective_ccyb_bps", jNat r.effectiveCcybBps),
-      ("gsib_hla_bps", jNat r.gsibHlaBps),
-      ("dsib_hla_bps", jNat r.dsibHlaBps),
-      ("effective_hla_bps", jNat r.effectiveHlaBps),
-      ("hla_source", jStr r.hlaSource),
-      ("buffer_level_tenth_bps", jNat r.bufferLevelTenthBps),
-      ("buffer_level_bps", jNat r.bufferLevelBps),
-      ("total_cet1_target_tenth_bps", jNat r.totalCet1TargetTenthBps),
-      ("net_cet1_ratio_tenth_bps", jNat r.netCet1RatioTenthBps),
-      ("net_cet1_ratio_bps", jNat r.netCet1RatioBps),
-      ("distribution_band", jStr r.distributionBand),
-      ("max_distribution_pct", jNat r.maxDistributionPct),
-      ("distribution_restricted", jBool r.distributionRestricted),
-      ("max_distributable_amount_cents", jNat r.maxDistributableAmountCents),
-      ("buffer_compliant", jBool r.bufferCompliant),
-      ("overall_compliant", jBool r.overallCompliant),
-      ("lean_theorems", jArr (cap155lLeanTheorems.map jStr))
-    ]
-  | _ => .error "expected 11 arguments"
+    return renderReceipt r
+  | [dateStr, cet1Str, at1Str, t2Str, actRwaStr, imStr, stdRwaStr, ccybStr, gsibStr, dsibStr, profStr, tenthStr] =>
+    let ccybTenth ← resolveCcybTenthBps ccybStr (some tenthStr)
+    let inp : BaselCapitalInput := {
+      assessmentDate := ← parseIsoStrict "assessment_date" dateStr
+      cet1CapitalCents := ← parseNatStrict "cet1_capital_cents" cet1Str
+      at1CapitalCents := ← parseNatStrict "at1_capital_cents" at1Str
+      tier2CapitalCents := ← parseNatStrict "tier2_capital_cents" t2Str
+      actualRwaCents := ← parseNatStrict "actual_rwa_cents" actRwaStr
+      useInternalModels := ← parseBoolStrict "use_internal_models" imStr
+      standardizedRwaCents := ← parseNatStrict "standardized_rwa_cents" stdRwaStr
+      ccybTenthBps := ccybTenth
+      gsibHlaBucket := ← parseHlaBucket "gsib_hla_bucket" gsibStr
+      dsibHlaBucket := ← parseHlaBucket "dsib_hla_bucket" dsibStr
+      distributableProfitCents := ← parseNatStrict "distributable_profit_cents" profStr
+    }
+    let r ← evalBaselCapital inp
+    return renderReceipt r
+  | _ => .error "expected 11 or 12 arguments"
 
 private def runBaselCapitalCli (args : List String) : IO UInt32 := do
-  if args.length != 11 then
-    IO.eprintln "Usage: hk-rules cap155l-basel-capital <assessment_date> <cet1_capital_cents> <at1_capital_cents> <tier2_capital_cents> <actual_rwa_cents> <use_internal_models> <standardized_rwa_cents> <ccyb_bps> <gsib_hla_bucket> <dsib_hla_bucket> <distributable_profit_cents>"
+  if args.length != 11 && args.length != 12 then
+    IO.eprintln "Usage: hk-rules cap155l-basel-capital <assessment_date> <cet1_capital_cents> <at1_capital_cents> <tier2_capital_cents> <actual_rwa_cents> <use_internal_models> <standardized_rwa_cents> <ccyb_bps> <gsib_hla_bucket> <dsib_hla_bucket> <distributable_profit_cents> [ccyb_tenth_bps]"
     return 1
   match evalBaselCapitalCli args with
   | .ok out =>

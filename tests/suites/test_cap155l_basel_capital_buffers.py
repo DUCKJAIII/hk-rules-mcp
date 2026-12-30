@@ -21,6 +21,7 @@ from hk_rules_mcp.rules.cap155l_basel_capital_buffers import (  # noqa: E402
     LEAN_THEOREMS,
     MAX_AMOUNT_CENTS,
     MAX_CCYB_BPS,
+    MAX_CCYB_TENTH_BPS,
     RULE_ID,
     STATUTORY_CUTOFFS,
 )
@@ -113,22 +114,66 @@ def test_cap155l_pillar1_cliffs() -> None:
 
 
 @pytest.mark.parametrize(
-    ("date", "expected_ccob"),
+    ("date", "expected_ccob", "expected_pct", "expected_cap"),
     [
-        ("2015-12-31", 0),
-        ("2016-01-01", 625),
-        ("2016-12-31", 625),
-        ("2017-01-01", 1250),
-        ("2017-12-31", 1250),
-        ("2018-01-01", 1875),
-        ("2018-12-31", 1875),
-        ("2019-01-01", 2500),
-        ("2026-06-01", 2500),
+        ("2015-12-31", 0, 0, 0),
+        ("2016-01-01", 625, 25, 625),
+        ("2016-12-31", 625, 25, 625),
+        ("2017-01-01", 1250, 50, 1250),
+        ("2017-12-31", 1250, 50, 1250),
+        ("2018-01-01", 1875, 75, 1875),
+        ("2018-12-31", 1875, 75, 1875),
+        ("2019-01-01", 2500, 100, 2500),
+        ("2026-06-01", 2500, 100, 2500),
     ],
 )
-def test_cap155l_ccob_phase_in_boundaries(date: str, expected_ccob: int) -> None:
+def test_cap155l_ccob_phase_in_boundaries(
+    date: str, expected_ccob: int, expected_pct: int, expected_cap: int
+) -> None:
     res = execute_tool(TOOL, _base(assessment_date=date, ccyb_bps=0))
     assert res["ccob_tenth_bps"] == expected_ccob
+    assert res["buffer_phase_in_pct"] == expected_pct
+    assert res["ccyb_cap_tenth_bps"] == expected_cap
+
+
+@pytest.mark.parametrize(
+    ("year", "pct", "cap_tenth"),
+    [(2015, 0, 0), (2016, 25, 625), (2017, 50, 1250), (2018, 75, 1875), (2019, 100, 2500)],
+)
+def test_cap155l_hla_phase_in_and_ccyb_cap_sweep(year: int, pct: int, cap_tenth: int) -> None:
+    bucket_bps = {
+        "bucket_1": 100,
+        "bucket_2": 150,
+        "bucket_3": 200,
+        "bucket_4": 250,
+        "bucket_5": 350,
+    }
+    dt = f"{year}-06-15"
+    for bucket, steady_bps in bucket_bps.items():
+        res = execute_tool(
+            TOOL,
+            _base(
+                assessment_date=dt,
+                ccyb_bps=250,
+                gsib_hla_bucket=bucket,
+                dsib_hla_bucket="none",
+            ),
+        )
+        want_hla_tenth = (steady_bps * pct) // 10
+        assert res["buffer_phase_in_pct"] == pct
+        assert res["effective_hla_tenth_bps"] == want_hla_tenth
+        assert res["effective_hla_bps"] == want_hla_tenth // 10
+        assert res["effective_ccyb_tenth_bps"] == cap_tenth
+        assert res["effective_ccyb_bps"] == cap_tenth // 10
+        assert res["ccyb_capped"] is (year in (2016, 2017, 2018))
+        assert res["buffer_level_tenth_bps"] == res["ccob_tenth_bps"] + cap_tenth + want_hla_tenth
+
+    # Exact transitional CCyB input via optional ccyb_tenth_bps (e.g. 0.625%, 1.25%, 1.875%).
+    if cap_tenth > 0:
+        exact = execute_tool(TOOL, _base(assessment_date=dt, ccyb_bps=0, ccyb_tenth_bps=cap_tenth))
+        assert exact["effective_ccyb_tenth_bps"] == cap_tenth
+        assert exact["ccyb_capped"] is False
+        assert exact["buffer_level_tenth_bps"] == exact["ccob_tenth_bps"] + cap_tenth
 
 
 @pytest.mark.parametrize(
@@ -261,6 +306,12 @@ def test_cap155l_http_422_rejects_bad_inputs() -> None:
         (_base(use_internal_models=True, standardized_rwa_cents=0), "standardized_rwa_cents"),
         (_base(ccyb_bps=MAX_CCYB_BPS + 1), "ccyb_bps"),
         (_base(ccyb_bps=-1), "ccyb_bps"),
+        (_base(ccyb_bps=0, ccyb_tenth_bps=-1), "ccyb_tenth_bps"),
+        (_base(ccyb_bps=0, ccyb_tenth_bps=MAX_CCYB_TENTH_BPS + 1), "ccyb_tenth_bps"),
+        (_base(ccyb_bps=0, ccyb_tenth_bps=True), "ccyb_tenth_bps"),
+        (_base(ccyb_bps=0, ccyb_tenth_bps=62.5), "ccyb_tenth_bps"),
+        (_base(ccyb_bps=0, ccyb_tenth_bps=None), "null"),
+        (_base(ccyb_bps=50, ccyb_tenth_bps=625), "ccyb_bps * 10"),
         (_base(cet1_capital_cents=True), "cet1_capital_cents"),
         (_base(cet1_capital_cents=1.5), "cet1_capital_cents"),
         (_base(cet1_capital_cents="100"), "cet1_capital_cents"),

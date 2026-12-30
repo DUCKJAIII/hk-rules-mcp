@@ -49,6 +49,7 @@ BPS_DENOM = 10_000
 TENTH_BPS_SCALE = 100_000
 MAX_AMOUNT_CENTS = 10**17
 MAX_CCYB_BPS = 250
+MAX_CCYB_TENTH_BPS = 2500
 MIN_YEAR = 1900
 MAX_YEAR = 2100
 
@@ -105,18 +106,36 @@ _PROPERTIES: dict[str, Any] = {
         "maximum": MAX_CCYB_BPS,
         "description": (
             "Institution-specific Countercyclical Capital Buffer (CCyB) ratio in basis points "
-            "(0..250; Cap. 155L ss. 3N-3R and ss. 3O/3Q mandatory reciprocity ceiling of 2.5%)."
+            "(0..250; Cap. 155L ss. 3N-3R and ss. 3O/3Q transitional cap 0.625%/1.25%/1.875% in 2016-2018, "
+            "2.5% from 2019-01-01)."
+        ),
+    },
+    "ccyb_tenth_bps": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": MAX_CCYB_TENTH_BPS,
+        "description": (
+            "Optional exact CCyB ratio in tenth-basis-points (0..2500) for transitional rates such as "
+            "0.625% (625) or 1.875% (1875). If supplied alongside non-zero ccyb_bps, it must equal ccyb_bps * 10."
         ),
     },
     "gsib_hla_bucket": {
         "type": "string",
         "enum": list(HLA_BUCKETS),
-        "description": "G-SIB Higher Loss Absorbency (HLA) bucket (none=0, bucket_1=100, bucket_2=150, bucket_3=200, bucket_4=250, bucket_5=350 bps; ss. 3S-3T).",
+        "description": (
+            "G-SIB Higher Loss Absorbency (HLA) steady-state bucket "
+            "(none=0, bucket_1=100, bucket_2=150, bucket_3=200, bucket_4=250, bucket_5=350 bps; "
+            "Cap. 155L ss. 3S-3T, phased in at 25%/50%/75%/100% over 2016-2019+)."
+        ),
     },
     "dsib_hla_bucket": {
         "type": "string",
         "enum": list(HLA_BUCKETS),
-        "description": "D-SIB Higher Loss Absorbency (HLA) bucket (none=0, bucket_1=100, bucket_2=150, bucket_3=200, bucket_4=250, bucket_5=350 bps; ss. 3U-3V).",
+        "description": (
+            "D-SIB Higher Loss Absorbency (HLA) steady-state bucket "
+            "(none=0, bucket_1=100, bucket_2=150, bucket_3=200, bucket_4=250, bucket_5=350 bps; "
+            "Cap. 155L ss. 3U-3V, phased in at 25%/50%/75%/100% over 2016-2019+)."
+        ),
     },
     "distributable_profit_cents": {
         "type": "integer",
@@ -149,7 +168,8 @@ TOOLS: list[dict[str, Any]] = [
             "Evaluates Hong Kong Banking (Capital) Rules (Cap. 155L) in exact integer arithmetic (zero floats): "
             "s. 3B Pillar 1 minimum capital ratios (4.5% CET1, 6.0% Tier 1, 8.0% Total), "
             "Part 1B buffer stack (s. 3M CCoB 0.625%/1.25%/1.875%/2.5% phase-in from 2016-01-01 to 2019-01-01, "
-            "ss. 3N-3R CCyB, and ss. 3S-3V higher-of G-SIB/D-SIB HLA), "
+            "ss. 3N-3R CCyB with 2016-2018 transitional cap 0.625%/1.25%/1.875%/2.5% and optional ccyb_tenth_bps, "
+            "and ss. 3S-3V higher-of G-SIB/D-SIB HLA phased in at 25%/50%/75%/100% over 2016-2019+), "
             "s. 3G/s. 3J Table 1AA net CET1 ratio quartile and Maximum Distributable Amount (0%/20%/40%/60%/100%), "
             "and Part 11 ss. 356-358 Basel III Final Reform output floor phase-in (50%/55%/60%/65%/70%/72.5% from 2025-01-01 to 2030-01-01)."
         ),
@@ -185,6 +205,30 @@ def _ccob_tenth_bps(assessment_date: str, facts: dict[str, Any]) -> int:
     return int(sched[year_key])
 
 
+def _buffer_phase_in_pct(assessment_date: str, facts: dict[str, Any]) -> int:
+    phase_start = facts["ccob_phase_in_start_date"]
+    full_date = facts["ccob_full_date"]
+    sched = facts["buffer_phase_in_pct"]
+    if assessment_date < phase_start:
+        return 0
+    if assessment_date >= full_date:
+        return int(sched["2019_plus"])
+    year_key = assessment_date[:4]
+    return int(sched[year_key])
+
+
+def _ccyb_cap_tenth_bps(assessment_date: str, facts: dict[str, Any]) -> int:
+    phase_start = facts["ccob_phase_in_start_date"]
+    full_date = facts["ccob_full_date"]
+    sched = facts["ccyb_cap_tenth_bps"]
+    if assessment_date < phase_start:
+        return 0
+    if assessment_date >= full_date:
+        return int(sched["2019_plus"])
+    year_key = assessment_date[:4]
+    return int(sched[year_key])
+
+
 def _output_floor_bps(assessment_date: str, facts: dict[str, Any]) -> int:
     start_date = facts["output_floor_commencement_date"]
     full_date = facts["output_floor_full_date"]
@@ -206,6 +250,7 @@ def handle_hk_cap155l_basel_capital_eval(arguments: dict[str, Any]) -> dict[str,
 
     facts = load_fact_json(FACT_FILE)
     max_ccyb = int(facts["max_ccyb_bps"])
+    max_ccyb_tenth = int(facts["max_ccyb_tenth_bps"])
 
     assessment_date = _strict_date_iso(arguments, "assessment_date")
     cet1_cents = req_int(arguments, "cet1_capital_cents", min_val=0, max_val=MAX_AMOUNT_CENTS)
@@ -217,6 +262,15 @@ def handle_hk_cap155l_basel_capital_eval(arguments: dict[str, Any]) -> dict[str,
     use_internal_models = req_bool(arguments, "use_internal_models", default=False)
     standardized_rwa_cents = req_int(arguments, "standardized_rwa_cents", min_val=0, max_val=MAX_AMOUNT_CENTS)
     ccyb_bps = req_int(arguments, "ccyb_bps", min_val=0, max_val=max_ccyb)
+    if "ccyb_tenth_bps" in arguments:
+        ccyb_tenth_bps = req_int(arguments, "ccyb_tenth_bps", min_val=0, max_val=max_ccyb_tenth)
+        if ccyb_bps != 0 and ccyb_tenth_bps != ccyb_bps * 10:
+            raise ValueError(
+                "When ccyb_tenth_bps is provided with non-zero ccyb_bps, ccyb_tenth_bps must equal ccyb_bps * 10."
+            )
+        raw_ccyb_tenth_bps = ccyb_tenth_bps
+    else:
+        raw_ccyb_tenth_bps = ccyb_bps * 10
     if "gsib_hla_bucket" not in arguments:
         raise ValueError("Missing required string field 'gsib_hla_bucket'.")
     gsib_bucket = req_enum(arguments, "gsib_hla_bucket", HLA_BUCKETS)
@@ -274,20 +328,25 @@ def handle_hk_cap155l_basel_capital_eval(arguments: dict[str, Any]) -> dict[str,
     pillar1_compliant = cet1_min_compliant and tier1_min_compliant and total_min_compliant
 
     ccob_tenth_bps = _ccob_tenth_bps(assessment_date, facts)
-    effective_ccyb_bps = ccyb_bps if ccob_in_force else 0
+    buffer_phase_in_pct = _buffer_phase_in_pct(assessment_date, facts)
+    ccyb_cap_tenth_bps = _ccyb_cap_tenth_bps(assessment_date, facts)
+    effective_ccyb_tenth_bps = min(raw_ccyb_tenth_bps, ccyb_cap_tenth_bps)
+    effective_ccyb_bps = effective_ccyb_tenth_bps // 10
+    ccyb_capped = ccob_in_force and (raw_ccyb_tenth_bps > ccyb_cap_tenth_bps)
 
     hla_map = facts["hla_buckets_bps"]
     gsib_hla_bps = int(hla_map[gsib_bucket])
     dsib_hla_bps = int(hla_map[dsib_bucket])
-    effective_hla_bps = max(gsib_hla_bps, dsib_hla_bps) if ccob_in_force else 0
-    if effective_hla_bps == 0:
+    effective_hla_tenth_bps = (max(gsib_hla_bps, dsib_hla_bps) * buffer_phase_in_pct) // 10
+    effective_hla_bps = effective_hla_tenth_bps // 10
+    if effective_hla_tenth_bps == 0:
         hla_source = "none"
     elif gsib_hla_bps >= dsib_hla_bps:
         hla_source = "gsib"
     else:
         hla_source = "dsib"
 
-    buffer_level_tenth_bps = ccob_tenth_bps + effective_ccyb_bps * 10 + effective_hla_bps * 10
+    buffer_level_tenth_bps = ccob_tenth_bps + effective_ccyb_tenth_bps + effective_hla_tenth_bps
     buffer_level_bps = buffer_level_tenth_bps // 10
     total_cet1_target_tenth_bps = min_cet1_bps * 10 + buffer_level_tenth_bps
 
@@ -346,9 +405,14 @@ def handle_hk_cap155l_basel_capital_eval(arguments: dict[str, Any]) -> dict[str,
         "total_min_compliant": total_min_compliant,
         "pillar1_compliant": pillar1_compliant,
         "ccob_tenth_bps": ccob_tenth_bps,
+        "buffer_phase_in_pct": buffer_phase_in_pct,
+        "ccyb_cap_tenth_bps": ccyb_cap_tenth_bps,
+        "effective_ccyb_tenth_bps": effective_ccyb_tenth_bps,
         "effective_ccyb_bps": effective_ccyb_bps,
+        "ccyb_capped": ccyb_capped,
         "gsib_hla_bps": gsib_hla_bps,
         "dsib_hla_bps": dsib_hla_bps,
+        "effective_hla_tenth_bps": effective_hla_tenth_bps,
         "effective_hla_bps": effective_hla_bps,
         "hla_source": hla_source,
         "buffer_level_tenth_bps": buffer_level_tenth_bps,
