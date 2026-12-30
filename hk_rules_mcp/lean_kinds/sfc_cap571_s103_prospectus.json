@@ -4,7 +4,7 @@
   "HKRules.Rules.SFC.Cap571S103Prospectus.penalty_indictment_strictly_dominates_summary": "general_property",
   "HKRules.Rules.SFC.Cap571S103Prospectus.s103_intermediary_only_shares_or_debentures": "general_property",
   "HKRules.Rules.SFC.Cap571S103Prospectus.s103_outside_hk_public_scope_no_offence": "general_property",
-  "HKRules.Rules.SFC.Cap571S103Prospectus.s103_pi_and_outside_hk_exclude_ria": "general_property",
+  "HKRules.Rules.SFC.Cap571S103Prospectus.s103_pi_and_outside_hk_cover_all_products": "general_property",
   "HKRules.Rules.SFC.Cap571S103Prospectus.s103_sfc_authorized_always_exempt": "general_property",
   "HKRules.Rules.SFC.Cap571S103Prospectus.s103_unauthorized_public_offer_is_offence": "general_property",
   "HKRules.Rules.SFC.Cap571S103Prospectus.sch17_50_offeree_and_5m_aggregation_exact": "general_property",

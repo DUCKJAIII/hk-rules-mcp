@@ -87,7 +87,7 @@
       }
     },
     {
-      "id": "cap571_s103_05_pi_only_rejected_for_ria",
+      "id": "cap571_s103_05_pi_only_exempt_for_ria",
       "source_type": "clean_room_synthetic",
       "tool": "hk_cap571_s103_offers_prospectus_eval",
       "input": {
@@ -99,11 +99,11 @@
         "continuing_offence_days": 0
       },
       "expect": {
-        "s103_exempt_or_authorized": false,
-        "offence_committed": true,
-        "outcome_code": "unauthorized_public_offer",
-        "indictment_max_fine_cents": 50000000,
-        "summary_max_fine_cents": 10000000
+        "s103_exempt_or_authorized": true,
+        "offence_committed": false,
+        "outcome_code": "exempt_pi_only_s103_3_k",
+        "indictment_max_fine_cents": 0,
+        "summary_max_fine_cents": 0
       }
     },
     {

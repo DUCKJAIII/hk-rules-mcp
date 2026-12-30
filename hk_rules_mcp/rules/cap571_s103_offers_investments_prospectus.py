@@ -85,7 +85,7 @@ LEAN_THEOREMS = [
     "HKRules.Rules.SFC.Cap571S103Prospectus.s103_outside_hk_public_scope_no_offence",
     "HKRules.Rules.SFC.Cap571S103Prospectus.s103_unauthorized_public_offer_is_offence",
     "HKRules.Rules.SFC.Cap571S103Prospectus.s103_sfc_authorized_always_exempt",
-    "HKRules.Rules.SFC.Cap571S103Prospectus.s103_pi_and_outside_hk_exclude_ria",
+    "HKRules.Rules.SFC.Cap571S103Prospectus.s103_pi_and_outside_hk_cover_all_products",
     "HKRules.Rules.SFC.Cap571S103Prospectus.s103_intermediary_only_shares_or_debentures",
     "HKRules.Rules.SFC.Cap571S103Prospectus.sch17_before_cutoff_has_no_harbours",
     "HKRules.Rules.SFC.Cap571S103Prospectus.sch17_non_corporate_products_excluded",
@@ -361,19 +361,11 @@ def eval_cap571_s103_offers_prospectus(
                 s103_exempt_or_authorized = True
                 outcome_code = "exempt_sfc_authorized_s105"
                 statutory_refs.append("Cap. 571 s.105")
-            elif exemption_basis == "pi_only_s103_3_k" and product_type in (
-                "shares_or_debentures",
-                "collective_investment_scheme",
-                "structured_product",
-            ):
+            elif exemption_basis == "pi_only_s103_3_k":
                 s103_exempt_or_authorized = True
                 outcome_code = "exempt_pi_only_s103_3_k"
                 statutory_refs.append("Cap. 571 s.103(3)(k)")
-            elif exemption_basis == "outside_hk_only_s103_3_j" and product_type in (
-                "shares_or_debentures",
-                "collective_investment_scheme",
-                "structured_product",
-            ):
+            elif exemption_basis == "outside_hk_only_s103_3_j":
                 s103_exempt_or_authorized = True
                 outcome_code = "exempt_outside_hk_only_s103_3_j"
                 statutory_refs.append("Cap. 571 s.103(3)(j)")
@@ -456,7 +448,8 @@ def eval_cap571_s103_offers_prospectus(
             "s.105 or s.103(3)(j)/(k) exemption applies. Before 2004-12-03 or for non-share/debenture "
             "products, Sch. 17 is inapplicable (offence_committed=false here; check s.105 or "
             "s.103(3)(j)/(k) via s103_authorization_check). Differs from hk_pi_private_placement_eval "
-            "(which omits the 2004-12-03 cutoff, 12m prior aggregation, and 18th Sch. Pt. 3 warning gate)."
+            "(which covers post-2018-07-13 Cap. 571D PI attribution with simplified Sch. 17 checks "
+            "without 12m prior aggregation or the 18th Sch. Pt. 3 warning gate)."
         )
 
         if not sch17_regime_active:
@@ -472,8 +465,16 @@ def eval_cap571_s103_offers_prospectus(
                 ["Cap. 571 s.103(1)", "Cap. 571 s.103(2)(ga)", "Cap. 32 Sch. 17 Pt. 1 ss.1-4"]
             )
             raw_pi_only = all_offerees_are_pi and current_non_pi_offerees == 0
-            raw_max_50 = (not all_offerees_are_pi) and (0 < agg_offerees <= max_offerees)
-            raw_max_5m = (not all_offerees_are_pi) and (0 < agg_consideration <= max_total_consideration)
+            raw_max_50 = (
+                (not all_offerees_are_pi)
+                and (current_non_pi_offerees > 0)
+                and (agg_offerees <= max_offerees)
+            )
+            raw_max_5m = (
+                (not all_offerees_are_pi)
+                and (current_offer_consideration_cents > 0)
+                and (agg_consideration <= max_total_consideration)
+            )
             raw_min_500k = (not all_offerees_are_pi) and (min_denomination_cents >= min_denom_threshold)
 
             if raw_pi_only:

@@ -199,7 +199,7 @@ def s103AuthScopeNote : String :=
   "Evaluates Cap. 571 s.103(1) public-offer marketing scope and selected s.103(2)/(3)/s.105 authorization or exemption basis (Cap. 571 s.103(4) ceilings apply if unauthorized)."
 
 def sch17ScopeNote : String :=
-  "Evaluates whether Cap. 32 Sch. 17 bridges Cap. 571 s.103(2)(ga), assuming no separate s.105 or s.103(3)(j)/(k) exemption applies. Before 2004-12-03 or for non-share/debenture products, Sch. 17 is inapplicable (offence_committed=false here; check s.105 or s.103(3)(j)/(k) via s103_authorization_check). Differs from hk_pi_private_placement_eval (which omits the 2004-12-03 cutoff, 12m prior aggregation, and 18th Sch. Pt. 3 warning gate)."
+  "Evaluates whether Cap. 32 Sch. 17 bridges Cap. 571 s.103(2)(ga), assuming no separate s.105 or s.103(3)(j)/(k) exemption applies. Before 2004-12-03 or for non-share/debenture products, Sch. 17 is inapplicable (offence_committed=false here; check s.105 or s.103(3)(j)/(k) via s103_authorization_check). Differs from hk_pi_private_placement_eval (which covers post-2018-07-13 Cap. 571D PI attribution with simplified Sch. 17 checks without 12m prior aggregation or the 18th Sch. Pt. 3 warning gate)."
 
 def penaltyScopeNote : String :=
   "Computes statutory maximum fine and imprisonment ceilings under Cap. 571 s.103(4) assuming a proven offence on the selected conviction track."
@@ -208,7 +208,7 @@ def s103LeanTheorems : List String := [
   "HKRules.Rules.SFC.Cap571S103Prospectus.s103_outside_hk_public_scope_no_offence",
   "HKRules.Rules.SFC.Cap571S103Prospectus.s103_unauthorized_public_offer_is_offence",
   "HKRules.Rules.SFC.Cap571S103Prospectus.s103_sfc_authorized_always_exempt",
-  "HKRules.Rules.SFC.Cap571S103Prospectus.s103_pi_and_outside_hk_exclude_ria",
+  "HKRules.Rules.SFC.Cap571S103Prospectus.s103_pi_and_outside_hk_cover_all_products",
   "HKRules.Rules.SFC.Cap571S103Prospectus.s103_intermediary_only_shares_or_debentures",
   "HKRules.Rules.SFC.Cap571S103Prospectus.sch17_before_cutoff_has_no_harbours",
   "HKRules.Rules.SFC.Cap571S103Prospectus.sch17_non_corporate_products_excluded",
@@ -227,7 +227,7 @@ def isPiOrOutsideHkEligible (p : ProductType) : Bool :=
   | .sharesOrDebentures => true
   | .collectiveInvestmentScheme => true
   | .structuredProduct => true
-  | .regulatedInvestmentAgreement => false
+  | .regulatedInvestmentAgreement => true
 
 def isIntermediaryS1032aEligible (p : ProductType) : Bool :=
   match p with
@@ -321,8 +321,8 @@ def evalSch17Harbour (inp : Sch17HarbourInput) : OffersProspectusResult :=
         ["Cap. 571 s.103(1)", "Cap. 571 s.103(2)(ga)"])
     else
       let rawPiOnly := inp.allOffereesArePi && (inp.currentNonPiOfferees == 0)
-      let rawMax50 := !inp.allOffereesArePi && decide (0 < aggOfferees ∧ aggOfferees ≤ sch17MaxNonPiOfferees12m)
-      let rawMax5m := !inp.allOffereesArePi && decide (0 < aggConsideration ∧ aggConsideration ≤ sch17MaxTotalConsideration12mCents)
+      let rawMax50 := !inp.allOffereesArePi && decide (0 < inp.currentNonPiOfferees ∧ aggOfferees ≤ sch17MaxNonPiOfferees12m)
+      let rawMax5m := !inp.allOffereesArePi && decide (0 < inp.currentOfferConsiderationCents ∧ aggConsideration ≤ sch17MaxTotalConsideration12mCents)
       let rawMin500k := !inp.allOffereesArePi && decide (sch17MinDenominationCents ≤ inp.minDenominationCents)
       let w := inp.hasEighteenthSchPart3Warning
       let h1 := if rawPiOnly then ["pi_only_s1"] else []
@@ -453,15 +453,14 @@ theorem s103_sfc_authorized_always_exempt (inp : S103AuthInput)
       (evalS103Auth inp).outcomeCode = "exempt_sfc_authorized_s105" := by
   simp [evalS103Auth, hPub, hAuth]
 
-theorem s103_pi_and_outside_hk_exclude_ria (inp : S103AuthInput)
+theorem s103_pi_and_outside_hk_cover_all_products (inp : S103AuthInput)
     (hPub : inp.intendedPublicInHk = true)
-    (hRia : inp.productType = .regulatedInvestmentAgreement)
     (hEx : inp.exemptionBasis = .piOnlyS1033k ∨ inp.exemptionBasis = .outsideHkOnlyS1033j) :
-    (evalS103Auth inp).s103ExemptOrAuthorized = false ∧
-      (evalS103Auth inp).offenceCommitted = true := by
+    (evalS103Auth inp).s103ExemptOrAuthorized = true ∧
+      (evalS103Auth inp).offenceCommitted = false := by
   rcases hEx with hk | hj
-  · simp [evalS103Auth, isPiOrOutsideHkEligible, hPub, hRia, hk]
-  · simp [evalS103Auth, isPiOrOutsideHkEligible, hPub, hRia, hj]
+  · cases hP : inp.productType <;> simp [evalS103Auth, isPiOrOutsideHkEligible, hPub, hP, hk]
+  · cases hP : inp.productType <;> simp [evalS103Auth, isPiOrOutsideHkEligible, hPub, hP, hj]
 
 theorem s103_intermediary_only_shares_or_debentures (inp : S103AuthInput)
     (hPub : inp.intendedPublicInHk = true)
@@ -550,16 +549,16 @@ theorem sch17_threshold_cliffs (inp : Sch17HarbourInput)
     (hNotPi : inp.allOffereesArePi = false)
     (hWarn : inp.hasEighteenthSchPart3Warning = true) :
     ("max_50_offerees_s2" ∈ (evalSch17Harbour inp).matchedSch17Harbours ↔
-        0 < inp.prior12mSameClassOfferees + inp.currentNonPiOfferees ∧
+        0 < inp.currentNonPiOfferees ∧
           inp.prior12mSameClassOfferees + inp.currentNonPiOfferees ≤ 50) ∧
     ("max_5m_consideration_s3" ∈ (evalSch17Harbour inp).matchedSch17Harbours ↔
-        0 < inp.prior12mSameClassConsiderationCents + inp.currentOfferConsiderationCents ∧
+        0 < inp.currentOfferConsiderationCents ∧
           inp.prior12mSameClassConsiderationCents + inp.currentOfferConsiderationCents ≤ 500000000) ∧
     ("min_500k_denomination_s4" ∈ (evalSch17Harbour inp).matchedSch17Harbours ↔
         50000000 ≤ inp.minDenominationCents) := by
-  by_cases h1 : 0 < inp.prior12mSameClassOfferees + inp.currentNonPiOfferees ∧
+  by_cases h1 : 0 < inp.currentNonPiOfferees ∧
       inp.prior12mSameClassOfferees + inp.currentNonPiOfferees ≤ 50 <;>
-  by_cases h2 : 0 < inp.prior12mSameClassConsiderationCents + inp.currentOfferConsiderationCents ∧
+  by_cases h2 : 0 < inp.currentOfferConsiderationCents ∧
       inp.prior12mSameClassConsiderationCents + inp.currentOfferConsiderationCents ≤ 500000000 <;>
   by_cases h3 : 50000000 ≤ inp.minDenominationCents <;>
   simp [evalSch17Harbour, sch17MaxNonPiOfferees12m, sch17MaxTotalConsideration12mCents,
@@ -601,6 +600,8 @@ theorem offence_iff_positive_exposure (inp : S103AuthInput) :
 private def hasWhitespaceChar (s : String) : Bool :=
   s.toList.any (fun c => c.isWhitespace || c.val.toNat == 0xA0)
 
+def maxIntBound : Nat := 1000000000000000
+
 private def parseStrictNat (label s : String) : Except String Nat :=
   if s.isEmpty then
     .error s!"Empty integer for {label}"
@@ -612,7 +613,11 @@ private def parseStrictNat (label s : String) : Except String Nat :=
     .error s!"Invalid unsigned integer for {label}: {s}"
   else
     match String.toNat? s with
-    | some n => .ok n
+    | some n =>
+      if maxIntBound < n then
+        .error s!"Integer out of range (0..{maxIntBound}) for {label}: {s}"
+      else
+        .ok n
     | none => .error s!"Failed to parse integer for {label}: {s}"
 
 private def parseBoolStrict (label s : String) : Except String Bool :=

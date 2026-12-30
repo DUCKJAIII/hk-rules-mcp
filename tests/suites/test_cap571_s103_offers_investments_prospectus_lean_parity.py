@@ -167,6 +167,23 @@ def test_cap571_s103_vectors_match_lean_exactly(lean_bin: Path) -> None:
                 "continuing_offence_days": 1,
             },
         ),
+        (
+            "extra_zero_current_non_pi_degenerate",
+            {
+                "evaluation_mode": "sch17_safe_harbour_check",
+                "assessment_date": "2026-06-01",
+                "offer_date": "2026-06-01",
+                "product_type": "shares_or_debentures",
+                "prior_12m_same_class_offerees": 10,
+                "current_non_pi_offerees": 0,
+                "all_offerees_are_pi": False,
+                "min_denomination_cents": 0,
+                "prior_12m_same_class_consideration_cents": 100,
+                "current_offer_consideration_cents": 0,
+                "has_eighteenth_sch_part3_warning": True,
+                "continuing_offence_days": 0,
+            },
+        ),
     ]
     all_cases = [(v["id"], v["input"]) for v in suite["vectors"]] + extra_cases
     for case_id, inp in all_cases:
@@ -266,6 +283,7 @@ def test_cap571_s103_lean_cli_rejects_invalid_inputs(lean_bin: Path) -> None:
         ["cap571-s103-prospectus", "s103_authorization_check", "2026-06-01", "shares_or_debentures", "bad_basis", "true", "0"],
         ["cap571-s103-prospectus", "s103_authorization_check", "2026-06-01", "bad_product", "none", "true", "0"],
         ["cap571-s103-prospectus", "penalty_ceiling_calc", "2026-06-01", "summary", "-1"],
+        ["cap571-s103-prospectus", "penalty_ceiling_calc", "2026-06-01", "indictment", "1000000000000001"],
     ]
     for args in bad_cli_cases:
         proc = subprocess.run(

@@ -109,16 +109,15 @@ def test_cap571_s103_exemption_matrix_and_penalty_sweeps() -> None:
             "hk_cap571_s103_offers_prospectus_eval",
             _auth_base(product_type=product, exemption_basis="pi_only_s103_3_k"),
         )
-        expect_pi = product != "regulated_investment_agreement"
-        assert r_pi["s103_exempt_or_authorized"] is expect_pi
-        assert r_pi["offence_committed"] is (not expect_pi)
+        assert r_pi["s103_exempt_or_authorized"] is True
+        assert r_pi["offence_committed"] is False
 
         r_out = execute_tool(
             "hk_cap571_s103_offers_prospectus_eval",
             _auth_base(product_type=product, exemption_basis="outside_hk_only_s103_3_j"),
         )
-        assert r_out["s103_exempt_or_authorized"] is expect_pi
-        assert r_out["offence_committed"] is (not expect_pi)
+        assert r_out["s103_exempt_or_authorized"] is True
+        assert r_out["offence_committed"] is False
 
         r_int = execute_tool(
             "hk_cap571_s103_offers_prospectus_eval",
@@ -271,6 +270,23 @@ def test_cap32_sch17_threshold_sweeps() -> None:
     assert r_pi_with_warn["matched_sch17_harbours"] == ["pi_only_s1"]
     assert "Cap. 32 Sch. 18 Pt. 3" not in r_pi_with_warn["statutory_refs"]
     assert r_pi_with_warn["offence_committed"] is False
+
+    # Degenerate zero-current non-PI offer must not match s.2/s.3 via prior 12m counts alone
+    r_zero_current = execute_tool(
+        "hk_cap571_s103_offers_prospectus_eval",
+        _sch17_base(
+            prior_12m_same_class_offerees=10,
+            current_non_pi_offerees=0,
+            all_offerees_are_pi=False,
+            min_denomination_cents=0,
+            prior_12m_same_class_consideration_cents=100,
+            current_offer_consideration_cents=0,
+            has_eighteenth_sch_part3_warning=True,
+        ),
+    )
+    assert r_zero_current["matched_sch17_harbours"] == []
+    assert r_zero_current["prospectus_exempt"] is False
+    assert r_zero_current["outcome_code"] == "sch17_no_harbour_matched"
 
 
 def test_cap571_s103_rest_422_validation() -> None:

@@ -130,6 +130,16 @@ def test_demand_index_pillar_isolation_and_top_n_boundaries() -> None:
 
         roadmap_doc = json.loads((Path(__file__).resolve().parents[2] / "roadmap.json").read_text(encoding="utf-8"))
         roadmap_by_id = {m["id"]: m for m in roadmap_doc["modules"]}
+        live_sec_ids = [
+            m["id"]
+            for m in roadmap_doc["modules"]
+            if m.get("pillar") == "securities" and m.get("status") == "live"
+        ]
+        expected_top25 = ["hkex_ch14a_connected"] + sorted(
+            cid for cid in live_sec_ids if cid != "hkex_ch14a_connected"
+        )[:24]
+        assert [r["chapter_id"] for r in sec_ranking] == expected_top25
+        assert "cap571_s103_offers_investments_prospectus" in expected_top25
         for cid in (
             "hkex_ch14a_connected",
             "cap571n_sfc_frr",
