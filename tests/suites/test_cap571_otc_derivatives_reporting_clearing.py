@@ -22,7 +22,7 @@ def _run(payload: dict[str, Any]) -> dict[str, Any]:
 
 def test_all_vectors_pass_and_carry_fact_provenance() -> None:
     doc = json.loads(VECTOR_FILE.read_text(encoding="utf-8"))
-    assert len(doc["vectors"]) >= 12
+    assert len(doc["vectors"]) >= 25
     for vec in doc["vectors"]:
         assert vec["source_type"] == "clean_room_synthetic"
         res = _run(vec["input"])
@@ -112,6 +112,31 @@ def test_clearing_threshold_and_exit_boundary_sweeps() -> None:
         )
         assert res["exited_clearing"] is exp_exited
 
+    # prescribed_day - 1 vs prescribed_day gate for newly triggered calc period
+    for gov_dt, exp_req, exp_ok in (
+        ("2027-12-31", False, True),
+        ("2028-01-01", True, False),
+    ):
+        r_pd = _run(
+            {
+                "mode": "clearing_obligation",
+                "governing_date": gov_dt,
+                "calc_period_window": "march_may",
+                "calc_period_year": 2027,
+                "calc_period_avg_position_usd_cents": clr_thresh,
+                "clearing_already_triggered": False,
+                "consecutive_months_below_exit_threshold": 0,
+                "position_stayed_below_exit_since_period": False,
+                "exit_notice_submitted": False,
+                "clearing_exemption": "none",
+                "exemption_notice_filed": False,
+                "clearing_business_days_elapsed": 2,
+            }
+        )
+        assert r_pd["clearing_threshold_reached"] is True
+        assert r_pd["clearing_required"] is exp_req
+        assert r_pd["clearing_deadline_ok"] is exp_ok
+
 
 def test_hktr_fee_monotonicity_and_exemptions() -> None:
     prev = -1
@@ -119,14 +144,39 @@ def test_hktr_fee_monotonicity_and_exemptions() -> None:
         r_cap = _run(
             {
                 "mode": "hktr_reporting_fee",
-                "governing_date": "2017-06-30",
+                "governing_date": "2016-12-31",
                 "month_end_outstanding_transactions": txns,
-                "months_billed": 12,
+                "months_billed": 8,
             }
         )
         assert r_cap["payable_fee_hk_cents"] >= prev
         assert r_cap["payable_fee_hk_cents"] <= 150_000_000
         prev = r_cap["payable_fee_hk_cents"]
+
+    prev_two = -1
+    for txns in (0, 1000, 40000, 80000):
+        r_two = _run(
+            {
+                "mode": "hktr_reporting_fee",
+                "governing_date": "2017-06-30",
+                "month_end_outstanding_transactions": txns,
+                "months_billed": 12,
+            }
+        )
+        assert r_two["payable_fee_hk_cents"] >= prev_two
+        assert r_two["payable_fee_hk_cents"] <= 300_000_000
+        prev_two = r_two["payable_fee_hk_cents"]
+
+    r_ytd = _run(
+        {
+            "mode": "hktr_reporting_fee",
+            "governing_date": "2017-06-30",
+            "month_end_outstanding_transactions": 60_000,
+            "months_billed": 1,
+            "prior_ytd_fee_paid_hk_cents": 150_000_000,
+        }
+    )
+    assert r_ytd["payable_fee_hk_cents"] == 0
 
     prev_m = -1
     for months in range(1, 13):
@@ -194,7 +244,7 @@ def test_hktr_fee_monotonicity_and_exemptions() -> None:
             },
             ("Unsupported field",),
         ),
-        # Cross-mode inactive field rejection
+        # Cross-mode inactive field rejection (non-null)
         (
             {
                 "mode": "hktr_reporting_fee",
@@ -204,6 +254,66 @@ def test_hktr_fee_monotonicity_and_exemptions() -> None:
                 "product_class": "fx",
             },
             ("not allowed for mode",),
+        ),
+        # Cross-mode inactive field rejection (null)
+        (
+            {
+                "mode": "hktr_reporting_fee",
+                "governing_date": "2026-01-01",
+                "month_end_outstanding_transactions": 100,
+                "months_billed": 1,
+                "product_class": None,
+            },
+            ("not allowed for mode",),
+        ),
+        # exit_check_max_position_usd_cents without clearing_already_triggered
+        (
+            {
+                "mode": "clearing_obligation",
+                "governing_date": "2026-06-01",
+                "calc_period_window": "march_may",
+                "calc_period_year": 2026,
+                "calc_period_avg_position_usd_cents": 0,
+                "clearing_already_triggered": False,
+                "exit_check_max_position_usd_cents": 1_000_000,
+                "consecutive_months_below_exit_threshold": 0,
+                "position_stayed_below_exit_since_period": False,
+                "exit_notice_submitted": False,
+                "clearing_exemption": "none",
+                "exemption_notice_filed": False,
+                "clearing_business_days_elapsed": 0,
+            },
+            ("clearing_already_triggered=true",),
+        ),
+        # exit_check_max_position_usd_cents explicit null rejected
+        (
+            {
+                "mode": "clearing_obligation",
+                "governing_date": "2026-06-01",
+                "calc_period_window": "march_may",
+                "calc_period_year": 2026,
+                "calc_period_avg_position_usd_cents": 0,
+                "clearing_already_triggered": True,
+                "exit_check_max_position_usd_cents": None,
+                "consecutive_months_below_exit_threshold": 0,
+                "position_stayed_below_exit_since_period": False,
+                "exit_notice_submitted": False,
+                "clearing_exemption": "none",
+                "exemption_notice_filed": False,
+                "clearing_business_days_elapsed": 0,
+            },
+            ("exit_check_max_position_usd_cents",),
+        ),
+        # prior_ytd_fee_paid_hk_cents explicit null rejected
+        (
+            {
+                "mode": "hktr_reporting_fee",
+                "governing_date": "2017-06-30",
+                "month_end_outstanding_transactions": 100,
+                "months_billed": 1,
+                "prior_ytd_fee_paid_hk_cents": None,
+            },
+            ("prior_ytd_fee_paid_hk_cents",),
         ),
         # Missing active required field
         (

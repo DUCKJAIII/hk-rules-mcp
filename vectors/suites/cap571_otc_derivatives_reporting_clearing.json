@@ -225,10 +225,10 @@
       "id": "CAP571_OTC_CLR_EXACT_20B_TRIGGERS_T1_LATE",
       "tool": "hk_cap571_otc_derivatives_eval",
       "source_type": "clean_room_synthetic",
-      "description": "Cap. 571AN Rule 6: exact US$20B triggers mandatory clearing with T+1 deadline; T+2 is 1 day overdue.",
+      "description": "Cap. 571AN Rule 6: exact US$20B triggers mandatory clearing effective on prescribed_day (2028-01-01) with T+1 deadline; T+2 is 1 day overdue.",
       "input": {
         "mode": "clearing_obligation",
-        "governing_date": "2027-04-01",
+        "governing_date": "2028-01-01",
         "calc_period_window": "march_may",
         "calc_period_year": 2027,
         "calc_period_avg_position_usd_cents": 2000000000000,
@@ -452,20 +452,20 @@
       "id": "CAP571_OTC_FEE_CAPPED_1_5M",
       "tool": "hk_cap571_otc_derivatives_eval",
       "source_type": "clean_room_synthetic",
-      "description": "Cap. 571AO (2016-07..2017-06): HK$4.50/txn/month capped at HK$1,500,000 annually.",
+      "description": "Cap. 571AO (2016-05..2016-12): single calendar year HK$4.50/txn/month capped at HK$1,500,000.",
       "input": {
         "mode": "hktr_reporting_fee",
-        "governing_date": "2017-06-30",
-        "month_end_outstanding_transactions": 40000,
-        "months_billed": 12
+        "governing_date": "2016-12-31",
+        "month_end_outstanding_transactions": 45000,
+        "months_billed": 8
       },
       "expect": {
         "regime_applied": "cap571ao_capped_1_5m",
         "tr_fee_regime_active": true,
         "pre_commencement_months": 0,
-        "capped_months": 12,
+        "capped_months": 8,
         "uncapped_months": 0,
-        "gross_fee_hk_cents": 216000000,
+        "gross_fee_hk_cents": 162000000,
         "annual_cap_applies": true,
         "annual_cap_hk_cents": 150000000,
         "payable_fee_hk_cents": 150000000,
@@ -476,23 +476,23 @@
       "id": "CAP571_OTC_FEE_MIXED_TRANSITION_2017_07",
       "tool": "hk_cap571_otc_derivatives_eval",
       "source_type": "clean_room_synthetic",
-      "description": "Cap. 571AO (2016-08..2017-07): 11 capped months (capped at HK$1.5M) + 1 uncapped month (HK$180,000).",
+      "description": "Cap. 571AO (2017-01..2017-07): 6 capped 2017 months (capped at HK$1.5M) + 1 uncapped month (HK$270,000).",
       "input": {
         "mode": "hktr_reporting_fee",
         "governing_date": "2017-07-01",
-        "month_end_outstanding_transactions": 40000,
-        "months_billed": 12
+        "month_end_outstanding_transactions": 60000,
+        "months_billed": 7
       },
       "expect": {
         "regime_applied": "cap571ao_mixed_cap_transition",
         "tr_fee_regime_active": true,
         "pre_commencement_months": 0,
-        "capped_months": 11,
+        "capped_months": 6,
         "uncapped_months": 1,
-        "gross_fee_hk_cents": 216000000,
+        "gross_fee_hk_cents": 189000000,
         "annual_cap_applies": true,
         "annual_cap_hk_cents": 150000000,
-        "payable_fee_hk_cents": 168000000,
+        "payable_fee_hk_cents": 177000000,
         "all_gates_passed": true
       }
     },
@@ -517,6 +517,162 @@
         "annual_cap_applies": false,
         "annual_cap_hk_cents": 0,
         "payable_fee_hk_cents": 216000000,
+        "all_gates_passed": true
+      }
+    },
+    {
+      "id": "CAP571_OTC_REP_EXEMPT_PRIOR_REPORT_NO_GRACE",
+      "tool": "hk_cap571_otc_derivatives_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Cap. 571AL Rule 3: prior-report disqualifier without notional-threshold breach sets grace_period_months=0 and no grace deadline.",
+      "input": {
+        "mode": "reporting_exemption",
+        "governing_date": "2026-04-15",
+        "product_class": "interest_rate",
+        "aggregate_outstanding_notional_usd_cents": 500000000,
+        "ever_exceeded_threshold": false,
+        "ever_previously_reported": true,
+        "conducted_in_hk_non_exempt": false,
+        "starting_date": "2026-01-15"
+      },
+      "expect": {
+        "exemption_permanently_lost": false,
+        "exempt_person_eligible": false,
+        "grace_period_months": 0,
+        "grace_period_deadline": null,
+        "all_gates_passed": false
+      }
+    },
+    {
+      "id": "CAP571_OTC_REP_DEADLINE_RETROSPECTIVE_AUDIT_PRE_REWRITE",
+      "tool": "hk_cap571_otc_derivatives_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Cap. 571AL retrospective audit: pre-2025-09-29 report_date audited in 2026 routes to legacy_hktr without rewrite fields.",
+      "input": {
+        "mode": "reporting_deadline",
+        "governing_date": "2026-04-15",
+        "event_type": "new_transaction",
+        "event_date": "2025-09-24",
+        "report_date": "2025-09-26",
+        "business_days_elapsed": 2,
+        "has_uti": false,
+        "has_upi": false,
+        "has_cde": false,
+        "is_iso20022_xml": false
+      },
+      "expect": {
+        "regime_applied": "cap571al_legacy_hktr",
+        "reporting_rewrite_regime": "legacy_hktr",
+        "rewrite_fields_required": false,
+        "rewrite_fields_ok": true,
+        "all_gates_passed": true
+      }
+    },
+    {
+      "id": "CAP571_OTC_CLR_TRIGGERED_BEFORE_PRESCRIBED_DAY_NOT_YET_DUE",
+      "tool": "hk_cap571_otc_derivatives_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Cap. 571AN Rule 6: newly triggered calc period is not yet subject to clearing before prescribed_day.",
+      "input": {
+        "mode": "clearing_obligation",
+        "governing_date": "2027-12-31",
+        "calc_period_window": "march_may",
+        "calc_period_year": 2027,
+        "calc_period_avg_position_usd_cents": 2000000000000,
+        "clearing_already_triggered": false,
+        "consecutive_months_below_exit_threshold": 0,
+        "position_stayed_below_exit_since_period": false,
+        "exit_notice_submitted": false,
+        "clearing_exemption": "none",
+        "exemption_notice_filed": false,
+        "clearing_business_days_elapsed": 5
+      },
+      "expect": {
+        "prescribed_day": "2028-01-01",
+        "clearing_threshold_reached": true,
+        "prescribed_person_subject_to_clearing": false,
+        "clearing_required": false,
+        "clearing_deadline_ok": true,
+        "clearing_business_days_overdue": 0,
+        "all_gates_passed": true
+      }
+    },
+    {
+      "id": "CAP571_OTC_CLR_EXIT_AFTER_25B_TRIGGER_USING_EXIT_POS",
+      "tool": "hk_cap571_otc_derivatives_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Cap. 571AN Rule 6(3): decoupled exit_check_max_position_usd_cents permits exit after an earlier US$25B trigger period.",
+      "input": {
+        "mode": "clearing_obligation",
+        "governing_date": "2026-12-01",
+        "calc_period_window": "sep_nov",
+        "calc_period_year": 2016,
+        "calc_period_avg_position_usd_cents": 2500000000000,
+        "clearing_already_triggered": true,
+        "exit_check_max_position_usd_cents": 1399999999999,
+        "consecutive_months_below_exit_threshold": 12,
+        "position_stayed_below_exit_since_period": true,
+        "exit_notice_submitted": true,
+        "clearing_exemption": "none",
+        "exemption_notice_filed": false,
+        "clearing_business_days_elapsed": 4
+      },
+      "expect": {
+        "clearing_threshold_reached": true,
+        "exit_eligible": true,
+        "exited_clearing": true,
+        "prescribed_person_subject_to_clearing": false,
+        "clearing_required": false,
+        "clearing_deadline_ok": true,
+        "all_gates_passed": true
+      }
+    },
+    {
+      "id": "CAP571_OTC_FEE_TWO_CAP_YEARS_2016_2017",
+      "tool": "hk_cap571_otc_derivatives_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Cap. 571AO (2016-07..2017-06): 6 months in 2016 (HK$1.08M) and 6 months in 2017 (HK$1.08M) capped separately per calendar year.",
+      "input": {
+        "mode": "hktr_reporting_fee",
+        "governing_date": "2017-06-30",
+        "month_end_outstanding_transactions": 40000,
+        "months_billed": 12
+      },
+      "expect": {
+        "regime_applied": "cap571ao_capped_1_5m",
+        "tr_fee_regime_active": true,
+        "pre_commencement_months": 0,
+        "capped_months": 12,
+        "uncapped_months": 0,
+        "gross_fee_hk_cents": 216000000,
+        "annual_cap_applies": true,
+        "annual_cap_hk_cents": 150000000,
+        "payable_fee_hk_cents": 216000000,
+        "all_gates_passed": true
+      }
+    },
+    {
+      "id": "CAP571_OTC_FEE_PARTIAL_SLICE_WITH_PRIOR_YTD",
+      "tool": "hk_cap571_otc_derivatives_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Cap. 571AO (2017-06): 1-month gross HK$270,000 capped to remaining HK$150,000 headroom after HK$1.35M prior YTD.",
+      "input": {
+        "mode": "hktr_reporting_fee",
+        "governing_date": "2017-06-30",
+        "month_end_outstanding_transactions": 60000,
+        "months_billed": 1,
+        "prior_ytd_fee_paid_hk_cents": 135000000
+      },
+      "expect": {
+        "regime_applied": "cap571ao_capped_1_5m",
+        "tr_fee_regime_active": true,
+        "pre_commencement_months": 0,
+        "capped_months": 1,
+        "uncapped_months": 0,
+        "gross_fee_hk_cents": 27000000,
+        "annual_cap_applies": true,
+        "annual_cap_hk_cents": 150000000,
+        "payable_fee_hk_cents": 15000000,
         "all_gates_passed": true
       }
     }

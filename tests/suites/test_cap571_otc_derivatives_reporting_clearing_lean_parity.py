@@ -133,6 +133,8 @@ def _to_cli_args(inp: dict[str, Any]) -> list[str]:
         str(inp.get("clearing_business_days_elapsed", 0)),
         str(inp.get("month_end_outstanding_transactions", 0)),
         str(inp.get("months_billed", 1)),
+        _opt_str(inp, "exit_check_max_position_usd_cents"),
+        str(inp.get("prior_ytd_fee_paid_hk_cents", 0)),
     ]
 
 
@@ -336,6 +338,24 @@ def test_python_lean_vector_parity(lean_bin: Path) -> None:
             },
             "calc_period_year=2100",
         ),
+        (
+            {
+                "mode": "clearing_obligation",
+                "governing_date": "2026-06-01",
+                "calc_period_window": "march_may",
+                "calc_period_year": 2026,
+                "calc_period_avg_position_usd_cents": 0,
+                "clearing_already_triggered": False,
+                "exit_check_max_position_usd_cents": 1_000_000,
+                "consecutive_months_below_exit_threshold": 0,
+                "position_stayed_below_exit_since_period": False,
+                "exit_notice_submitted": False,
+                "clearing_exemption": "none",
+                "exemption_notice_filed": False,
+                "clearing_business_days_elapsed": 0,
+            },
+            "exit_check_max_position_usd_cents without clearing_already_triggered",
+        ),
     ],
 )
 def test_lean_cli_strict_input_rejection(lean_bin: Path, inp: dict[str, Any], label: str) -> None:
@@ -363,6 +383,8 @@ def test_lean_cli_rejects_leading_zeros_and_bad_mode(lean_bin: Path) -> None:
     for idx, val, label in (
         (28, "0100", "leading zero txns"),
         (29, "01", "leading zero months"),
+        (30, "0100", "leading zero exit_check_max_position_usd_cents"),
+        (31, "0100", "leading zero prior_ytd_fee_paid_hk_cents"),
         (1, "bad_mode", "invalid mode"),
     ):
         args = list(base)
@@ -376,3 +398,84 @@ def test_lean_cli_rejects_leading_zeros_and_bad_mode(lean_bin: Path) -> None:
         )
         assert proc.returncode == 1, f"Expected exit 1 for {label}, got {proc.returncode}: {proc.stdout}"
         assert json.loads(proc.stdout)["ok"] is False
+
+
+def test_python_lean_leap_century_and_fee_sweep_parity(lean_bin: Path) -> None:
+    cases: list[dict[str, Any]] = [
+        # Leap & century date retention/weekday checks
+        {
+            "mode": "reporting_deadline",
+            "governing_date": "1900-03-02",
+            "event_type": "new_transaction",
+            "event_date": "1900-02-28",
+            "report_date": "1900-03-02",
+            "business_days_elapsed": 2,
+            "has_uti": False,
+            "has_upi": False,
+            "has_cde": False,
+            "is_iso20022_xml": False,
+            "maturity_or_termination_date": "1900-02-28",
+        },
+        {
+            "mode": "reporting_deadline",
+            "governing_date": "2000-03-01",
+            "event_type": "new_transaction",
+            "event_date": "2000-02-28",
+            "report_date": "2000-03-01",
+            "business_days_elapsed": 2,
+            "has_uti": False,
+            "has_upi": False,
+            "has_cde": False,
+            "is_iso20022_xml": False,
+            "maturity_or_termination_date": "2000-02-29",
+        },
+        {
+            "mode": "reporting_deadline",
+            "governing_date": "2026-04-15",
+            "event_type": "new_transaction",
+            "event_date": "2024-02-28",
+            "report_date": "2024-02-29",
+            "business_days_elapsed": 1,
+            "has_uti": False,
+            "has_upi": False,
+            "has_cde": False,
+            "is_iso20022_xml": False,
+            "maturity_or_termination_date": "2024-02-29",
+        },
+        {
+            "mode": "reporting_exemption",
+            "governing_date": "2095-03-01",
+            "product_class": "fx",
+            "aggregate_outstanding_notional_usd_cents": 3_000_000_001,
+            "ever_exceeded_threshold": False,
+            "ever_previously_reported": False,
+            "conducted_in_hk_non_exempt": False,
+            "starting_date": "2095-02-28",
+        },
+    ]
+    for txns in (27_777, 27_778):
+        for months in range(1, 13):
+            for prior_ytd in (0, 50_000_000):
+                cases.append(
+                    {
+                        "mode": "hktr_reporting_fee",
+                        "governing_date": "2017-07-01",
+                        "month_end_outstanding_transactions": txns,
+                        "months_billed": months,
+                        "prior_ytd_fee_paid_hk_cents": prior_ytd,
+                    }
+                )
+    for idx, inp in enumerate(cases):
+        py_res = execute_tool(TOOL_NAME, inp)
+        proc = subprocess.run(
+            [str(lean_bin), *_to_cli_args(inp)],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=10,
+        )
+        lean_res = json.loads(proc.stdout)
+        for field in PARITY_FIELDS:
+            assert py_res[field] == lean_res[field], (
+                f"sweep[{idx}] parity mismatch on {field}: py={py_res[field]!r}, lean={lean_res[field]!r}"
+            )

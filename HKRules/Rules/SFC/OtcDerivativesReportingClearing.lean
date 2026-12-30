@@ -3,17 +3,18 @@
   Clean-room formalization of Hong Kong OTC derivatives subsidiary legislation under SFO (Cap. 571):
   - Cap. 571AL (Reporting and Record Keeping Obligations Rules):
     Rule 3 US$30M exempt person per product class (permanent loss on notional-threshold breach),
-    T+2 business-day reporting deadline, 3-month grace period, Rule 27 5-year post-maturity /
-    termination retention, and 2025-09-29 Gazette rewrite (UTI, UPI ISO 4914, CDE & ISO 20022 XML).
+    T+2 business-day reporting deadline, 3-month grace period on notional-threshold loss, Rule 27
+    5-year post-maturity / termination retention, and 2025-09-29 Gazette rewrite (UTI, UPI ISO 4914,
+    CDE & ISO 20022 XML) routed by report_date.
   - Cap. 571AN (Clearing and Record Keeping Obligations and Designation of Central Counterparties Rules):
     Rule 6(1) T+1 business-day mandatory clearing with a designated CCP, Rule 6 & Schedule 2
-    US$20B clearing threshold over 3-month calculation periods (7-month lag to prescribed day),
+    US$20B clearing threshold over 3-month calculation periods (effective from prescribed day),
     Rule 6(3)-(4) US$14B exit threshold across 12 consecutive month-ends with exit notice,
     Rules 8/9/10 exemptions, and 5-year post-maturity/termination retention (SFO s. 101E).
   - Cap. 571AO (OTC Derivative Transactions Reporting Obligation—Fees Rules):
     HK$4.50 per outstanding reportable transaction per month-end from 2016-05-01;
-    HK$1,500,000 annual cap removed from 2017-07-01; multi-month billing windows split
-    pre-commencement, capped, and uncapped months ending at governing_date's month.
+    HK$1,500,000 per-calendar-year cap removed from 2017-07-01; multi-month billing windows split
+    pre-commencement, 2016 capped, 2017 capped, and uncapped months ending at governing_date's month.
 
   Exact integer arithmetic; pure Lean 4.36.0 formalization with zero external dependencies.
 -/
@@ -43,6 +44,7 @@ def cap571AlRewriteCutoff : YMD := { year := 2025, month := 9, day := 29 }
 def cap571AnFormulaicStart : YMD := { year := 2027, month := 3, day := 1 }
 
 def cap571AoStartYm : Nat := 2016 * 12 + 4
+def cap571Ao2017StartYm : Nat := 2017 * 12
 def cap571AoCapRemovedYm : Nat := 2017 * 12 + 6
 
 def reportingThresholdUsdCents : Nat := 3000000000
@@ -256,28 +258,41 @@ private def intervalOverlap (lo1 hi1 lo2 hi2 : Nat) : Nat :=
   let hi := Nat.min hi1 hi2
   if lo ≤ hi then hi - lo + 1 else 0
 
-/-- Exact split of `months` ending at `govDt`'s month into `(preMonths, cappedMonths, uncappedMonths)`. -/
-def splitBillingMonths (govDt : YMD) (months : Nat) : Nat × Nat × Nat :=
-  if months == 0 then (0, 0, 0)
+/-- Exact split of `months` ending at `govDt`'s month into `(preMonths, cap2016Months, cap2017Months, uncappedMonths)`. -/
+def splitBillingMonthsByYear (govDt : YMD) (months : Nat) : Nat × Nat × Nat × Nat :=
+  if months == 0 then (0, 0, 0, 0)
   else
     let endYm := ymSerial govDt
     let startYm := endYm + 1 - months
     let preM := intervalOverlap startYm endYm 0 (cap571AoStartYm - 1)
-    let cappedM := intervalOverlap startYm endYm cap571AoStartYm (cap571AoCapRemovedYm - 1)
+    let cap2016M := intervalOverlap startYm endYm cap571AoStartYm (cap571Ao2017StartYm - 1)
+    let cap2017M := intervalOverlap startYm endYm cap571Ao2017StartYm (cap571AoCapRemovedYm - 1)
     let uncappedM := intervalOverlap startYm endYm cap571AoCapRemovedYm endYm
-    (preM, cappedM, uncappedM)
+    (preM, cap2016M, cap2017M, uncappedM)
 
-/-- Cap. 571AO fee calculation splitting pre-commencement, capped, and uncapped months. -/
-def calcHktrFee (govDt : YMD) (txns months : Nat) :
+/-- Exact split of `months` ending at `govDt`'s month into `(preMonths, cappedMonths, uncappedMonths)`. -/
+def splitBillingMonths (govDt : YMD) (months : Nat) : Nat × Nat × Nat :=
+  let (preM, c16, c17, uM) := splitBillingMonthsByYear govDt months
+  (preM, c16 + c17, uM)
+
+/-- Cap. 571AO fee calculation splitting pre-commencement, 2016/2017 per-calendar-year capped, and uncapped months. -/
+def calcHktrFee (govDt : YMD) (txns months priorYtdPaid : Nat) :
     Nat × Nat × Nat × Nat × Bool × Bool × Nat × Nat :=
-  let (preM, cappedM, uncappedM) := splitBillingMonths govDt months
+  let (preM, c16, c17, uncappedM) := splitBillingMonthsByYear govDt months
+  let cappedM := c16 + c17
   let active := decide (cappedM + uncappedM > 0)
-  let cappedGross := txns * cappedM * feePerTxnMonthHkCents
+  let gross2016 := txns * c16 * feePerTxnMonthHkCents
+  let gross2017 := txns * c17 * feePerTxnMonthHkCents
   let uncappedGross := txns * uncappedM * feePerTxnMonthHkCents
-  let gross := cappedGross + uncappedGross
+  let gross := gross2016 + gross2017 + uncappedGross
   let capApp := decide (cappedM > 0)
   let capCents := if capApp then priorAnnualCapHkCents else 0
-  let payable := if capApp then Nat.min cappedGross priorAnnualCapHkCents + uncappedGross else uncappedGross
+  let remFirstCap := priorAnnualCapHkCents - priorYtdPaid
+  let pay2016 := if c16 > 0 then Nat.min gross2016 remFirstCap else 0
+  let pay2017 := if c17 > 0 then
+    Nat.min gross2017 (if c16 > 0 then priorAnnualCapHkCents else remFirstCap)
+    else 0
+  let payable := pay2016 + pay2017 + uncappedGross
   (preM, cappedM, uncappedM, gross, active, capApp, capCents, payable)
 
 structure OtcInput where
@@ -310,6 +325,8 @@ structure OtcInput where
   clearingBizDays : Nat
   monthEndTxns : Nat
   monthsBilled : Nat
+  exitCheckMaxPosUsdCents? : Option Nat
+  priorYtdFeePaidHkCents : Nat
   deriving Repr, DecidableEq
 
 structure OtcOutput where
@@ -359,9 +376,9 @@ def evalOtc (inp : OtcInput) : OtcOutput :=
     let exceeded := reportingThresholdExceeded inp.notionalUsdCents
     let permLost := inp.everExceeded || exceeded
     let exemptOk := isExemptPersonEligible inp.notionalUsdCents inp.everExceeded inp.everReported inp.conductedHkNonExempt
-    let graceM := if exemptOk then 0 else reportingGraceMonths
+    let graceM := if permLost then reportingGraceMonths else 0
     let graceDt? := match inp.startingDate? with
-      | some d => if !exemptOk then some (addCalendarMonthsClamped d graceM) else Option.none
+      | some d => if permLost then some (addCalendarMonthsClamped d graceM) else Option.none
       | Option.none => Option.none
     { regimeApplied := s!"cap571al_{rwRegime}"
       mode := inp.mode
@@ -402,14 +419,17 @@ def evalOtc (inp : OtcInput) : OtcOutput :=
   | .reportingDeadline =>
     let dOk := reportingDeadlineOk inp.reportingBizDays
     let overdue := reportingOverdueDays inp.reportingBizDays
-    let rwOk := rewriteFieldsOk rwReq inp.hasUti inp.hasUpi inp.hasCde inp.isIso20022Xml
+    let effDt := inp.reportDate?.getD inp.governingDate
+    let repRwReq := rewriteFieldsRequired effDt
+    let repRwRegime := if repRwReq then "iso20022_uti_upi_cde" else "legacy_hktr"
+    let rwOk := rewriteFieldsOk repRwReq inp.hasUti inp.hasUpi inp.hasCde inp.isIso20022Xml
     let retDt? := inp.maturityDate?.map (fun d => addCalendarMonthsClamped d (recordRetentionYears * 12))
-    { regimeApplied := s!"cap571al_{rwRegime}"
+    { regimeApplied := s!"cap571al_{repRwRegime}"
       mode := inp.mode
       governingDate := inp.governingDate
       productClass? := Option.none
       eventType? := inp.eventType?
-      reportingRewriteRegime := rwRegime
+      reportingRewriteRegime := repRwRegime
       reportingThresholdExceeded? := Option.none
       exemptPersonEligible? := Option.none
       exemptionPermanentlyLost? := Option.none
@@ -417,7 +437,7 @@ def evalOtc (inp : OtcInput) : OtcOutput :=
       gracePeriodDeadline? := Option.none
       reportingDeadlineOk? := some dOk
       reportingBizDaysOverdue := overdue
-      rewriteFieldsRequired? := some rwReq
+      rewriteFieldsRequired? := some repRwReq
       rewriteFieldsOk? := some rwOk
       calcPeriodStart? := Option.none
       calcPeriodEnd? := Option.none
@@ -443,9 +463,11 @@ def evalOtc (inp : OtcInput) : OtcOutput :=
   | .clearingObligation =>
     let (cpStart, cpEnd, pDay) := schedule2Dates inp.calcWindow inp.calcYear
     let reached := clearingThresholdReached inp.avgPosUsdCents
-    let exElig := clearingExitEligible inp.clearingAlreadyTriggered inp.avgPosUsdCents inp.monthsBelowExit inp.stayedBelowExit
+    let exitPos := inp.exitCheckMaxPosUsdCents?.getD inp.avgPosUsdCents
+    let exElig := clearingExitEligible inp.clearingAlreadyTriggered exitPos inp.monthsBelowExit inp.stayedBelowExit
     let exited := exElig && inp.exitNoticeSubmitted
-    let subject := (reached || inp.clearingAlreadyTriggered) && !exited
+    let obligationInForce := inp.clearingAlreadyTriggered || (reached && decide (inp.governingDate.toKey ≥ pDay.toKey))
+    let subject := obligationInForce && !exited
     let exApplied := clearingExemptionApplied inp.clearingExemption inp.exemptionNoticeFiled
     let clrReq := subject && !exApplied
     let cOk := clearingDeadlineOk clrReq inp.clearingBizDays
@@ -490,7 +512,7 @@ def evalOtc (inp : OtcInput) : OtcOutput :=
       allGatesPassed := cOk }
   | .hktrReportingFee =>
     let (preM, cappedM, uncappedM, gross, active, capApp, capCents, payable) :=
-      calcHktrFee inp.governingDate inp.monthEndTxns inp.monthsBilled
+      calcHktrFee inp.governingDate inp.monthEndTxns inp.monthsBilled inp.priorYtdFeePaidHkCents
     let regime :=
       if !active then "pre_cap571ao"
       else if cappedM > 0 && uncappedM == 0 then "cap571ao_capped_1_5m"
@@ -641,86 +663,155 @@ private theorem intervalOverlap_mono_left {a1 a2 hi lo2 hi2 : Nat} (h : a2 ≤ a
   dsimp only
   split <;> split <;> omega
 
-private theorem min_le_min_cap {a b c : Nat} (h : a ≤ b) :
-    Nat.min a c ≤ Nat.min b c :=
-  Nat.le_min.mpr ⟨Nat.le_trans (Nat.min_le_left a c) h, Nat.min_le_right a c⟩
+private theorem min_le_min {a b c d : Nat} (h1 : a ≤ b) (h2 : c ≤ d) :
+    Nat.min a c ≤ Nat.min b d :=
+  Nat.le_min.mpr ⟨Nat.le_trans (Nat.min_le_left _ _) h1, Nat.le_trans (Nat.min_le_right _ _) h2⟩
+
+private theorem intervalOverlap_zero_of_lt {lo1 hi1 lo2 hi2 : Nat} (h : hi1 < lo2) :
+    intervalOverlap lo1 hi1 lo2 hi2 = 0 := by
+  unfold intervalOverlap; dsimp only
+  have h1 : lo2 ≤ Nat.max lo1 lo2 := Nat.le_max_right _ _
+  have h2 : Nat.min hi1 hi2 ≤ hi1 := Nat.min_le_left _ _
+  split <;> omega
 
 theorem hktr_fee_regimes_and_cap_monotone
-    (govDt : YMD) (t1 t2 m1 m2 : Nat) :
-    (ymSerial govDt < cap571AoStartYm → (calcHktrFee govDt t1 m1).2.2.2.2.2.2.2 = 0) ∧
-    (let r := calcHktrFee govDt t1 m1
-     r.2.2.2.2.2.2.2 ≤ priorAnnualCapHkCents + t1 * r.2.2.1 * feePerTxnMonthHkCents) ∧
+    (govDt : YMD) (t1 t2 m1 m2 priorYtd : Nat) :
+    (ymSerial govDt < cap571AoStartYm → (calcHktrFee govDt t1 m1 priorYtd).2.2.2.2.2.2.2 = 0) ∧
+    (let r := calcHktrFee govDt t1 m1 priorYtd
+     r.2.2.2.2.2.2.2 ≤ 2 * priorAnnualCapHkCents + t1 * r.2.2.1 * feePerTxnMonthHkCents) ∧
     (t1 ≤ t2 →
-      (calcHktrFee govDt t1 m1).2.2.2.2.2.2.2 ≤ (calcHktrFee govDt t2 m1).2.2.2.2.2.2.2) ∧
+      (calcHktrFee govDt t1 m1 priorYtd).2.2.2.2.2.2.2 ≤ (calcHktrFee govDt t2 m1 priorYtd).2.2.2.2.2.2.2) ∧
     (m1 ≤ m2 →
-      (calcHktrFee govDt t1 m1).2.2.2.2.2.2.2 ≤ (calcHktrFee govDt t1 m2).2.2.2.2.2.2.2) := by
+      (calcHktrFee govDt t1 m1 priorYtd).2.2.2.2.2.2.2 ≤ (calcHktrFee govDt t1 m2 priorYtd).2.2.2.2.2.2.2) := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro hlt
     by_cases hm : m1 == 0
-    · simp [calcHktrFee, splitBillingMonths, hm]
-    · have hcm : intervalOverlap (ymSerial govDt + 1 - m1) (ymSerial govDt) cap571AoStartYm (cap571AoCapRemovedYm - 1) = 0 := by
-        unfold intervalOverlap; dsimp only
-        have h1 : cap571AoStartYm ≤ Nat.max (ymSerial govDt + 1 - m1) cap571AoStartYm := Nat.le_max_right _ _
-        have h2 : Nat.min (ymSerial govDt) (cap571AoCapRemovedYm - 1) ≤ ymSerial govDt := Nat.min_le_left _ _
-        split <;> omega
-      have hum : intervalOverlap (ymSerial govDt + 1 - m1) (ymSerial govDt) cap571AoCapRemovedYm (ymSerial govDt) = 0 := by
-        unfold intervalOverlap; dsimp only
-        have h1 : cap571AoCapRemovedYm ≤ Nat.max (ymSerial govDt + 1 - m1) cap571AoCapRemovedYm := Nat.le_max_right _ _
-        have h2 : Nat.min (ymSerial govDt) (ymSerial govDt) ≤ ymSerial govDt := Nat.min_le_left _ _
-        have hc : cap571AoStartYm < cap571AoCapRemovedYm := by decide
-        split <;> omega
-      simp [calcHktrFee, splitBillingMonths, hm, hcm, hum]
+    · simp [calcHktrFee, splitBillingMonthsByYear, hm]
+    · have hc16 : intervalOverlap (ymSerial govDt + 1 - m1) (ymSerial govDt) cap571AoStartYm (cap571Ao2017StartYm - 1) = 0 :=
+        intervalOverlap_zero_of_lt hlt
+      have h16 : cap571AoStartYm < cap571Ao2017StartYm := by decide
+      have hc17 : intervalOverlap (ymSerial govDt + 1 - m1) (ymSerial govDt) cap571Ao2017StartYm (cap571AoCapRemovedYm - 1) = 0 :=
+        intervalOverlap_zero_of_lt (Nat.lt_trans hlt h16)
+      have hr : cap571AoStartYm < cap571AoCapRemovedYm := by decide
+      have hum : intervalOverlap (ymSerial govDt + 1 - m1) (ymSerial govDt) cap571AoCapRemovedYm (ymSerial govDt) = 0 :=
+        intervalOverlap_zero_of_lt (Nat.lt_trans hlt hr)
+      simp [calcHktrFee, splitBillingMonthsByYear, hm, hc16, hc17, hum]
   · dsimp only
     unfold calcHktrFee
     dsimp only
-    split
-    · exact Nat.add_le_add_right (Nat.min_le_right _ _) _
-    · exact Nat.le_add_left _ _
+    have hp16 : (if (splitBillingMonthsByYear govDt m1).2.1 > 0 then
+        Nat.min (t1 * (splitBillingMonthsByYear govDt m1).2.1 * feePerTxnMonthHkCents) (priorAnnualCapHkCents - priorYtd)
+        else 0) ≤ priorAnnualCapHkCents := by
+      split
+      · exact Nat.le_trans (Nat.min_le_right _ _) (Nat.sub_le _ _)
+      · exact Nat.zero_le _
+    have hp17 : (if (splitBillingMonthsByYear govDt m1).2.2.1 > 0 then
+        Nat.min (t1 * (splitBillingMonthsByYear govDt m1).2.2.1 * feePerTxnMonthHkCents)
+          (if (splitBillingMonthsByYear govDt m1).2.1 > 0 then priorAnnualCapHkCents else priorAnnualCapHkCents - priorYtd)
+        else 0) ≤ priorAnnualCapHkCents := by
+      split
+      · apply Nat.le_trans (Nat.min_le_right _ _)
+        split
+        · exact Nat.le_refl _
+        · exact Nat.sub_le _ _
+      · exact Nat.zero_le _
+    exact Nat.add_le_add_right (by simpa [Nat.two_mul] using Nat.add_le_add hp16 hp17) _
   · intro ht
     unfold calcHktrFee
     dsimp only
-    have hc : t1 * (splitBillingMonths govDt m1).2.1 * feePerTxnMonthHkCents ≤
-        t2 * (splitBillingMonths govDt m1).2.1 * feePerTxnMonthHkCents :=
+    have hc16 : t1 * (splitBillingMonthsByYear govDt m1).2.1 * feePerTxnMonthHkCents ≤
+        t2 * (splitBillingMonthsByYear govDt m1).2.1 * feePerTxnMonthHkCents :=
       Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ ht)
-    have hu : t1 * (splitBillingMonths govDt m1).2.2 * feePerTxnMonthHkCents ≤
-        t2 * (splitBillingMonths govDt m1).2.2 * feePerTxnMonthHkCents :=
+    have hc17 : t1 * (splitBillingMonthsByYear govDt m1).2.2.1 * feePerTxnMonthHkCents ≤
+        t2 * (splitBillingMonthsByYear govDt m1).2.2.1 * feePerTxnMonthHkCents :=
       Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ ht)
-    split
-    · exact Nat.add_le_add (min_le_min_cap hc) hu
-    · exact hu
+    have hu : t1 * (splitBillingMonthsByYear govDt m1).2.2.2 * feePerTxnMonthHkCents ≤
+        t2 * (splitBillingMonthsByYear govDt m1).2.2.2 * feePerTxnMonthHkCents :=
+      Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ ht)
+    have hp16 : (if (splitBillingMonthsByYear govDt m1).2.1 > 0 then
+        Nat.min (t1 * (splitBillingMonthsByYear govDt m1).2.1 * feePerTxnMonthHkCents) (priorAnnualCapHkCents - priorYtd)
+        else 0) ≤
+        (if (splitBillingMonthsByYear govDt m1).2.1 > 0 then
+        Nat.min (t2 * (splitBillingMonthsByYear govDt m1).2.1 * feePerTxnMonthHkCents) (priorAnnualCapHkCents - priorYtd)
+        else 0) := by
+      split
+      · exact min_le_min hc16 (Nat.le_refl _)
+      · exact Nat.le_refl _
+    have hp17 : (if (splitBillingMonthsByYear govDt m1).2.2.1 > 0 then
+        Nat.min (t1 * (splitBillingMonthsByYear govDt m1).2.2.1 * feePerTxnMonthHkCents)
+          (if (splitBillingMonthsByYear govDt m1).2.1 > 0 then priorAnnualCapHkCents else priorAnnualCapHkCents - priorYtd)
+        else 0) ≤
+        (if (splitBillingMonthsByYear govDt m1).2.2.1 > 0 then
+        Nat.min (t2 * (splitBillingMonthsByYear govDt m1).2.2.1 * feePerTxnMonthHkCents)
+          (if (splitBillingMonthsByYear govDt m1).2.1 > 0 then priorAnnualCapHkCents else priorAnnualCapHkCents - priorYtd)
+        else 0) := by
+      split
+      · exact min_le_min hc17 (Nat.le_refl _)
+      · exact Nat.le_refl _
+    exact Nat.add_le_add (Nat.add_le_add hp16 hp17) hu
   · intro hm
     have hsplit :
-        (splitBillingMonths govDt m1).2.1 ≤ (splitBillingMonths govDt m2).2.1 ∧
-        (splitBillingMonths govDt m1).2.2 ≤ (splitBillingMonths govDt m2).2.2 := by
+        (splitBillingMonthsByYear govDt m1).2.1 ≤ (splitBillingMonthsByYear govDt m2).2.1 ∧
+        (splitBillingMonthsByYear govDt m1).2.2.1 ≤ (splitBillingMonthsByYear govDt m2).2.2.1 ∧
+        (splitBillingMonthsByYear govDt m1).2.2.2 ≤ (splitBillingMonthsByYear govDt m2).2.2.2 := by
       by_cases h1 : m1 == 0
       · have h1z : m1 = 0 := eq_of_beq h1
         subst h1z
-        simp [splitBillingMonths]
+        simp [splitBillingMonthsByYear]
       · have h2 : (m2 == 0) = false := by
           have : m1 ≠ 0 := by intro hz; simp [hz] at h1
           exact beq_false_of_ne (by omega)
-        simp only [splitBillingMonths, h1, h2, Bool.false_eq_true, ↓reduceIte]
+        simp only [splitBillingMonthsByYear, h1, h2, Bool.false_eq_true, ↓reduceIte]
         have hstart : ymSerial govDt + 1 - m2 ≤ ymSerial govDt + 1 - m1 := by omega
-        exact ⟨intervalOverlap_mono_left hstart, intervalOverlap_mono_left hstart⟩
+        exact ⟨intervalOverlap_mono_left hstart,
+               intervalOverlap_mono_left hstart,
+               intervalOverlap_mono_left hstart⟩
     unfold calcHktrFee
     dsimp only
-    have hc : t1 * (splitBillingMonths govDt m1).2.1 * feePerTxnMonthHkCents ≤
-        t1 * (splitBillingMonths govDt m2).2.1 * feePerTxnMonthHkCents :=
+    have hc16 : t1 * (splitBillingMonthsByYear govDt m1).2.1 * feePerTxnMonthHkCents ≤
+        t1 * (splitBillingMonthsByYear govDt m2).2.1 * feePerTxnMonthHkCents :=
       Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hsplit.1)
-    have hu : t1 * (splitBillingMonths govDt m1).2.2 * feePerTxnMonthHkCents ≤
-        t1 * (splitBillingMonths govDt m2).2.2 * feePerTxnMonthHkCents :=
-      Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hsplit.2)
-    split <;> rename_i hcap1
-    · split <;> rename_i hcap2
-      · exact Nat.add_le_add (min_le_min_cap hc) hu
-      · have h1pos : 0 < (splitBillingMonths govDt m1).2.1 := of_decide_eq_true hcap1
-        have h2zero : (splitBillingMonths govDt m2).2.1 = 0 := by
-          have : ¬ 0 < (splitBillingMonths govDt m2).2.1 := fun hp => hcap2 (decide_eq_true hp)
-          omega
-        omega
-    · split
-      · exact Nat.le_add_left_of_le hu
-      · exact hu
+    have hc17 : t1 * (splitBillingMonthsByYear govDt m1).2.2.1 * feePerTxnMonthHkCents ≤
+        t1 * (splitBillingMonthsByYear govDt m2).2.2.1 * feePerTxnMonthHkCents :=
+      Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hsplit.2.1)
+    have hu : t1 * (splitBillingMonthsByYear govDt m1).2.2.2 * feePerTxnMonthHkCents ≤
+        t1 * (splitBillingMonthsByYear govDt m2).2.2.2 * feePerTxnMonthHkCents :=
+      Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hsplit.2.2)
+    have hp16 : (if (splitBillingMonthsByYear govDt m1).2.1 > 0 then
+        Nat.min (t1 * (splitBillingMonthsByYear govDt m1).2.1 * feePerTxnMonthHkCents) (priorAnnualCapHkCents - priorYtd)
+        else 0) ≤
+        (if (splitBillingMonthsByYear govDt m2).2.1 > 0 then
+        Nat.min (t1 * (splitBillingMonthsByYear govDt m2).2.1 * feePerTxnMonthHkCents) (priorAnnualCapHkCents - priorYtd)
+        else 0) := by
+      split
+      · split
+        · exact min_le_min hc16 (Nat.le_refl _)
+        · omega
+      · exact Nat.zero_le _
+    have hcap17 : (if (splitBillingMonthsByYear govDt m1).2.1 > 0 then priorAnnualCapHkCents else priorAnnualCapHkCents - priorYtd) ≤
+        (if (splitBillingMonthsByYear govDt m2).2.1 > 0 then priorAnnualCapHkCents else priorAnnualCapHkCents - priorYtd) := by
+      split
+      · split
+        · exact Nat.le_refl _
+        · omega
+      · split
+        · exact Nat.sub_le _ _
+        · exact Nat.le_refl _
+    have hp17 : (if (splitBillingMonthsByYear govDt m1).2.2.1 > 0 then
+        Nat.min (t1 * (splitBillingMonthsByYear govDt m1).2.2.1 * feePerTxnMonthHkCents)
+          (if (splitBillingMonthsByYear govDt m1).2.1 > 0 then priorAnnualCapHkCents else priorAnnualCapHkCents - priorYtd)
+        else 0) ≤
+        (if (splitBillingMonthsByYear govDt m2).2.2.1 > 0 then
+        Nat.min (t1 * (splitBillingMonthsByYear govDt m2).2.2.1 * feePerTxnMonthHkCents)
+          (if (splitBillingMonthsByYear govDt m2).2.1 > 0 then priorAnnualCapHkCents else priorAnnualCapHkCents - priorYtd)
+        else 0) := by
+      by_cases h1 : (splitBillingMonthsByYear govDt m1).2.2.1 > 0
+      · have h2 : (splitBillingMonthsByYear govDt m2).2.2.1 > 0 := Nat.lt_of_lt_of_le h1 hsplit.2.1
+        simp only [h1, h2, ↓reduceIte]
+        exact min_le_min hc17 hcap17
+      · simp only [h1, ↓reduceIte]
+        exact Nat.zero_le _
+    exact Nat.add_le_add (Nat.add_le_add hp16 hp17) hu
 
 theorem evalOtc_reporting_exemption_permanent_loss
     (inp : OtcInput) (hm : inp.mode = .reportingExemption)
@@ -737,7 +828,7 @@ theorem evalOtc_reporting_exemption_permanent_loss
 theorem evalOtc_clearing_exit_strict
     (inp : OtcInput) (hm : inp.mode = .clearingObligation)
     (hfail : inp.clearingAlreadyTriggered = false ∨
-      inp.avgPosUsdCents ≥ clearingExitThresholdUsdCents ∨
+      inp.exitCheckMaxPosUsdCents?.getD inp.avgPosUsdCents ≥ clearingExitThresholdUsdCents ∨
       inp.monthsBelowExit < clearingExitConsecMonths ∨
       inp.stayedBelowExit = false ∨
       inp.exitNoticeSubmitted = false) :
@@ -754,22 +845,73 @@ theorem evalOtc_tr_fee_capped_before_2017_07_01
     (hlo : ymSerial inp.governingDate ≥ cap571AoStartYm)
     (hhi : ymSerial inp.governingDate < cap571AoCapRemovedYm)
     (hpos : inp.monthsBilled > 0) :
-    (evalOtc inp).payableFeeHkCents ≤ priorAnnualCapHkCents ∧
+    (evalOtc inp).payableFeeHkCents ≤ 2 * priorAnnualCapHkCents ∧
+    ((ymSerial inp.governingDate < cap571Ao2017StartYm ∨
+        ymSerial inp.governingDate + 1 - inp.monthsBilled ≥ cap571Ao2017StartYm) →
+      (evalOtc inp).payableFeeHkCents ≤ priorAnnualCapHkCents) ∧
     (evalOtc inp).annualCapApplies? = some true := by
   have hmne : (inp.monthsBilled == 0) = false := beq_false_of_ne (by omega)
-  have hcm_pos : 0 < intervalOverlap (ymSerial inp.governingDate + 1 - inp.monthsBilled) (ymSerial inp.governingDate) cap571AoStartYm (cap571AoCapRemovedYm - 1) := by
-    unfold intervalOverlap; dsimp only
-    have h1 : Nat.max (ymSerial inp.governingDate + 1 - inp.monthsBilled) cap571AoStartYm ≤ ymSerial inp.governingDate := by
-      exact Nat.max_le.mpr ⟨by omega, hlo⟩
-    have h2 : Nat.min (ymSerial inp.governingDate) (cap571AoCapRemovedYm - 1) = ymSerial inp.governingDate := by
-      exact Nat.min_eq_left (by omega)
-    rw [h2]; split <;> omega
-  have hum_zero : intervalOverlap (ymSerial inp.governingDate + 1 - inp.monthsBilled) (ymSerial inp.governingDate) cap571AoCapRemovedYm (ymSerial inp.governingDate) = 0 := by
-    unfold intervalOverlap; dsimp only
-    have h1 : cap571AoCapRemovedYm ≤ Nat.max (ymSerial inp.governingDate + 1 - inp.monthsBilled) cap571AoCapRemovedYm := Nat.le_max_right _ _
-    have h2 : Nat.min (ymSerial inp.governingDate) (ymSerial inp.governingDate) = ymSerial inp.governingDate := Nat.min_self _
-    rw [h2]; split <;> omega
-  simp [evalOtc, hm, calcHktrFee, splitBillingMonths, hmne, hum_zero, hcm_pos, Nat.min_le_right]
+  have hum_zero : intervalOverlap (ymSerial inp.governingDate + 1 - inp.monthsBilled) (ymSerial inp.governingDate) cap571AoCapRemovedYm (ymSerial inp.governingDate) = 0 :=
+    intervalOverlap_zero_of_lt hhi
+  have hcm_pos : 0 < intervalOverlap (ymSerial inp.governingDate + 1 - inp.monthsBilled) (ymSerial inp.governingDate) cap571AoStartYm (cap571Ao2017StartYm - 1) +
+      intervalOverlap (ymSerial inp.governingDate + 1 - inp.monthsBilled) (ymSerial inp.governingDate) cap571Ao2017StartYm (cap571AoCapRemovedYm - 1) := by
+    by_cases h16 : ymSerial inp.governingDate < cap571Ao2017StartYm
+    · have hp : 0 < intervalOverlap (ymSerial inp.governingDate + 1 - inp.monthsBilled) (ymSerial inp.governingDate) cap571AoStartYm (cap571Ao2017StartYm - 1) := by
+        unfold intervalOverlap; dsimp only
+        have h1 : Nat.max (ymSerial inp.governingDate + 1 - inp.monthsBilled) cap571AoStartYm ≤ ymSerial inp.governingDate :=
+          Nat.max_le.mpr ⟨by omega, hlo⟩
+        have h2 : Nat.min (ymSerial inp.governingDate) (cap571Ao2017StartYm - 1) = ymSerial inp.governingDate :=
+          Nat.min_eq_left (by omega)
+        rw [h2]; split <;> omega
+      omega
+    · have hp : 0 < intervalOverlap (ymSerial inp.governingDate + 1 - inp.monthsBilled) (ymSerial inp.governingDate) cap571Ao2017StartYm (cap571AoCapRemovedYm - 1) := by
+        unfold intervalOverlap; dsimp only
+        have h1 : Nat.max (ymSerial inp.governingDate + 1 - inp.monthsBilled) cap571Ao2017StartYm ≤ ymSerial inp.governingDate :=
+          Nat.max_le.mpr ⟨by omega, by omega⟩
+        have h2 : Nat.min (ymSerial inp.governingDate) (cap571AoCapRemovedYm - 1) = ymSerial inp.governingDate :=
+          Nat.min_eq_left (by omega)
+        rw [h2]; split <;> omega
+      omega
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [evalOtc, hm, calcHktrFee, splitBillingMonthsByYear, hmne, Bool.false_eq_true, ↓reduceIte, hum_zero]
+    have hp16 : (if intervalOverlap (ymSerial inp.governingDate + 1 - inp.monthsBilled) (ymSerial inp.governingDate) cap571AoStartYm (cap571Ao2017StartYm - 1) > 0 then
+        Nat.min (inp.monthEndTxns * intervalOverlap (ymSerial inp.governingDate + 1 - inp.monthsBilled) (ymSerial inp.governingDate) cap571AoStartYm (cap571Ao2017StartYm - 1) * feePerTxnMonthHkCents) (priorAnnualCapHkCents - inp.priorYtdFeePaidHkCents)
+        else 0) ≤ priorAnnualCapHkCents := by
+      split
+      · exact Nat.le_trans (Nat.min_le_right _ _) (Nat.sub_le _ _)
+      · exact Nat.zero_le _
+    have hp17 : (if intervalOverlap (ymSerial inp.governingDate + 1 - inp.monthsBilled) (ymSerial inp.governingDate) cap571Ao2017StartYm (cap571AoCapRemovedYm - 1) > 0 then
+        Nat.min (inp.monthEndTxns * intervalOverlap (ymSerial inp.governingDate + 1 - inp.monthsBilled) (ymSerial inp.governingDate) cap571Ao2017StartYm (cap571AoCapRemovedYm - 1) * feePerTxnMonthHkCents)
+          (if intervalOverlap (ymSerial inp.governingDate + 1 - inp.monthsBilled) (ymSerial inp.governingDate) cap571AoStartYm (cap571Ao2017StartYm - 1) > 0 then priorAnnualCapHkCents else priorAnnualCapHkCents - inp.priorYtdFeePaidHkCents)
+        else 0) ≤ priorAnnualCapHkCents := by
+      split
+      · apply Nat.le_trans (Nat.min_le_right _ _)
+        split
+        · exact Nat.le_refl _
+        · exact Nat.sub_le _ _
+      · exact Nat.zero_le _
+    omega
+  · intro hsingle
+    simp only [evalOtc, hm, calcHktrFee, splitBillingMonthsByYear, hmne, Bool.false_eq_true, ↓reduceIte, hum_zero]
+    rcases hsingle with hend16 | hstart17
+    · have hc17_zero : intervalOverlap (ymSerial inp.governingDate + 1 - inp.monthsBilled) (ymSerial inp.governingDate) cap571Ao2017StartYm (cap571AoCapRemovedYm - 1) = 0 :=
+        intervalOverlap_zero_of_lt hend16
+      simp only [hc17_zero]
+      split
+      · simp only [Nat.lt_irrefl, ↓reduceIte, Nat.mul_zero, Nat.add_zero]
+        exact Nat.le_trans (Nat.min_le_right _ _) (Nat.sub_le _ _)
+      · simp
+    · have hc16_zero : intervalOverlap (ymSerial inp.governingDate + 1 - inp.monthsBilled) (ymSerial inp.governingDate) cap571AoStartYm (cap571Ao2017StartYm - 1) = 0 := by
+        unfold intervalOverlap; dsimp only
+        have h1 : ymSerial inp.governingDate + 1 - inp.monthsBilled ≤ Nat.max (ymSerial inp.governingDate + 1 - inp.monthsBilled) cap571AoStartYm := Nat.le_max_left _ _
+        have h2 : Nat.min (ymSerial inp.governingDate) (cap571Ao2017StartYm - 1) ≤ cap571Ao2017StartYm - 1 := Nat.min_le_right _ _
+        have hc : 0 < cap571Ao2017StartYm := by decide
+        split <;> omega
+      simp only [hc16_zero, Nat.lt_irrefl, ↓reduceIte, Nat.zero_add, Nat.mul_zero]
+      split
+      · exact Nat.le_trans (Nat.min_le_right _ _) (Nat.sub_le _ _)
+      · exact Nat.zero_le _
+  · simp [evalOtc, hm, calcHktrFee, splitBillingMonthsByYear, hmne, hcm_pos]
 
 /-! ## Strict CLI Parsing & JSON Rendering -/
 
@@ -785,6 +927,13 @@ private def parseNatCli (field s : String) : Except String Nat :=
   match parseStrictNat s with
   | some n => .ok n
   | Option.none => .error s!"Invalid strict non-negative integer for {field}: {s}"
+
+private def parseNatOpt (field s : String) : Except String (Option Nat) :=
+  if s == "-" then .ok Option.none
+  else
+    match parseStrictNat s with
+    | some n => .ok (some n)
+    | Option.none => .error s!"Invalid strict non-negative integer for {field}: {s}"
 
 private def parseBoolCli (field s : String) : Except String Bool :=
   match s with
@@ -889,7 +1038,7 @@ def runOtcCli (args : List String) : IO UInt32 := do
   | [modeStr, govStr, prodStr, notionalStr, everExcStr, everRepStr, condHkStr, startStr,
      evtTypeStr, evtDtStr, repDtStr, repBdStr, utiStr, upiStr, cdeStr, isoXmlStr, matStr,
      cpWinStr, cpYearStr, avgPosStr, alreadyTrigStr, monthsBelowStr, stayedStr,
-     exitSubStr, exStr, exNotStr, clrBdStr, txnsStr, monthsBillStr] =>
+     exitSubStr, exStr, exNotStr, clrBdStr, txnsStr, monthsBillStr, exitPosStr, priorYtdStr] =>
     let res : Except String String := do
       let mode ← match parseMode modeStr with
         | some m => .ok m
@@ -950,6 +1099,10 @@ def runOtcCli (args : List String) : IO UInt32 := do
       if monthsBelow > maxMonthsBelowBound then .error "consecutive_months_below_exit_threshold out of range"
       let stayed ← parseBoolCli "position_stayed_below_exit_since_period" stayedStr
       let exitSub ← parseBoolCli "exit_notice_submitted" exitSubStr
+      let exitPos? ← parseNatOpt "exit_check_max_position_usd_cents" exitPosStr
+      match exitPos? with
+      | some ep => if ep > maxAmountBound then .error "exit_check_max_position_usd_cents out of range"
+      | Option.none => pure ()
       let ex ← match parseClearingExemption exStr with
         | some e => .ok e
         | Option.none => .error s!"Invalid clearing_exemption: {exStr}"
@@ -962,7 +1115,7 @@ def runOtcCli (args : List String) : IO UInt32 := do
           .error "First Cap. 571AN Schedule 2 calculation period started 2016-09-01"
         if govDt.toKey < cpStart.toKey then
           .error "governing_date must be on or after calc_period_start_date"
-        if !alreadyTrig && (monthsBelow > 0 || stayed || exitSub) then
+        if !alreadyTrig && (monthsBelow > 0 || stayed || exitSub || exitPos?.isSome) then
           .error "Exit fields require clearing_already_triggered=true"
         if ex != .exemptAffiliateR8 && exNot then
           .error "exemption_notice_filed=true is only valid for clearing_exemption='exempt_affiliate_r8'"
@@ -973,6 +1126,8 @@ def runOtcCli (args : List String) : IO UInt32 := do
       if txns > maxCountBound then .error "month_end_outstanding_transactions out of range"
       let monthsBill ← parseNatCli "months_billed" monthsBillStr
       if monthsBill < 1 || monthsBill > 12 then .error "months_billed out of range (1..12)"
+      let priorYtd ← parseNatCli "prior_ytd_fee_paid_hk_cents" priorYtdStr
+      if priorYtd > maxAmountBound then .error "prior_ytd_fee_paid_hk_cents out of range"
       .ok (renderOtcJson (evalOtc {
         mode := mode
         governingDate := govDt
@@ -1003,6 +1158,8 @@ def runOtcCli (args : List String) : IO UInt32 := do
         clearingBizDays := clrBd
         monthEndTxns := txns
         monthsBilled := monthsBill
+        exitCheckMaxPosUsdCents? := exitPos?
+        priorYtdFeePaidHkCents := priorYtd
       }))
     match res with
     | .ok out =>
@@ -1012,7 +1169,7 @@ def runOtcCli (args : List String) : IO UInt32 := do
       IO.println (jObj [("ok", jBool false), ("error", jStr err)])
       return 1
   | _ =>
-    IO.eprintln "Usage: hk-rules cap571-otc-derivatives <29 positional args>"
+    IO.eprintln "Usage: hk-rules cap571-otc-derivatives <31 positional args>"
     return 1
 
 /-- Drop-in CLI command table auto-registered by `HKRulesRegistry`. -/

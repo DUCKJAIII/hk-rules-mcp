@@ -3,17 +3,18 @@
 Clarifies subsidiary-legislation numbering under the Securities and Futures Ordinance (Cap. 571):
 - Cap. 571AL: Reporting and Record Keeping Obligations Rules (Rule 3 US$30M exempt person per product
   class with permanent loss on notional-threshold breach; T+2 business-day reporting of new
-  transactions and Rule 25 subsequent events; 3-month grace period; Rule 27 5-year post-maturity /
-  termination record keeping; 2025-09-29 Gazette rewrite mandating UTI, UPI (ISO 4914), CDE &
-  ISO 20022 XML).
+  transactions and Rule 25 subsequent events; 3-month grace period on notional-threshold loss;
+  Rule 27 5-year post-maturity / termination record keeping; 2025-09-29 Gazette rewrite mandating
+  UTI, UPI (ISO 4914), CDE & ISO 20022 XML routed by report_date).
 - Cap. 571AN: Clearing and Record Keeping Obligations and Designation of Central Counterparties Rules
   (Rule 6(1) T+1 business-day mandatory clearing with a designated CCP; Rule 6 & Sch. 2 US$20B
-  clearing threshold over 3-month calculation periods; Rule 6(3)-(4) US$14B exit threshold across
-  12 consecutive month-ends + exit notice; Rules 8/9/10 exemptions; 5-year retention under SFO s. 101E).
+  clearing threshold over 3-month calculation periods effective from prescribed_day; Rule 6(3)-(4)
+  US$14B exit threshold across 12 consecutive month-ends + exit notice; Rules 8/9/10 exemptions;
+  5-year retention under SFO s. 101E).
 - Cap. 571AO: OTC Derivative Transactions Reporting Obligation—Fees Rules (commenced 2016-05-01;
-  HK$4.50 per outstanding reportable transaction per month-end; HK$1.5M annual cap removed 2017-07-01;
-  multi-month billing windows ending at governing_date's month split exact pre-commencement,
-  capped, and uncapped months).
+  HK$4.50 per outstanding reportable transaction per month-end; HK$1.5M per-calendar-year cap removed
+  2017-07-01; multi-month billing windows ending at governing_date's month split pre-commencement,
+  2016 capped, 2017 capped, and uncapped months).
 """
 
 from __future__ import annotations
@@ -140,8 +141,8 @@ _MODE_REQUIRED_KEYS: dict[str, frozenset[str]] = {
 _MODE_OPTIONAL_KEYS: dict[str, frozenset[str]] = {
     "reporting_exemption": frozenset({"starting_date"}),
     "reporting_deadline": frozenset({"maturity_or_termination_date"}),
-    "clearing_obligation": frozenset({"maturity_or_termination_date"}),
-    "hktr_reporting_fee": frozenset(),
+    "clearing_obligation": frozenset({"maturity_or_termination_date", "exit_check_max_position_usd_cents"}),
+    "hktr_reporting_fee": frozenset({"prior_ytd_fee_paid_hk_cents"}),
 }
 
 _ALL_ALLOWED_KEYS = _COMMON_KEYS | frozenset().union(*_MODE_REQUIRED_KEYS.values(), *_MODE_OPTIONAL_KEYS.values())
@@ -152,11 +153,11 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Evaluates Hong Kong OTC derivatives compliance under SFO (Cap. 571) subsidiary legislation: "
             "Cap. 571AL Reporting Rules (Rule 3 US$30M exempt person & permanent loss, T+2 business-day deadline, "
-            "3-month grace period, Rule 27 5-year retention, 2025-09-29 UTI/UPI/CDE/ISO 20022 rewrite), "
-            "Cap. 571AN Clearing Rules (Rule 6 & Sch. 2 US$20B threshold, 3-month calc window / 7-month lag "
-            "prescribed day, US$14B 12-month exit notice, Rules 8/9/10 exemptions, T+1 CCP clearing, 5-year retention), "
-            "and Cap. 571AO TR Fees Rules (HK$4.50/txn/month, HK$1.5M annual cap removed 2017-07-01, "
-            "exact month-by-month split across cutoffs)."
+            "3-month grace period on notional-threshold loss, Rule 27 5-year retention, 2025-09-29 UTI/UPI/CDE/ISO 20022 "
+            "rewrite routed by report_date), Cap. 571AN Clearing Rules (Rule 6 & Sch. 2 US$20B threshold, 3-month calc "
+            "window / 7-month lag prescribed day, US$14B 12-month exit notice, Rules 8/9/10 exemptions, T+1 CCP clearing, "
+            "5-year retention), and Cap. 571AO TR Fees Rules (HK$4.50/txn/month, HK$1.5M per-calendar-year cap removed "
+            "2017-07-01, exact month-by-month split across cutoffs and calendar years)."
         ),
         "inputSchema": {
             "type": "object",
@@ -309,6 +310,16 @@ TOOLS: list[dict[str, Any]] = [
                     "maximum": MAX_DAYS,
                     "description": "clearing_obligation: Business days elapsed before clearing with a designated CCP (T+1 limit).",
                 },
+                "exit_check_max_position_usd_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": MAX_AMOUNT_CENTS,
+                    "description": (
+                        "clearing_obligation (optional): Max month-end position in integer US cents over the "
+                        "12-month Rule 6(3) exit window (defaults to calc_period_avg_position_usd_cents when "
+                        "omitted; requires clearing_already_triggered=true)."
+                    ),
+                },
                 "month_end_outstanding_transactions": {
                     "type": "integer",
                     "minimum": 0,
@@ -319,7 +330,19 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 12,
-                    "description": "hktr_reporting_fee: Billing months ending with governing_date's calendar month (1..12); split across 2016-05-01 and 2017-07-01 cutoffs.",
+                    "description": (
+                        "hktr_reporting_fee: Billing months ending with governing_date's calendar month (1..12); "
+                        "split across 2016-05-01, calendar-year boundary 2017-01-01, and 2017-07-01 cap removal."
+                    ),
+                },
+                "prior_ytd_fee_paid_hk_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": MAX_AMOUNT_CENTS,
+                    "description": (
+                        "hktr_reporting_fee (optional): Prior HKTR fees already paid earlier in the starting "
+                        "capped calendar year (2016 or 2017) in integer HK cents (default 0)."
+                    ),
                 },
             },
             "required": ["mode", "governing_date"],
@@ -383,28 +406,32 @@ def _ym_serial(year: int, month: int) -> int:
     return year * 12 + (month - 1)
 
 
-def _split_billing_months(
+def _split_billing_months_by_year(
     gov_dt: dt.date,
     months_billed: int,
     ao_start: dt.date,
     ao_cap_removed: dt.date,
-) -> tuple[int, int, int]:
-    """Split `months_billed` ending at `gov_dt`'s month into (pre_cap571ao, capped, uncapped)."""
+) -> tuple[int, int, int, int]:
+    """Split `months_billed` ending at `gov_dt`'s month into (pre, capped_2016, capped_2017, uncapped)."""
     end_ym = _ym_serial(gov_dt.year, gov_dt.month)
     start_ym = end_ym + 1 - months_billed
     ao_start_ym = _ym_serial(ao_start.year, ao_start.month)
+    ym_2017_start = _ym_serial(2017, 1)
     cap_removed_ym = _ym_serial(ao_cap_removed.year, ao_cap_removed.month)
     pre_m = 0
-    capped_m = 0
+    c16_m = 0
+    c17_m = 0
     uncapped_m = 0
     for ym in range(start_ym, end_ym + 1):
         if ym < ao_start_ym:
             pre_m += 1
+        elif ym < ym_2017_start:
+            c16_m += 1
         elif ym < cap_removed_ym:
-            capped_m += 1
+            c17_m += 1
         else:
             uncapped_m += 1
-    return pre_m, capped_m, uncapped_m
+    return pre_m, c16_m, c17_m, uncapped_m
 
 
 def _check_mode_fields(arguments: dict[str, Any], mode: str) -> None:
@@ -416,7 +443,7 @@ def _check_mode_fields(arguments: dict[str, Any], mode: str) -> None:
     if missing:
         raise ValueError(f"Mode {mode!r} missing required field(s): {missing}")
     allowed_for_mode = _COMMON_KEYS | required | _MODE_OPTIONAL_KEYS[mode]
-    inactive = sorted(k for k in arguments.keys() if k not in allowed_for_mode and arguments[k] is not None)
+    inactive = sorted(k for k in arguments.keys() if k not in allowed_for_mode)
     if inactive:
         raise ValueError(f"Field(s) not allowed for mode {mode!r}: {inactive}")
 
@@ -555,10 +582,10 @@ def eval_cap571_otc_derivatives(arguments: dict[str, Any]) -> dict[str, Any]:
         # Tracks notional-threshold breach permanent loss separately from prior-report / HK disqualifiers.
         perm_lost = ever_exceeded or exceeded
         exempt_ok = (not perm_lost) and (not ever_reported) and (not conducted_hk)
-        applied_grace_months = 0 if exempt_ok else grace_months
+        applied_grace_months = grace_months if perm_lost else 0
         grace_deadline = (
             _add_calendar_months_clamped(starting_dt, applied_grace_months).isoformat()
-            if (starting_dt is not None and not exempt_ok)
+            if (starting_dt is not None and perm_lost)
             else None
         )
 
@@ -615,7 +642,9 @@ def eval_cap571_otc_derivatives(arguments: dict[str, Any]) -> dict[str, Any]:
 
         deadline_ok = bd_elapsed <= rep_deadline_bd
         overdue = max(0, bd_elapsed - rep_deadline_bd)
-        rw_ok = (has_uti and has_upi and has_cde and is_iso_xml) if rewrite_active else True
+        rep_rewrite_active = report_dt >= rewrite_cutoff
+        rep_rewrite_regime = "iso20022_uti_upi_cde" if rep_rewrite_active else "legacy_hktr"
+        rw_ok = (has_uti and has_upi and has_cde and is_iso_xml) if rep_rewrite_active else True
         earliest_dest = (
             _add_calendar_months_clamped(mat_dt, rep_ret_years * 12).isoformat()
             if mat_dt is not None
@@ -625,8 +654,8 @@ def eval_cap571_otc_derivatives(arguments: dict[str, Any]) -> dict[str, Any]:
         res = _base_receipt(
             mode=mode,
             governing_date=gov_dt.isoformat(),
-            regime_applied=f"cap571al_{rewrite_regime}",
-            reporting_rewrite_regime=rewrite_regime,
+            regime_applied=f"cap571al_{rep_rewrite_regime}",
+            reporting_rewrite_regime=rep_rewrite_regime,
             reporting_threshold_usd_cents=rep_thresh,
             reporting_deadline_business_days=rep_deadline_bd,
             clearing_threshold_usd_cents=clr_thresh,
@@ -641,7 +670,7 @@ def eval_cap571_otc_derivatives(arguments: dict[str, Any]) -> dict[str, Any]:
                 "event_type": event_type,
                 "reporting_deadline_ok": deadline_ok,
                 "reporting_business_days_overdue": overdue,
-                "rewrite_fields_required": rewrite_active,
+                "rewrite_fields_required": rep_rewrite_active,
                 "rewrite_fields_ok": rw_ok,
                 "record_retention_earliest_destruction_date": earliest_dest,
                 "all_gates_passed": deadline_ok and rw_ok,
@@ -683,7 +712,20 @@ def eval_cap571_otc_derivatives(arguments: dict[str, Any]) -> dict[str, Any]:
         )
         stayed_below = _req_bool_strict(arguments, "position_stayed_below_exit_since_period")
         exit_submitted = _req_bool_strict(arguments, "exit_notice_submitted")
-        if (not already_triggered) and (months_below > 0 or stayed_below or exit_submitted):
+        if "exit_check_max_position_usd_cents" in arguments:
+            if arguments["exit_check_max_position_usd_cents"] is None:
+                raise ValueError("exit_check_max_position_usd_cents must be an integer")
+            exit_pos_opt: int | None = req_int(
+                arguments,
+                "exit_check_max_position_usd_cents",
+                min_val=0,
+                max_val=MAX_AMOUNT_CENTS,
+            )
+        else:
+            exit_pos_opt = None
+        if (not already_triggered) and (
+            months_below > 0 or stayed_below or exit_submitted or exit_pos_opt is not None
+        ):
             raise ValueError("Exit fields require clearing_already_triggered=true")
 
         exemption = req_enum(arguments, "clearing_exemption", CLEARING_EXEMPTIONS)
@@ -697,14 +739,16 @@ def eval_cap571_otc_derivatives(arguments: dict[str, Any]) -> dict[str, Any]:
             raise ValueError("maturity_or_termination_date must be on or after calc_period_start_date")
 
         thresh_reached = avg_pos >= clr_thresh
+        exit_pos = exit_pos_opt if exit_pos_opt is not None else avg_pos
         exit_elig = (
             already_triggered
-            and avg_pos < clr_exit_thresh
+            and exit_pos < clr_exit_thresh
             and months_below >= clr_exit_months
             and stayed_below
         )
         exited = exit_elig and exit_submitted
-        subject = (thresh_reached or already_triggered) and (not exited)
+        obligation_in_force = already_triggered or (thresh_reached and gov_dt >= prescribed)
+        subject = obligation_in_force and (not exited)
 
         if exemption == "exempt_affiliate_r8":
             ex_applied = ex_notice_filed
@@ -759,15 +803,32 @@ def eval_cap571_otc_derivatives(arguments: dict[str, Any]) -> dict[str, Any]:
     # mode == "hktr_reporting_fee"
     txns = req_int(arguments, "month_end_outstanding_transactions", min_val=0, max_val=MAX_COUNT)
     months = req_int(arguments, "months_billed", min_val=1, max_val=12)
+    if "prior_ytd_fee_paid_hk_cents" in arguments:
+        if arguments["prior_ytd_fee_paid_hk_cents"] is None:
+            raise ValueError("prior_ytd_fee_paid_hk_cents must be an integer")
+        prior_ytd_paid = req_int(
+            arguments,
+            "prior_ytd_fee_paid_hk_cents",
+            min_val=0,
+            max_val=MAX_AMOUNT_CENTS,
+        )
+    else:
+        prior_ytd_paid = 0
 
-    pre_m, capped_m, uncapped_m = _split_billing_months(gov_dt, months, ao_start, ao_cap_removed)
+    pre_m, c16_m, c17_m, uncapped_m = _split_billing_months_by_year(gov_dt, months, ao_start, ao_cap_removed)
+    capped_m = c16_m + c17_m
     fee_active = (capped_m + uncapped_m) > 0
-    capped_gross = txns * capped_m * fee_per_txn_cents
+    gross_2016 = txns * c16_m * fee_per_txn_cents
+    gross_2017 = txns * c17_m * fee_per_txn_cents
     uncapped_gross = txns * uncapped_m * fee_per_txn_cents
-    gross = capped_gross + uncapped_gross
+    gross = gross_2016 + gross_2017 + uncapped_gross
     cap_applies = capped_m > 0
     cap_cents = prior_annual_cap_cents if cap_applies else 0
-    payable = (min(capped_gross, prior_annual_cap_cents) + uncapped_gross) if cap_applies else uncapped_gross
+    rem_first_cap = max(0, prior_annual_cap_cents - prior_ytd_paid)
+    pay_2016 = min(gross_2016, rem_first_cap) if c16_m > 0 else 0
+    cap_2017 = prior_annual_cap_cents if c16_m > 0 else rem_first_cap
+    pay_2017 = min(gross_2017, cap_2017) if c17_m > 0 else 0
+    payable = pay_2016 + pay_2017 + uncapped_gross
 
     if not fee_active:
         regime = "pre_cap571ao"
