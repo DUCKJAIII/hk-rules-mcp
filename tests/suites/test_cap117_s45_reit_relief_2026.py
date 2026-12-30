@@ -308,6 +308,55 @@ def test_cap117_s45_reit_schedule_coverage_step_down() -> None:
     assert past["schedule_coverage_warning"].startswith("2027-07-01 is after 2027-06-30")
 
 
+def test_cap117_s45_holiday_coverage_guard_steps_down_uncovered_years() -> None:
+    # Scenario A: 2026 execution with 2028 cessation notification due (outside 2025-2027 holiday table)
+    res_2028 = execute_tool(
+        TOOL,
+        {
+            **S45_BASE,
+            "execution_date": "2026-06-01",
+            "issued_share_capital_bps": 10000,
+            "beneficial_interest_bps": 10000,
+            "cessation_date": "2027-12-02",
+            "notification_date": "2028-01-03",
+        },
+    )
+    assert res_2028["schedule_coverage_complete"] is True
+    assert res_2028["holiday_coverage_complete"] is False
+    assert res_2028["verification_tier"] == "tier1_official_vectors"
+    assert res_2028["lean_theorems"] == []
+    assert "2028" in res_2028["stale_weight_warning"]
+
+    # Scenario B: 2024 execution (2024 adjudication due outside 2025-2027 holiday table)
+    res_2024 = execute_tool(
+        TOOL,
+        {
+            **S45_BASE,
+            "execution_date": "2024-02-29",
+            "issued_share_capital_bps": 9500,
+            "beneficial_interest_bps": 9500,
+        },
+    )
+    assert res_2024["holiday_coverage_complete"] is False
+    assert res_2024["verification_tier"] == "tier1_official_vectors"
+    assert res_2024["lean_theorems"] == []
+    assert "2024" in res_2024["stale_weight_warning"]
+
+    # In-coverage check: 2026 execution with no cessation
+    res_ok = execute_tool(
+        TOOL,
+        {
+            **S45_BASE,
+            "execution_date": "2026-06-01",
+            "issued_share_capital_bps": 10000,
+            "beneficial_interest_bps": 10000,
+        },
+    )
+    assert res_ok["holiday_coverage_complete"] is True
+    assert res_ok["verification_tier"] == "tier3_lean4_proved"
+    assert "stale_weight_warning" not in res_ok
+
+
 def test_cap117_s45_reit_http_422_bad_inputs() -> None:
     RATE_LIMITER.configure(limit_rpm=300)
     client = TestClient(app)

@@ -645,7 +645,7 @@ theorem reit_omitted_listing_date_zero_projected_relief (inp : ReitInput) (hNone
 
 theorem reit_holding_end_anchored_to_execution_date
     (inp : ReitInput) (ld : YMD)
-    (hPub : reitProposalCutoff.toKey ≤ inp.executionDate.toKey)
+    (_hPub : reitProposalCutoff.toKey ≤ inp.executionDate.toKey)
     (hElig : reitEligibleAtTransfer inp.executionDate inp.isProspectiveSekhListingReit inp.assetKind inp.spvNonResidentialAssetBps = true)
     (hList : inp.listingDate? = some ld)
     (hWithin : ld.toKey ≤ (addMonthsClamp inp.executionDate reitListingDeadlineMonths).toKey)
@@ -654,7 +654,7 @@ theorem reit_holding_end_anchored_to_execution_date
     (evalReit inp).holdingPeriodEndsDate? = some (addYearsClamp inp.executionDate reitHoldingYears) ∧
       (evalReit inp).listingPeriodEndsDate? = some (addYearsClamp ld reitListingMaintenanceYears) := by
   unfold evalReit
-  simp [hPub, hElig, hList, hWithin, hRem, hHold]
+  simp [hElig, hList, hWithin, hRem, hHold]
 
 /-! ## Strict Boundary Parsers -/
 
@@ -843,11 +843,13 @@ def renderReitReceipt (execDate : YMD) (dutyCents : Nat) (r : ReitResult) : Stri
     ("schedule_coverage_complete", jBool covered)
   ]
 
-private def parseHolidaysCsv (s : String) : Except String (List YMD) :=
+private def parseHolidaysCsv (s : String) : Except String (List YMD) := do
   if s == "-" || s == "NONE" then
-    .ok []
-  else
-    (s.splitOn ",").mapM (parseISOStrict "holidays")
+    return []
+  let parts := s.splitOn ","
+  if parts.length > 2048 then
+    throw "Field 'holidays' exceeds maximum length of 2048 dates."
+  parts.mapM (parseISOStrict "holidays")
 
 /--
   `hk-rules cap117-s45-reit-relief-2026 <mode> <execution_date> <stamp_duty_payable_cents>

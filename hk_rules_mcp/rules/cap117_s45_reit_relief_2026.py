@@ -234,13 +234,14 @@ def _parse_strict_iso_date(raw: Any, field: str) -> dt.date:
 
 
 def _add_days_cap1_rollover(d: dt.date, days: int, holiday_dates: frozenset[dt.date]) -> dt.date:
-    cur = d + dt.timedelta(days=days)
+    raw = d + dt.timedelta(days=days)
+    cur = raw
     for _ in range(366):
         if cur.weekday() == 6 or cur in holiday_dates:
             cur += dt.timedelta(days=1)
         else:
-            break
-    return cur
+            return cur
+    return raw
 
 
 def _add_years_clamp(d: dt.date, years: int) -> dt.date:
@@ -290,10 +291,11 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
     duty_cents = req_int(arguments, "stamp_duty_payable_cents", default=0, min_val=0, max_val=MAX_CENTS_BOUND)
 
     params = load_fact_json(FACT_FILE)
-    holiday_doc = load_fact_json(HOLIDAYS_FACT_FILE)
-    holiday_dates = frozenset(
-        _parse_strict_iso_date(h["date"], "holiday") for h in holiday_doc["holidays"]
-    )
+    from hk_rules_mcp import mcp_server
+
+    holidays_map = mcp_server.load_holidays()
+    coverage_years = mcp_server.load_holiday_coverage_years()
+    holiday_dates = frozenset(dt.date.fromisoformat(k) for k in holidays_map.keys())
     denom_bps = int(params["rates_denominator_bps"])
     eff_dates = params["effective_dates"]
     s45_bill3_cutoff = _parse_strict_iso_date(eff_dates["s45_bill3_2026_retrospective"], "s45_bill3_2026_retrospective")
@@ -359,7 +361,9 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
         regime_label = "cap117_s45_legacy_90pct" if is_legacy else "cap117_s45_bill3_2026_75pct"
         leg_status = "enacted" if is_legacy else "bill_pending_enactment_retrospective_20260225"
 
+        raw_adj_due = exec_dt + dt.timedelta(days=adj_days)
         adj_due = _add_days_cap1_rollover(exec_dt, adj_days, holiday_dates)
+        years_checked = [raw_adj_due.year, adj_due.year]
         claw_end = _add_years_clamp(exec_dt, claw_years)
 
         enacted_eligible = no_third and has_sep and has_cap and (cap_bps >= legacy_thr)
@@ -379,11 +383,12 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
             projected_due = duty_cents - projected_relieved
 
         any_clawback = enacted_clawback or clawback
-        notif_due = (
-            _add_days_cap1_rollover(cess_dt, notif_days, holiday_dates)
-            if (any_clawback and cess_dt is not None)
-            else None
-        )
+        if any_clawback and cess_dt is not None:
+            raw_notif_due = cess_dt + dt.timedelta(days=notif_days)
+            notif_due: dt.date | None = _add_days_cap1_rollover(cess_dt, notif_days, holiday_dates)
+            years_checked.extend([raw_notif_due.year, notif_due.year])
+        else:
+            notif_due = None
         notif_on_time: bool | None = (notif_dt <= notif_due) if (notif_due is not None and notif_dt is not None) else None
         level2_exposed = notif_on_time is False
         max_fine = level2_fine_cents if level2_exposed else 0
@@ -463,7 +468,8 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
             governing_date=exec_dt.isoformat(),
             schedule_label=SCHEDULE_LABEL,
         )
-        if not guarded["schedule_coverage_complete"]:
+        mcp_server._apply_holiday_coverage_guard(guarded, tuple(sorted(set(years_checked))), coverage_years)
+        if not guarded["schedule_coverage_complete"] or not guarded["holiday_coverage_complete"]:
             guarded["lean_theorems"] = []
         return guarded
 

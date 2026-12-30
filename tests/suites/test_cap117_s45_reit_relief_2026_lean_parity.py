@@ -20,7 +20,14 @@ from hk_rules_mcp.rules.cap117_s45_reit_relief_2026 import (
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOL = "hk_cap117_s45_reit_relief_eval"
-PYTHON_ONLY_KEYS = {"fact_provenance", "lean_theorem_kinds", "schedule_coverage_warning"}
+PYTHON_ONLY_KEYS = {
+    "fact_provenance",
+    "lean_theorem_kinds",
+    "schedule_coverage_warning",
+    "holiday_coverage_years",
+    "holiday_coverage_complete",
+    "stale_weight_warning",
+}
 
 
 def _resolve_lean_bin() -> Path | None:
@@ -91,7 +98,14 @@ def _assert_parity(binary: Path, case: dict[str, Any]) -> None:
     py = execute_tool(TOOL, case)
     code, lean = _run_lean(binary, _cli_args(case))
     assert code == 0, (case, lean)
-    assert lean == {k: v for k, v in py.items() if k not in PYTHON_ONLY_KEYS}, case
+    py_cmp = {k: v for k, v in py.items() if k not in PYTHON_ONLY_KEYS}
+    if py.get("schedule_coverage_complete", True) and not py.get("holiday_coverage_complete", True):
+        assert py["verification_tier"] == "tier1_official_vectors"
+        assert py["lean_theorems"] == []
+        assert "outside pinned 1823 Gazette public-holiday coverage" in py["stale_weight_warning"]
+        py_cmp["verification_tier"] = lean["verification_tier"]
+        py_cmp["lean_theorems"] = lean["lean_theorems"]
+    assert lean == py_cmp, case
 
 
 def test_cap117_s45_reit_tier3_metadata() -> None:
