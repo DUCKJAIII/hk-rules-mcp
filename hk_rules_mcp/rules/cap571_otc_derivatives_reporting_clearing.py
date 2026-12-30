@@ -1,16 +1,18 @@
 """Clean-room Cap. 571AL / Cap. 571AN / Cap. 571AO OTC Derivatives Reporting, Clearing & TR Fees Evaluator.
 
 Clarifies subsidiary-legislation numbering under the Securities and Futures Ordinance (Cap. 571):
-- Cap. 571AL: Reporting and Record Keeping Obligations Rules (Rule 3 US$30M exempt person per product
-  class with permanent loss on notional-threshold breach; T+2 business-day reporting of new
-  transactions and Rule 25 subsequent events; 3-month grace period on notional-threshold loss;
-  Rule 27 5-year post-maturity / termination record keeping; 2025-09-29 Gazette rewrite mandating
-  UTI, UPI (ISO 4914), CDE & ISO 20022 XML routed by report_date).
+- Cap. 571AL: Reporting and Record Keeping Obligations Rules (Rule 3 US$30M exempt person — per
+  product class under Phase 1 before 2017-07-01, aggregate across all specified product classes
+  under Phase 2 from 2017-07-01 — with permanent loss on notional-threshold breach; T+2 business-day
+  reporting of new transactions and Rule 25 subsequent events; 3-month grace period on notional-
+  threshold loss; Rule 27 5-year post-maturity / termination record keeping; 2025-09-29 Gazette
+  rewrite mandating UTI, UPI (ISO 4914), CDE & ISO 20022 XML routed by report_date).
 - Cap. 571AN: Clearing and Record Keeping Obligations and Designation of Central Counterparties Rules
   (Rule 6(1) T+1 business-day mandatory clearing with a designated CCP; Rule 6 & Sch. 2 US$20B
   clearing threshold over 3-month calculation periods effective from prescribed_day; Rule 6(3)-(4)
-  US$14B exit threshold across 12 consecutive month-ends + exit notice; Rules 8/9/10 exemptions;
-  5-year retention under SFO s. 101E).
+  US$14B exit threshold across 12 consecutive month-ends + exit notice; Rule 8 affiliate notice,
+  Rule 9 exempt-jurisdiction notice + 5%/10% caps, Rule 10 multilateral compression >=3 participants
+  with independent operator; 5-year retention under SFO s. 101E).
 - Cap. 571AO: OTC Derivative Transactions Reporting Obligation—Fees Rules (commenced 2016-05-01;
   HK$4.50 per outstanding reportable transaction per month-end; HK$1.5M per-calendar-year cap removed
   2017-07-01; multi-month billing windows ending at governing_date's month split pre-commencement,
@@ -72,6 +74,7 @@ STATUTORY_CUTOFFS: dict[str, str] = {
     "cap571ao_commencement": "2016-05-01",
     "cap571an_first_calc_period_start": "2016-09-01",
     "cap571ao_annual_cap_removed": "2017-07-01",
+    "cap571al_phase2_aggregate_threshold": "2017-07-01",
     "cap571al_uti_upi_cde_rewrite": "2025-09-29",
     "cap571an_formulaic_cycle_start": "2027-03-01",
 }
@@ -83,7 +86,7 @@ LEAN_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.SFC.OtcDerivativesReportingClearing.reporting_rewrite_cutoff_routing",
     "HKRules.Rules.SFC.OtcDerivativesReportingClearing.clearing_threshold_20b_and_sticky",
     "HKRules.Rules.SFC.OtcDerivativesReportingClearing.clearing_exit_14b_12m_strict",
-    "HKRules.Rules.SFC.OtcDerivativesReportingClearing.clearing_affiliate_exemption_requires_notice",
+    "HKRules.Rules.SFC.OtcDerivativesReportingClearing.clearing_exemption_rules_r8_r9_r10",
     "HKRules.Rules.SFC.OtcDerivativesReportingClearing.clearing_deadline_t1_and_exempt_relief",
     "HKRules.Rules.SFC.OtcDerivativesReportingClearing.schedule2_prescribed_day_mapping",
     "HKRules.Rules.SFC.OtcDerivativesReportingClearing.hktr_fee_regimes_and_cap_monotone",
@@ -141,7 +144,16 @@ _MODE_REQUIRED_KEYS: dict[str, frozenset[str]] = {
 _MODE_OPTIONAL_KEYS: dict[str, frozenset[str]] = {
     "reporting_exemption": frozenset({"starting_date"}),
     "reporting_deadline": frozenset({"maturity_or_termination_date"}),
-    "clearing_obligation": frozenset({"maturity_or_termination_date", "exit_check_max_position_usd_cents"}),
+    "clearing_obligation": frozenset(
+        {
+            "maturity_or_termination_date",
+            "exit_check_max_position_usd_cents",
+            "r9_max_single_jurisdiction_share_bps",
+            "r9_aggregate_jurisdictions_share_bps",
+            "r10_compression_participants",
+            "r10_independent_operator",
+        }
+    ),
     "hktr_reporting_fee": frozenset({"prior_ytd_fee_paid_hk_cents"}),
 }
 
@@ -152,12 +164,15 @@ TOOLS: list[dict[str, Any]] = [
         "name": "hk_cap571_otc_derivatives_eval",
         "description": (
             "Evaluates Hong Kong OTC derivatives compliance under SFO (Cap. 571) subsidiary legislation: "
-            "Cap. 571AL Reporting Rules (Rule 3 US$30M exempt person & permanent loss, T+2 business-day deadline, "
-            "3-month grace period on notional-threshold loss, Rule 27 5-year retention, 2025-09-29 UTI/UPI/CDE/ISO 20022 "
-            "rewrite routed by report_date), Cap. 571AN Clearing Rules (Rule 6 & Sch. 2 US$20B threshold, 3-month calc "
-            "window / 7-month lag prescribed day, US$14B 12-month exit notice, Rules 8/9/10 exemptions, T+1 CCP clearing, "
-            "5-year retention), and Cap. 571AO TR Fees Rules (HK$4.50/txn/month, HK$1.5M per-calendar-year cap removed "
-            "2017-07-01, exact month-by-month split across cutoffs and calendar years)."
+            "Cap. 571AL Reporting Rules (Rule 3 US$30M exempt person — per product class before 2017-07-01, "
+            "aggregate across all specified product classes from 2017-07-01 — permanent loss, T+2 business-day "
+            "deadline, 3-month grace period on notional-threshold loss, Rule 27 5-year retention, 2025-09-29 "
+            "UTI/UPI/CDE/ISO 20022 rewrite routed by report_date), Cap. 571AN Clearing Rules (Rule 6 & Sch. 2 "
+            "US$20B threshold, 3-month calc window / 7-month lag prescribed day, US$14B 12-month exit notice, "
+            "Rule 8 affiliate notice, Rule 9 exempt-jurisdiction notice + 5%/10% caps, Rule 10 multilateral "
+            "compression >=3 participants with independent operator, T+1 CCP clearing, 5-year retention), and "
+            "Cap. 571AO TR Fees Rules (HK$4.50/txn/month, HK$1.5M per-calendar-year cap removed 2017-07-01, "
+            "exact month-by-month split across cutoffs and calendar years)."
         ),
         "inputSchema": {
             "type": "object",
@@ -179,13 +194,19 @@ TOOLS: list[dict[str, Any]] = [
                 "product_class": {
                     "type": "string",
                     "enum": list(PRODUCT_CLASSES),
-                    "description": "reporting_exemption: OTC derivative product class for Rule 3 assessment (echoed in receipt).",
+                    "description": (
+                        "reporting_exemption: OTC derivative product class for Rule 3 assessment "
+                        "(per-class scope under Phase 1 < 2017-07-01; echoed in receipt under Phase 2 aggregate scope >= 2017-07-01)."
+                    ),
                 },
                 "aggregate_outstanding_notional_usd_cents": {
                     "type": "integer",
                     "minimum": 0,
                     "maximum": MAX_AMOUNT_CENTS,
-                    "description": "reporting_exemption: Aggregate gross outstanding notional in integer US cents.",
+                    "description": (
+                        "reporting_exemption: Gross outstanding notional in integer US cents "
+                        "(per product class for governing_date < 2017-07-01; aggregate across all specified product classes for governing_date >= 2017-07-01)."
+                    ),
                 },
                 "ever_exceeded_threshold": {
                     "type": "boolean",
@@ -302,7 +323,45 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "exemption_notice_filed": {
                     "type": "boolean",
-                    "description": "clearing_obligation: True if exempt-affiliate notice was filed with HKMA/SFC (only valid for clearing_exemption='exempt_affiliate_r8').",
+                    "description": (
+                        "clearing_obligation: True if exemption notice was filed with HKMA/SFC "
+                        "(valid for clearing_exemption='exempt_affiliate_r8' or 'designated_jurisdiction_r9')."
+                    ),
+                },
+                "r9_max_single_jurisdiction_share_bps": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000,
+                    "description": (
+                        "clearing_obligation (designated_jurisdiction_r9): Max position share in any single "
+                        "exempt jurisdiction in basis points (Cap. 571AN Rule 9(2) cap <= 500 bps = 5%)."
+                    ),
+                },
+                "r9_aggregate_jurisdictions_share_bps": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000,
+                    "description": (
+                        "clearing_obligation (designated_jurisdiction_r9): Combined position share across all "
+                        "listed exempt jurisdictions in basis points (Cap. 571AN Rule 9(2) cap <= 1000 bps = 10%; "
+                        "must be >= r9_max_single_jurisdiction_share_bps)."
+                    ),
+                },
+                "r10_compression_participants": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": MAX_COUNT,
+                    "description": (
+                        "clearing_obligation (portfolio_compression_r10): Participant count in the portfolio "
+                        "compression exercise (Cap. 571AN Rule 10(3) multilateral requires strictly > 2, i.e., >= 3)."
+                    ),
+                },
+                "r10_independent_operator": {
+                    "type": "boolean",
+                    "description": (
+                        "clearing_obligation (portfolio_compression_r10): True if operated by an independent "
+                        "third-party service provider/CCP not acting as a participant (Cap. 571AN Rule 10(3))."
+                    ),
                 },
                 "clearing_business_days_elapsed": {
                     "type": "integer",
@@ -473,6 +532,7 @@ def _base_receipt(
         "product_class": None,
         "event_type": None,
         "reporting_rewrite_regime": reporting_rewrite_regime,
+        "reporting_threshold_scope": None,
         "reporting_threshold_usd_cents": reporting_threshold_usd_cents,
         "reporting_threshold_exceeded": None,
         "exempt_person_eligible": None,
@@ -543,6 +603,7 @@ def eval_cap571_otc_derivatives(arguments: dict[str, Any]) -> dict[str, Any]:
     ao_start = dt.date.fromisoformat(cutoffs["cap571ao_commencement"])
     an_first_start = dt.date.fromisoformat(cutoffs["cap571an_first_calc_period_start"])
     ao_cap_removed = dt.date.fromisoformat(cutoffs["cap571ao_annual_cap_removed"])
+    phase2_agg_cutoff = dt.date.fromisoformat(cutoffs["cap571al_phase2_aggregate_threshold"])
     rewrite_cutoff = dt.date.fromisoformat(cutoffs["cap571al_uti_upi_cde_rewrite"])
     an_formulaic_start = dt.date.fromisoformat(cutoffs["cap571an_formulaic_cycle_start"])
 
@@ -556,6 +617,9 @@ def eval_cap571_otc_derivatives(arguments: dict[str, Any]) -> dict[str, Any]:
     clr_exit_months = int(clr["exit_consecutive_months"])
     clr_deadline_bd = int(clr["deadline_business_days"])
     clr_ret_years = int(clr["record_retention_years"])
+    r9_single_cap = int(clr["r9_single_jurisdiction_cap_bps"])
+    r9_agg_cap = int(clr["r9_aggregate_jurisdictions_cap_bps"])
+    r10_min_part = int(clr["r10_min_participants"])
 
     fee_per_txn_cents = int(fees["fee_per_txn_month_hk_cents"])
     prior_annual_cap_cents = int(fees["prior_annual_cap_hk_cents"])
@@ -603,9 +667,15 @@ def eval_cap571_otc_derivatives(arguments: dict[str, Any]) -> dict[str, Any]:
             fee_per_txn_month_hk_cents=fee_per_txn_cents,
             pin=pin,
         )
+        threshold_scope = (
+            "aggregate_all_product_classes"
+            if gov_dt >= phase2_agg_cutoff
+            else "per_product_class"
+        )
         res.update(
             {
                 "product_class": product_class,
+                "reporting_threshold_scope": threshold_scope,
                 "reporting_threshold_exceeded": exceeded,
                 "exempt_person_eligible": exempt_ok,
                 "exemption_permanently_lost": perm_lost,
@@ -730,8 +800,67 @@ def eval_cap571_otc_derivatives(arguments: dict[str, Any]) -> dict[str, Any]:
 
         exemption = req_enum(arguments, "clearing_exemption", CLEARING_EXEMPTIONS)
         ex_notice_filed = _req_bool_strict(arguments, "exemption_notice_filed")
-        if exemption != "exempt_affiliate_r8" and ex_notice_filed:
-            raise ValueError("exemption_notice_filed=true is only valid for clearing_exemption='exempt_affiliate_r8'")
+        if exemption not in ("exempt_affiliate_r8", "designated_jurisdiction_r9") and ex_notice_filed:
+            raise ValueError(
+                "exemption_notice_filed=true is only valid for clearing_exemption='exempt_affiliate_r8' "
+                "or 'designated_jurisdiction_r9'"
+            )
+
+        has_r9_single = "r9_max_single_jurisdiction_share_bps" in arguments
+        has_r9_agg = "r9_aggregate_jurisdictions_share_bps" in arguments
+        if (has_r9_single or has_r9_agg) and exemption != "designated_jurisdiction_r9":
+            raise ValueError(
+                "Rule 9 share fields are only valid for clearing_exemption='designated_jurisdiction_r9'"
+            )
+        r9_single_bps: int | None = None
+        r9_agg_bps: int | None = None
+        if has_r9_single:
+            if arguments["r9_max_single_jurisdiction_share_bps"] is None:
+                raise ValueError("r9_max_single_jurisdiction_share_bps must be an integer")
+            r9_single_bps = req_int(
+                arguments, "r9_max_single_jurisdiction_share_bps", min_val=0, max_val=10_000
+            )
+        if has_r9_agg:
+            if arguments["r9_aggregate_jurisdictions_share_bps"] is None:
+                raise ValueError("r9_aggregate_jurisdictions_share_bps must be an integer")
+            r9_agg_bps = req_int(
+                arguments, "r9_aggregate_jurisdictions_share_bps", min_val=0, max_val=10_000
+            )
+        if exemption == "designated_jurisdiction_r9":
+            if ex_notice_filed and (r9_single_bps is None or r9_agg_bps is None):
+                raise ValueError(
+                    "designated_jurisdiction_r9 with exemption_notice_filed=true requires "
+                    "r9_max_single_jurisdiction_share_bps and r9_aggregate_jurisdictions_share_bps"
+                )
+            if (r9_single_bps is None) != (r9_agg_bps is None):
+                raise ValueError(
+                    "r9_max_single_jurisdiction_share_bps and r9_aggregate_jurisdictions_share_bps "
+                    "must be supplied together"
+                )
+            if r9_single_bps is not None and r9_agg_bps is not None and r9_agg_bps < r9_single_bps:
+                raise ValueError(
+                    "r9_aggregate_jurisdictions_share_bps must be >= r9_max_single_jurisdiction_share_bps"
+                )
+
+        has_r10_part = "r10_compression_participants" in arguments
+        has_r10_indep = "r10_independent_operator" in arguments
+        if (has_r10_part or has_r10_indep) and exemption != "portfolio_compression_r10":
+            raise ValueError(
+                "Rule 10 compression fields are only valid for clearing_exemption='portfolio_compression_r10'"
+            )
+        r10_participants: int | None = None
+        r10_indep_op: bool | None = None
+        if exemption == "portfolio_compression_r10":
+            if not (has_r10_part and has_r10_indep):
+                raise ValueError(
+                    "portfolio_compression_r10 requires r10_compression_participants and r10_independent_operator"
+                )
+            if arguments["r10_compression_participants"] is None:
+                raise ValueError("r10_compression_participants must be an integer")
+            r10_participants = req_int(
+                arguments, "r10_compression_participants", min_val=0, max_val=MAX_COUNT
+            )
+            r10_indep_op = _req_bool_strict(arguments, "r10_independent_operator")
 
         clr_bd = req_int(arguments, "clearing_business_days_elapsed", min_val=0, max_val=MAX_DAYS)
         mat_dt = _opt_iso_strict(arguments, "maturity_or_termination_date")
@@ -752,8 +881,21 @@ def eval_cap571_otc_derivatives(arguments: dict[str, Any]) -> dict[str, Any]:
 
         if exemption == "exempt_affiliate_r8":
             ex_applied = ex_notice_filed
-        elif exemption in ("designated_jurisdiction_r9", "portfolio_compression_r10"):
-            ex_applied = True
+        elif exemption == "designated_jurisdiction_r9":
+            ex_applied = (
+                ex_notice_filed
+                and r9_single_bps is not None
+                and r9_agg_bps is not None
+                and r9_single_bps <= r9_single_cap
+                and r9_agg_bps <= r9_agg_cap
+            )
+        elif exemption == "portfolio_compression_r10":
+            ex_applied = (
+                r10_participants is not None
+                and r10_indep_op is not None
+                and r10_participants >= r10_min_part
+                and r10_indep_op
+            )
         else:
             ex_applied = False
 

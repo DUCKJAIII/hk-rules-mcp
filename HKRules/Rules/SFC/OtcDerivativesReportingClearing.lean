@@ -2,15 +2,18 @@
   HKRules.Rules.SFC.OtcDerivativesReportingClearing
   Clean-room formalization of Hong Kong OTC derivatives subsidiary legislation under SFO (Cap. 571):
   - Cap. 571AL (Reporting and Record Keeping Obligations Rules):
-    Rule 3 US$30M exempt person per product class (permanent loss on notional-threshold breach),
-    T+2 business-day reporting deadline, 3-month grace period on notional-threshold loss, Rule 27
-    5-year post-maturity / termination retention, and 2025-09-29 Gazette rewrite (UTI, UPI ISO 4914,
-    CDE & ISO 20022 XML) routed by report_date.
+    Rule 3 US$30M exempt person (per product class before 2017-07-01 Phase 2 cutoff; aggregate
+    across all specified product classes from 2017-07-01; permanent loss on notional-threshold
+    breach), T+2 business-day reporting deadline, 3-month grace period on notional-threshold loss,
+    Rule 27 5-year post-maturity / termination retention, and 2025-09-29 Gazette rewrite (UTI,
+    UPI ISO 4914, CDE & ISO 20022 XML) routed by report_date.
   - Cap. 571AN (Clearing and Record Keeping Obligations and Designation of Central Counterparties Rules):
     Rule 6(1) T+1 business-day mandatory clearing with a designated CCP, Rule 6 & Schedule 2
     US$20B clearing threshold over 3-month calculation periods (effective from prescribed day),
     Rule 6(3)-(4) US$14B exit threshold across 12 consecutive month-ends with exit notice,
-    Rules 8/9/10 exemptions, and 5-year post-maturity/termination retention (SFO s. 101E).
+    Rule 8 affiliate notice, Rule 9 exempt-jurisdiction notice + 5%/10% caps, Rule 10 multilateral
+    portfolio compression (>=3 participants, independent operator), and 5-year post-maturity/termination
+    retention (SFO s. 101E).
   - Cap. 571AO (OTC Derivative Transactions Reporting Obligation—Fees Rules):
     HK$4.50 per outstanding reportable transaction per month-end from 2016-05-01;
     HK$1,500,000 per-calendar-year cap removed from 2017-07-01; multi-month billing windows split
@@ -40,6 +43,7 @@ def otcVerificationTier : String :=
 def cap571AoCommencement : YMD := { year := 2016, month := 5, day := 1 }
 def cap571AnFirstCalcStart : YMD := { year := 2016, month := 9, day := 1 }
 def cap571AoCapRemoved : YMD := { year := 2017, month := 7, day := 1 }
+def cap571AlPhase2AggregateCutoff : YMD := { year := 2017, month := 7, day := 1 }
 def cap571AlRewriteCutoff : YMD := { year := 2025, month := 9, day := 29 }
 def cap571AnFormulaicStart : YMD := { year := 2027, month := 3, day := 1 }
 
@@ -56,6 +60,9 @@ def clearingThresholdUsdCents : Nat := 2000000000000
 def clearingExitThresholdUsdCents : Nat := 1400000000000
 def clearingExitConsecMonths : Nat := 12
 def clearingDeadlineBizDays : Nat := 1
+def r9SingleJurisdictionCapBps : Nat := 500
+def r9AggregateJurisdictionsCapBps : Nat := 1000
+def r10MinParticipants : Nat := 3
 
 def feePerTxnMonthHkCents : Nat := 450
 def priorAnnualCapHkCents : Nat := 150000000
@@ -64,6 +71,7 @@ def maxAmountBound : Nat := 1000000000000000000
 def maxCountBound : Nat := 1000000000000
 def maxDaysBound : Nat := 36500
 def maxMonthsBelowBound : Nat := 1200
+def maxBpsBound : Nat := 10000
 
 def otcLeanTheorems : List String := [
   "HKRules.Rules.SFC.OtcDerivativesReportingClearing.reporting_threshold_exact_boundary",
@@ -72,7 +80,7 @@ def otcLeanTheorems : List String := [
   "HKRules.Rules.SFC.OtcDerivativesReportingClearing.reporting_rewrite_cutoff_routing",
   "HKRules.Rules.SFC.OtcDerivativesReportingClearing.clearing_threshold_20b_and_sticky",
   "HKRules.Rules.SFC.OtcDerivativesReportingClearing.clearing_exit_14b_12m_strict",
-  "HKRules.Rules.SFC.OtcDerivativesReportingClearing.clearing_affiliate_exemption_requires_notice",
+  "HKRules.Rules.SFC.OtcDerivativesReportingClearing.clearing_exemption_rules_r8_r9_r10",
   "HKRules.Rules.SFC.OtcDerivativesReportingClearing.clearing_deadline_t1_and_exempt_relief",
   "HKRules.Rules.SFC.OtcDerivativesReportingClearing.schedule2_prescribed_day_mapping",
   "HKRules.Rules.SFC.OtcDerivativesReportingClearing.hktr_fee_regimes_and_cap_monotone",
@@ -207,13 +215,32 @@ def clearingExitEligible
   alreadyTriggered && decide (avgPosUsdCents < clearingExitThresholdUsdCents)
     && decide (monthsBelow ≥ clearingExitConsecMonths) && stayedBelow
 
+/-- Cap. 571AL Rule 3 threshold scope: per product class before Phase 2 (2017-07-01), aggregate thereafter. -/
+def reportingThresholdScope (govDt : YMD) : String :=
+  if govDt.toKey ≥ cap571AlPhase2AggregateCutoff.toKey then
+    "aggregate_all_product_classes"
+  else
+    "per_product_class"
+
 /-- Core predicate: Cap. 571AN Rules 8/9/10 exemption satisfaction. -/
-def clearingExemptionApplied (ex : ClearingExemption) (noticeFiled : Bool) : Bool :=
+def clearingExemptionApplied
+    (ex : ClearingExemption)
+    (noticeFiled : Bool)
+    (r9SingleBps r9AggBps r10Participants : Option Nat)
+    (r10IndepOp : Option Bool) : Bool :=
   match ex with
   | .none => false
   | .exemptAffiliateR8 => noticeFiled
-  | .designatedJurisdictionR9 => true
-  | .portfolioCompressionR10 => true
+  | .designatedJurisdictionR9 =>
+    match r9SingleBps, r9AggBps with
+    | some s, some a =>
+      noticeFiled && decide (s ≤ r9SingleJurisdictionCapBps) && decide (a ≤ r9AggregateJurisdictionsCapBps)
+    | _, _ => false
+  | .portfolioCompressionR10 =>
+    match r10Participants, r10IndepOp with
+    | some p, some indep =>
+      decide (p ≥ r10MinParticipants) && indep
+    | _, _ => false
 
 /-- Core predicate: Cap. 571AN Rule 6(1) T+1 CCP clearing deadline. -/
 def clearingDeadlineOk (required : Bool) (bizDaysElapsed : Nat) : Bool :=
@@ -327,6 +354,10 @@ structure OtcInput where
   monthsBilled : Nat
   exitCheckMaxPosUsdCents? : Option Nat
   priorYtdFeePaidHkCents : Nat
+  r9SingleBps? : Option Nat
+  r9AggBps? : Option Nat
+  r10Participants? : Option Nat
+  r10IndepOp? : Option Bool
   deriving Repr, DecidableEq
 
 structure OtcOutput where
@@ -336,6 +367,7 @@ structure OtcOutput where
   productClass? : Option ProductClass
   eventType? : Option EventType
   reportingRewriteRegime : String
+  reportingThresholdScope? : Option String
   reportingThresholdExceeded? : Option Bool
   exemptPersonEligible? : Option Bool
   exemptionPermanentlyLost? : Option Bool
@@ -386,6 +418,7 @@ def evalOtc (inp : OtcInput) : OtcOutput :=
       productClass? := inp.productClass?
       eventType? := Option.none
       reportingRewriteRegime := rwRegime
+      reportingThresholdScope? := some (reportingThresholdScope inp.governingDate)
       reportingThresholdExceeded? := some exceeded
       exemptPersonEligible? := some exemptOk
       exemptionPermanentlyLost? := some permLost
@@ -430,6 +463,7 @@ def evalOtc (inp : OtcInput) : OtcOutput :=
       productClass? := Option.none
       eventType? := inp.eventType?
       reportingRewriteRegime := repRwRegime
+      reportingThresholdScope? := Option.none
       reportingThresholdExceeded? := Option.none
       exemptPersonEligible? := Option.none
       exemptionPermanentlyLost? := Option.none
@@ -468,7 +502,9 @@ def evalOtc (inp : OtcInput) : OtcOutput :=
     let exited := exElig && inp.exitNoticeSubmitted
     let obligationInForce := inp.clearingAlreadyTriggered || (reached && decide (inp.governingDate.toKey ≥ pDay.toKey))
     let subject := obligationInForce && !exited
-    let exApplied := clearingExemptionApplied inp.clearingExemption inp.exemptionNoticeFiled
+    let exApplied := clearingExemptionApplied
+      inp.clearingExemption inp.exemptionNoticeFiled
+      inp.r9SingleBps? inp.r9AggBps? inp.r10Participants? inp.r10IndepOp?
     let clrReq := subject && !exApplied
     let cOk := clearingDeadlineOk clrReq inp.clearingBizDays
     let cOver := clearingOverdueDays clrReq inp.clearingBizDays
@@ -480,6 +516,7 @@ def evalOtc (inp : OtcInput) : OtcOutput :=
       productClass? := Option.none
       eventType? := Option.none
       reportingRewriteRegime := rwRegime
+      reportingThresholdScope? := Option.none
       reportingThresholdExceeded? := Option.none
       exemptPersonEligible? := Option.none
       exemptionPermanentlyLost? := Option.none
@@ -524,6 +561,7 @@ def evalOtc (inp : OtcInput) : OtcOutput :=
       productClass? := Option.none
       eventType? := Option.none
       reportingRewriteRegime := rwRegime
+      reportingThresholdScope? := Option.none
       reportingThresholdExceeded? := Option.none
       exemptPersonEligible? := Option.none
       exemptionPermanentlyLost? := Option.none
@@ -630,12 +668,19 @@ theorem clearing_exit_14b_12m_strict
   · simp [clearingExitEligible, Bool.and_eq_true, and_assoc]
   · simp [clearingExitEligible]
 
-theorem clearing_affiliate_exemption_requires_notice (noticeFiled : Bool) :
-    clearingExemptionApplied .exemptAffiliateR8 noticeFiled = noticeFiled ∧
-    clearingExemptionApplied .none noticeFiled = false ∧
-    clearingExemptionApplied .designatedJurisdictionR9 noticeFiled = true ∧
-    clearingExemptionApplied .portfolioCompressionR10 noticeFiled = true := by
-  simp [clearingExemptionApplied]
+theorem clearing_exemption_rules_r8_r9_r10
+    (noticeFiled indep : Bool) (s a p : Nat) :
+    clearingExemptionApplied .none noticeFiled (some s) (some a) (some p) (some indep) = false ∧
+    clearingExemptionApplied .exemptAffiliateR8 noticeFiled Option.none Option.none Option.none Option.none = noticeFiled ∧
+    (clearingExemptionApplied .designatedJurisdictionR9 noticeFiled (some s) (some a) Option.none Option.none = true ↔
+      noticeFiled = true ∧ s ≤ r9SingleJurisdictionCapBps ∧ a ≤ r9AggregateJurisdictionsCapBps) ∧
+    clearingExemptionApplied .designatedJurisdictionR9 false (some s) (some a) Option.none Option.none = false ∧
+    (clearingExemptionApplied .portfolioCompressionR10 false Option.none Option.none (some p) (some indep) = true ↔
+      p ≥ r10MinParticipants ∧ indep = true) ∧
+    clearingExemptionApplied .portfolioCompressionR10 false Option.none Option.none (some 2) (some true) = false := by
+  refine ⟨by rfl, by rfl, ?_, by simp [clearingExemptionApplied], ?_, by decide⟩
+  · simp [clearingExemptionApplied, Bool.and_eq_true, and_assoc]
+  · simp [clearingExemptionApplied, Bool.and_eq_true]
 
 theorem clearing_deadline_t1_and_exempt_relief (required : Bool) (bizDays : Nat) :
     (required = false → clearingDeadlineOk false bizDays = true ∧ clearingOverdueDays false bizDays = 0) ∧
@@ -941,6 +986,13 @@ private def parseBoolCli (field s : String) : Except String Bool :=
   | "false" => .ok false
   | _ => .error s!"Invalid boolean for {field}: {s}"
 
+private def parseBoolOpt (field s : String) : Except String (Option Bool) :=
+  if s == "-" then .ok Option.none
+  else match s with
+    | "true" => .ok (some true)
+    | "false" => .ok (some false)
+    | _ => .error s!"Invalid boolean for {field}: {s}"
+
 private def parseISOStrict (s : String) : Option YMD :=
   if s.length != 10 then Option.none
   else
@@ -993,6 +1045,7 @@ def renderOtcJson (r : OtcOutput) : String :=
     ("product_class", jOptStr (r.productClass?.map ProductClass.toSlug)),
     ("event_type", jOptStr (r.eventType?.map EventType.toSlug)),
     ("reporting_rewrite_regime", jStr r.reportingRewriteRegime),
+    ("reporting_threshold_scope", jOptStr r.reportingThresholdScope?),
     ("reporting_threshold_usd_cents", jNat reportingThresholdUsdCents),
     ("reporting_threshold_exceeded", jOptBool r.reportingThresholdExceeded?),
     ("exempt_person_eligible", jOptBool r.exemptPersonEligible?),
@@ -1034,11 +1087,13 @@ def renderOtcJson (r : OtcOutput) : String :=
   ]
 
 def runOtcCli (args : List String) : IO UInt32 := do
-  match args with
+  match args.take 20, args.drop 20 with
   | [modeStr, govStr, prodStr, notionalStr, everExcStr, everRepStr, condHkStr, startStr,
      evtTypeStr, evtDtStr, repDtStr, repBdStr, utiStr, upiStr, cdeStr, isoXmlStr, matStr,
-     cpWinStr, cpYearStr, avgPosStr, alreadyTrigStr, monthsBelowStr, stayedStr,
-     exitSubStr, exStr, exNotStr, clrBdStr, txnsStr, monthsBillStr, exitPosStr, priorYtdStr] =>
+     cpWinStr, cpYearStr, avgPosStr],
+    [alreadyTrigStr, monthsBelowStr, stayedStr,
+     exitSubStr, exStr, exNotStr, clrBdStr, txnsStr, monthsBillStr, exitPosStr, priorYtdStr,
+     r9SingleStr, r9AggStr, r10PartStr, r10IndepStr] =>
     let res : Except String String := do
       let mode ← match parseMode modeStr with
         | some m => .ok m
@@ -1109,6 +1164,19 @@ def runOtcCli (args : List String) : IO UInt32 := do
       let exNot ← parseBoolCli "exemption_notice_filed" exNotStr
       let clrBd ← parseNatCli "clearing_business_days_elapsed" clrBdStr
       if clrBd > maxDaysBound then .error "clearing_business_days_elapsed out of range"
+      let r9Single? ← parseNatOpt "r9_max_single_jurisdiction_share_bps" r9SingleStr
+      match r9Single? with
+      | some v => if v > maxBpsBound then .error "r9_max_single_jurisdiction_share_bps out of range"
+      | Option.none => pure ()
+      let r9Agg? ← parseNatOpt "r9_aggregate_jurisdictions_share_bps" r9AggStr
+      match r9Agg? with
+      | some v => if v > maxBpsBound then .error "r9_aggregate_jurisdictions_share_bps out of range"
+      | Option.none => pure ()
+      let r10Part? ← parseNatOpt "r10_compression_participants" r10PartStr
+      match r10Part? with
+      | some v => if v > maxCountBound then .error "r10_compression_participants out of range"
+      | Option.none => pure ()
+      let r10Indep? ← parseBoolOpt "r10_independent_operator" r10IndepStr
       if mode == .clearingObligation then
         let (cpStart, _, _) := schedule2Dates cpWin cpYear
         if cpStart.toKey < cap571AnFirstCalcStart.toKey then
@@ -1117,8 +1185,22 @@ def runOtcCli (args : List String) : IO UInt32 := do
           .error "governing_date must be on or after calc_period_start_date"
         if !alreadyTrig && (monthsBelow > 0 || stayed || exitSub || exitPos?.isSome) then
           .error "Exit fields require clearing_already_triggered=true"
-        if ex != .exemptAffiliateR8 && exNot then
-          .error "exemption_notice_filed=true is only valid for clearing_exemption='exempt_affiliate_r8'"
+        if ex != .exemptAffiliateR8 && ex != .designatedJurisdictionR9 && exNot then
+          .error "exemption_notice_filed=true is only valid for clearing_exemption='exempt_affiliate_r8' or 'designated_jurisdiction_r9'"
+        if (r9Single?.isSome || r9Agg?.isSome) && ex != .designatedJurisdictionR9 then
+          .error "Rule 9 share fields are only valid for clearing_exemption='designated_jurisdiction_r9'"
+        if ex == .designatedJurisdictionR9 then
+          match r9Single?, r9Agg? with
+          | some s, some a =>
+            if a < s then .error "r9_aggregate_jurisdictions_share_bps must be >= r9_max_single_jurisdiction_share_bps"
+          | Option.none, Option.none =>
+            if exNot then .error "designated_jurisdiction_r9 with exemption_notice_filed=true requires r9_max_single_jurisdiction_share_bps and r9_aggregate_jurisdictions_share_bps"
+          | _, _ =>
+            .error "r9_max_single_jurisdiction_share_bps and r9_aggregate_jurisdictions_share_bps must be supplied together"
+        if (r10Part?.isSome || r10Indep?.isSome) && ex != .portfolioCompressionR10 then
+          .error "Rule 10 compression fields are only valid for clearing_exemption='portfolio_compression_r10'"
+        if ex == .portfolioCompressionR10 && (r10Part?.isNone || r10Indep?.isNone) then
+          .error "portfolio_compression_r10 requires r10_compression_participants and r10_independent_operator"
         match matDt? with
         | some md => if md.toKey < cpStart.toKey then .error "maturity_or_termination_date must be on or after calc_period_start_date"
         | Option.none => pure ()
@@ -1160,6 +1242,10 @@ def runOtcCli (args : List String) : IO UInt32 := do
         monthsBilled := monthsBill
         exitCheckMaxPosUsdCents? := exitPos?
         priorYtdFeePaidHkCents := priorYtd
+        r9SingleBps? := r9Single?
+        r9AggBps? := r9Agg?
+        r10Participants? := r10Part?
+        r10IndepOp? := r10Indep?
       }))
     match res with
     | .ok out =>
@@ -1168,8 +1254,8 @@ def runOtcCli (args : List String) : IO UInt32 := do
     | .error err =>
       IO.println (jObj [("ok", jBool false), ("error", jStr err)])
       return 1
-  | _ =>
-    IO.eprintln "Usage: hk-rules cap571-otc-derivatives <31 positional args>"
+  | _, _ =>
+    IO.eprintln "Usage: hk-rules cap571-otc-derivatives <35 positional args>"
     return 1
 
 /-- Drop-in CLI command table auto-registered by `HKRulesRegistry`. -/

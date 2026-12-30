@@ -22,7 +22,7 @@ def _run(payload: dict[str, Any]) -> dict[str, Any]:
 
 def test_all_vectors_pass_and_carry_fact_provenance() -> None:
     doc = json.loads(VECTOR_FILE.read_text(encoding="utf-8"))
-    assert len(doc["vectors"]) >= 25
+    assert len(doc["vectors"]) >= 31
     for vec in doc["vectors"]:
         assert vec["source_type"] == "clean_room_synthetic"
         res = _run(vec["input"])
@@ -191,7 +191,26 @@ def test_hktr_fee_monotonicity_and_exemptions() -> None:
         assert r_mix["payable_fee_hk_cents"] >= prev_m
         prev_m = r_mix["payable_fee_hk_cents"]
 
-    r_r9 = _run(
+    # Cap. 571AL Rule 3 Phase 1 vs Phase 2 threshold scope boundary
+    for gov_dt, exp_scope in (
+        ("2017-06-30", "per_product_class"),
+        ("2017-07-01", "aggregate_all_product_classes"),
+    ):
+        r_scope = _run(
+            {
+                "mode": "reporting_exemption",
+                "governing_date": gov_dt,
+                "product_class": "interest_rate",
+                "aggregate_outstanding_notional_usd_cents": 3_000_000_000,
+                "ever_exceeded_threshold": False,
+                "ever_previously_reported": False,
+                "conducted_in_hk_non_exempt": False,
+            }
+        )
+        assert r_scope["reporting_threshold_scope"] == exp_scope
+
+    # Cap. 571AN Rule 9 notice + 5%/10% cap boundary sweep
+    r_r9_no_notice = _run(
         {
             "mode": "clearing_obligation",
             "governing_date": "2026-06-15",
@@ -207,27 +226,61 @@ def test_hktr_fee_monotonicity_and_exemptions() -> None:
             "clearing_business_days_elapsed": 5,
         }
     )
-    assert r_r9["exemption_applied"] is True
-    assert r_r9["clearing_required"] is False
+    assert r_r9_no_notice["exemption_applied"] is False
+    assert r_r9_no_notice["clearing_required"] is True
 
-    r_r10 = _run(
-        {
-            "mode": "clearing_obligation",
-            "governing_date": "2026-06-15",
-            "calc_period_window": "march_may",
-            "calc_period_year": 2026,
-            "calc_period_avg_position_usd_cents": 2_500_000_000_000,
-            "clearing_already_triggered": True,
-            "consecutive_months_below_exit_threshold": 0,
-            "position_stayed_below_exit_since_period": False,
-            "exit_notice_submitted": False,
-            "clearing_exemption": "portfolio_compression_r10",
-            "exemption_notice_filed": False,
-            "clearing_business_days_elapsed": 5,
-        }
-    )
-    assert r_r10["exemption_applied"] is True
-    assert r_r10["clearing_required"] is False
+    for s_bps, a_bps, exp_ok in (
+        (500, 1000, True),
+        (501, 1000, False),
+        (500, 1001, False),
+    ):
+        r_r9 = _run(
+            {
+                "mode": "clearing_obligation",
+                "governing_date": "2026-06-15",
+                "calc_period_window": "march_may",
+                "calc_period_year": 2026,
+                "calc_period_avg_position_usd_cents": 2_500_000_000_000,
+                "clearing_already_triggered": True,
+                "consecutive_months_below_exit_threshold": 0,
+                "position_stayed_below_exit_since_period": False,
+                "exit_notice_submitted": False,
+                "clearing_exemption": "designated_jurisdiction_r9",
+                "exemption_notice_filed": True,
+                "r9_max_single_jurisdiction_share_bps": s_bps,
+                "r9_aggregate_jurisdictions_share_bps": a_bps,
+                "clearing_business_days_elapsed": 5,
+            }
+        )
+        assert r_r9["exemption_applied"] is exp_ok
+        assert r_r9["clearing_required"] is (not exp_ok)
+
+    # Cap. 571AN Rule 10 multilateral compression boundary sweep
+    for participants, indep_op, exp_ok in (
+        (2, True, False),
+        (3, False, False),
+        (3, True, True),
+    ):
+        r_r10 = _run(
+            {
+                "mode": "clearing_obligation",
+                "governing_date": "2026-06-15",
+                "calc_period_window": "march_may",
+                "calc_period_year": 2026,
+                "calc_period_avg_position_usd_cents": 2_500_000_000_000,
+                "clearing_already_triggered": True,
+                "consecutive_months_below_exit_threshold": 0,
+                "position_stayed_below_exit_since_period": False,
+                "exit_notice_submitted": False,
+                "clearing_exemption": "portfolio_compression_r10",
+                "exemption_notice_filed": False,
+                "r10_compression_participants": participants,
+                "r10_independent_operator": indep_op,
+                "clearing_business_days_elapsed": 5,
+            }
+        )
+        assert r_r10["exemption_applied"] is exp_ok
+        assert r_r10["clearing_required"] is (not exp_ok)
 
 
 @pytest.mark.parametrize(
@@ -513,11 +566,31 @@ def test_hktr_fee_monotonicity_and_exemptions() -> None:
             },
             ("exempt_affiliate_r8",),
         ),
-        # exemption_notice_filed=True when clearing_exemption='designated_jurisdiction_r9'
+        # exemption_notice_filed=True when clearing_exemption='portfolio_compression_r10'
         (
             {
                 "mode": "clearing_obligation",
-                "governing_date": "2026-06-01",
+                "governing_date": "2026-06-15",
+                "calc_period_window": "march_may",
+                "calc_period_year": 2026,
+                "calc_period_avg_position_usd_cents": 0,
+                "clearing_already_triggered": False,
+                "consecutive_months_below_exit_threshold": 0,
+                "position_stayed_below_exit_since_period": False,
+                "exit_notice_submitted": False,
+                "clearing_exemption": "portfolio_compression_r10",
+                "exemption_notice_filed": True,
+                "r10_compression_participants": 3,
+                "r10_independent_operator": True,
+                "clearing_business_days_elapsed": 0,
+            },
+            ("designated_jurisdiction_r9",),
+        ),
+        # designated_jurisdiction_r9 with notice missing cap shares
+        (
+            {
+                "mode": "clearing_obligation",
+                "governing_date": "2026-06-15",
                 "calc_period_window": "march_may",
                 "calc_period_year": 2026,
                 "calc_period_avg_position_usd_cents": 0,
@@ -529,7 +602,83 @@ def test_hktr_fee_monotonicity_and_exemptions() -> None:
                 "exemption_notice_filed": True,
                 "clearing_business_days_elapsed": 0,
             },
-            ("exempt_affiliate_r8",),
+            ("r9_max_single_jurisdiction_share_bps",),
+        ),
+        # designated_jurisdiction_r9 with aggregate < single
+        (
+            {
+                "mode": "clearing_obligation",
+                "governing_date": "2026-06-15",
+                "calc_period_window": "march_may",
+                "calc_period_year": 2026,
+                "calc_period_avg_position_usd_cents": 0,
+                "clearing_already_triggered": False,
+                "consecutive_months_below_exit_threshold": 0,
+                "position_stayed_below_exit_since_period": False,
+                "exit_notice_submitted": False,
+                "clearing_exemption": "designated_jurisdiction_r9",
+                "exemption_notice_filed": True,
+                "r9_max_single_jurisdiction_share_bps": 600,
+                "r9_aggregate_jurisdictions_share_bps": 500,
+                "clearing_business_days_elapsed": 0,
+            },
+            ("must be >=",),
+        ),
+        # Rule 9 share fields on non-Rule-9 exemption
+        (
+            {
+                "mode": "clearing_obligation",
+                "governing_date": "2026-06-15",
+                "calc_period_window": "march_may",
+                "calc_period_year": 2026,
+                "calc_period_avg_position_usd_cents": 0,
+                "clearing_already_triggered": False,
+                "consecutive_months_below_exit_threshold": 0,
+                "position_stayed_below_exit_since_period": False,
+                "exit_notice_submitted": False,
+                "clearing_exemption": "none",
+                "exemption_notice_filed": False,
+                "r9_max_single_jurisdiction_share_bps": 100,
+                "clearing_business_days_elapsed": 0,
+            },
+            ("Rule 9 share fields",),
+        ),
+        # portfolio_compression_r10 missing required r10_* fields
+        (
+            {
+                "mode": "clearing_obligation",
+                "governing_date": "2026-06-15",
+                "calc_period_window": "march_may",
+                "calc_period_year": 2026,
+                "calc_period_avg_position_usd_cents": 0,
+                "clearing_already_triggered": False,
+                "consecutive_months_below_exit_threshold": 0,
+                "position_stayed_below_exit_since_period": False,
+                "exit_notice_submitted": False,
+                "clearing_exemption": "portfolio_compression_r10",
+                "exemption_notice_filed": False,
+                "clearing_business_days_elapsed": 0,
+            },
+            ("r10_compression_participants",),
+        ),
+        # Rule 10 fields on non-Rule-10 exemption
+        (
+            {
+                "mode": "clearing_obligation",
+                "governing_date": "2026-06-15",
+                "calc_period_window": "march_may",
+                "calc_period_year": 2026,
+                "calc_period_avg_position_usd_cents": 0,
+                "clearing_already_triggered": False,
+                "consecutive_months_below_exit_threshold": 0,
+                "position_stayed_below_exit_since_period": False,
+                "exit_notice_submitted": False,
+                "clearing_exemption": "none",
+                "exemption_notice_filed": False,
+                "r10_compression_participants": 3,
+                "clearing_business_days_elapsed": 0,
+            },
+            ("Rule 10 compression fields",),
         ),
         # governing_date < calc_period_start_date rejected
         (

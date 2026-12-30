@@ -27,6 +27,7 @@ PARITY_FIELDS: tuple[str, ...] = (
     "product_class",
     "event_type",
     "reporting_rewrite_regime",
+    "reporting_threshold_scope",
     "reporting_threshold_usd_cents",
     "reporting_threshold_exceeded",
     "exempt_person_eligible",
@@ -135,6 +136,14 @@ def _to_cli_args(inp: dict[str, Any]) -> list[str]:
         str(inp.get("months_billed", 1)),
         _opt_str(inp, "exit_check_max_position_usd_cents"),
         str(inp.get("prior_ytd_fee_paid_hk_cents", 0)),
+        _opt_str(inp, "r9_max_single_jurisdiction_share_bps"),
+        _opt_str(inp, "r9_aggregate_jurisdictions_share_bps"),
+        _opt_str(inp, "r10_compression_participants"),
+        (
+            ("true" if inp["r10_independent_operator"] else "false")
+            if ("r10_independent_operator" in inp and inp["r10_independent_operator"] is not None)
+            else "-"
+        ),
     ]
 
 
@@ -212,7 +221,7 @@ def test_python_lean_vector_parity(lean_bin: Path) -> None:
         (
             {
                 "mode": "clearing_obligation",
-                "governing_date": "2026-06-01",
+                "governing_date": "2026-06-15",
                 "calc_period_window": "march_may",
                 "calc_period_year": 2026,
                 "calc_period_avg_position_usd_cents": 0,
@@ -224,7 +233,62 @@ def test_python_lean_vector_parity(lean_bin: Path) -> None:
                 "exemption_notice_filed": True,
                 "clearing_business_days_elapsed": 0,
             },
-            "exemption_notice_filed with non-Rule-8 exemption",
+            "designated_jurisdiction_r9 with notice missing caps",
+        ),
+        (
+            {
+                "mode": "clearing_obligation",
+                "governing_date": "2026-06-15",
+                "calc_period_window": "march_may",
+                "calc_period_year": 2026,
+                "calc_period_avg_position_usd_cents": 0,
+                "clearing_already_triggered": False,
+                "consecutive_months_below_exit_threshold": 0,
+                "position_stayed_below_exit_since_period": False,
+                "exit_notice_submitted": False,
+                "clearing_exemption": "designated_jurisdiction_r9",
+                "exemption_notice_filed": True,
+                "r9_max_single_jurisdiction_share_bps": 600,
+                "r9_aggregate_jurisdictions_share_bps": 500,
+                "clearing_business_days_elapsed": 0,
+            },
+            "designated_jurisdiction_r9 aggregate < single",
+        ),
+        (
+            {
+                "mode": "clearing_obligation",
+                "governing_date": "2026-06-15",
+                "calc_period_window": "march_may",
+                "calc_period_year": 2026,
+                "calc_period_avg_position_usd_cents": 0,
+                "clearing_already_triggered": False,
+                "consecutive_months_below_exit_threshold": 0,
+                "position_stayed_below_exit_since_period": False,
+                "exit_notice_submitted": False,
+                "clearing_exemption": "portfolio_compression_r10",
+                "exemption_notice_filed": False,
+                "clearing_business_days_elapsed": 0,
+            },
+            "portfolio_compression_r10 missing r10 fields",
+        ),
+        (
+            {
+                "mode": "clearing_obligation",
+                "governing_date": "2026-06-15",
+                "calc_period_window": "march_may",
+                "calc_period_year": 2026,
+                "calc_period_avg_position_usd_cents": 0,
+                "clearing_already_triggered": False,
+                "consecutive_months_below_exit_threshold": 0,
+                "position_stayed_below_exit_since_period": False,
+                "exit_notice_submitted": False,
+                "clearing_exemption": "portfolio_compression_r10",
+                "exemption_notice_filed": True,
+                "r10_compression_participants": 3,
+                "r10_independent_operator": True,
+                "clearing_business_days_elapsed": 0,
+            },
+            "exemption_notice_filed with portfolio_compression_r10",
         ),
         (
             {
@@ -385,6 +449,9 @@ def test_lean_cli_rejects_leading_zeros_and_bad_mode(lean_bin: Path) -> None:
         (29, "01", "leading zero months"),
         (30, "0100", "leading zero exit_check_max_position_usd_cents"),
         (31, "0100", "leading zero prior_ytd_fee_paid_hk_cents"),
+        (32, "0100", "leading zero r9_max_single_jurisdiction_share_bps"),
+        (33, "0100", "leading zero r9_aggregate_jurisdictions_share_bps"),
+        (34, "03", "leading zero r10_compression_participants"),
         (1, "bad_mode", "invalid mode"),
     ):
         args = list(base)

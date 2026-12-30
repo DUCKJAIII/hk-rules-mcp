@@ -17,6 +17,7 @@
       "expect": {
         "regime_applied": "cap571al_iso20022_uti_upi_cde",
         "product_class": "interest_rate",
+        "reporting_threshold_scope": "aggregate_all_product_classes",
         "reporting_threshold_exceeded": false,
         "exempt_person_eligible": true,
         "exemption_permanently_lost": false,
@@ -673,6 +674,165 @@
         "annual_cap_applies": true,
         "annual_cap_hk_cents": 150000000,
         "payable_fee_hk_cents": 15000000,
+        "all_gates_passed": true
+      }
+    },
+    {
+      "id": "CAP571_OTC_REP_EXEMPT_PHASE1_PER_PRODUCT_CLASS",
+      "tool": "hk_cap571_otc_derivatives_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Cap. 571AL Rule 3 Phase 1 (< 2017-07-01): US$30M threshold scoped per product class.",
+      "input": {
+        "mode": "reporting_exemption",
+        "governing_date": "2016-06-15",
+        "product_class": "interest_rate",
+        "aggregate_outstanding_notional_usd_cents": 3000000000,
+        "ever_exceeded_threshold": false,
+        "ever_previously_reported": false,
+        "conducted_in_hk_non_exempt": false
+      },
+      "expect": {
+        "reporting_threshold_scope": "per_product_class",
+        "reporting_threshold_exceeded": false,
+        "exempt_person_eligible": true,
+        "all_gates_passed": true
+      }
+    },
+    {
+      "id": "CAP571_OTC_CLR_R9_NO_NOTICE_FAILS",
+      "tool": "hk_cap571_otc_derivatives_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Cap. 571AN Rule 9: designated_jurisdiction_r9 without notice filed does not exempt from clearing.",
+      "input": {
+        "mode": "clearing_obligation",
+        "governing_date": "2026-06-15",
+        "calc_period_window": "march_may",
+        "calc_period_year": 2026,
+        "calc_period_avg_position_usd_cents": 2500000000000,
+        "clearing_already_triggered": true,
+        "consecutive_months_below_exit_threshold": 0,
+        "position_stayed_below_exit_since_period": false,
+        "exit_notice_submitted": false,
+        "clearing_exemption": "designated_jurisdiction_r9",
+        "exemption_notice_filed": false,
+        "clearing_business_days_elapsed": 2
+      },
+      "expect": {
+        "exemption_applied": false,
+        "clearing_required": true,
+        "clearing_deadline_ok": false,
+        "all_gates_passed": false
+      }
+    },
+    {
+      "id": "CAP571_OTC_CLR_R9_WITH_NOTICE_WITHIN_5_10_PASSES",
+      "tool": "hk_cap571_otc_derivatives_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Cap. 571AN Rule 9(2): notice filed with exact 5% single and 10% aggregate caps passes exemption.",
+      "input": {
+        "mode": "clearing_obligation",
+        "governing_date": "2026-06-15",
+        "calc_period_window": "march_may",
+        "calc_period_year": 2026,
+        "calc_period_avg_position_usd_cents": 2500000000000,
+        "clearing_already_triggered": true,
+        "consecutive_months_below_exit_threshold": 0,
+        "position_stayed_below_exit_since_period": false,
+        "exit_notice_submitted": false,
+        "clearing_exemption": "designated_jurisdiction_r9",
+        "exemption_notice_filed": true,
+        "r9_max_single_jurisdiction_share_bps": 500,
+        "r9_aggregate_jurisdictions_share_bps": 1000,
+        "clearing_business_days_elapsed": 5
+      },
+      "expect": {
+        "exemption_applied": true,
+        "clearing_required": false,
+        "clearing_deadline_ok": true,
+        "all_gates_passed": true
+      }
+    },
+    {
+      "id": "CAP571_OTC_CLR_R9_SINGLE_CAP_BREACH_501_FAILS",
+      "tool": "hk_cap571_otc_derivatives_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Cap. 571AN Rule 9(2): single jurisdiction 5.01% breaches the 5% cap and invalidates exemption.",
+      "input": {
+        "mode": "clearing_obligation",
+        "governing_date": "2026-06-15",
+        "calc_period_window": "march_may",
+        "calc_period_year": 2026,
+        "calc_period_avg_position_usd_cents": 2500000000000,
+        "clearing_already_triggered": true,
+        "consecutive_months_below_exit_threshold": 0,
+        "position_stayed_below_exit_since_period": false,
+        "exit_notice_submitted": false,
+        "clearing_exemption": "designated_jurisdiction_r9",
+        "exemption_notice_filed": true,
+        "r9_max_single_jurisdiction_share_bps": 501,
+        "r9_aggregate_jurisdictions_share_bps": 800,
+        "clearing_business_days_elapsed": 2
+      },
+      "expect": {
+        "exemption_applied": false,
+        "clearing_required": true,
+        "clearing_deadline_ok": false,
+        "all_gates_passed": false
+      }
+    },
+    {
+      "id": "CAP571_OTC_CLR_R10_BILATERAL_2_PARTICIPANTS_FAILS",
+      "tool": "hk_cap571_otc_derivatives_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Cap. 571AN Rule 10(3): bilateral compression (2 participants) does not qualify for multilateral exemption.",
+      "input": {
+        "mode": "clearing_obligation",
+        "governing_date": "2026-06-15",
+        "calc_period_window": "march_may",
+        "calc_period_year": 2026,
+        "calc_period_avg_position_usd_cents": 2500000000000,
+        "clearing_already_triggered": true,
+        "consecutive_months_below_exit_threshold": 0,
+        "position_stayed_below_exit_since_period": false,
+        "exit_notice_submitted": false,
+        "clearing_exemption": "portfolio_compression_r10",
+        "exemption_notice_filed": false,
+        "r10_compression_participants": 2,
+        "r10_independent_operator": true,
+        "clearing_business_days_elapsed": 2
+      },
+      "expect": {
+        "exemption_applied": false,
+        "clearing_required": true,
+        "clearing_deadline_ok": false,
+        "all_gates_passed": false
+      }
+    },
+    {
+      "id": "CAP571_OTC_CLR_R10_MULTILATERAL_3_PARTICIPANTS_PASSES",
+      "tool": "hk_cap571_otc_derivatives_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Cap. 571AN Rule 10(1),(3): multilateral compression (3 participants, independent operator) passes exemption.",
+      "input": {
+        "mode": "clearing_obligation",
+        "governing_date": "2026-06-15",
+        "calc_period_window": "march_may",
+        "calc_period_year": 2026,
+        "calc_period_avg_position_usd_cents": 2500000000000,
+        "clearing_already_triggered": true,
+        "consecutive_months_below_exit_threshold": 0,
+        "position_stayed_below_exit_since_period": false,
+        "exit_notice_submitted": false,
+        "clearing_exemption": "portfolio_compression_r10",
+        "exemption_notice_filed": false,
+        "r10_compression_participants": 3,
+        "r10_independent_operator": true,
+        "clearing_business_days_elapsed": 5
+      },
+      "expect": {
+        "exemption_applied": true,
+        "clearing_required": false,
+        "clearing_deadline_ok": true,
         "all_gates_passed": true
       }
     }

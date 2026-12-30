@@ -11,6 +11,7 @@
     "cap571ao_commencement": "2016-05-01",
     "cap571an_first_calc_period_start": "2016-09-01",
     "cap571ao_annual_cap_removed": "2017-07-01",
+    "cap571al_phase2_aggregate_threshold": "2017-07-01",
     "cap571al_uti_upi_cde_rewrite": "2025-09-29",
     "cap571an_formulaic_cycle_start": "2027-03-01"
   },
@@ -25,7 +26,10 @@
     "exit_threshold_usd_cents": 1400000000000,
     "exit_consecutive_months": 12,
     "deadline_business_days": 1,
-    "record_retention_years": 5
+    "record_retention_years": 5,
+    "r9_single_jurisdiction_cap_bps": 500,
+    "r9_aggregate_jurisdictions_cap_bps": 1000,
+    "r10_min_participants": 3
   },
   "tr_fees": {
     "fee_per_txn_month_hk_cents": 450,
