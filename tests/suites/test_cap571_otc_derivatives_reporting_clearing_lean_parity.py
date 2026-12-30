@@ -292,6 +292,16 @@ def test_python_lean_vector_parity(lean_bin: Path) -> None:
         ),
         (
             {
+                "mode": "hktr_reporting_fee",
+                "governing_date": "2026-01-01",
+                "month_end_outstanding_transactions": 10_000,
+                "months_billed": 1,
+                "prior_ytd_fee_paid_hk_cents": 150_000_000,
+            },
+            "prior_ytd_fee_paid_hk_cents > 0 on uncapped window",
+        ),
+        (
+            {
                 "mode": "reporting_deadline",
                 "governing_date": "2025-09-28",
                 "event_type": "new_transaction",
@@ -522,7 +532,7 @@ def test_python_lean_leap_century_and_fee_sweep_parity(lean_bin: Path) -> None:
     ]
     for txns in (27_777, 27_778):
         for months in range(1, 13):
-            for prior_ytd in (0, 50_000_000):
+            for prior_ytd in ((0, 50_000_000) if months >= 2 else (0,)):
                 cases.append(
                     {
                         "mode": "hktr_reporting_fee",

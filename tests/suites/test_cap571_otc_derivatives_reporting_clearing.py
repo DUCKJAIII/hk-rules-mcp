@@ -59,6 +59,23 @@ def test_reporting_threshold_boundary_sweep() -> None:
         assert res["clearing_deadline_ok"] is None
         assert res["tr_fee_regime_active"] is None
 
+    r_hk_disq = _run(
+        {
+            "mode": "reporting_exemption",
+            "governing_date": "2026-04-15",
+            "product_class": "fx",
+            "aggregate_outstanding_notional_usd_cents": 500_000_000,
+            "ever_exceeded_threshold": False,
+            "ever_previously_reported": False,
+            "conducted_in_hk_non_exempt": True,
+            "starting_date": "2026-01-15",
+        }
+    )
+    assert r_hk_disq["exemption_permanently_lost"] is True
+    assert r_hk_disq["exempt_person_eligible"] is False
+    assert r_hk_disq["grace_period_months"] == 3
+    assert r_hk_disq["grace_period_deadline"] == "2026-04-15"
+
 
 def test_clearing_threshold_and_exit_boundary_sweeps() -> None:
     clr_thresh = 2_000_000_000_000
@@ -365,6 +382,17 @@ def test_hktr_fee_monotonicity_and_exemptions() -> None:
                 "month_end_outstanding_transactions": 100,
                 "months_billed": 1,
                 "prior_ytd_fee_paid_hk_cents": None,
+            },
+            ("prior_ytd_fee_paid_hk_cents",),
+        ),
+        # prior_ytd_fee_paid_hk_cents > 0 rejected on uncapped window
+        (
+            {
+                "mode": "hktr_reporting_fee",
+                "governing_date": "2026-01-01",
+                "month_end_outstanding_transactions": 10000,
+                "months_billed": 1,
+                "prior_ytd_fee_paid_hk_cents": 150000000,
             },
             ("prior_ytd_fee_paid_hk_cents",),
         ),

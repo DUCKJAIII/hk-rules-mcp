@@ -3,10 +3,10 @@
   Clean-room formalization of Hong Kong OTC derivatives subsidiary legislation under SFO (Cap. 571):
   - Cap. 571AL (Reporting and Record Keeping Obligations Rules):
     Rule 3 US$30M exempt person (per product class before 2017-07-01 Phase 2 cutoff; aggregate
-    across all specified product classes from 2017-07-01; permanent loss on notional-threshold
-    breach), T+2 business-day reporting deadline, 3-month grace period on notional-threshold loss,
-    Rule 27 5-year post-maturity / termination retention, and 2025-09-29 Gazette rewrite (UTI,
-    UPI ISO 4914, CDE & ISO 20022 XML) routed by report_date.
+    across all specified product classes from 2017-07-01; permanent loss and 3-month backloading
+    grace period on any disqualifier: US$30M breach, prior report, or HK-conducted non-exempt trade),
+    T+2 business-day reporting deadline, Rule 27 5-year post-maturity / termination retention, and
+    2025-09-29 Gazette rewrite (UTI, UPI ISO 4914, CDE & ISO 20022 XML) routed by report_date.
   - Cap. 571AN (Clearing and Record Keeping Obligations and Designation of Central Counterparties Rules):
     Rule 6(1) T+1 business-day mandatory clearing with a designated CCP, Rule 6 & Schedule 2
     US$20B clearing threshold over 3-month calculation periods (effective from prescribed day),
@@ -406,7 +406,7 @@ def evalOtc (inp : OtcInput) : OtcOutput :=
   match inp.mode with
   | .reportingExemption =>
     let exceeded := reportingThresholdExceeded inp.notionalUsdCents
-    let permLost := inp.everExceeded || exceeded
+    let permLost := inp.everExceeded || exceeded || inp.everReported || inp.conductedHkNonExempt
     let exemptOk := isExemptPersonEligible inp.notionalUsdCents inp.everExceeded inp.everReported inp.conductedHkNonExempt
     let graceM := if permLost then reportingGraceMonths else 0
     let graceDt? := match inp.startingDate? with
@@ -860,15 +860,16 @@ theorem hktr_fee_regimes_and_cap_monotone
 
 theorem evalOtc_reporting_exemption_permanent_loss
     (inp : OtcInput) (hm : inp.mode = .reportingExemption)
-    (hloss : inp.everExceeded = true ∨ inp.notionalUsdCents > reportingThresholdUsdCents) :
+    (hloss : inp.everExceeded = true ∨ inp.notionalUsdCents > reportingThresholdUsdCents ∨
+      inp.everReported = true ∨ inp.conductedHkNonExempt = true) :
     (evalOtc inp).exemptPersonEligible? = some false ∧
     (evalOtc inp).exemptionPermanentlyLost? = some true ∧
     (evalOtc inp).gracePeriodMonths = reportingGraceMonths := by
-  cases hloss with
-  | inl he =>
-    simp [evalOtc, hm, he, isExemptPersonEligible]
-  | inr hn =>
-    simp [evalOtc, hm, isExemptPersonEligible, reportingThresholdExceeded, hn]
+  rcases hloss with he | hn | hr | hk
+  · simp [evalOtc, hm, he, isExemptPersonEligible]
+  · simp [evalOtc, hm, isExemptPersonEligible, reportingThresholdExceeded, hn]
+  · simp [evalOtc, hm, hr, isExemptPersonEligible]
+  · simp [evalOtc, hm, hk, isExemptPersonEligible]
 
 theorem evalOtc_clearing_exit_strict
     (inp : OtcInput) (hm : inp.mode = .clearingObligation)
@@ -1210,6 +1211,10 @@ def runOtcCli (args : List String) : IO UInt32 := do
       if monthsBill < 1 || monthsBill > 12 then .error "months_billed out of range (1..12)"
       let priorYtd ← parseNatCli "prior_ytd_fee_paid_hk_cents" priorYtdStr
       if priorYtd > maxAmountBound then .error "prior_ytd_fee_paid_hk_cents out of range"
+      if mode == .hktrReportingFee then
+        let (_, c16, c17, _) := splitBillingMonthsByYear govDt monthsBill
+        if c16 + c17 == 0 && priorYtd > 0 then
+          .error "prior_ytd_fee_paid_hk_cents > 0 is only valid when the billing window includes capped months (2016-05..2017-06)"
       .ok (renderOtcJson (evalOtc {
         mode := mode
         governingDate := govDt

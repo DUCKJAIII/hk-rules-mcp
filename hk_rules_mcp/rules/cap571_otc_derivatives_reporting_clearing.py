@@ -3,10 +3,11 @@
 Clarifies subsidiary-legislation numbering under the Securities and Futures Ordinance (Cap. 571):
 - Cap. 571AL: Reporting and Record Keeping Obligations Rules (Rule 3 US$30M exempt person — per
   product class under Phase 1 before 2017-07-01, aggregate across all specified product classes
-  under Phase 2 from 2017-07-01 — with permanent loss on notional-threshold breach; T+2 business-day
-  reporting of new transactions and Rule 25 subsequent events; 3-month grace period on notional-
-  threshold loss; Rule 27 5-year post-maturity / termination record keeping; 2025-09-29 Gazette
-  rewrite mandating UTI, UPI (ISO 4914), CDE & ISO 20022 XML routed by report_date).
+  under Phase 2 from 2017-07-01 — with permanent loss and 3-month backloading grace period on any
+  disqualifier (US$30M breach, prior report, or HK-conducted non-exempt trade); T+2 business-day
+  reporting of new transactions and Rule 25 subsequent events; Rule 27 5-year post-maturity /
+  termination record keeping; 2025-09-29 Gazette rewrite mandating UTI, UPI (ISO 4914), CDE &
+  ISO 20022 XML routed by report_date).
 - Cap. 571AN: Clearing and Record Keeping Obligations and Designation of Central Counterparties Rules
   (Rule 6(1) T+1 business-day mandatory clearing with a designated CCP; Rule 6 & Sch. 2 US$20B
   clearing threshold over 3-month calculation periods effective from prescribed_day; Rule 6(3)-(4)
@@ -166,7 +167,7 @@ TOOLS: list[dict[str, Any]] = [
             "Evaluates Hong Kong OTC derivatives compliance under SFO (Cap. 571) subsidiary legislation: "
             "Cap. 571AL Reporting Rules (Rule 3 US$30M exempt person — per product class before 2017-07-01, "
             "aggregate across all specified product classes from 2017-07-01 — permanent loss, T+2 business-day "
-            "deadline, 3-month grace period on notional-threshold loss, Rule 27 5-year retention, 2025-09-29 "
+            "3-month grace period on any disqualifier, Rule 27 5-year retention, 2025-09-29 "
             "UTI/UPI/CDE/ISO 20022 rewrite routed by report_date), Cap. 571AN Clearing Rules (Rule 6 & Sch. 2 "
             "US$20B threshold, 3-month calc window / 7-month lag prescribed day, US$14B 12-month exit notice, "
             "Rule 8 affiliate notice, Rule 9 exempt-jurisdiction notice + 5%/10% caps, Rule 10 multilateral "
@@ -216,14 +217,14 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "boolean",
                     "description": (
                         "reporting_exemption: True if entity ever submitted a prior OTC report under Cap. 571AL "
-                        "(disqualifies exemption independently of notional-threshold permanent loss)."
+                        "(permanently terminates exempt-person status and starts 3-month backloading grace period)."
                     ),
                 },
                 "conducted_in_hk_non_exempt": {
                     "type": "boolean",
                     "description": (
                         "reporting_exemption: True if entity conducted a non-exempt reportable transaction in HK "
-                        "(disqualifies exemption independently of notional-threshold permanent loss)."
+                        "(permanently terminates exempt-person status and starts 3-month backloading grace period)."
                     ),
                 },
                 "starting_date": {
@@ -353,14 +354,16 @@ TOOLS: list[dict[str, Any]] = [
                     "maximum": MAX_COUNT,
                     "description": (
                         "clearing_obligation (portfolio_compression_r10): Participant count in the portfolio "
-                        "compression exercise (Cap. 571AN Rule 10(3) multilateral requires strictly > 2, i.e., >= 3)."
+                        "compression exercise (Cap. 571AN Rule 10(3) multilateral requires strictly > 2, i.e., >= 3; "
+                        "Rule 10(1)(b)-(c) counterparty continuity and original-trade clearing status are caller-verified preconditions)."
                     ),
                 },
                 "r10_independent_operator": {
                     "type": "boolean",
                     "description": (
                         "clearing_obligation (portfolio_compression_r10): True if operated by an independent "
-                        "third-party service provider/CCP not acting as a participant (Cap. 571AN Rule 10(3))."
+                        "third-party service provider/CCP not acting as a participant (Cap. 571AN Rule 10(3); "
+                        "Rule 10(1)(b)-(c) preconditions are caller-verified)."
                     ),
                 },
                 "clearing_business_days_elapsed": {
@@ -391,7 +394,8 @@ TOOLS: list[dict[str, Any]] = [
                     "maximum": 12,
                     "description": (
                         "hktr_reporting_fee: Billing months ending with governing_date's calendar month (1..12); "
-                        "split across 2016-05-01, calendar-year boundary 2017-01-01, and 2017-07-01 cap removal."
+                        "split across 2016-05-01, calendar-year boundary 2017-01-01, and 2017-07-01 cap removal. "
+                        "annual_cap_hk_cents reports the statutory per-calendar-year ceiling (HK$1.5M each for 2016 and 2017)."
                     ),
                 },
                 "prior_ytd_fee_paid_hk_cents": {
@@ -400,7 +404,8 @@ TOOLS: list[dict[str, Any]] = [
                     "maximum": MAX_AMOUNT_CENTS,
                     "description": (
                         "hktr_reporting_fee (optional): Prior HKTR fees already paid earlier in the starting "
-                        "capped calendar year (2016 or 2017) in integer HK cents (default 0)."
+                        "capped calendar year (2016 or 2017) in integer HK cents (default 0; > 0 only valid when "
+                        "billing window includes capped months 2016-05..2017-06)."
                     ),
                 },
             },
@@ -643,9 +648,10 @@ def eval_cap571_otc_derivatives(arguments: dict[str, Any]) -> dict[str, Any]:
             raise ValueError("starting_date must be on or before governing_date")
 
         exceeded = notional > rep_thresh
-        # Tracks notional-threshold breach permanent loss separately from prior-report / HK disqualifiers.
-        perm_lost = ever_exceeded or exceeded
-        exempt_ok = (not perm_lost) and (not ever_reported) and (not conducted_hk)
+        # Under Cap. 571AL Rule 3, breaching US$30M, prior reporting, or HK-conducted non-exempt trades
+        # permanently terminates exempt-person status and starts the 3-month backloading grace period.
+        perm_lost = ever_exceeded or exceeded or ever_reported or conducted_hk
+        exempt_ok = not perm_lost
         applied_grace_months = grace_months if perm_lost else 0
         grace_deadline = (
             _add_calendar_months_clamped(starting_dt, applied_grace_months).isoformat()
@@ -959,6 +965,10 @@ def eval_cap571_otc_derivatives(arguments: dict[str, Any]) -> dict[str, Any]:
 
     pre_m, c16_m, c17_m, uncapped_m = _split_billing_months_by_year(gov_dt, months, ao_start, ao_cap_removed)
     capped_m = c16_m + c17_m
+    if capped_m == 0 and prior_ytd_paid > 0:
+        raise ValueError(
+            "prior_ytd_fee_paid_hk_cents > 0 is only valid when the billing window includes capped months (2016-05..2017-06)"
+        )
     fee_active = (capped_m + uncapped_m) > 0
     gross_2016 = txns * c16_m * fee_per_txn_cents
     gross_2017 = txns * c17_m * fee_per_txn_cents

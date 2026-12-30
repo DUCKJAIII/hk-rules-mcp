@@ -522,10 +522,10 @@
       }
     },
     {
-      "id": "CAP571_OTC_REP_EXEMPT_PRIOR_REPORT_NO_GRACE",
+      "id": "CAP571_OTC_REP_EXEMPT_PRIOR_REPORT_PERMANENT_LOSS",
       "tool": "hk_cap571_otc_derivatives_eval",
       "source_type": "clean_room_synthetic",
-      "description": "Cap. 571AL Rule 3: prior-report disqualifier without notional-threshold breach sets grace_period_months=0 and no grace deadline.",
+      "description": "Cap. 571AL Rule 3: prior-report disqualifier permanently terminates exempt-person status and starts the 3-month backloading grace period.",
       "input": {
         "mode": "reporting_exemption",
         "governing_date": "2026-04-15",
@@ -537,10 +537,10 @@
         "starting_date": "2026-01-15"
       },
       "expect": {
-        "exemption_permanently_lost": false,
+        "exemption_permanently_lost": true,
         "exempt_person_eligible": false,
-        "grace_period_months": 0,
-        "grace_period_deadline": null,
+        "grace_period_months": 3,
+        "grace_period_deadline": "2026-04-15",
         "all_gates_passed": false
       }
     },
