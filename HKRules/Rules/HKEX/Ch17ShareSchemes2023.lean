@@ -208,7 +208,7 @@ def computeMandate (inp : MandateInput) (denom : Nat) : MandateResult :=
   let refresh3yr := inp.isRefreshment && ch17
   let nextDt := addYears inp.lastMandateDate refreshIntervalYears
   let within3yr := refresh3yr && decide (inp.grantDate.toKey < nextDt.toKey)
-  let proRata := inp.isRefreshment && inp.proRataIssueUnchangedPct
+  let proRata := refresh3yr && inp.proRataIssueUnchangedPct
   let reqIndep := within3yr && !inp.proRataIssueUnchangedPct
   let refreshPath :=
     if !inp.isRefreshment then "not_applicable"
@@ -334,6 +334,7 @@ structure ConnectedGrantInput where
   granteeRole : GranteeRole
   instrumentType : InstrumentType
   trailing12mSharesGranted : Nat
+  trailing12mShareAwardsGranted : Nat := 0
   proposedGrantShares : Nat
   aggregate12mValueCents : Nat := 0
   deriving Repr, DecidableEq
@@ -348,8 +349,10 @@ structure ConnectedGrantResult where
   granteeRole : GranteeRole
   instrumentType : InstrumentType
   trailing12mSharesGranted : Nat
+  trailing12mShareAwardsGranted : Nat
   proposedGrantShares : Nat
   total12mShares : Nat
+  total12mAwardsShares : Nat
   grant12mBpsFloor : Nat
   exactRatioBps : Bool
   exceeds01pctCap : Bool
@@ -366,8 +369,13 @@ structure ConnectedGrantResult where
 
 def computeConnectedGrant (inp : ConnectedGrantInput) (denom : Nat) : ConnectedGrantResult :=
   let ch17 := isCh17Active inp.grantDate
+  let needsAwardSplit :=
+    ch17 && inp.granteeRole == .executiveOrNedDirectorOrCeo && inp.instrumentType == .shareAward
+  let trailingAwards := if needsAwardSplit then inp.trailing12mShareAwardsGranted else 0
   let total := inp.trailing12mSharesGranted + inp.proposedGrantShares
-  let ex01 := decide (total * bpsScale > connected12mBps * denom)
+  let totalAwards := if needsAwardSplit then inp.trailing12mShareAwardsGranted + inp.proposedGrantShares else 0
+  let cap01Total := if needsAwardSplit then totalAwards else total
+  let ex01 := decide (cap01Total * bpsScale > connected12mBps * denom)
   let ex1 := decide (total * bpsScale > general12mBps * denom)
   let reqIned := inp.granteeRole.isDirectorOrSubstantial
   let namedDisc := reqIned || ex1 || (ch17 && ex01)
@@ -421,8 +429,10 @@ def computeConnectedGrant (inp : ConnectedGrantInput) (denom : Nat) : ConnectedG
     granteeRole := inp.granteeRole
     instrumentType := inp.instrumentType
     trailing12mSharesGranted := inp.trailing12mSharesGranted
+    trailing12mShareAwardsGranted := trailingAwards
     proposedGrantShares := inp.proposedGrantShares
     total12mShares := total
+    total12mAwardsShares := totalAwards
     grant12mBpsFloor := bpsFloor total denom
     exactRatioBps := exactRatioBps total denom
     exceeds01pctCap := ex01
@@ -441,8 +451,11 @@ def evalConnectedGrant1704 (inp : ConnectedGrantInput) : Except String Connected
   let denom ← validateCommon inp.grantDate inp.issuedShares inp.treasuryShares
   if !isCh17Active inp.grantDate && inp.instrumentType == .shareAward then
     .error "Pre-2023-01-01 Chapter 17 applied to share options only."
-  if inp.trailing12mSharesGranted > maxShares || inp.proposedGrantShares > maxShares then
+  if inp.trailing12mSharesGranted > maxShares || inp.proposedGrantShares > maxShares || inp.trailing12mShareAwardsGranted > maxShares then
     .error "connected grant share counts out of range."
+  if isCh17Active inp.grantDate && inp.granteeRole == .executiveOrNedDirectorOrCeo && inp.instrumentType == .shareAward then
+    if inp.trailing12mShareAwardsGranted > inp.trailing12mSharesGranted then
+      .error "trailing_12m_share_awards_granted must not exceed trailing_12m_shares_granted."
   if !isCh17Active inp.grantDate && inp.instrumentType == .shareOption && inp.granteeRole.isInedOrSubstantial then
     if inp.aggregate12mValueCents > maxValueCents then
       .error "aggregate_12m_value_cents out of range."
@@ -727,8 +740,37 @@ theorem connected_named_disclosure_mandatory
   · intro hEx1
     simp_all
   · intro h2023 hNonDir
-    simp only [h2023, hNonDir, Bool.false_or, Bool.true_and, Bool.or_eq_true, decide_eq_true_eq]
-    exact Or.comm
+    cases hR : inp.granteeRole <;> simp [h2023, hR, GranteeRole.isDirectorOrSubstantial] at hNonDir ⊢
+    all_goals exact Or.comm
+
+/-- Theorem 8c (MB LR 17.04(2) vs 17.03D): Post-2023 for executive/NED directors or CEO receiving
+    share awards, the 0.1% cap evaluates awards-only while the 1% cap evaluates combined options+awards. -/
+theorem connected_ed_award_split_01pct_vs_1pct
+    (inp : ConnectedGrantInput) (denom : Nat)
+    (h2023 : isCh17Active inp.grantDate = true)
+    (hRole : inp.granteeRole = .executiveOrNedDirectorOrCeo)
+    (hAward : inp.instrumentType = .shareAward) :
+    let r := computeConnectedGrant inp denom
+    (r.exceeds01pctCap = true ↔
+      (inp.trailing12mShareAwardsGranted + inp.proposedGrantShares) * bpsScale > connected12mBps * denom) ∧
+      (r.exceeds1pctCap = true ↔
+        (inp.trailing12mSharesGranted + inp.proposedGrantShares) * bpsScale > general12mBps * denom) ∧
+      (r.exceeds01pctCap = false → r.exceeds1pctCap = true →
+        r.requiresShareholderApproval = true ∧
+          r.approvalTrigger = "mb_lr_17_03d" ∧
+          r.abstainingParties = "grantee_and_close_associates") ∧
+      (r.exceeds01pctCap = true →
+        r.requiresShareholderApproval = true ∧
+          r.approvalTrigger = "mb_lr_17_04_2" ∧
+          r.abstainingParties = "grantee_associates_and_core_connected_persons") := by
+  dsimp only
+  unfold computeConnectedGrant
+  simp only [h2023, hRole, hAward, beq_self_eq_true, Bool.true_and, ↓reduceIte]
+  refine ⟨by simp, by simp, ?_, ?_⟩
+  · intro hNo01 hEx1
+    simp [hNo01, hEx1]
+  · intro hEx01
+    simp [hEx01]
 
 /-- Theorem 9: Post-2023, vesting >= 12 months always complies, and non-employee participants
     can never use a shorter-vesting exception under MB LR 17.03F. -/
@@ -783,7 +825,8 @@ private def individualTheorems : List String := [
 private def connectedTheorems : List String := [
   "HKRules.Rules.HKEX.Ch17ShareSchemes2023.connected_2023_removes_hk5m_exemption",
   "HKRules.Rules.HKEX.Ch17ShareSchemes2023.connected_legacy_hk5m_conjunctive",
-  "HKRules.Rules.HKEX.Ch17ShareSchemes2023.connected_named_disclosure_mandatory"
+  "HKRules.Rules.HKEX.Ch17ShareSchemes2023.connected_named_disclosure_mandatory",
+  "HKRules.Rules.HKEX.Ch17ShareSchemes2023.connected_ed_award_split_01pct_vs_1pct"
 ]
 
 private def vestingTheorems : List String := [
@@ -844,7 +887,7 @@ private def evalCli (args : List String) : Except String String :=
   | ["scheme_mandate", dateStr, issStr, trStr, usedStr, propStr, isSpStr, spSubStr, spUsedStr, isRefStr, lastDtStr, proRataStr, ctrlStr] => do
     let gd ← parseIsoStrict "grant_date" dateStr
     let isRef ← parseBoolStrict "is_refreshment" isRefStr
-    let lastDt ← if isRef then parseIsoStrict "last_mandate_date" lastDtStr else .ok ch17Cutoff2023
+    let lastDt ← parseIsoStrict "last_mandate_date" lastDtStr
     let r ← evalSchemeMandate {
       grantDate := gd
       issuedShares := ← parseNatStrict "issued_shares" issStr
@@ -926,7 +969,7 @@ private def evalCli (args : List String) : Except String String :=
       ("abstaining_parties", jStr r.abstainingParties),
       ("lean_theorems", jArr (individualTheorems.map jStr))
     ]
-  | ["connected_grant_17_04", dateStr, issStr, trStr, roleStr, instStr, trailStr, propStr, valStr] => do
+  | ["connected_grant_17_04", dateStr, issStr, trStr, roleStr, instStr, trailStr, trailAwardsStr, propStr, valStr] => do
     let r ← evalConnectedGrant1704 {
       grantDate := ← parseIsoStrict "grant_date" dateStr
       issuedShares := ← parseNatStrict "issued_shares" issStr
@@ -934,6 +977,7 @@ private def evalCli (args : List String) : Except String String :=
       granteeRole := ← parseRole roleStr
       instrumentType := ← parseInstrument instStr
       trailing12mSharesGranted := ← parseNatStrict "trailing_12m_shares_granted" trailStr
+      trailing12mShareAwardsGranted := ← parseNatStrict "trailing_12m_share_awards_granted" trailAwardsStr
       proposedGrantShares := ← parseNatStrict "proposed_grant_shares" propStr
       aggregate12mValueCents := ← parseNatStrict "aggregate_12m_value_cents" valStr
     }
@@ -951,8 +995,10 @@ private def evalCli (args : List String) : Except String String :=
       ("grantee_role", jStr r.granteeRole.toSlug),
       ("instrument_type", jStr r.instrumentType.toSlug),
       ("trailing_12m_shares_granted", jNat r.trailing12mSharesGranted),
+      ("trailing_12m_share_awards_granted", jNat r.trailing12mShareAwardsGranted),
       ("proposed_grant_shares", jNat r.proposedGrantShares),
       ("total_12m_shares", jNat r.total12mShares),
+      ("total_12m_awards_shares", jNat r.total12mAwardsShares),
       ("connected_cap_bps", jNat connected12mBps),
       ("general_cap_bps", jNat general12mBps),
       ("grant_12m_bps_floor", jNat r.grant12mBpsFloor),

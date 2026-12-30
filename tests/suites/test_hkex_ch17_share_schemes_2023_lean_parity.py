@@ -83,8 +83,10 @@ MODE_PARITY: dict[str, tuple[str, ...]] = {
         "grantee_role",
         "instrument_type",
         "trailing_12m_shares_granted",
+        "trailing_12m_share_awards_granted",
         "proposed_grant_shares",
         "total_12m_shares",
+        "total_12m_awards_shares",
         "connected_cap_bps",
         "general_cap_bps",
         "grant_12m_bps_floor",
@@ -177,6 +179,7 @@ def _to_cli_args(inp: dict[str, Any]) -> list[str]:
             str(inp["grantee_role"]),
             str(inp["instrument_type"]),
             str(inp["trailing_12m_shares_granted"]),
+            str(inp.get("trailing_12m_share_awards_granted", 0)),
             str(inp["proposed_grant_shares"]),
             str(inp.get("aggregate_12m_value_cents", 0)),
         ]
@@ -253,6 +256,7 @@ def test_lean_parity_random_fuzz(lean_bin: Path) -> None:
         elif choice == 2:
             role = rng.choice(GRANTEE_ROLES)
             inst = "share_option" if gd < "2023-01-01" else rng.choice(INSTRUMENT_TYPES)
+            trail = rng.randint(0, issued // 400)
             inp = {
                 "mode": "connected_grant_17_04",
                 "grant_date": gd,
@@ -260,9 +264,11 @@ def test_lean_parity_random_fuzz(lean_bin: Path) -> None:
                 "treasury_shares": treasury,
                 "grantee_role": role,
                 "instrument_type": inst,
-                "trailing_12m_shares_granted": rng.randint(0, issued // 400),
+                "trailing_12m_shares_granted": trail,
                 "proposed_grant_shares": rng.randint(0, issued // 400),
             }
+            if gd >= "2023-01-01" and role == "executive_or_ned_director_or_ceo" and inst == "share_award":
+                inp["trailing_12m_share_awards_granted"] = rng.randint(0, trail)
             if gd < "2023-01-01" and role in ("ined", "substantial_shareholder"):
                 inp["aggregate_12m_value_cents"] = rng.choice([0, 499_999_999, 500_000_000, 500_000_001, 900_000_000])
         else:
@@ -297,6 +303,10 @@ def test_lean_cli_rejects_leading_zeros_and_whitespace(lean_bin: Path) -> None:
         ["hkex-ch17-share-schemes", "individual_cap_12m", "2024-06-10", "1000", "10", "0", "1"],
         # service_provider_shares_used > existing_scheme_shares_used
         ["hkex-ch17-share-schemes", "scheme_mandate", "2025-05-01", "1000", "0", "10", "1", "true", "50", "11", "false", "2023-01-01", "false", "false"],
+        # malformed last_mandate_date rejected even when is_refreshment=false
+        ["hkex-ch17-share-schemes", "scheme_mandate", "2025-05-01", "1000", "0", "10", "1", "false", "0", "0", "false", "not-a-date", "false", "false"],
+        # trailing_12m_share_awards_granted > trailing_12m_shares_granted for post-2023 director/CEO share_award
+        ["hkex-ch17-share-schemes", "connected_grant_17_04", "2025-05-01", "1000000", "0", "executive_or_ned_director_or_ceo", "share_award", "500", "501", "100", "0"],
     ]
     for args in bad_invocations:
         proc = subprocess.run([str(lean_bin), *args], check=False, text=True, capture_output=True, timeout=10)

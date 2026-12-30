@@ -68,6 +68,7 @@ CONNECTED_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.HKEX.Ch17ShareSchemes2023.connected_2023_removes_hk5m_exemption",
     "HKRules.Rules.HKEX.Ch17ShareSchemes2023.connected_legacy_hk5m_conjunctive",
     "HKRules.Rules.HKEX.Ch17ShareSchemes2023.connected_named_disclosure_mandatory",
+    "HKRules.Rules.HKEX.Ch17ShareSchemes2023.connected_ed_award_split_01pct_vs_1pct",
 )
 VESTING_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.HKEX.Ch17ShareSchemes2023.vesting_12m_floor_and_non_employee_no_exception",
@@ -84,6 +85,7 @@ _INDIVIDUAL_KEYS = frozenset({"trailing_12m_shares_granted", "proposed_grant_sha
 _CONNECTED_BASE_KEYS = frozenset(
     {"grantee_role", "instrument_type", "trailing_12m_shares_granted", "proposed_grant_shares"}
 )
+_CONNECTED_AWARD_SPLIT_KEYS = frozenset({"trailing_12m_share_awards_granted"})
 _CONNECTED_LEGACY_KEYS = frozenset({"aggregate_12m_value_cents"})
 _VESTING_BASE_KEYS = frozenset(
     {
@@ -186,10 +188,19 @@ TOOLS: list[dict[str, Any]] = [
                     "minimum": 0,
                     "maximum": MAX_SHARES,
                     "description": (
-                        "Required in individual_cap_12m and connected_grant_17_04. "
-                        "For MB LR 17.04(2) (director/CEO post-2023-01-01 share awards vs 0.1%), supply trailing 12m share awards; "
-                        "for MB LR 17.03D (1% cap) and MB LR 17.04(3) (INED/substantial shareholder 0.1% cap), supply combined "
-                        "trailing 12m options and awards."
+                        "Required in individual_cap_12m and connected_grant_17_04: combined trailing 12-month "
+                        "share options and share awards granted to the grantee (used for the 1% MB LR 17.03D cap "
+                        "and the 0.1% MB LR 17.04(3) INED/substantial shareholder cap)."
+                    ),
+                },
+                "trailing_12m_share_awards_granted": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": MAX_SHARES,
+                    "description": (
+                        "Required in connected_grant_17_04 only for post-2023-01-01 executive_or_ned_director_or_ceo "
+                        "share_award grants: trailing 12-month share awards only (excludes options) for the 0.1% "
+                        "MB LR 17.04(2) cap. Must not exceed trailing_12m_shares_granted."
                     ),
                 },
                 "grantee_role": {
@@ -391,7 +402,8 @@ def eval_ch17_share_schemes(arguments: dict[str, Any]) -> dict[str, Any]:
             last_mandate = _strict_iso_date(arguments, "last_mandate_date")
             if last_mandate > grant_date:
                 raise ValueError("last_mandate_date must not be after grant_date.")
-            pro_rata_exception = _req_bool_explicit(arguments, "pro_rata_issue_unchanged_pct")
+            raw_pro_rata = _req_bool_explicit(arguments, "pro_rata_issue_unchanged_pct")
+            pro_rata_exception = raw_pro_rata if ch17_2023_active else False
             has_controlling = _req_bool_explicit(arguments, "has_controlling_shareholder")
             if ch17_2023_active:
                 next_dt = _add_years(last_mandate, refresh_interval_years)
@@ -488,15 +500,36 @@ def eval_ch17_share_schemes(arguments: dict[str, Any]) -> dict[str, Any]:
             and instrument == "share_option"
             and role in ("ined", "substantial_shareholder")
         )
-        allowed = base_req | (_CONNECTED_LEGACY_KEYS if needs_legacy_value else frozenset())
+        needs_award_split = (
+            ch17_2023_active
+            and role == "executive_or_ned_director_or_ceo"
+            and instrument == "share_award"
+        )
+        allowed = (
+            base_req
+            | (_CONNECTED_LEGACY_KEYS if needs_legacy_value else frozenset())
+            | (_CONNECTED_AWARD_SPLIT_KEYS if needs_award_split else frozenset())
+        )
         required = allowed
         _check_keys(arguments, allowed, required)
 
         trailing = req_int(arguments, "trailing_12m_shares_granted", min_val=0, max_val=MAX_SHARES)
         proposed = req_int(arguments, "proposed_grant_shares", min_val=0, max_val=MAX_SHARES)
+        if needs_award_split:
+            trailing_awards = req_int(
+                arguments, "trailing_12m_share_awards_granted", min_val=0, max_val=MAX_SHARES
+            )
+            if trailing_awards > trailing:
+                raise ValueError(
+                    "trailing_12m_share_awards_granted must not exceed trailing_12m_shares_granted."
+                )
+        else:
+            trailing_awards = 0
         total_12m = trailing + proposed
+        total_12m_awards = (trailing_awards + proposed) if needs_award_split else 0
+        cap_01pct_total = total_12m_awards if needs_award_split else total_12m
         bps_floor, exact_ratio = _bps_floor_and_exact(total_12m, denominator, bps_scale)
-        exceeds_01pct = total_12m * bps_scale > connected_12m_bps * denominator
+        exceeds_01pct = cap_01pct_total * bps_scale > connected_12m_bps * denominator
         exceeds_1pct = total_12m * bps_scale > general_12m_bps * denominator
 
         agg_value_cents = 0
@@ -556,8 +589,10 @@ def eval_ch17_share_schemes(arguments: dict[str, Any]) -> dict[str, Any]:
                 "grantee_role": role,
                 "instrument_type": instrument,
                 "trailing_12m_shares_granted": trailing,
+                "trailing_12m_share_awards_granted": trailing_awards,
                 "proposed_grant_shares": proposed,
                 "total_12m_shares": total_12m,
+                "total_12m_awards_shares": total_12m_awards,
                 "connected_cap_bps": connected_12m_bps,
                 "general_cap_bps": general_12m_bps,
                 "grant_12m_bps_floor": bps_floor,

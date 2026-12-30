@@ -293,15 +293,45 @@
         "grantee_role": "executive_or_ned_director_or_ceo",
         "instrument_type": "share_award",
         "trailing_12m_shares_granted": 800000,
+        "trailing_12m_share_awards_granted": 800000,
         "proposed_grant_shares": 200001
       },
       "expect": {
+        "total_12m_shares": 1000001,
+        "total_12m_awards_shares": 1000001,
         "exceeds_0_1pct_cap": true,
         "exceeds_1pct_cap": false,
         "requires_ined_approval": true,
         "requires_named_disclosure_in_announcement": true,
         "requires_shareholder_approval": true,
         "approval_trigger": "mb_lr_17_04_2"
+      }
+    },
+    {
+      "id": "hkex_ch17_connected_ed_award_split_1pct_not_01pct",
+      "tool": "hk_hkex_ch17_share_schemes_eval",
+      "source_type": "clean_room_synthetic",
+      "input": {
+        "mode": "connected_grant_17_04",
+        "grant_date": "2025-05-01",
+        "issued_shares": 1000000000,
+        "treasury_shares": 0,
+        "grantee_role": "executive_or_ned_director_or_ceo",
+        "instrument_type": "share_award",
+        "trailing_12m_shares_granted": 10000000,
+        "trailing_12m_share_awards_granted": 500000,
+        "proposed_grant_shares": 200000
+      },
+      "expect": {
+        "total_12m_shares": 10200000,
+        "total_12m_awards_shares": 700000,
+        "exceeds_0_1pct_cap": false,
+        "exceeds_1pct_cap": true,
+        "requires_ined_approval": true,
+        "requires_named_disclosure_in_announcement": true,
+        "requires_shareholder_approval": true,
+        "approval_trigger": "mb_lr_17_03d",
+        "abstaining_parties": "grantee_and_close_associates"
       }
     },
     {
