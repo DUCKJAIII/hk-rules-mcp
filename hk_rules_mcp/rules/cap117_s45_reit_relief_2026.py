@@ -18,6 +18,7 @@ from hk_rules_mcp.rules import (
 
 PACK = "statutes"
 FACT_FILE = "facts/cap117_s45_reit_relief_2026.json"
+HOLIDAYS_FACT_FILE = "facts/hk_public_holidays.json"
 RULE_ID = "cap117.s45_reit_relief_2026"
 VERIFICATION_TIER = "tier3_lean4_proved"
 SCHEDULE_LABEL = "Cap. 117 s. 45 / REIT 2026-27 legislative schedule"
@@ -26,8 +27,9 @@ STATUTORY_SCOPE_NOTE = (
     "Cap. 117 s. 45 post-2026-02-25 reflects Stamp Duty (Amendment) (No. 3) Bill 2026 "
     "(pending enactment; retrospective effective date 2026-02-25). REIT waiver reflects "
     "LC Paper CB(1)1365/2026(06) (legislative proposal, bill targeted H1 2027, not yet enacted). "
-    "30-day adjudication/notification deadlines apply Cap. 1 s. 71(1)(b) Sunday rollover "
-    "(use hk_stamp_duty_deadline_eval for public-holiday and T8+/Black Rainstorm rollover). "
+    "30-day adjudication/notification deadlines apply Cap. 1 s. 71(1)(b) Sunday and pinned "
+    "gazetted public-holiday rollover (use hk_deadline_penalty_eval with regime='cap117_stamping_30d' "
+    "for T8+/Black Rainstorm severe-weather rollover). "
     "Cap. 112 UFE funds-of-one, digital assets, precious metals and commodities are covered by "
     "hk_ufe_fund_eval."
 )
@@ -49,7 +51,7 @@ S45_LEAN_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap117.S45ReitRelief2026.s45_clawback_triggers_before_anniversary",
     "HKRules.Rules.Cap117.S45ReitRelief2026.s45_no_clawback_on_or_after_anniversary",
     "HKRules.Rules.Cap117.S45ReitRelief2026.s45_enacted_clawback_triggers_notification",
-    "HKRules.Rules.Cap117.S45ReitRelief2026.s45_sunday_rollover_never_sunday",
+    "HKRules.Rules.Cap117.S45ReitRelief2026.s45_rollover_lands_on_unblocked_day",
     "HKRules.Rules.Cap117.S45ReitRelief2026.s45_duty_conservation",
     "HKRules.Rules.Cap117.S45ReitRelief2026.s45_enacted_and_projected_duty_conservation",
 )
@@ -231,11 +233,14 @@ def _parse_strict_iso_date(raw: Any, field: str) -> dt.date:
     return parsed
 
 
-def _add_days_sunday_rollover(d: dt.date, days: int) -> dt.date:
-    raw = d + dt.timedelta(days=days)
-    if raw.weekday() == 6:
-        return raw + dt.timedelta(days=1)
-    return raw
+def _add_days_cap1_rollover(d: dt.date, days: int, holiday_dates: frozenset[dt.date]) -> dt.date:
+    cur = d + dt.timedelta(days=days)
+    for _ in range(366):
+        if cur.weekday() == 6 or cur in holiday_dates:
+            cur += dt.timedelta(days=1)
+        else:
+            break
+    return cur
 
 
 def _add_years_clamp(d: dt.date, years: int) -> dt.date:
@@ -285,6 +290,10 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
     duty_cents = req_int(arguments, "stamp_duty_payable_cents", default=0, min_val=0, max_val=MAX_CENTS_BOUND)
 
     params = load_fact_json(FACT_FILE)
+    holiday_doc = load_fact_json(HOLIDAYS_FACT_FILE)
+    holiday_dates = frozenset(
+        _parse_strict_iso_date(h["date"], "holiday") for h in holiday_doc["holidays"]
+    )
     denom_bps = int(params["rates_denominator_bps"])
     eff_dates = params["effective_dates"]
     s45_bill3_cutoff = _parse_strict_iso_date(eff_dates["s45_bill3_2026_retrospective"], "s45_bill3_2026_retrospective")
@@ -350,7 +359,7 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
         regime_label = "cap117_s45_legacy_90pct" if is_legacy else "cap117_s45_bill3_2026_75pct"
         leg_status = "enacted" if is_legacy else "bill_pending_enactment_retrospective_20260225"
 
-        adj_due = _add_days_sunday_rollover(exec_dt, adj_days)
+        adj_due = _add_days_cap1_rollover(exec_dt, adj_days, holiday_dates)
         claw_end = _add_years_clamp(exec_dt, claw_years)
 
         enacted_eligible = no_third and has_sep and has_cap and (cap_bps >= legacy_thr)
@@ -371,13 +380,15 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
 
         any_clawback = enacted_clawback or clawback
         notif_due = (
-            _add_days_sunday_rollover(cess_dt, notif_days)
+            _add_days_cap1_rollover(cess_dt, notif_days, holiday_dates)
             if (any_clawback and cess_dt is not None)
             else None
         )
         notif_on_time: bool | None = (notif_dt <= notif_due) if (notif_due is not None and notif_dt is not None) else None
         level2_exposed = notif_on_time is False
         max_fine = level2_fine_cents if level2_exposed else 0
+        enacted_level2_exposed = enacted_clawback and (notif_on_time is False)
+        enacted_max_fine = level2_fine_cents if enacted_level2_exposed else 0
 
         reason: str | None
         if not no_third:
@@ -431,6 +442,8 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
             "s45_notification_on_time": notif_on_time,
             "s45_level2_fine_exposed": level2_exposed,
             "s45_failure_to_notify_max_fine_cents": max_fine,
+            "s45_enacted_level2_fine_exposed": enacted_level2_exposed,
+            "s45_enacted_failure_to_notify_max_fine_cents": enacted_max_fine,
             "reit_proposal_published_on_or_after": None,
             "reit_spv_min_non_residential_bps": None,
             "reit_waiver_eligible_at_transfer": None,
@@ -442,7 +455,7 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
             "reit_clawback_triggered": None,
             "statutory_scope_note": STATUTORY_SCOPE_NOTE,
             "lean_theorems": list(S45_LEAN_THEOREMS),
-            "fact_provenance": [fact_pin_for(FACT_FILE)],
+            "fact_provenance": [fact_pin_for(FACT_FILE), fact_pin_for(HOLIDAYS_FACT_FILE)],
         }
         guarded = apply_schedule_coverage_guard(
             res,
@@ -554,6 +567,8 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
         "s45_notification_on_time": None,
         "s45_level2_fine_exposed": None,
         "s45_failure_to_notify_max_fine_cents": None,
+        "s45_enacted_level2_fine_exposed": None,
+        "s45_enacted_failure_to_notify_max_fine_cents": None,
         "reit_proposal_published_on_or_after": published,
         "reit_spv_min_non_residential_bps": spv_min_bps,
         "reit_waiver_eligible_at_transfer": eligible,

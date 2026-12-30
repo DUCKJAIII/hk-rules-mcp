@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from hk_rules_mcp.lean_theorem_kinds import GENERAL_PROPERTY, LEAN_THEOREM_KINDS
-from hk_rules_mcp.mcp_server import RATE_LIMITER, execute_tool
+from hk_rules_mcp.mcp_server import RATE_LIMITER, execute_tool, load_holidays
 from hk_rules_mcp.rules.cap117_s45_reit_relief_2026 import (
     LEAN_THEOREMS,
     REIT_LEAN_THEOREMS,
@@ -72,6 +72,7 @@ def _cli_args(case: dict[str, Any]) -> list[str]:
         _opt_val(case.get("listing_date")),
         _opt_bool(case.get("remains_listed_2yr")),
         _opt_bool(case.get("holds_assets_2yr")),
+        ",".join(sorted(load_holidays().keys())) or "-",
     ]
 
 
@@ -206,6 +207,45 @@ def test_cap117_s45_reit_boundary_cliff_lean_parity(lean_bin: Path) -> None:
             }
             for bps in (7499, 7500, 7501)
         ],
+        # Easter multi-day holiday chain: 2026-03-04 + 30d = 2026-04-03 -> 2026-04-08
+        {
+            "mode": "s45_intra_group",
+            "execution_date": "2026-03-04",
+            "stamp_duty_payable_cents": 150_000_000,
+            "has_issued_share_capital": True,
+            "has_separate_legal_personality": True,
+            "issued_share_capital_bps": 10000,
+            "beneficial_interest_bps": 10000,
+            "no_third_party_arrangement": True,
+        },
+        # HKSAR Establishment Day (2026-07-01) rolls notification due to 2026-07-02 (timely)
+        {
+            "mode": "s45_intra_group",
+            "execution_date": "2026-02-25",
+            "stamp_duty_payable_cents": 100_000_000,
+            "has_issued_share_capital": True,
+            "has_separate_legal_personality": True,
+            "issued_share_capital_bps": 9500,
+            "beneficial_interest_bps": 5000,
+            "voting_rights_bps": 0,
+            "no_third_party_arrangement": True,
+            "cessation_date": "2026-06-01",
+            "notification_date": "2026-07-02",
+        },
+        # Post-2026-02-25 LLP late notice: enacted fine 0 vs projected fine 500_000
+        {
+            "mode": "s45_intra_group",
+            "execution_date": "2026-02-25",
+            "stamp_duty_payable_cents": 100_000_000,
+            "has_issued_share_capital": False,
+            "has_separate_legal_personality": True,
+            "issued_share_capital_bps": 0,
+            "beneficial_interest_bps": 7500,
+            "voting_rights_bps": 0,
+            "no_third_party_arrangement": True,
+            "cessation_date": "2026-06-01",
+            "notification_date": "2026-08-01",
+        },
         # Sunday rollover (2026-04-03 + 30d = 2026-05-03 Sun -> 2026-05-04 Mon)
         {
             "mode": "s45_intra_group",

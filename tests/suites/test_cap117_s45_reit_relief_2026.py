@@ -170,15 +170,69 @@ def test_cap117_s45_divergent_enacted_vs_bill3_preserves_notification_and_fine()
     assert res_claw["s45_eligible_at_execution"] is False
     assert res_claw["s45_enacted_clawback_triggered"] is True
     assert res_claw["s45_clawback_triggered"] is True
-    assert res_claw["s45_notification_due_date"] == "2026-07-01"
+    # 2026-06-01 + 30d = 2026-07-01 (HKSAR Establishment Day) -> rolls to 2026-07-02
+    assert res_claw["s45_notification_due_date"] == "2026-07-02"
     assert res_claw["s45_notification_on_time"] is False
     assert res_claw["s45_level2_fine_exposed"] is True
     assert res_claw["s45_failure_to_notify_max_fine_cents"] == 500_000
+    assert res_claw["s45_enacted_level2_fine_exposed"] is True
+    assert res_claw["s45_enacted_failure_to_notify_max_fine_cents"] == 500_000
     assert res_claw["statutory_duty_relieved_cents"] == 0
     assert res_claw["statutory_duty_due_cents"] == 100_000_000
     assert res_claw["projected_duty_relieved_cents"] == 0
     assert res_claw["projected_duty_due_cents"] == 100_000_000
     assert res_claw["primary_disqualification_reason"] == "s45_ceased_association_within_2_years_clawback"
+
+    # Notification on rolled day after HKSAR Establishment Day (2026-07-02) is timely
+    res_hol_ok = execute_tool(
+        TOOL,
+        {
+            **base,
+            "cessation_date": "2026-06-01",
+            "notification_date": "2026-07-02",
+        },
+    )
+    assert res_hol_ok["s45_notification_due_date"] == "2026-07-02"
+    assert res_hol_ok["s45_notification_on_time"] is True
+    assert res_hol_ok["s45_level2_fine_exposed"] is False
+    assert res_hol_ok["s45_enacted_level2_fine_exposed"] is False
+    assert res_hol_ok["s45_failure_to_notify_max_fine_cents"] == 0
+    assert res_hol_ok["s45_enacted_failure_to_notify_max_fine_cents"] == 0
+
+    # Easter multi-day holiday chain: 2026-03-04 + 30d = 2026-04-03 (Good Friday) -> 2026-04-08
+    res_easter = execute_tool(
+        TOOL,
+        {
+            **S45_BASE,
+            "execution_date": "2026-03-04",
+            "issued_share_capital_bps": 10000,
+            "beneficial_interest_bps": 10000,
+        },
+    )
+    assert res_easter["s45_adjudication_deadline_date"] == "2026-04-08"
+
+    # Post-2026-02-25 LLP late notice: enacted fine is 0 (no enacted relief), projected fine is HK$5,000
+    res_llp = execute_tool(
+        TOOL,
+        {
+            **S45_BASE,
+            "execution_date": "2026-02-25",
+            "has_issued_share_capital": False,
+            "issued_share_capital_bps": 0,
+            "beneficial_interest_bps": 7500,
+            "voting_rights_bps": 0,
+            "cessation_date": "2026-06-01",
+            "notification_date": "2026-08-01",
+        },
+    )
+    assert res_llp["s45_enacted_eligible_at_execution"] is False
+    assert res_llp["s45_enacted_clawback_triggered"] is False
+    assert res_llp["s45_enacted_level2_fine_exposed"] is False
+    assert res_llp["s45_enacted_failure_to_notify_max_fine_cents"] == 0
+    assert res_llp["s45_level2_fine_exposed"] is True
+    assert res_llp["s45_failure_to_notify_max_fine_cents"] == 500_000
+    assert "hk_deadline_penalty_eval" in res_llp["statutory_scope_note"]
+    assert "hk_stamp_duty_deadline_eval" not in res_llp["statutory_scope_note"]
 
 
 def test_cap117_reit_spv_and_clawback_sweeps() -> None:

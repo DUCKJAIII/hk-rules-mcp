@@ -48,8 +48,9 @@ def statutoryScopeNote : String :=
   "Cap. 117 s. 45 post-2026-02-25 reflects Stamp Duty (Amendment) (No. 3) Bill 2026 " ++
   "(pending enactment; retrospective effective date 2026-02-25). REIT waiver reflects " ++
   "LC Paper CB(1)1365/2026(06) (legislative proposal, bill targeted H1 2027, not yet enacted). " ++
-  "30-day adjudication/notification deadlines apply Cap. 1 s. 71(1)(b) Sunday rollover " ++
-  "(use hk_stamp_duty_deadline_eval for public-holiday and T8+/Black Rainstorm rollover). " ++
+  "30-day adjudication/notification deadlines apply Cap. 1 s. 71(1)(b) Sunday and pinned " ++
+  "gazetted public-holiday rollover (use hk_deadline_penalty_eval with regime='cap117_stamping_30d' " ++
+  "for T8+/Black Rainstorm severe-weather rollover). " ++
   "Cap. 112 UFE funds-of-one, digital assets, precious metals and commodities are covered by " ++
   "hk_ufe_fund_eval."
 
@@ -110,7 +111,7 @@ def s45LeanTheorems : List String := [
   "HKRules.Rules.Cap117.S45ReitRelief2026.s45_clawback_triggers_before_anniversary",
   "HKRules.Rules.Cap117.S45ReitRelief2026.s45_no_clawback_on_or_after_anniversary",
   "HKRules.Rules.Cap117.S45ReitRelief2026.s45_enacted_clawback_triggers_notification",
-  "HKRules.Rules.Cap117.S45ReitRelief2026.s45_sunday_rollover_never_sunday",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.s45_rollover_lands_on_unblocked_day",
   "HKRules.Rules.Cap117.S45ReitRelief2026.s45_duty_conservation",
   "HKRules.Rules.Cap117.S45ReitRelief2026.s45_enacted_and_projected_duty_conservation"
 ]
@@ -161,13 +162,12 @@ private def pad2 (n : Nat) : String :=
 def formatYMD (d : YMD) : String :=
   s!"{d.year}-{pad2 d.month}-{pad2 d.day}"
 
-/-- Roll a single Sunday forward by one day per Cap. 1 s. 71(1)(b). -/
-def rolloverSundayDayNum (z : Nat) : Nat :=
-  if isSundayDay z then z + 1 else z
-
-/-- Add `n` calendar days applying Cap. 1 s. 71(1)(b) Sunday rollover. -/
-def addDaysSundayRollover (d : YMD) (n : Nat) : YMD :=
-  fromDayNum (rolloverSundayDayNum (toDayNum d + n))
+/-- Add `n` calendar days applying Cap. 1 s. 71(1)(b) Sunday and gazetted public-holiday rollover. -/
+def addDaysCap1Rollover (holidays : List YMD) (d : YMD) (n : Nat) : YMD :=
+  let rawDay := toDayNum d + n
+  match rolloverDayNum (holidays.map toDayNum) [] 366 rawDay with
+  | some (effDay, _) => fromDayNum effDay
+  | none => fromDayNum rawDay
 
 /-- Add `years` calendar years clamping Feb 29 to Feb 28 in non-leap years. -/
 def addYearsClamp (d : YMD) (years : Nat) : YMD :=
@@ -284,6 +284,7 @@ structure S45Input where
   noThirdPartyArrangement : Bool
   cessationDate? : Option YMD
   notificationDate? : Option YMD
+  holidays : List YMD := []
   deriving Repr
 
 /-- Result bundle for s. 45 intra-group mode. -/
@@ -304,6 +305,8 @@ structure S45Result where
   notificationOnTime? : Option Bool
   level2FineExposed : Bool
   failureToNotifyMaxFineCents : Nat
+  enactedLevel2FineExposed : Bool
+  enactedFailureToNotifyMaxFineCents : Nat
   statutoryDutyRelievedCents : Nat
   statutoryDutyDueCents : Nat
   projectedDutyRelievedCents : Nat
@@ -314,7 +317,7 @@ structure S45Result where
 /-- Pure evaluator for Cap. 117 s. 45 intra-group stamp duty relief. -/
 def evalS45 (inp : S45Input) : S45Result :=
   let isLegacy := decide (inp.executionDate.toKey < s45Bill3Cutoff.toKey)
-  let adjDue := addDaysSundayRollover inp.executionDate s45AdjudicationWindowDays
+  let adjDue := addDaysCap1Rollover inp.holidays inp.executionDate s45AdjudicationWindowDays
   let clawEnd := addYearsClamp inp.executionDate s45ClawbackYears
   let enactedEligible :=
     inp.noThirdPartyArrangement && inp.hasSeparateLegalPersonality &&
@@ -345,7 +348,7 @@ def evalS45 (inp : S45Input) : S45Result :=
   let anyClawback := enactedClawback || clawback
   let notifDue? : Option YMD :=
     if anyClawback then
-      inp.cessationDate?.map (fun c => addDaysSundayRollover c s45CessationNotificationDays)
+      inp.cessationDate?.map (fun c => addDaysCap1Rollover inp.holidays c s45CessationNotificationDays)
     else
       none
   let notifOnTime? : Option Bool :=
@@ -354,6 +357,8 @@ def evalS45 (inp : S45Input) : S45Result :=
     | _, _ => none
   let level2Exposed := notifOnTime? == some false
   let maxFine := if level2Exposed then s45Level2FineCents else 0
+  let enactedLevel2Exposed := enactedClawback && (notifOnTime? == some false)
+  let enactedMaxFine := if enactedLevel2Exposed then s45Level2FineCents else 0
   let reason? := s45DisqualificationReason
     inp.executionDate
     inp.hasIssuedShareCapital
@@ -380,6 +385,8 @@ def evalS45 (inp : S45Input) : S45Result :=
     notificationOnTime? := notifOnTime?
     level2FineExposed := level2Exposed
     failureToNotifyMaxFineCents := maxFine
+    enactedLevel2FineExposed := enactedLevel2Exposed
+    enactedFailureToNotifyMaxFineCents := enactedMaxFine
     statutoryDutyRelievedCents := enactedRelieved
     statutoryDutyDueCents := enactedDue
     projectedDutyRelievedCents := projectedRelieved
@@ -566,12 +573,12 @@ theorem s45_enacted_clawback_triggers_notification
     simp [hBefore]
   simp [hEnElig, hCess, hEnClaw]
 
-theorem s45_sunday_rollover_never_sunday (z : Nat) :
-    isSundayDay (rolloverSundayDayNum z) = false := by
-  unfold rolloverSundayDayNum isSundayDay dayOfWeek
-  split <;> rename_i h
-  · simp at h ⊢; omega
-  · exact Bool.eq_false_iff.mpr h
+theorem s45_rollover_lands_on_unblocked_day
+    (hols : List Nat) (fuel raw eff steps : Nat)
+    (hRoll : rolloverDayNum hols [] fuel raw = some (eff, steps)) :
+    isSundayDay eff = false ∧ hols.contains eff = false := by
+  have h := stamping_rollover_lands_on_unblocked_day hols [] fuel raw eff steps hRoll
+  exact ⟨h.2.1, h.2.2.1⟩
 
 theorem s45_duty_conservation (inp : S45Input) :
     (evalS45 inp).statutoryDutyRelievedCents + (evalS45 inp).statutoryDutyDueCents = inp.stampDutyPayableCents := by
@@ -770,6 +777,8 @@ def renderS45Receipt (execDate : YMD) (dutyCents : Nat) (r : S45Result) : String
     ("s45_notification_on_time", jOptBool r.notificationOnTime?),
     ("s45_level2_fine_exposed", jOptBool (some r.level2FineExposed)),
     ("s45_failure_to_notify_max_fine_cents", jOptNat (some r.failureToNotifyMaxFineCents)),
+    ("s45_enacted_level2_fine_exposed", jOptBool (some r.enactedLevel2FineExposed)),
+    ("s45_enacted_failure_to_notify_max_fine_cents", jOptNat (some r.enactedFailureToNotifyMaxFineCents)),
     ("reit_proposal_published_on_or_after", "null"),
     ("reit_spv_min_non_residential_bps", "null"),
     ("reit_waiver_eligible_at_transfer", "null"),
@@ -817,6 +826,8 @@ def renderReitReceipt (execDate : YMD) (dutyCents : Nat) (r : ReitResult) : Stri
     ("s45_notification_on_time", "null"),
     ("s45_level2_fine_exposed", "null"),
     ("s45_failure_to_notify_max_fine_cents", "null"),
+    ("s45_enacted_level2_fine_exposed", "null"),
+    ("s45_enacted_failure_to_notify_max_fine_cents", "null"),
     ("reit_proposal_published_on_or_after", jOptBool (some r.proposalPublishedOnOrAfter)),
     ("reit_spv_min_non_residential_bps", jOptNat (some reitSpvMinNonResidentialBps)),
     ("reit_waiver_eligible_at_transfer", jOptBool (some r.waiverEligibleAtTransfer)),
@@ -832,18 +843,24 @@ def renderReitReceipt (execDate : YMD) (dutyCents : Nat) (r : ReitResult) : Stri
     ("schedule_coverage_complete", jBool covered)
   ]
 
+private def parseHolidaysCsv (s : String) : Except String (List YMD) :=
+  if s == "-" || s == "NONE" then
+    .ok []
+  else
+    (s.splitOn ",").mapM (parseISOStrict "holidays")
+
 /--
   `hk-rules cap117-s45-reit-relief-2026 <mode> <execution_date> <stamp_duty_payable_cents>
   <has_issued_share_capital> <has_separate_legal_personality> <issued_share_capital_bps>
   <beneficial_interest_bps> <voting_rights_bps> <no_third_party_arrangement>
   <cessation_date> <notification_date> <is_prospective_sehk_listing_reit> <asset_kind>
-  <spv_non_residential_asset_bps> <listing_date> <remains_listed_2yr> <holds_assets_2yr>`
-  Use literal `NONE` for omitted/inactive optional parameters.
+  <spv_non_residential_asset_bps> <listing_date> <remains_listed_2yr> <holds_assets_2yr> <holidays_csv>`
+  Use literal `NONE` for omitted/inactive optional parameters and `-` or `NONE` for empty holidays.
 -/
 def evalCli
     (modeStr execStr dutyStr
       hasCapStr hasSepStr capBpsStr benBpsStr voteBpsStr noThirdStr cessStr notifStr
-      prospStr assetStr spvBpsStr listStr remListedStr holdsStr : String) : Except String String := do
+      prospStr assetStr spvBpsStr listStr remListedStr holdsStr holidaysCsvStr : String) : Except String String := do
   let mode ← parseMode modeStr
   let execDate ← parseISOStrict "execution_date" execStr
   let dutyCents ← parseStrictNatIn "stamp_duty_payable_cents" 0 maxCentsBound dutyStr
@@ -861,6 +878,7 @@ def evalCli
   let list? ← parseOptIso "listing_date" listStr
   let remListed? ← parseOptBool01 "remains_listed_2yr" remListedStr
   let holds? ← parseOptBool01 "holds_assets_2yr" holdsStr
+  let holidays ← parseHolidaysCsv holidaysCsvStr
   match mode with
   | .s45IntraGroup =>
     if prosp?.isSome || asset?.isSome || spvBps?.isSome || list?.isSome || remListed?.isSome || holds?.isSome then
@@ -900,6 +918,7 @@ def evalCli
       noThirdPartyArrangement := noThird
       cessationDate? := cess?
       notificationDate? := notif?
+      holidays := holidays
     }
     return renderS45Receipt execDate dutyCents (evalS45 inp)
   | .reitListingWaiver =>
@@ -940,9 +959,9 @@ def evalCli
 private def runCli (args : List String) : IO UInt32 := do
   match args with
   | [modeStr, execStr, dutyStr, hasCapStr, hasSepStr, capBpsStr, benBpsStr, voteBpsStr, noThirdStr,
-      cessStr, notifStr, prospStr, assetStr, spvBpsStr, listStr, remListedStr, holdsStr] =>
+      cessStr, notifStr, prospStr, assetStr, spvBpsStr, listStr, remListedStr, holdsStr, holidaysCsvStr] =>
     match evalCli modeStr execStr dutyStr hasCapStr hasSepStr capBpsStr benBpsStr voteBpsStr noThirdStr
-        cessStr notifStr prospStr assetStr spvBpsStr listStr remListedStr holdsStr with
+        cessStr notifStr prospStr assetStr spvBpsStr listStr remListedStr holdsStr holidaysCsvStr with
     | .ok out =>
       IO.println out
       return 0
@@ -950,7 +969,7 @@ private def runCli (args : List String) : IO UInt32 := do
       IO.println (jObj [("ok", jBool false), ("error", jStr err)])
       return 1
   | _ =>
-    IO.eprintln "Usage: hk-rules cap117-s45-reit-relief-2026 <mode> <execution_date> <stamp_duty_payable_cents> <has_issued_share_capital> <has_separate_legal_personality> <issued_share_capital_bps> <beneficial_interest_bps> <voting_rights_bps> <no_third_party_arrangement> <cessation_date> <notification_date> <is_prospective_sehk_listing_reit> <asset_kind> <spv_non_residential_asset_bps> <listing_date> <remains_listed_2yr> <holds_assets_2yr>"
+    IO.eprintln "Usage: hk-rules cap117-s45-reit-relief-2026 <mode> <execution_date> <stamp_duty_payable_cents> <has_issued_share_capital> <has_separate_legal_personality> <issued_share_capital_bps> <beneficial_interest_bps> <voting_rights_bps> <no_third_party_arrangement> <cessation_date> <notification_date> <is_prospective_sehk_listing_reit> <asset_kind> <spv_non_residential_asset_bps> <listing_date> <remains_listed_2yr> <holds_assets_2yr> <holidays_csv>"
     return 1
 
 /-- Drop-in CLI command table auto-registered by `HKRulesRegistry`. -/
