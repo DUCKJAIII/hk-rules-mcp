@@ -13,6 +13,7 @@
   "HKRules.Rules.Cap117.S45ReitRelief2026.s45_clawback_triggers_before_anniversary": "general_property",
   "HKRules.Rules.Cap117.S45ReitRelief2026.s45_duty_conservation": "general_property",
   "HKRules.Rules.Cap117.S45ReitRelief2026.s45_enacted_and_projected_duty_conservation": "general_property",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.s45_enacted_clawback_triggers_notification": "general_property",
   "HKRules.Rules.Cap117.S45ReitRelief2026.s45_legacy_90pct_cliff": "general_property",
   "HKRules.Rules.Cap117.S45ReitRelief2026.s45_legacy_requires_separate_legal_personality": "general_property",
   "HKRules.Rules.Cap117.S45ReitRelief2026.s45_legacy_requires_share_capital": "general_property",

@@ -109,7 +109,7 @@ def test_cap117_s45_reit_tier3_metadata() -> None:
             },
         )
         assert res_s45["verification_tier"] == "tier3_lean4_proved"
-        assert len(S45_LEAN_THEOREMS) == 13
+        assert len(S45_LEAN_THEOREMS) == 14
         assert len(REIT_LEAN_THEOREMS) == 8
         assert LEAN_THEOREMS == S45_LEAN_THEOREMS + REIT_LEAN_THEOREMS
         assert res_s45["lean_theorems"] == list(S45_LEAN_THEOREMS)
@@ -158,6 +158,31 @@ def test_cap117_s45_reit_boundary_cliff_lean_parity(lean_bin: Path) -> None:
             }
             for bps in (8999, 9000, 9001)
         ],
+        # Divergent post-2026-02-25: enacted 90% met while Bill 3 (<75% ben/vote) not met
+        {
+            "mode": "s45_intra_group",
+            "execution_date": "2026-02-25",
+            "stamp_duty_payable_cents": 100_000_000,
+            "has_issued_share_capital": True,
+            "has_separate_legal_personality": True,
+            "issued_share_capital_bps": 9500,
+            "beneficial_interest_bps": 5000,
+            "voting_rights_bps": 0,
+            "no_third_party_arrangement": True,
+        },
+        {
+            "mode": "s45_intra_group",
+            "execution_date": "2026-02-25",
+            "stamp_duty_payable_cents": 100_000_000,
+            "has_issued_share_capital": True,
+            "has_separate_legal_personality": True,
+            "issued_share_capital_bps": 9500,
+            "beneficial_interest_bps": 5000,
+            "voting_rights_bps": 0,
+            "no_third_party_arrangement": True,
+            "cessation_date": "2026-06-01",
+            "notification_date": "2026-08-01",
+        },
         # Legacy separate legal personality check
         {
             "mode": "s45_intra_group",
@@ -334,6 +359,20 @@ def test_cap117_s45_reit_bad_cli_args_rejected(lean_bin: Path) -> None:
                 "has_issued_share_capital": False,
                 "has_separate_legal_personality": True,
                 "no_third_party_arrangement": True,
+            }
+        ),
+        # Cessation before execution
+        _cli_args(
+            {
+                "mode": "s45_intra_group",
+                "execution_date": "2026-02-25",
+                "stamp_duty_payable_cents": 100,
+                "has_issued_share_capital": True,
+                "has_separate_legal_personality": True,
+                "issued_share_capital_bps": 7500,
+                "beneficial_interest_bps": 7500,
+                "no_third_party_arrangement": True,
+                "cessation_date": "2026-02-24",
             }
         ),
         # Notification before cessation

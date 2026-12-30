@@ -139,6 +139,47 @@ def test_cap117_s45_sunday_rollover_and_timely_notification() -> None:
     assert res_late["s45_failure_to_notify_max_fine_cents"] == 500_000
 
 
+def test_cap117_s45_divergent_enacted_vs_bill3_preserves_notification_and_fine() -> None:
+    # Enacted 90% satisfied (9500 bps share capital) while Bill 3 (<7500 bps ben/vote) is not.
+    base = {
+        **S45_BASE,
+        "execution_date": "2026-02-25",
+        "issued_share_capital_bps": 9500,
+        "beneficial_interest_bps": 5000,
+        "voting_rights_bps": 0,
+    }
+    res_open = execute_tool(TOOL, base)
+    assert res_open["s45_enacted_eligible_at_execution"] is True
+    assert res_open["s45_eligible_at_execution"] is False
+    assert res_open["s45_enacted_clawback_triggered"] is False
+    assert res_open["s45_clawback_triggered"] is False
+    assert res_open["statutory_duty_relieved_cents"] == 100_000_000
+    assert res_open["statutory_duty_due_cents"] == 0
+    assert res_open["projected_duty_relieved_cents"] == 0
+    assert res_open["projected_duty_due_cents"] == 100_000_000
+
+    res_claw = execute_tool(
+        TOOL,
+        {
+            **base,
+            "cessation_date": "2026-06-01",
+            "notification_date": "2026-08-01",
+        },
+    )
+    assert res_claw["s45_enacted_eligible_at_execution"] is True
+    assert res_claw["s45_eligible_at_execution"] is False
+    assert res_claw["s45_enacted_clawback_triggered"] is True
+    assert res_claw["s45_clawback_triggered"] is True
+    assert res_claw["s45_notification_due_date"] == "2026-07-01"
+    assert res_claw["s45_notification_on_time"] is False
+    assert res_claw["s45_level2_fine_exposed"] is True
+    assert res_claw["s45_failure_to_notify_max_fine_cents"] == 500_000
+    assert res_claw["statutory_duty_relieved_cents"] == 0
+    assert res_claw["statutory_duty_due_cents"] == 100_000_000
+    assert res_claw["projected_duty_relieved_cents"] == 0
+    assert res_claw["projected_duty_due_cents"] == 100_000_000
+
+
 def test_cap117_reit_spv_and_clawback_sweeps() -> None:
     # SPV 95% cliff: 9499 / 9500 / 9501
     for bps, want in ((9499, False), (9500, True), (9501, True)):
@@ -192,7 +233,7 @@ def test_cap117_s45_reit_schedule_coverage_step_down() -> None:
     assert covered["schedule_coverage_complete"] is True
     assert covered["schedule_covered_until"] == "2027-06-30"
     assert covered["verification_tier"] == "tier3_lean4_proved"
-    assert len(covered["lean_theorems"]) == 13
+    assert len(covered["lean_theorems"]) == 14
 
     past = execute_tool(TOOL, {**S45_BASE, "execution_date": "2027-07-01"})
     assert past["schedule_coverage_complete"] is False

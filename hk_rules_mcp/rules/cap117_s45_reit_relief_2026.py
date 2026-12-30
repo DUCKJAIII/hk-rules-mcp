@@ -48,6 +48,7 @@ S45_LEAN_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap117.S45ReitRelief2026.s45_bill3_admits_non_share_capital_at_75pct",
     "HKRules.Rules.Cap117.S45ReitRelief2026.s45_clawback_triggers_before_anniversary",
     "HKRules.Rules.Cap117.S45ReitRelief2026.s45_no_clawback_on_or_after_anniversary",
+    "HKRules.Rules.Cap117.S45ReitRelief2026.s45_enacted_clawback_triggers_notification",
     "HKRules.Rules.Cap117.S45ReitRelief2026.s45_sunday_rollover_never_sunday",
     "HKRules.Rules.Cap117.S45ReitRelief2026.s45_duty_conservation",
     "HKRules.Rules.Cap117.S45ReitRelief2026.s45_enacted_and_projected_duty_conservation",
@@ -366,9 +367,10 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
             projected_relieved = duty_cents if (eligible and not clawback) else 0
             projected_due = duty_cents - projected_relieved
 
+        any_clawback = enacted_clawback or clawback
         notif_due = (
             _add_days_sunday_rollover(cess_dt, notif_days)
-            if (clawback and cess_dt is not None)
+            if (any_clawback and cess_dt is not None)
             else None
         )
         notif_on_time: bool | None = (notif_dt <= notif_due) if (notif_due is not None and notif_dt is not None) else None
@@ -416,9 +418,11 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
             "s45_association_threshold_bps": threshold_bps,
             "s45_requires_issued_share_capital": is_legacy,
             "s45_eligible_at_execution": eligible,
+            "s45_enacted_eligible_at_execution": enacted_eligible,
             "s45_adjudication_deadline_date": adj_due.isoformat(),
             "s45_clawback_end_date": claw_end.isoformat(),
-            "s45_clawback_triggered": clawback,
+            "s45_clawback_triggered": any_clawback,
+            "s45_enacted_clawback_triggered": enacted_clawback,
             "s45_cessation_date": cess_dt.isoformat() if cess_dt is not None else None,
             "s45_notification_due_date": notif_due.isoformat() if notif_due is not None else None,
             "s45_notification_date": notif_dt.isoformat() if notif_dt is not None else None,
@@ -489,7 +493,11 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
 
     list_due = _add_months_clamp(exec_dt, list_months)
     within_6m: bool | None = (list_dt <= list_due) if list_dt is not None else None
-    hold_end = _add_years_clamp(list_dt, hold_years) if list_dt is not None else None
+    hold_end = (
+        _add_years_clamp(list_dt, hold_years)
+        if (eligible and (within_6m is True) and list_dt is not None)
+        else None
+    )
     missed_6m = within_6m is False
     clawback = eligible and (missed_6m or (not rem_listed) or (not holds_2yr))
     enacted_relieved = 0
@@ -533,9 +541,11 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
         "s45_association_threshold_bps": None,
         "s45_requires_issued_share_capital": None,
         "s45_eligible_at_execution": None,
+        "s45_enacted_eligible_at_execution": None,
         "s45_adjudication_deadline_date": None,
         "s45_clawback_end_date": None,
         "s45_clawback_triggered": None,
+        "s45_enacted_clawback_triggered": None,
         "s45_cessation_date": None,
         "s45_notification_due_date": None,
         "s45_notification_date": None,

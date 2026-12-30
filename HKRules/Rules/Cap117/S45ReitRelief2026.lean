@@ -106,6 +106,7 @@ def s45LeanTheorems : List String := [
   "HKRules.Rules.Cap117.S45ReitRelief2026.s45_bill3_admits_non_share_capital_at_75pct",
   "HKRules.Rules.Cap117.S45ReitRelief2026.s45_clawback_triggers_before_anniversary",
   "HKRules.Rules.Cap117.S45ReitRelief2026.s45_no_clawback_on_or_after_anniversary",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.s45_enacted_clawback_triggers_notification",
   "HKRules.Rules.Cap117.S45ReitRelief2026.s45_sunday_rollover_never_sunday",
   "HKRules.Rules.Cap117.S45ReitRelief2026.s45_duty_conservation",
   "HKRules.Rules.Cap117.S45ReitRelief2026.s45_enacted_and_projected_duty_conservation"
@@ -288,9 +289,11 @@ structure S45Result where
   associationThresholdBps : Nat
   requiresIssuedShareCapital : Bool
   eligibleAtExecution : Bool
+  enactedEligibleAtExecution : Bool
   adjudicationDeadlineDate : YMD
   clawbackEndDate : YMD
   clawbackTriggered : Bool
+  enactedClawbackTriggered : Bool
   cessationDate? : Option YMD
   notificationDueDate? : Option YMD
   notificationDate? : Option YMD
@@ -335,8 +338,9 @@ def evalS45 (inp : S45Input) : S45Result :=
     else
       0
   let projectedDue := inp.stampDutyPayableCents - projectedRelieved
+  let anyClawback := enactedClawback || clawback
   let notifDue? : Option YMD :=
-    if clawback then
+    if anyClawback then
       inp.cessationDate?.map (fun c => addDaysSundayRollover c s45CessationNotificationDays)
     else
       none
@@ -361,9 +365,11 @@ def evalS45 (inp : S45Input) : S45Result :=
     associationThresholdBps := s45ThresholdBps inp.executionDate
     requiresIssuedShareCapital := s45RequiresIssuedShareCapital inp.executionDate
     eligibleAtExecution := eligible
+    enactedEligibleAtExecution := enactedEligible
     adjudicationDeadlineDate := adjDue
     clawbackEndDate := clawEnd
-    clawbackTriggered := clawback
+    clawbackTriggered := anyClawback
+    enactedClawbackTriggered := enactedClawback
     cessationDate? := inp.cessationDate?
     notificationDueDate? := notifDue?
     notificationDate? := inp.notificationDate?
@@ -411,7 +417,11 @@ def evalReit (inp : ReitInput) : ReitResult :=
   let eligible := reitEligibleAtTransfer inp.executionDate inp.isProspectiveSekhListingReit inp.assetKind inp.spvNonResidentialAssetBps
   let listDue := addMonthsClamp inp.executionDate reitListingDeadlineMonths
   let within6m? := inp.listingDate?.map (fun ld => decide (ld.toKey ≤ listDue.toKey))
-  let holdEnd? := inp.listingDate?.map (fun ld => addYearsClamp ld reitHoldingYears)
+  let holdEnd? :=
+    if eligible && (within6m? == some true) then
+      inp.listingDate?.map (fun ld => addYearsClamp ld reitHoldingYears)
+    else
+      none
   let missed6m := within6m? == some false
   let clawback := eligible && (missed6m || !inp.remainsListed2Yr || !inp.holdsAssets2Yr)
   let enactedRelieved := 0
@@ -524,6 +534,25 @@ theorem s45_no_clawback_on_or_after_anniversary
   unfold s45ClawbackTriggered s45ClawbackYears
   have hnot : ¬ (cessDate.toKey < (addYearsClamp execDate 2).toKey) := by omega
   simp [hnot]
+
+theorem s45_enacted_clawback_triggers_notification
+    (inp : S45Input) (cess : YMD)
+    (hCess : inp.cessationDate? = some cess)
+    (hEnacted : inp.noThirdPartyArrangement = true ∧ inp.hasSeparateLegalPersonality = true ∧
+      inp.hasIssuedShareCapital = true ∧ inp.issuedShareCapitalBps ≥ s45LegacyThresholdBps)
+    (hBefore : cess.toKey < (addYearsClamp inp.executionDate s45ClawbackYears).toKey) :
+    (evalS45 inp).enactedClawbackTriggered = true ∧
+      (evalS45 inp).clawbackTriggered = true ∧
+      (evalS45 inp).notificationDueDate?.isSome = true := by
+  unfold evalS45
+  rcases hEnacted with ⟨hNoThird, hSep, hCap, hBps⟩
+  have hEnElig : (inp.noThirdPartyArrangement && inp.hasSeparateLegalPersonality &&
+      inp.hasIssuedShareCapital && decide (inp.issuedShareCapitalBps ≥ s45LegacyThresholdBps)) = true := by
+    simp [hNoThird, hSep, hCap, hBps]
+  have hEnClaw : s45ClawbackTriggered true inp.executionDate (some cess) = true := by
+    unfold s45ClawbackTriggered
+    simp [hBefore]
+  simp [hEnElig, hCess, hEnClaw]
 
 theorem s45_sunday_rollover_never_sunday (z : Nat) :
     isSundayDay (rolloverSundayDayNum z) = false := by
@@ -705,9 +734,11 @@ def renderS45Receipt (execDate : YMD) (dutyCents : Nat) (r : S45Result) : String
     ("s45_association_threshold_bps", jOptNat (some r.associationThresholdBps)),
     ("s45_requires_issued_share_capital", jOptBool (some r.requiresIssuedShareCapital)),
     ("s45_eligible_at_execution", jOptBool (some r.eligibleAtExecution)),
+    ("s45_enacted_eligible_at_execution", jOptBool (some r.enactedEligibleAtExecution)),
     ("s45_adjudication_deadline_date", jOptDate (some r.adjudicationDeadlineDate)),
     ("s45_clawback_end_date", jOptDate (some r.clawbackEndDate)),
     ("s45_clawback_triggered", jOptBool (some r.clawbackTriggered)),
+    ("s45_enacted_clawback_triggered", jOptBool (some r.enactedClawbackTriggered)),
     ("s45_cessation_date", jOptDate r.cessationDate?),
     ("s45_notification_due_date", jOptDate r.notificationDueDate?),
     ("s45_notification_date", jOptDate r.notificationDate?),
@@ -749,9 +780,11 @@ def renderReitReceipt (execDate : YMD) (dutyCents : Nat) (r : ReitResult) : Stri
     ("s45_association_threshold_bps", "null"),
     ("s45_requires_issued_share_capital", "null"),
     ("s45_eligible_at_execution", "null"),
+    ("s45_enacted_eligible_at_execution", "null"),
     ("s45_adjudication_deadline_date", "null"),
     ("s45_clawback_end_date", "null"),
     ("s45_clawback_triggered", "null"),
+    ("s45_enacted_clawback_triggered", "null"),
     ("s45_cessation_date", "null"),
     ("s45_notification_due_date", "null"),
     ("s45_notification_date", "null"),

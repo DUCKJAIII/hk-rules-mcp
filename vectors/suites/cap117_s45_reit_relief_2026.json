@@ -441,6 +441,7 @@
         "reit_waiver_eligible_at_transfer": true,
         "reit_listing_deadline_date": "2027-09-30",
         "reit_listing_within_6m": false,
+        "reit_holding_period_ends_date": null,
         "reit_clawback_triggered": true,
         "statutory_duty_relieved_cents": 0,
         "statutory_duty_due_cents": 500000000,
