@@ -99,7 +99,6 @@ rl.on("line", (line) => {
   let out = "";
   let err = "";
   const sandbox = {
-    URLSearchParams,
     console: {
       log: (...args) => { out += args.map(String).join(" ") + "\n"; },
       error: (...args) => { err += args.map(String).join(" ") + "\n"; },
@@ -135,7 +134,7 @@ class _NodeBatchRunner:
             [self.node_bin, "-e", _NODE_SERVER_JS],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
             text=True,
             encoding="utf-8",
             errors="replace",
@@ -162,6 +161,11 @@ class _NodeBatchRunner:
                     proc.wait(timeout=2)
         except OSError:
             pass
+        if proc.stdout is not None and not proc.stdout.closed:
+            try:
+                proc.stdout.close()
+            except OSError:
+                pass
 
     def close(self) -> None:
         with self._lock:
@@ -175,15 +179,20 @@ class _NodeBatchRunner:
             self._seq += 1
             req_id = self._seq
             assert self._proc is not None and self._proc.stdin is not None and self._proc.stdout is not None
-            self._proc.stdin.write(json.dumps({"id": req_id, "code": code}, ensure_ascii=True) + "\n")
-            self._proc.stdin.flush()
-            resp_line = self._proc.stdout.readline()
-            if not resp_line:
+            try:
+                self._proc.stdin.write(json.dumps({"id": req_id, "code": code}, ensure_ascii=True) + "\n")
+                self._proc.stdin.flush()
+                resp_line = self._proc.stdout.readline()
+                if not resp_line:
+                    raise EOFError("node batch worker exited before responding")
+                resp = json.loads(resp_line)
+                if resp.get("id") != req_id:
+                    raise ValueError(f"node batch id mismatch: expected {req_id}, got {resp.get('id')!r}")
+            except (BrokenPipeError, EOFError, OSError, ValueError, json.JSONDecodeError):
                 self._stop_locked()
                 return subprocess.run(
                     [self.node_bin, "-"], input=code, encoding="utf-8", capture_output=True, check=True, timeout=10
                 )
-            resp = json.loads(resp_line)
             if not resp.get("ok"):
                 raise subprocess.CalledProcessError(
                     1, [self.node_bin, "-"], output=resp.get("stdout", ""), stderr=resp.get("stderr", "")

@@ -3706,7 +3706,7 @@ def test_new_cies_2026_python_vs_lean_parity() -> None:
             )
 
 
-def test_batch_protocol_and_direct_cli_smoke() -> None:
+def test_batch_protocol_and_direct_cli_smoke(monkeypatch: pytest.MonkeyPatch) -> None:
     """Exercise the persistent `hk-rules batch` protocol directly and verify standalone CLI launch."""
     from tests._lean_batch import ORIG_SUBPROCESS_RUN
 
@@ -3768,3 +3768,18 @@ def test_batch_protocol_and_direct_cli_smoke() -> None:
     bad_err = json.loads(out_frames[6][1])["error"]
     assert "\n" in bad_err and '"' in bad_err and "中" in bad_err
     assert out_frames[7][0] == 0 and json.loads(out_frames[7][1])["lean"] == "4.36.0"
+
+    # Verify the pytest interceptor actually reuses one persistent worker PID and bypasses lone surrogates.
+    from tests._lean_batch import _get_worker, _is_batch_eligible, run_lean_or_passthrough
+
+    monkeypatch.delenv("HK_RULES_NO_BATCH", raising=False)
+    assert _is_batch_eligible([str(binary), "stamp", "residential", "\ud800", "2026-06-15", "0"], {"text": True, "capture_output": True}) is None
+    r1 = run_lean_or_passthrough([str(binary), "version"], check=True, text=True, capture_output=True, timeout=10)
+    worker = _get_worker(binary)
+    assert worker._proc is not None
+    pid1 = worker._proc.pid
+    r2 = run_lean_or_passthrough([str(binary), "version"], check=True, text=True, capture_output=True, timeout=10)
+    assert worker._proc is not None and worker._proc.pid == pid1
+    assert json.loads(r1.stdout)["lean"] == json.loads(r2.stdout)["lean"] == "4.36.0"
+    monkeypatch.setenv("HK_RULES_NO_BATCH", "1")
+    assert _is_batch_eligible([str(binary), "version"], {"text": True, "capture_output": True}) is None

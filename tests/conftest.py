@@ -20,7 +20,7 @@ from tests._lean_batch import run_lean_or_passthrough, shutdown_all_workers
 
 _ORIG_FASTAPI_TESTCLIENT = fastapi.testclient.TestClient
 _ORIG_STARLETTE_TESTCLIENT = starlette.testclient.TestClient
-_CLIENT_CACHE: dict[tuple[int, int], tuple[Any, Any, dict[str, str]]] = {}
+_CLIENT_CACHE: dict[tuple[int, int], tuple[Any, Any, dict[str, str], Any, Any, Any, Any]] = {}
 _PATCHED = False
 
 
@@ -51,16 +51,28 @@ def _acquire_pooled_client(orig_cls: Any, args: tuple[Any, ...], kwargs: dict[st
     entry = _CLIENT_CACHE.get(key)
     if entry is not None and entry[0] is app:
         client = entry[1]
-        base_headers = entry[2]
+        base_headers, base_url, base_auth, base_params, base_follow = entry[2:]
         client.cookies.clear()
         client.headers.clear()
         client.headers.update(base_headers)
+        client.base_url = base_url
+        client.auth = base_auth
+        client.params = base_params
+        client.follow_redirects = base_follow
         return _PooledTestClientProxy(client)
 
     raw_client = orig_cls(app)
     entered = raw_client.__enter__()
     base_headers = dict(entered.headers)
-    _CLIENT_CACHE[key] = (app, entered, base_headers)
+    _CLIENT_CACHE[key] = (
+        app,
+        entered,
+        base_headers,
+        entered.base_url,
+        entered.auth,
+        entered.params,
+        entered.follow_redirects,
+    )
     return _PooledTestClientProxy(entered)
 
 
@@ -75,7 +87,8 @@ def _cached_starlette_testclient(*args: Any, **kwargs: Any) -> Any:
 def _shutdown_clients() -> None:
     entries = list(_CLIENT_CACHE.values())
     _CLIENT_CACHE.clear()
-    for _app, client, _headers in entries:
+    for entry in entries:
+        client = entry[1]
         try:
             client.__exit__(None, None, None)
         except Exception:

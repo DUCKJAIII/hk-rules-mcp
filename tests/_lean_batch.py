@@ -112,6 +112,12 @@ class _LeanBatchWorker:
                     proc.wait(timeout=2)
         except OSError:
             pass
+        for stream in (proc.stdout, proc.stderr):
+            if stream is not None and not stream.closed:
+                try:
+                    stream.close()
+                except OSError:
+                    pass
 
     def close(self) -> None:
         with self._lock:
@@ -239,7 +245,7 @@ def _is_batch_eligible(args: Any, kwargs: dict[str, Any]) -> tuple[Path, list[st
             return None
         for ch in item:
             code = ord(ch)
-            if code == 0 or code > 0xFFFF:
+            if code == 0 or code > 0xFFFF or 0xD800 <= code <= 0xDFFF:
                 return None
         argv.append(item)
 
