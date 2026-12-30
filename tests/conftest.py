@@ -11,12 +11,18 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
+from pathlib import Path
 from typing import Any
 
 import fastapi.testclient
 import starlette.testclient
 
-from tests._lean_batch import run_lean_or_passthrough, shutdown_all_workers
+_REPO_ROOT = str(Path(__file__).resolve().parent.parent)
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from tests._lean_batch import run_lean_or_passthrough, shutdown_all_workers  # noqa: E402
 
 _ORIG_FASTAPI_TESTCLIENT = fastapi.testclient.TestClient
 _ORIG_STARLETTE_TESTCLIENT = starlette.testclient.TestClient
@@ -36,6 +42,9 @@ class _PooledTestClientProxy:
     def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> bool:
         return False
 
+    def close(self) -> None:
+        return None
+
     def __getattr__(self, name: str) -> Any:
         return getattr(object.__getattribute__(self, "_inner"), name)
 
@@ -49,7 +58,7 @@ def _acquire_pooled_client(orig_cls: Any, args: tuple[Any, ...], kwargs: dict[st
     app = args[0]
     key = (os.getpid(), id(app))
     entry = _CLIENT_CACHE.get(key)
-    if entry is not None and entry[0] is app:
+    if entry is not None and entry[0] is app and not getattr(entry[1], "is_closed", False):
         client = entry[1]
         base_headers, base_url, base_auth, base_params, base_follow = entry[2:]
         client.cookies.clear()

@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
-import atexit
 import datetime as dt
 import functools
 import hashlib
 import json
-import os
 import re
 import shutil
 import subprocess
 import sys
-import threading
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -83,149 +80,11 @@ def test_emit_pages_zero_drift_and_clean_terminology() -> None:
         assert f'id="{panel_id}"' in index_html
 
 
-_NODE_SERVER_JS = r"""
-const readline = require("readline");
-const vm = require("vm");
-const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
-rl.on("line", (line) => {
-  if (!line) return;
-  let req;
-  try {
-    req = JSON.parse(line);
-  } catch (e) {
-    process.stdout.write(JSON.stringify({ id: null, ok: false, error: String(e) }) + "\n");
-    return;
-  }
-  let out = "";
-  let err = "";
-  const sandbox = {
-    console: {
-      log: (...args) => { out += args.map(String).join(" ") + "\n"; },
-      error: (...args) => { err += args.map(String).join(" ") + "\n"; },
-    },
-    process: {
-      stdout: { write: (s) => { out += String(s); return true; } },
-      stderr: { write: (s) => { err += String(s); return true; } },
-    },
-  };
-  try {
-    vm.runInNewContext(req.code, sandbox, { timeout: 10000 });
-    process.stdout.write(JSON.stringify({ id: req.id, ok: true, stdout: out, stderr: err }) + "\n");
-  } catch (e) {
-    process.stdout.write(JSON.stringify({ id: req.id, ok: false, stdout: out, stderr: err + String(e) }) + "\n");
-  }
-});
-"""
-
-
-class _NodeBatchRunner:
-    """Reuse one Node V8 process across parity calls with a fresh VM realm per snippet."""
-
-    def __init__(self, node_bin: str) -> None:
-        self.node_bin = node_bin
-        self._lock = threading.Lock()
-        self._proc: subprocess.Popen[str] | None = None
-        self._seq = 0
-        self._pid = os.getpid()
-
-    def _start_locked(self) -> None:
-        self._stop_locked()
-        self._proc = subprocess.Popen(
-            [self.node_bin, "-e", _NODE_SERVER_JS],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            bufsize=1,
-        )
-
-    def _stop_locked(self) -> None:
-        proc = self._proc
-        self._proc = None
-        if proc is None:
-            return
-        try:
-            if proc.stdin is not None and not proc.stdin.closed:
-                proc.stdin.close()
-        except OSError:
-            pass
-        try:
-            if proc.poll() is None:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=2)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.wait(timeout=2)
-        except OSError:
-            pass
-        if proc.stdout is not None and not proc.stdout.closed:
-            try:
-                proc.stdout.close()
-            except OSError:
-                pass
-
-    def close(self) -> None:
-        with self._lock:
-            self._stop_locked()
-
-    def run(self, code: str) -> subprocess.CompletedProcess[str]:
-        with self._lock:
-            if self._proc is None or self._proc.poll() is not None or self._pid != os.getpid():
-                self._pid = os.getpid()
-                self._start_locked()
-            self._seq += 1
-            req_id = self._seq
-            assert self._proc is not None and self._proc.stdin is not None and self._proc.stdout is not None
-            try:
-                self._proc.stdin.write(json.dumps({"id": req_id, "code": code}, ensure_ascii=True) + "\n")
-                self._proc.stdin.flush()
-                resp_line = self._proc.stdout.readline()
-                if not resp_line:
-                    raise EOFError("node batch worker exited before responding")
-                resp = json.loads(resp_line)
-                if resp.get("id") != req_id:
-                    raise ValueError(f"node batch id mismatch: expected {req_id}, got {resp.get('id')!r}")
-            except (BrokenPipeError, EOFError, OSError, ValueError, json.JSONDecodeError):
-                self._stop_locked()
-                return subprocess.run(
-                    [self.node_bin, "-"], input=code, encoding="utf-8", capture_output=True, check=True, timeout=10
-                )
-            if not resp.get("ok"):
-                raise subprocess.CalledProcessError(
-                    1, [self.node_bin, "-"], output=resp.get("stdout", ""), stderr=resp.get("stderr", "")
-                )
-            return subprocess.CompletedProcess(
-                [self.node_bin, "-"], 0, stdout=resp.get("stdout", ""), stderr=resp.get("stderr", "")
-            )
-
-
-_NODE_RUNNERS: dict[tuple[int, str], _NodeBatchRunner] = {}
-_NODE_LOCK = threading.Lock()
-
-
-def _shutdown_node_runners() -> None:
-    with _NODE_LOCK:
-        runners = list(_NODE_RUNNERS.values())
-        _NODE_RUNNERS.clear()
-    for runner in runners:
-        runner.close()
-
-
-atexit.register(_shutdown_node_runners)
-
-
 def _run_js(node_bin: str, code: str) -> subprocess.CompletedProcess[str]:
-    """Run `code` in a persistent Node V8 process with isolated VM context per call."""
-    key = (os.getpid(), node_bin)
-    with _NODE_LOCK:
-        runner = _NODE_RUNNERS.get(key)
-        if runner is None:
-            runner = _NodeBatchRunner(node_bin)
-            _NODE_RUNNERS[key] = runner
-    return runner.run(code)
+    """Run `code` over stdin: verifier.js is longer than the 32,767-character Windows command line."""
+    return subprocess.run(
+        [node_bin, "-"], input=code, encoding="utf-8", capture_output=True, check=True, timeout=10
+    )
 
 
 def test_browser_js_bigint_matches_python_engine_across_all_5_tools(tmp_path: Path) -> None:
