@@ -178,6 +178,7 @@ def test_cap117_s45_divergent_enacted_vs_bill3_preserves_notification_and_fine()
     assert res_claw["statutory_duty_due_cents"] == 100_000_000
     assert res_claw["projected_duty_relieved_cents"] == 0
     assert res_claw["projected_duty_due_cents"] == 100_000_000
+    assert res_claw["primary_disqualification_reason"] == "s45_ceased_association_within_2_years_clawback"
 
 
 def test_cap117_reit_spv_and_clawback_sweeps() -> None:
@@ -204,23 +205,33 @@ def test_cap117_reit_spv_and_clawback_sweeps() -> None:
     res_listed = execute_tool(TOOL, {**REIT_BASE, "is_prospective_sehk_listing_reit": False})
     assert res_listed["primary_disqualification_reason"] == "reit_not_prospective_sehk_listing"
 
-    # Delisted / disposed within 2yr triggers clawback
+    # Delisted / disposed within 2yr triggers clawback and clears both 2-year end dates
     res_delist = execute_tool(TOOL, {**REIT_BASE, "remains_listed_2yr": False})
     assert res_delist["reit_clawback_triggered"] is True
+    assert res_delist["reit_holding_period_ends_date"] is None
+    assert res_delist["reit_listing_period_ends_date"] is None
     assert res_delist["projected_duty_relieved_cents"] == 0
     assert res_delist["primary_disqualification_reason"] == "reit_delisted_within_2_years_clawback"
 
     res_disp = execute_tool(TOOL, {**REIT_BASE, "holds_assets_2yr": False})
     assert res_disp["reit_clawback_triggered"] is True
+    assert res_disp["reit_holding_period_ends_date"] is None
+    assert res_disp["reit_listing_period_ends_date"] is None
     assert res_disp["projected_duty_relieved_cents"] == 0
     assert res_disp["primary_disqualification_reason"] == "reit_asset_disposed_within_2_years_clawback"
 
-    # Listing date omitted -> no projected relief until confirmed within 6 months
+    # Passing REIT anchors holding end to transfer date (execution_date + 2y) and listing end to listing_date + 2y
+    res_ok = execute_tool(TOOL, REIT_BASE)
+    assert res_ok["reit_holding_period_ends_date"] == "2028-11-06"
+    assert res_ok["reit_listing_period_ends_date"] == "2029-05-06"
+
+    # Listing date omitted -> no projected relief and no delisting clawback before listing exists
     no_list = dict(REIT_BASE)
     no_list.pop("listing_date")
-    res_nolist = execute_tool(TOOL, no_list)
+    res_nolist = execute_tool(TOOL, {**no_list, "remains_listed_2yr": False})
     assert res_nolist["reit_listing_within_6m"] is None
     assert res_nolist["reit_holding_period_ends_date"] is None
+    assert res_nolist["reit_listing_period_ends_date"] is None
     assert res_nolist["reit_clawback_triggered"] is False
     assert res_nolist["statutory_duty_due_cents"] == 200_000_000
     assert res_nolist["projected_duty_relieved_cents"] == 0

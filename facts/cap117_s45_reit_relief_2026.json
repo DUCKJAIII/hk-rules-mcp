@@ -27,6 +27,7 @@
   "reit_listing_waiver_proposal": {
     "spv_min_non_residential_asset_bps": 9500,
     "listing_deadline_months": 6,
-    "post_listing_holding_years": 2
+    "property_holding_years_from_transfer": 2,
+    "post_listing_maintenance_years": 2
   }
 }

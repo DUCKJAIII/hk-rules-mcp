@@ -63,6 +63,7 @@ REIT_LEAN_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap117.S45ReitRelief2026.reit_duty_conservation",
     "HKRules.Rules.Cap117.S45ReitRelief2026.reit_projected_duty_conservation",
     "HKRules.Rules.Cap117.S45ReitRelief2026.reit_omitted_listing_date_zero_projected_relief",
+    "HKRules.Rules.Cap117.S45ReitRelief2026.reit_holding_end_anchored_to_execution_date",
 )
 
 LEAN_THEOREMS: tuple[str, ...] = S45_LEAN_THEOREMS + REIT_LEAN_THEOREMS
@@ -300,7 +301,8 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
     reit_cfg = params["reit_listing_waiver_proposal"]
     spv_min_bps = int(reit_cfg["spv_min_non_residential_asset_bps"])
     list_months = int(reit_cfg["listing_deadline_months"])
-    hold_years = int(reit_cfg["post_listing_holding_years"])
+    hold_years = int(reit_cfg["property_holding_years_from_transfer"])
+    list_hold_years = int(reit_cfg["post_listing_maintenance_years"])
 
     if mode == "s45_intra_group":
         for k in sorted(_REIT_KEYS):
@@ -394,10 +396,10 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
         else:
             if not has_sep:
                 reason = "s45_no_separate_legal_personality"
+            elif any_clawback:
+                reason = "s45_ceased_association_within_2_years_clawback"
             elif ben_bps < bill3_thr and vote_bps < bill3_thr:
                 reason = "s45_below_75pct_associating_interest_threshold"
-            elif clawback:
-                reason = "s45_ceased_association_within_2_years_clawback"
             else:
                 reason = None
 
@@ -436,6 +438,7 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
             "reit_listing_date": None,
             "reit_listing_within_6m": None,
             "reit_holding_period_ends_date": None,
+            "reit_listing_period_ends_date": None,
             "reit_clawback_triggered": None,
             "statutory_scope_note": STATUTORY_SCOPE_NOTE,
             "lean_theorems": list(S45_LEAN_THEOREMS),
@@ -462,13 +465,11 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
 
     raw_spv_bps = arguments.get("spv_non_residential_asset_bps")
     if asset_kind == "spv_shares":
-        if raw_spv_bps is None or isinstance(raw_spv_bps, bool) or not isinstance(raw_spv_bps, int):
+        if raw_spv_bps is None:
             raise ValueError(
                 "Field 'spv_non_residential_asset_bps' is required as an integer when 'asset_kind' is 'spv_shares'."
             )
-        if raw_spv_bps < 0 or raw_spv_bps > denom_bps:
-            raise ValueError(f"Field 'spv_non_residential_asset_bps' must be between 0 and {denom_bps}.")
-        spv_bps = raw_spv_bps
+        spv_bps = req_int(arguments, "spv_non_residential_asset_bps", min_val=0, max_val=denom_bps)
     else:
         if raw_spv_bps is not None:
             raise ValueError(
@@ -493,13 +494,14 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
 
     list_due = _add_months_clamp(exec_dt, list_months)
     within_6m: bool | None = (list_dt <= list_due) if list_dt is not None else None
-    hold_end = (
-        _add_years_clamp(list_dt, hold_years)
-        if (eligible and (within_6m is True) and list_dt is not None)
+    missed_6m = within_6m is False
+    clawback = eligible and (missed_6m or ((within_6m is True) and ((not rem_listed) or (not holds_2yr))))
+    hold_end = _add_years_clamp(exec_dt, hold_years) if (eligible and (within_6m is True) and not clawback) else None
+    list_hold_end = (
+        _add_years_clamp(list_dt, list_hold_years)
+        if (eligible and (within_6m is True) and not clawback and list_dt is not None)
         else None
     )
-    missed_6m = within_6m is False
-    clawback = eligible and (missed_6m or (not rem_listed) or (not holds_2yr))
     enacted_relieved = 0
     enacted_due = duty_cents
     projected_relieved = duty_cents if (eligible and (within_6m is True) and not clawback) else 0
@@ -513,14 +515,14 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
         reason = "reit_residential_property_excluded"
     elif asset_kind == "spv_shares" and spv_bps < spv_min_bps:
         reason = "reit_spv_below_95pct_non_residential"
+    elif list_dt is None:
+        reason = "reit_listing_date_pending_6_month_confirmation"
     elif missed_6m:
         reason = "reit_listing_missed_6_month_deadline"
     elif not rem_listed:
         reason = "reit_delisted_within_2_years_clawback"
     elif not holds_2yr:
         reason = "reit_asset_disposed_within_2_years_clawback"
-    elif list_dt is None:
-        reason = "reit_listing_date_pending_6_month_confirmation"
     else:
         reason = None
 
@@ -559,6 +561,7 @@ def eval_cap117_s45_reit_relief(arguments: dict[str, Any]) -> dict[str, Any]:
         "reit_listing_date": list_dt.isoformat() if list_dt is not None else None,
         "reit_listing_within_6m": within_6m,
         "reit_holding_period_ends_date": hold_end.isoformat() if hold_end is not None else None,
+        "reit_listing_period_ends_date": list_hold_end.isoformat() if list_hold_end is not None else None,
         "reit_clawback_triggered": clawback,
         "statutory_scope_note": STATUTORY_SCOPE_NOTE,
         "lean_theorems": list(REIT_LEAN_THEOREMS),

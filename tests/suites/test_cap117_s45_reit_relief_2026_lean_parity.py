@@ -110,7 +110,7 @@ def test_cap117_s45_reit_tier3_metadata() -> None:
         )
         assert res_s45["verification_tier"] == "tier3_lean4_proved"
         assert len(S45_LEAN_THEOREMS) == 14
-        assert len(REIT_LEAN_THEOREMS) == 8
+        assert len(REIT_LEAN_THEOREMS) == 9
         assert LEAN_THEOREMS == S45_LEAN_THEOREMS + REIT_LEAN_THEOREMS
         assert res_s45["lean_theorems"] == list(S45_LEAN_THEOREMS)
 
@@ -245,14 +245,25 @@ def test_cap117_s45_reit_boundary_cliff_lean_parity(lean_bin: Path) -> None:
             "remains_listed_2yr": True,
             "holds_assets_2yr": True,
         },
-        # REIT omitted listing_date -> zero projected relief
+        # REIT omitted listing_date (even with remains_listed_2yr=False) -> zero projected relief, no clawback
         {
             "mode": "reit_listing_waiver",
             "execution_date": "2026-11-06",
             "stamp_duty_payable_cents": 250_000_000,
             "is_prospective_sehk_listing_reit": True,
             "asset_kind": "direct_non_residential_property",
-            "remains_listed_2yr": True,
+            "remains_listed_2yr": False,
+            "holds_assets_2yr": True,
+        },
+        # REIT delisted within 2 years after valid listing -> clawback, both 2-year end dates null
+        {
+            "mode": "reit_listing_waiver",
+            "execution_date": "2026-11-06",
+            "stamp_duty_payable_cents": 250_000_000,
+            "is_prospective_sehk_listing_reit": True,
+            "asset_kind": "direct_non_residential_property",
+            "listing_date": "2027-05-06",
+            "remains_listed_2yr": False,
             "holds_assets_2yr": True,
         },
         # Post-2027-06-30 schedule coverage step-down (s45 and reit)

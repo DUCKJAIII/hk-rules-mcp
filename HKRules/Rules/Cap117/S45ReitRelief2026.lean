@@ -88,8 +88,11 @@ def reitSpvMinNonResidentialBps : Nat := 9500
 /-- Proposed REIT listing deadline after transfer (`6` months). -/
 def reitListingDeadlineMonths : Nat := 6
 
-/-- Proposed REIT post-listing holding / listing maintenance period (`2` years). -/
+/-- Proposed REIT property-holding period measured from transfer execution date (`2` years). -/
 def reitHoldingYears : Nat := 2
+
+/-- Proposed REIT post-listing maintenance period measured from listing date (`2` years). -/
+def reitListingMaintenanceYears : Nat := 2
 
 /-- Upper cent bound enforced at the CLI/API boundary (`10^15`). -/
 def maxCentsBound : Nat := 1000000000000000
@@ -121,7 +124,8 @@ def reitLeanTheorems : List String := [
   "HKRules.Rules.Cap117.S45ReitRelief2026.reit_enacted_duty_always_full",
   "HKRules.Rules.Cap117.S45ReitRelief2026.reit_duty_conservation",
   "HKRules.Rules.Cap117.S45ReitRelief2026.reit_projected_duty_conservation",
-  "HKRules.Rules.Cap117.S45ReitRelief2026.reit_omitted_listing_date_zero_projected_relief"
+  "HKRules.Rules.Cap117.S45ReitRelief2026.reit_omitted_listing_date_zero_projected_relief",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.reit_holding_end_anchored_to_execution_date"
 ]
 
 /-- Combined Lean 4 theorem list. -/
@@ -251,10 +255,10 @@ def s45DisqualificationReason
   else
     if !hasSeparateLegalPersonality then
       some "s45_no_separate_legal_personality"
-    else if beneficialInterestBps < s45Bill3ThresholdBps && votingRightsBps < s45Bill3ThresholdBps then
-      some "s45_below_75pct_associating_interest_threshold"
     else if clawbackTriggered then
       some "s45_ceased_association_within_2_years_clawback"
+    else if beneficialInterestBps < s45Bill3ThresholdBps && votingRightsBps < s45Bill3ThresholdBps then
+      some "s45_below_75pct_associating_interest_threshold"
     else
       none
 
@@ -358,7 +362,7 @@ def evalS45 (inp : S45Input) : S45Result :=
     inp.beneficialInterestBps
     inp.votingRightsBps
     inp.noThirdPartyArrangement
-    clawback
+    anyClawback
   {
     regimeLabel := s45RegimeLabel inp.executionDate
     legislativeStatus := s45LegislativeStatus inp.executionDate
@@ -403,6 +407,7 @@ structure ReitResult where
   listingDate? : Option YMD
   listingWithin6m? : Option Bool
   holdingPeriodEndsDate? : Option YMD
+  listingPeriodEndsDate? : Option YMD
   clawbackTriggered : Bool
   statutoryDutyRelievedCents : Nat
   statutoryDutyDueCents : Nat
@@ -417,13 +422,19 @@ def evalReit (inp : ReitInput) : ReitResult :=
   let eligible := reitEligibleAtTransfer inp.executionDate inp.isProspectiveSekhListingReit inp.assetKind inp.spvNonResidentialAssetBps
   let listDue := addMonthsClamp inp.executionDate reitListingDeadlineMonths
   let within6m? := inp.listingDate?.map (fun ld => decide (ld.toKey ≤ listDue.toKey))
+  let missed6m := within6m? == some false
+  let clawback :=
+    eligible && (missed6m || (within6m? == some true && (!inp.remainsListed2Yr || !inp.holdsAssets2Yr)))
   let holdEnd? :=
-    if eligible && (within6m? == some true) then
-      inp.listingDate?.map (fun ld => addYearsClamp ld reitHoldingYears)
+    if eligible && (within6m? == some true) && !clawback then
+      some (addYearsClamp inp.executionDate reitHoldingYears)
     else
       none
-  let missed6m := within6m? == some false
-  let clawback := eligible && (missed6m || !inp.remainsListed2Yr || !inp.holdsAssets2Yr)
+  let listHoldEnd? :=
+    if eligible && (within6m? == some true) && !clawback then
+      inp.listingDate?.map (fun ld => addYearsClamp ld reitListingMaintenanceYears)
+    else
+      none
   let enactedRelieved := 0
   let enactedDue := inp.stampDutyPayableCents
   let projectedRelieved := if eligible && (within6m? == some true) && !clawback then inp.stampDutyPayableCents else 0
@@ -437,14 +448,14 @@ def evalReit (inp : ReitInput) : ReitResult :=
       some "reit_residential_property_excluded"
     else if inp.assetKind == .spvShares && inp.spvNonResidentialAssetBps < reitSpvMinNonResidentialBps then
       some "reit_spv_below_95pct_non_residential"
+    else if inp.listingDate?.isNone then
+      some "reit_listing_date_pending_6_month_confirmation"
     else if missed6m then
       some "reit_listing_missed_6_month_deadline"
     else if !inp.remainsListed2Yr then
       some "reit_delisted_within_2_years_clawback"
     else if !inp.holdsAssets2Yr then
       some "reit_asset_disposed_within_2_years_clawback"
-    else if inp.listingDate?.isNone then
-      some "reit_listing_date_pending_6_month_confirmation"
     else
       none
   {
@@ -454,6 +465,7 @@ def evalReit (inp : ReitInput) : ReitResult :=
     listingDate? := inp.listingDate?
     listingWithin6m? := within6m?
     holdingPeriodEndsDate? := holdEnd?
+    listingPeriodEndsDate? := listHoldEnd?
     clawbackTriggered := clawback
     statutoryDutyRelievedCents := enactedRelieved
     statutoryDutyDueCents := enactedDue
@@ -624,6 +636,19 @@ theorem reit_omitted_listing_date_zero_projected_relief (inp : ReitInput) (hNone
   unfold evalReit
   simp [hNone]
 
+theorem reit_holding_end_anchored_to_execution_date
+    (inp : ReitInput) (ld : YMD)
+    (hPub : reitProposalCutoff.toKey ≤ inp.executionDate.toKey)
+    (hElig : reitEligibleAtTransfer inp.executionDate inp.isProspectiveSekhListingReit inp.assetKind inp.spvNonResidentialAssetBps = true)
+    (hList : inp.listingDate? = some ld)
+    (hWithin : ld.toKey ≤ (addMonthsClamp inp.executionDate reitListingDeadlineMonths).toKey)
+    (hRem : inp.remainsListed2Yr = true)
+    (hHold : inp.holdsAssets2Yr = true) :
+    (evalReit inp).holdingPeriodEndsDate? = some (addYearsClamp inp.executionDate reitHoldingYears) ∧
+      (evalReit inp).listingPeriodEndsDate? = some (addYearsClamp ld reitListingMaintenanceYears) := by
+  unfold evalReit
+  simp [hPub, hElig, hList, hWithin, hRem, hHold]
+
 /-! ## Strict Boundary Parsers -/
 
 private def isAsciiDigit (c : Char) : Bool :=
@@ -752,6 +777,7 @@ def renderS45Receipt (execDate : YMD) (dutyCents : Nat) (r : S45Result) : String
     ("reit_listing_date", "null"),
     ("reit_listing_within_6m", "null"),
     ("reit_holding_period_ends_date", "null"),
+    ("reit_listing_period_ends_date", "null"),
     ("reit_clawback_triggered", "null"),
     ("statutory_scope_note", jStr statutoryScopeNote),
     ("lean_theorems", jArr (thms.map jStr)),
@@ -798,6 +824,7 @@ def renderReitReceipt (execDate : YMD) (dutyCents : Nat) (r : ReitResult) : Stri
     ("reit_listing_date", jOptDate r.listingDate?),
     ("reit_listing_within_6m", jOptBool r.listingWithin6m?),
     ("reit_holding_period_ends_date", jOptDate r.holdingPeriodEndsDate?),
+    ("reit_listing_period_ends_date", jOptDate r.listingPeriodEndsDate?),
     ("reit_clawback_triggered", jOptBool (some r.clawbackTriggered)),
     ("statutory_scope_note", jStr statutoryScopeNote),
     ("lean_theorems", jArr (thms.map jStr)),

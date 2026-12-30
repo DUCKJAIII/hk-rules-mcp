@@ -2,6 +2,7 @@
   "HKRules.Rules.Cap117.S45ReitRelief2026.reit_already_listed_always_excluded": "general_property",
   "HKRules.Rules.Cap117.S45ReitRelief2026.reit_duty_conservation": "general_property",
   "HKRules.Rules.Cap117.S45ReitRelief2026.reit_enacted_duty_always_full": "general_property",
+  "HKRules.Rules.Cap117.S45ReitRelief2026.reit_holding_end_anchored_to_execution_date": "general_property",
   "HKRules.Rules.Cap117.S45ReitRelief2026.reit_omitted_listing_date_zero_projected_relief": "general_property",
   "HKRules.Rules.Cap117.S45ReitRelief2026.reit_pre_briefing_always_excluded": "general_property",
   "HKRules.Rules.Cap117.S45ReitRelief2026.reit_projected_duty_conservation": "general_property",
