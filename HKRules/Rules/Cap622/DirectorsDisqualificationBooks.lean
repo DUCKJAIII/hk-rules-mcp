@@ -237,8 +237,12 @@ def evalS168iApplication (wuDate appDate : YMD) (leaveGranted : Bool) : YMD × B
 def isPersistentDefaultTriggered (withinCount : Nat) : Bool :=
   decide (withinCount ≥ s168fDefaultTriggerCount)
 
+/-- Cap. 32 s. 168F(2) 5-year lookback start (inclusive of `govDate`: day after 5y prior anniversary). -/
+def s168fLookbackStart (govDate : YMD) : YMD :=
+  fromDayNum (toDayNum (subYearsClamped govDate s168fLookbackYears) + 1)
+
 def countDefaultsWithinWindow (govDate : YMD) (dates : List YMD) : Nat × Nat :=
-  let startKey := (subYearsClamped govDate s168fLookbackYears).toKey
+  let startKey := (s168fLookbackStart govDate).toKey
   let endKey := govDate.toKey
   dates.foldl
     (fun (acc : Nat × Nat) d =>
@@ -336,7 +340,7 @@ private theorem countDefaults_fold_conservation (startKey endKey : Nat) (dates :
 
 theorem s168f_window_count_conservation (govDate : YMD) (dates : List YMD) :
     (countDefaultsWithinWindow govDate dates).1 + (countDefaultsWithinWindow govDate dates).2 = dates.length := by
-  have h := countDefaults_fold_conservation (subYearsClamped govDate s168fLookbackYears).toKey govDate.toKey dates (0, 0)
+  have h := countDefaults_fold_conservation (s168fLookbackStart govDate).toKey govDate.toKey dates (0, 0)
   simpa [countDefaultsWithinWindow] using h
 
 theorem s168m_contravention_penalty_hierarchy (debts : Nat) :
@@ -615,6 +619,21 @@ def runDqbCli (args : List String) : IO UInt32 := do
         .error s!"governing_date precedes {commencementCutoff.toISO}"
       match mode with
       | .disqualificationCeiling =>
+        for (name, val) in [
+          ("default_dates", defaultDatesStr),
+          ("prosecution_mode", prosStr),
+          ("acting_without_leave", withoutLeaveStr),
+          ("relevant_debts_cents", debtsStr),
+          ("records_obligation", obligStr),
+          ("fy_end_date", fyEndStr),
+          ("disposal_date", dispStr),
+          ("months_between_hk_returns", retMonthsStr),
+          ("records_kept_compliant", keptStr),
+          ("wilful_default", wilfulStr),
+          ("competent_person_defence", defStr)
+        ] do
+          if val != "" then
+            .error s!"Unexpected cross-mode or inactive field: {name}"
         let ground ← match parseDqGround groundStr with
           | some g => .ok g
           | none => .error s!"Invalid disqualification_ground: {groundStr}"
@@ -679,12 +698,31 @@ def runDqbCli (args : List String) : IO UInt32 := do
           appMayProceed := aProceed
         })
       | .persistentDefaultTrigger =>
+        for (name, val) in [
+          ("disqualification_ground", groundStr),
+          ("court_tier", courtStr),
+          ("winding_up_commencement_date", wuStr),
+          ("application_date", appStr),
+          ("court_leave_granted", leaveStr),
+          ("prosecution_mode", prosStr),
+          ("acting_without_leave", withoutLeaveStr),
+          ("relevant_debts_cents", debtsStr),
+          ("records_obligation", obligStr),
+          ("fy_end_date", fyEndStr),
+          ("disposal_date", dispStr),
+          ("months_between_hk_returns", retMonthsStr),
+          ("records_kept_compliant", keptStr),
+          ("wilful_default", wilfulStr),
+          ("competent_person_defence", defStr)
+        ] do
+          if val != "" then
+            .error s!"Unexpected cross-mode or inactive field: {name}"
         let dates ← parseDateList defaultDatesStr
         if dates.any (fun d => d.toKey > govDt.toKey) then
           .error "default_dates entries cannot be after governing_date"
         let (within, outside) := countDefaultsWithinWindow govDt dates
         let triggered := isPersistentDefaultTriggered within
-        let lookbackStart := subYearsClamped govDt s168fLookbackYears
+        let lookbackStart := s168fLookbackStart govDt
         let proposed? ← parseNatOpt "proposed_period_months" proposedStr 0 maxPeriodMonthsBound
         let (pWithin, pBelow, pExceeds) :=
           match proposed? with
@@ -713,6 +751,24 @@ def runDqbCli (args : List String) : IO UInt32 := do
           persistentDefaultTriggered := some triggered
         })
       | .dqContraventionPenalty =>
+        for (name, val) in [
+          ("disqualification_ground", groundStr),
+          ("court_tier", courtStr),
+          ("proposed_period_months", proposedStr),
+          ("winding_up_commencement_date", wuStr),
+          ("application_date", appStr),
+          ("court_leave_granted", leaveStr),
+          ("default_dates", defaultDatesStr),
+          ("records_obligation", obligStr),
+          ("fy_end_date", fyEndStr),
+          ("disposal_date", dispStr),
+          ("months_between_hk_returns", retMonthsStr),
+          ("records_kept_compliant", keptStr),
+          ("wilful_default", wilfulStr),
+          ("competent_person_defence", defStr)
+        ] do
+          if val != "" then
+            .error s!"Unexpected cross-mode or inactive field: {name}"
         let pm ← match parseProsecutionMode prosStr with
           | some p => .ok p
           | none => .error s!"Invalid prosecution_mode: {prosStr}"
@@ -740,6 +796,20 @@ def runDqbCli (args : List String) : IO UInt32 := do
           maxImprMonths := some maxImpr
         })
       | .accountingRecords =>
+        for (name, val) in [
+          ("disqualification_ground", groundStr),
+          ("court_tier", courtStr),
+          ("proposed_period_months", proposedStr),
+          ("winding_up_commencement_date", wuStr),
+          ("application_date", appStr),
+          ("court_leave_granted", leaveStr),
+          ("default_dates", defaultDatesStr),
+          ("prosecution_mode", prosStr),
+          ("acting_without_leave", withoutLeaveStr),
+          ("relevant_debts_cents", debtsStr)
+        ] do
+          if val != "" then
+            .error s!"Unexpected cross-mode or inactive field: {name}"
         let oblig ← match parseRecordsObligation obligStr with
           | some o => .ok o
           | none => .error s!"Invalid records_obligation: {obligStr}"
@@ -749,6 +819,13 @@ def runDqbCli (args : List String) : IO UInt32 := do
         let statImpr := if wilful then accountingWilfulImprMonths else accountingNonWilfulImprMonths
         match oblig with
         | .s373Keep =>
+          for (name, val) in [
+            ("fy_end_date", fyEndStr),
+            ("disposal_date", dispStr),
+            ("months_between_hk_returns", retMonthsStr)
+          ] do
+            if val != "" then
+              .error s!"Unexpected cross-obligation field: {name}"
           let kept? ← parseBoolOpt "records_kept_compliant" keptStr
           let kept ← match kept? with
             | some b => .ok b
@@ -772,6 +849,13 @@ def runDqbCli (args : List String) : IO UInt32 := do
             maxImprMonths := some mImpr
           })
         | .s374LocationOverseas =>
+          for (name, val) in [
+            ("fy_end_date", fyEndStr),
+            ("disposal_date", dispStr),
+            ("records_kept_compliant", keptStr)
+          ] do
+            if val != "" then
+              .error s!"Unexpected cross-obligation field: {name}"
           let mRet? ← parseNatOpt "months_between_hk_returns" retMonthsStr 0 maxReturnMonthsBound
           let mRet ← match mRet? with
             | some n => .ok n
@@ -798,6 +882,12 @@ def runDqbCli (args : List String) : IO UInt32 := do
             maxImprMonths := some mImpr
           })
         | .s377Preservation7y =>
+          for (name, val) in [
+            ("months_between_hk_returns", retMonthsStr),
+            ("records_kept_compliant", keptStr)
+          ] do
+            if val != "" then
+              .error s!"Unexpected cross-obligation field: {name}"
           let fyEnd? ← parseIsoOpt "fy_end_date" fyEndStr
           let fyEnd ← match fyEnd? with
             | some d => .ok d

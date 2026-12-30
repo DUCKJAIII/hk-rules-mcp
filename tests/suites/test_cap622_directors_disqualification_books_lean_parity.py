@@ -141,7 +141,7 @@ def test_lean_parity_boundary_cliffs() -> None:
         {
             "mode": "persistent_default_trigger",
             "governing_date": "2024-02-29",
-            "default_dates": ["2019-02-27", "2019-02-28", "2021-03-01", "2024-02-29"],
+            "default_dates": ["2019-02-28", "2019-03-01", "2021-03-01", "2024-02-29"],
         },
         # s. 374 6m vs 7m
         {
@@ -252,6 +252,28 @@ def test_lean_cli_rejects_bad_inputs() -> None:
             "mode": "disqualification_ceiling",
             "governing_date": "2014-03-02",
             "disqualification_ground": "s168g_fraud_winding_up",
+        },
+        # Cross-mode unused slot rejected by Lean CLI
+        {
+            "mode": "disqualification_ceiling",
+            "governing_date": "2026-06-01",
+            "disqualification_ground": "s168g_fraud_winding_up",
+            "wilful_default": True,
+        },
+        {
+            "mode": "persistent_default_trigger",
+            "governing_date": "2026-06-01",
+            "default_dates": [],
+            "court_tier": "magistrate",
+        },
+        # Cross-obligation unused slot rejected by Lean CLI
+        {
+            "mode": "accounting_records",
+            "governing_date": "2026-06-01",
+            "records_obligation": "s373_keep_records",
+            "records_kept_compliant": True,
+            "wilful_default": False,
+            "months_between_hk_returns": 6,
         },
     ]
     for idx, payload in enumerate(bad_payloads):

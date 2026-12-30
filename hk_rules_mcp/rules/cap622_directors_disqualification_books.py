@@ -448,7 +448,9 @@ def _eval_persistent_default_trigger(
     lookback_years = int(dq["s168f_lookback_years"])
     threshold = int(dq["s168f_default_trigger_count"])
     max_m = int(dq["s168f_max_months"])
-    lookback_start = _add_years_clamped(governing_date, -lookback_years)
+    # Cap. 32 s. 168F(2): "within the 5-year period ending with the date of the application"
+    # (inclusive of governing_date -> starts on the day after the 5-year prior anniversary).
+    lookback_start = _add_years_clamped(governing_date, -lookback_years) + dt.timedelta(days=1)
 
     within = sum(1 for d in parsed_dates if lookback_start <= d <= governing_date)
     outside = len(parsed_dates) - within

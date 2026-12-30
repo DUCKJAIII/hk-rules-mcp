@@ -125,18 +125,31 @@ def test_s168i_four_year_window_boundary_and_leap_year() -> None:
 
 
 def test_s168f_persistent_default_sweeps_and_leap_lookback() -> None:
-    # Lookback boundary: 2024-02-29 minus 5y -> 2019-02-28
+    # Lookback boundary (inclusive of governing_date): 2024-02-29 minus 5y + 1d -> 2019-03-01
     res = _run(
         {
             "mode": "persistent_default_trigger",
             "governing_date": "2024-02-29",
-            "default_dates": ["2019-02-27", "2019-02-28", "2022-01-01", "2024-02-29"],
+            "default_dates": ["2019-02-28", "2019-03-01", "2022-01-01", "2024-02-29"],
         }
     )
-    assert res["lookback_start_date"] == "2019-02-28"
+    assert res["lookback_start_date"] == "2019-03-01"
     assert res["defaults_within_window"] == 3
     assert res["defaults_outside_window"] == 1
     assert res["persistent_default_triggered"] is True
+
+    # Exact non-leap 5-year window ending with 2026-06-15 starts on 2021-06-16 (1,826 days incl. 2024-02-29)
+    res_cliff = _run(
+        {
+            "mode": "persistent_default_trigger",
+            "governing_date": "2026-06-15",
+            "default_dates": ["2021-06-15", "2021-06-16", "2026-06-15"],
+        }
+    )
+    assert res_cliff["lookback_start_date"] == "2021-06-16"
+    assert res_cliff["defaults_within_window"] == 2
+    assert res_cliff["defaults_outside_window"] == 1
+    assert res_cliff["persistent_default_triggered"] is False
 
     # 2 vs 3 trigger cliff
     for n_dates, exp_triggered in ((0, False), (1, False), (2, False), (3, True), (4, True)):
