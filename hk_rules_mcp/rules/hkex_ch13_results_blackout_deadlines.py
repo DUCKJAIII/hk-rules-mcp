@@ -28,6 +28,7 @@ REPORTING_DEADLINE_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.HKEX.Ch13ResultsBlackout.reportingDeadlineMonths_report_gt_results",
     "HKRules.Rules.HKEX.Ch13ResultsBlackout.evalReportingDeadline_status_partition",
     "HKRules.Rules.HKEX.Ch13ResultsBlackout.evalReportingDeadline_ruleRef_domicile",
+    "HKRules.Rules.HKEX.Ch13ResultsBlackout.addMonthsEom_valid_and_preserves_eom",
     "HKRules.Rules.HKEX.Ch13ResultsBlackout.ch13_statutory_constants_verified",
 )
 
@@ -35,7 +36,9 @@ BLACKOUT_WINDOW_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.HKEX.Ch13ResultsBlackout.blackoutWindowDays_annual_eq_double_interim",
     "HKRules.Rules.HKEX.Ch13ResultsBlackout.evalBlackoutWindow_prePub_bounded",
     "HKRules.Rules.HKEX.Ch13ResultsBlackout.evalBlackoutWindow_pub_day_prohibited",
-    "HKRules.Rules.HKEX.Ch13ResultsBlackout.evalBlackoutWindow_shorter_starts_at_period_end",
+    "HKRules.Rules.HKEX.Ch13ResultsBlackout.evalBlackoutWindow_shorter_starts_day_after_period_end",
+    "HKRules.Rules.HKEX.Ch13ResultsBlackout.evalBlackoutWindow_same_day_clamped",
+    "HKRules.Rules.HKEX.Ch13ResultsBlackout.evalBlackoutWindow_period_end_outside_when_later_pub",
     "HKRules.Rules.HKEX.Ch13ResultsBlackout.evalBlackoutWindow_regime_cutoff_routing",
     "HKRules.Rules.HKEX.Ch13ResultsBlackout.evalBlackoutWindow_dealing_permitted_iff",
     "HKRules.Rules.HKEX.Ch13ResultsBlackout.ch13_statutory_constants_verified",
@@ -43,6 +46,8 @@ BLACKOUT_WINDOW_THEOREMS: tuple[str, ...] = (
 
 RESULTS_CALENDAR_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.HKEX.Ch13ResultsBlackout.evalResultsCalendar_report_after_results_months",
+    "HKRules.Rules.HKEX.Ch13ResultsBlackout.evalResultsCalendar_domicile_and_cutoff_routing",
+    "HKRules.Rules.HKEX.Ch13ResultsBlackout.addMonthsEom_valid_and_preserves_eom",
     "HKRules.Rules.HKEX.Ch13ResultsBlackout.blackoutWindowDays_annual_eq_double_interim",
     "HKRules.Rules.HKEX.Ch13ResultsBlackout.reportingDeadlineMonths_report_gt_results",
     "HKRules.Rules.HKEX.Ch13ResultsBlackout.ch13_statutory_constants_verified",
@@ -114,7 +119,8 @@ TOOLS: list[dict[str, Any]] = [
             "13.48(1) 3m interim report; 13.50 suspension risk) with calendar month-end arithmetic, plus "
             "Appendix C3 (renumbered from Appendix 10 on 2023-12-31) Model Code r. A.3 director dealing "
             "blackout windows (60 days annual, 30 days half-year/quarterly, or shorter period from "
-            "period_end_date inclusive up to and including publication_date). Clean-room parameters, zero floats."
+            "the day after period_end_date (clamped to publication_date if same-day) up to and including "
+            "publication_date). Clean-room parameters, zero floats."
         ),
         "inputSchema": {
             "type": "object",
@@ -232,8 +238,10 @@ def _eval_blackout_window(arguments: dict[str, Any], facts: dict[str, Any], pin:
     standard_days = int(spec["days"])
     full_start = publication - timedelta(days=standard_days)
     period_span_days = (publication - period_end).days
-    shorter_applied = period_span_days < standard_days
-    blackout_start = period_end if shorter_applied else full_start
+    shorter_start = publication if publication == period_end else period_end + timedelta(days=1)
+    shorter_pre_pub_days = (publication - shorter_start).days
+    shorter_applied = shorter_pre_pub_days < standard_days
+    blackout_start = shorter_start if shorter_applied else full_start
     blackout_end = publication
     pre_pub_days = (publication - blackout_start).days
 
@@ -305,8 +313,9 @@ def _eval_results_calendar(arguments: dict[str, Any], facts: dict[str, Any], pin
     res_deadline = _add_months_eom(period_end, res_months)
     rep_deadline = _add_months_eom(period_end, rep_months)
 
+    day_after_pe = period_end + timedelta(days=1)
     full_start = res_deadline - timedelta(days=blackout_days)
-    blackout_start_on_deadline = period_end if full_start < period_end else full_start
+    blackout_start_on_deadline = day_after_pe if full_start < day_after_pe else full_start
     use_app_c3 = res_deadline.isoformat() >= cutoff_iso
 
     return {

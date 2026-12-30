@@ -10,8 +10,8 @@
   - MB LR 13.50: trading suspension risk on late publication/despatch.
   - App. C3 (formerly App. 10, renumbered 2023-12-31) r. A.3(a): 60 days before
     annual results, 30 days before half-year/quarterly results (or shorter period
-    from period_end_date inclusive up to and including publication_date), plus
-    exchange advance notice under r. A.3(b).
+    from the day after period_end_date (clamped to publication_date if same-day)
+    up to and including publication_date), plus exchange advance notice under r. A.3(b).
 -/
 
 import HKRules.Kernel.EffectiveDate
@@ -44,6 +44,7 @@ def reportingDeadlineTheorems : List String := [
   "HKRules.Rules.HKEX.Ch13ResultsBlackout.reportingDeadlineMonths_report_gt_results",
   "HKRules.Rules.HKEX.Ch13ResultsBlackout.evalReportingDeadline_status_partition",
   "HKRules.Rules.HKEX.Ch13ResultsBlackout.evalReportingDeadline_ruleRef_domicile",
+  "HKRules.Rules.HKEX.Ch13ResultsBlackout.addMonthsEom_valid_and_preserves_eom",
   "HKRules.Rules.HKEX.Ch13ResultsBlackout.ch13_statutory_constants_verified"
 ]
 
@@ -51,7 +52,9 @@ def blackoutWindowTheorems : List String := [
   "HKRules.Rules.HKEX.Ch13ResultsBlackout.blackoutWindowDays_annual_eq_double_interim",
   "HKRules.Rules.HKEX.Ch13ResultsBlackout.evalBlackoutWindow_prePub_bounded",
   "HKRules.Rules.HKEX.Ch13ResultsBlackout.evalBlackoutWindow_pub_day_prohibited",
-  "HKRules.Rules.HKEX.Ch13ResultsBlackout.evalBlackoutWindow_shorter_starts_at_period_end",
+  "HKRules.Rules.HKEX.Ch13ResultsBlackout.evalBlackoutWindow_shorter_starts_day_after_period_end",
+  "HKRules.Rules.HKEX.Ch13ResultsBlackout.evalBlackoutWindow_same_day_clamped",
+  "HKRules.Rules.HKEX.Ch13ResultsBlackout.evalBlackoutWindow_period_end_outside_when_later_pub",
   "HKRules.Rules.HKEX.Ch13ResultsBlackout.evalBlackoutWindow_regime_cutoff_routing",
   "HKRules.Rules.HKEX.Ch13ResultsBlackout.evalBlackoutWindow_dealing_permitted_iff",
   "HKRules.Rules.HKEX.Ch13ResultsBlackout.ch13_statutory_constants_verified"
@@ -59,6 +62,8 @@ def blackoutWindowTheorems : List String := [
 
 def resultsCalendarTheorems : List String := [
   "HKRules.Rules.HKEX.Ch13ResultsBlackout.evalResultsCalendar_report_after_results_months",
+  "HKRules.Rules.HKEX.Ch13ResultsBlackout.evalResultsCalendar_domicile_and_cutoff_routing",
+  "HKRules.Rules.HKEX.Ch13ResultsBlackout.addMonthsEom_valid_and_preserves_eom",
   "HKRules.Rules.HKEX.Ch13ResultsBlackout.blackoutWindowDays_annual_eq_double_interim",
   "HKRules.Rules.HKEX.Ch13ResultsBlackout.reportingDeadlineMonths_report_gt_results",
   "HKRules.Rules.HKEX.Ch13ResultsBlackout.ch13_statutory_constants_verified"
@@ -227,10 +232,15 @@ def evalBlackoutWindow
   let peDay := toDayNum periodEnd
   let dealDay := toDayNum dealing
   let spanDays := pubDay - peDay
-  let shorter := decide (spanDays < stdDays)
-  let startDay := if shorter then peDay else pubDay - stdDays
-  let startDate := if shorter then periodEnd else fromDayNum (pubDay - stdDays)
-  let prePubDays := if shorter then spanDays else stdDays
+  let shorterPrePub := spanDays - 1
+  let shorter := decide (shorterPrePub < stdDays)
+  let startDay := if shorter then min (peDay + 1) pubDay else pubDay - stdDays
+  let startDate :=
+    if shorter then
+      if peDay < pubDay then fromDayNum (peDay + 1) else publication
+    else
+      fromDayNum (pubDay - stdDays)
+  let prePubDays := if shorter then shorterPrePub else stdDays
   let isPubDay := decide (dealDay == pubDay)
   let inBlackout := decide (startDay ≤ dealDay && dealDay ≤ pubDay)
   let status :=
@@ -289,8 +299,9 @@ def evalResultsCalendar
   let blackoutDays := match ck with | .annual => annualBlackoutDays | .interim => halfYearBlackoutDays
   let resDeadline := addMonthsEom periodEnd resMonths
   let repDeadline := addMonthsEom periodEnd repMonths
+  let dayAfterPe := fromDayNum (toDayNum periodEnd + 1)
   let fullStart := subDays resDeadline blackoutDays
-  let blackoutStart := if fullStart.toKey < periodEnd.toKey then periodEnd else fullStart
+  let blackoutStart := if fullStart.toKey < dayAfterPe.toKey then dayAfterPe else fullStart
   let useAppC3 := isAppC3Effective resDeadline
   {
     regimeApplied := if useAppC3 then "hkex_mb_ch13_and_app_c3_calendar" else "hkex_mb_ch13_and_app10_calendar"
@@ -340,36 +351,92 @@ theorem evalReportingDeadline_ruleRef_domicile (pe act : YMD) :
       (evalReportingDeadline .annualReport .overseasOrPrc pe act).ruleRef = "MB LR 13.46(2)(a)" := by
   simp [evalReportingDeadline, reportingRuleRef]
 
+private theorem daysInMonth_bounds (y m : Nat) (hLo : 1 ≤ m) (hHi : m ≤ 12) :
+    28 ≤ daysInMonth y m ∧ daysInMonth y m ≤ 31 := by
+  have hm :
+      m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨
+        m = 7 ∨ m = 8 ∨ m = 9 ∨ m = 10 ∨ m = 11 ∨ m = 12 := by omega
+  rcases hm with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals
+    simp [daysInMonth]
+    try (split <;> omega)
+
+theorem addMonthsEom_valid_and_preserves_eom
+    (d : YMD) (months : Nat) (hDay : 1 ≤ d.day) :
+    let r := addMonthsEom d months
+    (1 ≤ r.month ∧ r.month ≤ 12) ∧
+      (1 ≤ r.day ∧ r.day ≤ daysInMonth r.year r.month) ∧
+      (d.day = daysInMonth d.year d.month → r.day = daysInMonth r.year r.month) := by
+  simp only [addMonthsEom]
+  let index := d.year * 12 + (d.month - 1) + months
+  have hmLo : 1 ≤ index % 12 + 1 := by omega
+  have hmHi : index % 12 + 1 ≤ 12 := by omega
+  have hBounds := daysInMonth_bounds (index / 12) (index % 12 + 1) hmLo hmHi
+  dsimp only [index] at hBounds
+  refine ⟨⟨hmLo, hmHi⟩, ?_, ?_⟩
+  · by_cases hEom : (d.day == daysInMonth d.year d.month) = true
+    · simp [hEom]
+      omega
+    · simp [hEom]
+      omega
+  · intro hEq
+    simp [hEq]
+
 theorem evalBlackoutWindow_prePub_bounded
     (rk : ResultKind) (pe pub deal : YMD) :
     let r := evalBlackoutWindow rk pe pub deal
     r.prePublicationBlackoutDays ≤ r.standardBlackoutDays ∧
-      r.prePublicationBlackoutDays = min r.standardBlackoutDays (toDayNum pub - toDayNum pe) := by
+      r.prePublicationBlackoutDays = min r.standardBlackoutDays (toDayNum pub - toDayNum pe - 1) := by
   simp only [evalBlackoutWindow]
-  by_cases h : toDayNum pub - toDayNum pe < blackoutWindowDays rk
+  by_cases h : toDayNum pub - toDayNum pe - 1 < blackoutWindowDays rk
   · simp [h]
     omega
   · simp [h]
     omega
 
 theorem evalBlackoutWindow_pub_day_prohibited
-    (rk : ResultKind) (pe pub : YMD) (hOrder : toDayNum pe ≤ toDayNum pub) :
+    (rk : ResultKind) (pe pub : YMD) (_hOrder : toDayNum pe ≤ toDayNum pub) :
     let r := evalBlackoutWindow rk pe pub pub
     r.isPublicationDay = true ∧
       r.inBlackoutPeriod = true ∧
       r.dealingPermitted = false ∧
       r.status = "prohibited_publication_day" := by
   simp only [evalBlackoutWindow]
-  by_cases h : toDayNum pub - toDayNum pe < blackoutWindowDays rk
-  · simp [h, hOrder]
+  by_cases h : toDayNum pub - toDayNum pe - 1 < blackoutWindowDays rk
+  · have hStart : min (toDayNum pe + 1) (toDayNum pub) ≤ toDayNum pub := Nat.min_le_right _ _
+    simp [h, hStart]
   · simp [h]
 
-theorem evalBlackoutWindow_shorter_starts_at_period_end
+theorem evalBlackoutWindow_shorter_starts_day_after_period_end
     (rk : ResultKind) (pe pub deal : YMD)
-    (hShort : toDayNum pub - toDayNum pe < blackoutWindowDays rk) :
+    (hStrict : toDayNum pe < toDayNum pub)
+    (hShort : toDayNum pub - toDayNum pe - 1 < blackoutWindowDays rk) :
     let r := evalBlackoutWindow rk pe pub deal
-    r.shorterWindowApplied = true ∧ r.blackoutStartDate = pe := by
-  simp [evalBlackoutWindow, hShort]
+    r.shorterWindowApplied = true ∧
+      r.blackoutStartDate = fromDayNum (toDayNum pe + 1) ∧
+      r.prePublicationBlackoutDays = toDayNum pub - toDayNum pe - 1 := by
+  simp [evalBlackoutWindow, hStrict, hShort]
+
+theorem evalBlackoutWindow_same_day_clamped
+    (rk : ResultKind) (pe deal : YMD) :
+    let r := evalBlackoutWindow rk pe pe deal
+    r.shorterWindowApplied = true ∧
+      r.blackoutStartDate = pe ∧
+      r.prePublicationBlackoutDays = 0 := by
+  have hPos : 0 < blackoutWindowDays rk := by cases rk <;> decide
+  simp [evalBlackoutWindow, hPos]
+
+theorem evalBlackoutWindow_period_end_outside_when_later_pub
+    (rk : ResultKind) (pe pub : YMD)
+    (hStrict : toDayNum pe < toDayNum pub) :
+    let r := evalBlackoutWindow rk pe pub pe
+    r.inBlackoutPeriod = false ∧ r.dealingPermitted = true := by
+  simp only [evalBlackoutWindow]
+  by_cases h : toDayNum pub - toDayNum pe - 1 < blackoutWindowDays rk
+  · have hNotLe : ¬ (min (toDayNum pe + 1) (toDayNum pub) ≤ toDayNum pe) := by omega
+    simp [h, hNotLe]
+  · have hNotLe : ¬ (toDayNum pub - blackoutWindowDays rk ≤ toDayNum pe) := by omega
+    simp [h, hNotLe]
 
 theorem evalBlackoutWindow_regime_cutoff_routing
     (rk : ResultKind) (pe pub deal : YMD) :
@@ -393,6 +460,29 @@ theorem evalResultsCalendar_report_after_results_months
     let r := evalResultsCalendar ck dom pe
     r.reportDeadlineMonths = r.resultsDeadlineMonths + 1 := by
   cases ck <;> rfl
+
+theorem evalResultsCalendar_domicile_and_cutoff_routing
+    (ck : CycleKind) (dom : IssuerDomicile) (pe : YMD) :
+    let r := evalResultsCalendar ck dom pe
+    (ck = .annual → dom = .hongKong → r.reportRuleRef = "MB LR 13.46(1)") ∧
+      (ck = .annual → dom = .overseasOrPrc → r.reportRuleRef = "MB LR 13.46(2)(a)") ∧
+      (ck = .interim → r.reportRuleRef = "MB LR 13.48(1)") ∧
+      (r.resultsDeadlineDate.toKey < appC3RenumberingCutoff.toKey ↔
+        r.regimeApplied = "hkex_mb_ch13_and_app10_calendar") ∧
+      r.blackoutStartIfOnDeadline.toKey ≥ (fromDayNum (toDayNum pe + 1)).toKey := by
+  cases ck <;> simp only [evalResultsCalendar, isAppC3Effective]
+  · refine ⟨?_, ?_, by simp, ?_, ?_⟩
+    · intro _ hDom; subst hDom; rfl
+    · intro _ hDom; subst hDom; rfl
+    · by_cases h : (addMonthsEom pe annualResultsMonths).toKey < appC3RenumberingCutoff.toKey
+      · simp [h]
+      · simp [h]
+    · split <;> omega
+  · refine ⟨by simp, by simp, by simp, ?_, ?_⟩
+    · by_cases h : (addMonthsEom pe interimResultsMonths).toKey < appC3RenumberingCutoff.toKey
+      · simp [h]
+      · simp [h]
+    · split <;> omega
 
 theorem ch13_statutory_constants_verified :
     annualResultsMonths = 3 ∧
@@ -508,7 +598,7 @@ private def evalBlackoutWindowCli (args : List String) : Except String String :=
       ("blackout_start_date", jStr r.blackoutStartDate.toISO),
       ("blackout_end_date", jStr r.blackoutEndDate.toISO),
       ("pre_publication_blackout_days", jNat r.prePublicationBlackoutDays),
-      ("shorter_window_inclusive_anchor", jStr "period_end_date"),
+      ("shorter_window_inclusive_anchor", jStr "day_after_period_end"),
       ("is_publication_day", jBool r.isPublicationDay),
       ("in_blackout_period", jBool r.inBlackoutPeriod),
       ("dealing_permitted", jBool r.dealingPermitted),

@@ -183,8 +183,26 @@ def test_blackout_window_boundary_and_cutoff_sweeps() -> None:
         assert res["exchange_notice_required"] is True
         assert "stale_weight_warning" not in res
 
-    # Exact threshold 60d vs 59d shorter-window transition
-    r_60 = execute_tool(
+    # Exact threshold 61d span (full 60d) vs 60d span (shorter 59d starting day after period_end)
+    r_61 = execute_tool(
+        TOOL,
+        {
+            "mode": "blackout_window",
+            "result_kind": "annual",
+            "period_end_date": "2026-12-31",
+            "publication_date": "2027-03-02",
+            "dealing_date": "2026-12-31",
+        },
+    )
+    assert r_61["days_period_end_to_publication"] == 61
+    assert r_61["shorter_window_applied"] is False
+    assert r_61["blackout_start_date"] == "2027-01-01"
+    assert r_61["pre_publication_blackout_days"] == 60
+    assert r_61["shorter_window_inclusive_anchor"] == "day_after_period_end"
+    assert r_61["in_blackout_period"] is False
+    assert r_61["dealing_permitted"] is True
+
+    r_60_fye = execute_tool(
         TOOL,
         {
             "mode": "blackout_window",
@@ -194,25 +212,79 @@ def test_blackout_window_boundary_and_cutoff_sweeps() -> None:
             "dealing_date": "2026-12-31",
         },
     )
-    assert r_60["days_period_end_to_publication"] == 60
-    assert r_60["shorter_window_applied"] is False
-    assert r_60["blackout_start_date"] == "2026-12-31"
-    assert r_60["pre_publication_blackout_days"] == 60
+    assert r_60_fye["days_period_end_to_publication"] == 60
+    assert r_60_fye["shorter_window_applied"] is True
+    assert r_60_fye["blackout_start_date"] == "2027-01-01"
+    assert r_60_fye["pre_publication_blackout_days"] == 59
+    assert r_60_fye["in_blackout_period"] is False
+    assert r_60_fye["dealing_permitted"] is True
 
-    r_59 = execute_tool(
+    r_60_day1 = execute_tool(
         TOOL,
         {
             "mode": "blackout_window",
             "result_kind": "annual",
             "period_end_date": "2026-12-31",
-            "publication_date": "2027-02-28",
+            "publication_date": "2027-03-01",
+            "dealing_date": "2027-01-01",
+        },
+    )
+    assert r_60_day1["shorter_window_applied"] is True
+    assert r_60_day1["blackout_start_date"] == "2027-01-01"
+    assert r_60_day1["pre_publication_blackout_days"] == 59
+    assert r_60_day1["in_blackout_period"] is True
+    assert r_60_day1["dealing_permitted"] is False
+
+    # Same-day publication clamps to publication_date; next-day starts on period_end_date + 1
+    r_same_out = execute_tool(
+        TOOL,
+        {
+            "mode": "blackout_window",
+            "result_kind": "annual",
+            "period_end_date": "2026-12-31",
+            "publication_date": "2026-12-31",
+            "dealing_date": "2026-12-30",
+        },
+    )
+    assert r_same_out["shorter_window_applied"] is True
+    assert r_same_out["blackout_start_date"] == "2026-12-31"
+    assert r_same_out["pre_publication_blackout_days"] == 0
+    assert r_same_out["in_blackout_period"] is False
+    assert r_same_out["dealing_permitted"] is True
+
+    r_same_pub = execute_tool(
+        TOOL,
+        {
+            "mode": "blackout_window",
+            "result_kind": "annual",
+            "period_end_date": "2026-12-31",
+            "publication_date": "2026-12-31",
             "dealing_date": "2026-12-31",
         },
     )
-    assert r_59["days_period_end_to_publication"] == 59
-    assert r_59["shorter_window_applied"] is True
-    assert r_59["blackout_start_date"] == "2026-12-31"
-    assert r_59["pre_publication_blackout_days"] == 59
+    assert r_same_pub["shorter_window_applied"] is True
+    assert r_same_pub["blackout_start_date"] == "2026-12-31"
+    assert r_same_pub["pre_publication_blackout_days"] == 0
+    assert r_same_pub["is_publication_day"] is True
+    assert r_same_pub["in_blackout_period"] is True
+    assert r_same_pub["dealing_permitted"] is False
+    assert r_same_pub["status"] == "prohibited_publication_day"
+
+    r_next_day = execute_tool(
+        TOOL,
+        {
+            "mode": "blackout_window",
+            "result_kind": "annual",
+            "period_end_date": "2026-12-31",
+            "publication_date": "2027-01-01",
+            "dealing_date": "2026-12-31",
+        },
+    )
+    assert r_next_day["shorter_window_applied"] is True
+    assert r_next_day["blackout_start_date"] == "2027-01-01"
+    assert r_next_day["pre_publication_blackout_days"] == 0
+    assert r_next_day["in_blackout_period"] is False
+    assert r_next_day["dealing_permitted"] is True
 
     # Appendix 10 -> Appendix C3 cutoff on 2023-12-31
     pre = execute_tool(

@@ -48,6 +48,6 @@
     "app10_notice_ref": "App. 10 r. A.3(b)",
     "app_c3_calendar_ref": "App. C3 r. A.3",
     "app10_calendar_ref": "App. 10 r. A.3",
-    "shorter_window_inclusive_anchor": "period_end_date"
+    "shorter_window_inclusive_anchor": "day_after_period_end"
   }
 }

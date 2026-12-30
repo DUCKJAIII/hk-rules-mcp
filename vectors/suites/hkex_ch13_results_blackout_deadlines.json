@@ -205,6 +205,30 @@
         "result_kind": "annual",
         "period_end_date": "2026-12-31",
         "publication_date": "2027-02-15",
+        "dealing_date": "2027-01-01"
+      },
+      "expect": {
+        "regime_applied": "hkex_app_c3_model_code_r_a3",
+        "standard_blackout_days": 60,
+        "days_period_end_to_publication": 46,
+        "shorter_window_applied": true,
+        "blackout_start_date": "2027-01-01",
+        "pre_publication_blackout_days": 45,
+        "shorter_window_inclusive_anchor": "day_after_period_end",
+        "in_blackout_period": true,
+        "dealing_permitted": false,
+        "status": "prohibited_blackout"
+      }
+    },
+    {
+      "id": "hkex_app_c3_annual_shorter_window_fye_outside",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_hkex_ch13_results_blackout_eval",
+      "input": {
+        "mode": "blackout_window",
+        "result_kind": "annual",
+        "period_end_date": "2026-12-31",
+        "publication_date": "2027-02-15",
         "dealing_date": "2026-12-31"
       },
       "expect": {
@@ -212,12 +236,61 @@
         "standard_blackout_days": 60,
         "days_period_end_to_publication": 46,
         "shorter_window_applied": true,
+        "blackout_start_date": "2027-01-01",
+        "pre_publication_blackout_days": 45,
+        "shorter_window_inclusive_anchor": "day_after_period_end",
+        "in_blackout_period": false,
+        "dealing_permitted": true,
+        "status": "outside_blackout"
+      }
+    },
+    {
+      "id": "hkex_app_c3_annual_shorter_window_60d_span_clamped",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_hkex_ch13_results_blackout_eval",
+      "input": {
+        "mode": "blackout_window",
+        "result_kind": "annual",
+        "period_end_date": "2026-12-31",
+        "publication_date": "2027-03-01",
+        "dealing_date": "2026-12-31"
+      },
+      "expect": {
+        "regime_applied": "hkex_app_c3_model_code_r_a3",
+        "standard_blackout_days": 60,
+        "days_period_end_to_publication": 60,
+        "shorter_window_applied": true,
+        "blackout_start_date": "2027-01-01",
+        "pre_publication_blackout_days": 59,
+        "shorter_window_inclusive_anchor": "day_after_period_end",
+        "in_blackout_period": false,
+        "dealing_permitted": true,
+        "status": "outside_blackout"
+      }
+    },
+    {
+      "id": "hkex_app_c3_same_day_publication_clamped",
+      "source_type": "clean_room_synthetic",
+      "tool": "hk_hkex_ch13_results_blackout_eval",
+      "input": {
+        "mode": "blackout_window",
+        "result_kind": "annual",
+        "period_end_date": "2026-12-31",
+        "publication_date": "2026-12-31",
+        "dealing_date": "2026-12-31"
+      },
+      "expect": {
+        "regime_applied": "hkex_app_c3_model_code_r_a3",
+        "standard_blackout_days": 60,
+        "days_period_end_to_publication": 0,
+        "shorter_window_applied": true,
         "blackout_start_date": "2026-12-31",
-        "pre_publication_blackout_days": 46,
-        "shorter_window_inclusive_anchor": "period_end_date",
+        "pre_publication_blackout_days": 0,
+        "shorter_window_inclusive_anchor": "day_after_period_end",
+        "is_publication_day": true,
         "in_blackout_period": true,
         "dealing_permitted": false,
-        "status": "prohibited_blackout"
+        "status": "prohibited_publication_day"
       }
     },
     {
