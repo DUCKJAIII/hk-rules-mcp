@@ -118,7 +118,7 @@ TOOLS: list[dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
-            "required": ["evaluation_mode", "assessment_date"],
+            "required": ["evaluation_mode", "assessment_date", "continuing_offence_days"],
             "properties": {
                 "evaluation_mode": {
                     "type": "string",
