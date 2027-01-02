@@ -22,6 +22,7 @@ VERIFICATION_TIER = "tier3_lean4_proved"
 IP_DEDUCTION_LEAN_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.IRD.IpDeductionsS16eS21a.s16e_immediate_one_year_when_allowed",
     "HKRules.Rules.IRD.IpDeductionsS16eS21a.s16ea_spread_bounded_1_to_5",
+    "HKRules.Rules.IRD.IpDeductionsS16eS21a.s16ea_trademark_always_five_years",
     "HKRules.Rules.IRD.IpDeductionsS16eS21a.s16ea_original_sipr_requires_2011_cutoff",
     "HKRules.Rules.IRD.IpDeductionsS16eS21a.s16ea_2018_sipr_requires_2018_cutoff",
     "HKRules.Rules.IRD.IpDeductionsS16eS21a.s16ec_disqualification_zeros_deduction",
@@ -31,6 +32,7 @@ IP_DEDUCTION_LEAN_THEOREMS: tuple[str, ...] = (
 
 S21A_LEAN_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.IRD.IpDeductionsS16eS21a.s15_1_ba_requires_2004_cutoff",
+    "HKRules.Rules.IRD.IpDeductionsS16eS21a.s15_1_bb_outside_s21a_deeming",
     "HKRules.Rules.IRD.IpDeductionsS16eS21a.s21a_100pct_iff_associate_and_prior_hk_owner",
     "HKRules.Rules.IRD.IpDeductionsS16eS21a.s21a_standard_rate_cutoff_2003",
     "HKRules.Rules.IRD.IpDeductionsS16eS21a.s21a_two_tiered_requires_2018_and_eligible",
@@ -43,6 +45,7 @@ STATUTORY_CUTOFFS: dict[str, str] = {
     "cap112_s15_1_ba_offshore_ip_2004": "2004-06-25",
     "cap112_s16ea_sipr_commencement_2011": "2011-12-16",
     "cap112_s16ea_8ip_expansion_2018": "2018-06-29",
+    "cap112_s15_1_bb_performers_right_2018": "2018-06-29",
 }
 
 MODES: tuple[str, ...] = ("ip_capital_deduction", "s21a_royalty_deeming")
@@ -62,6 +65,7 @@ DEEMING_HEADS: tuple[str, ...] = (
     "s15_1_a_film_broadcast",
     "s15_1_b_ip_used_in_hk",
     "s15_1_ba_ip_used_outside_hk_deductible",
+    "s15_1_bb_performers_right_hk",
 )
 
 ENTITY_TYPES: tuple[str, ...] = ("corporation", "unincorporated")
@@ -101,12 +105,12 @@ TOOLS: list[dict[str, Any]] = [
         "name": "hk_cap112_ip_deductions_eval",
         "description": (
             "Evaluates Hong Kong Cap. 112 ss. 16E/16EA/16EB/16EC capital expenditure deductions for "
-            "8 categories of intellectual property rights (100% write-off for patents/know-how; "
-            "5-year straight-line or shorter remaining protection period for specified IPRs with "
-            "2011-12-16 and 2018-06-29 cutoffs, anti-avoidance bars, and s. 16E(3)/16EB disposal "
-            "clawback) and s. 21A(1)(a)/(b) royalty deeming rates under s. 15(1)(a)/(b)/(ba) "
-            "(10% pre-2003-04-01, 30% standard, 100% associate with prior HK ownership; "
-            "16.5%/8.25% corporate and 15%/7.5% unincorporated profits tax rates)."
+            "8 IP categories (100% write-off for patents/know-how; 5-year straight-line or shorter "
+            "remaining protection period for finite-life SIPRs, always 5 years for renewable registered "
+            "trade marks, 2011-12-16 and 2018-06-29 cutoffs, anti-avoidance bars, pre-2011 uncapped "
+            "s. 16E(3) vs post-2011 s. 16E(3)/16EB(2) balancing deduction & capped clawback) and "
+            "s. 21A(1)(a)/(b) royalty deeming under s. 15(1)(a)/(b)/(ba) (plus s. 15(1)(bb) routed "
+            "outside s. 21A) with historical 1998-04-01+ profits tax rate eras."
         ),
         "inputSchema": {
             "type": "object",
@@ -118,7 +122,7 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "governing_date": {
                     "type": "string",
-                    "description": "Canonical ISO YYYY-MM-DD expenditure/disposal date (mode 1) or royalty accrual/receipt date (mode 2).",
+                    "description": "Strict canonical ASCII ISO YYYY-MM-DD date with no surrounding whitespace.",
                 },
                 "ip_category": {
                     "type": "string",
@@ -143,7 +147,7 @@ TOOLS: list[dict[str, Any]] = [
                     "minimum": 1,
                     "maximum": MAX_PROTECTION_YEARS,
                     "default": 5,
-                    "description": "Remaining years in maximum period of protection incl. purchase year (1..100, default 5; s. 16EA(4)).",
+                    "description": "Remaining years in maximum protection period incl. purchase year (1..100, default 5; ignored for renewable registered_trade_mark).",
                 },
                 "purchased_from_associate": {
                     "type": "boolean",
@@ -177,12 +181,12 @@ TOOLS: list[dict[str, Any]] = [
                     "minimum": 0,
                     "maximum": MAX_CENTS_BOUND,
                     "default": 0,
-                    "description": "Total prior deductions allowed in HK cents capping s. 16E(3)/16EB clawback (default 0).",
+                    "description": "Prior deductions allowed in HK cents (must be <= qualifying_expenditure_cents; default 0).",
                 },
                 "deeming_head": {
                     "type": "string",
                     "enum": list(DEEMING_HEADS),
-                    "description": "Cap. 112 s. 15(1) charging head (required in s21a_royalty_deeming mode).",
+                    "description": "Cap. 112 s. 15(1) charging head (required in s21a_royalty_deeming mode; s15_1_bb is outside s. 21A).",
                 },
                 "gross_royalty_cents": {
                     "type": "integer",
@@ -219,6 +223,27 @@ TOOLS: list[dict[str, Any]] = [
 ]
 
 
+def _require_strict_iso_date(raw: Any, field: str) -> str:
+    if not isinstance(raw, str):
+        raise ValueError(f"Field {field!r} must be a canonical YYYY-MM-DD string.")
+    if len(raw) != 10 or raw[4] != "-" or raw[7] != "-":
+        raise ValueError(f"Field {field!r} must be a strict canonical YYYY-MM-DD string with no whitespace.")
+    for seg in (raw[0:4], raw[5:7], raw[8:10]):
+        if not (seg.isascii() and seg.isdigit()):
+            raise ValueError(f"Field {field!r} must contain ASCII digits in YYYY-MM-DD format.")
+    return req_iso_date(raw, field).isoformat()
+
+
+def _resolve_standard_rate_bps(gov_iso: str, entity: str, sec: dict[str, Any]) -> int:
+    eras = sec["profits_tax_rate_eras"]
+    chosen = eras[0]
+    for era in eras:
+        if gov_iso >= str(era["start_date"]):
+            chosen = era
+    key = "corporation_bps" if entity == "corporation" else "unincorporated_bps"
+    return int(chosen[key])
+
+
 def _eval_ip_capital_deduction(arguments: dict[str, Any], gov_iso: str, params: dict[str, Any]) -> dict[str, Any]:
     cross = sorted(set(arguments.keys()) & _S21A_ONLY_KEYS)
     if cross:
@@ -229,6 +254,7 @@ def _eval_ip_capital_deduction(arguments: dict[str, Any], gov_iso: str, params: 
     s16e_cats = tuple(sec["s16e_categories"])
     s16ea_orig_cats = tuple(sec["s16ea_original_categories"])
     s16ea_2018_cats = tuple(sec["s16ea_expanded_2018_categories"])
+    indefinite_cats = tuple(sec["s16ea_indefinite_renewable_categories"])
     orig_cutoff = str(sec["s16ea_original_sipr_effective_date"])
     exp_cutoff = str(sec["s16ea_expanded_sipr_effective_date"])
     s16e_years = int(sec["s16e_spread_years"])
@@ -273,6 +299,9 @@ def _eval_ip_capital_deduction(arguments: dict[str, Any], gov_iso: str, params: 
 
     deduction_allowed = category_in_force and not anti_avoidance_disqualified
     qualifying = (cap_exp * use_bps) // bps_denom if deduction_allowed else 0
+    if prior_allowed > qualifying:
+        raise ValueError("prior_deductions_allowed_cents cannot exceed qualifying_expenditure_cents.")
+
     if not deduction_allowed:
         spread_years = 0
         annual_base = 0
@@ -281,13 +310,40 @@ def _eval_ip_capital_deduction(arguments: dict[str, Any], gov_iso: str, params: 
         spread_years = s16e_years
         annual_base = qualifying // spread_years
         remainder = qualifying % spread_years
+    elif ip_cat in indefinite_cats:
+        spread_years = s16ea_std_years
+        annual_base = qualifying // spread_years
+        remainder = qualifying % spread_years
     else:
         spread_years = min(s16ea_std_years, rem_years)
         annual_base = qualifying // spread_years
         remainder = qualifying % spread_years
 
-    clawback = min(proceeds, prior_allowed)
-    cap_gain_excess = proceeds - clawback
+    unallowed = qualifying - prior_allowed
+    relevant_proceeds = (proceeds * use_bps) // bps_denom
+    pre_2011_uncapped = False
+    if proceeds == 0:
+        balancing_deduction = 0
+        clawback = 0
+        cap_gain_excess = 0
+    elif gov_iso < orig_cutoff and stat_section == "s.16E":
+        if prior_allowed > 0:
+            pre_2011_uncapped = True
+            balancing_deduction = 0
+            clawback = relevant_proceeds
+            cap_gain_excess = 0
+        else:
+            balancing_deduction = 0
+            clawback = 0
+            cap_gain_excess = relevant_proceeds
+    elif relevant_proceeds < unallowed:
+        balancing_deduction = unallowed - relevant_proceeds
+        clawback = 0
+        cap_gain_excess = 0
+    else:
+        balancing_deduction = 0
+        clawback = min(relevant_proceeds - unallowed, prior_allowed)
+        cap_gain_excess = max(0, relevant_proceeds - qualifying)
 
     return {
         "ok": True,
@@ -316,6 +372,10 @@ def _eval_ip_capital_deduction(arguments: dict[str, Any], gov_iso: str, params: 
         "total_deductible_over_schedule_cents": qualifying,
         "subsequent_disposal_proceeds_cents": proceeds,
         "prior_deductions_allowed_cents": prior_allowed,
+        "unallowed_amount_cents": unallowed,
+        "relevant_proceeds_cents": relevant_proceeds,
+        "s16e3_uncapped_pre_2011_applied": pre_2011_uncapped,
+        "balancing_deduction_cents": balancing_deduction,
         "clawback_trading_receipt_cents": clawback,
         "capital_gain_excess_cents": cap_gain_excess,
         "lean_theorems": list(IP_DEDUCTION_LEAN_THEOREMS),
@@ -330,6 +390,7 @@ def _eval_s21a_royalty_deeming(arguments: dict[str, Any], gov_iso: str, params: 
     sec = params["s21a_royalty_deeming"]
     bps_denom = int(params["bps_denominator"])
     ba_cutoff = str(sec["s15_1_ba_effective_date"])
+    bb_cutoff = str(sec["s15_1_bb_effective_date"])
     s21a_2003_cutoff = str(sec["s21a_30pct_effective_date"])
     two_tier_cutoff = str(sec["two_tiered_effective_date"])
     pre2003_bps = int(sec["pre_2003_standard_deemed_bps"])
@@ -344,19 +405,29 @@ def _eval_s21a_royalty_deeming(arguments: dict[str, Any], gov_iso: str, params: 
     prior_hk = req_bool(arguments, "ip_previously_owned_in_hk", default=False)
     two_tier_elig = req_bool(arguments, "two_tiered_eligible", default=False)
 
-    if entity == "corporation":
-        std_rate_bps = int(sec["corporation_standard_rate_bps"])
-        tier1_rate_bps = int(sec["corporation_first_tier_rate_bps"])
+    std_rate_bps = _resolve_standard_rate_bps(gov_iso, entity, sec)
+    tier1_rate_bps = int(
+        sec["corporation_first_tier_rate_bps"]
+        if entity == "corporation"
+        else sec["unincorporated_first_tier_rate_bps"]
+    )
+
+    if head == "s15_1_ba_ip_used_outside_hk_deductible":
+        head_in_force = gov_iso >= ba_cutoff
+    elif head == "s15_1_bb_performers_right_hk":
+        head_in_force = gov_iso >= bb_cutoff
     else:
-        std_rate_bps = int(sec["unincorporated_standard_rate_bps"])
-        tier1_rate_bps = int(sec["unincorporated_first_tier_rate_bps"])
+        head_in_force = True
 
-    head_in_force = True if head != "s15_1_ba_ip_used_outside_hk_deductible" else gov_iso >= ba_cutoff
+    s21a_applicable = head_in_force and head != "s15_1_bb_performers_right_hk"
     two_tier_in_force = gov_iso >= two_tier_cutoff
-    two_tier_applied = head_in_force and two_tier_elig and two_tier_in_force
-    triggered_100 = head_in_force and is_assoc and prior_hk
+    two_tier_applied = s21a_applicable and two_tier_elig and two_tier_in_force
+    triggered_100 = s21a_applicable and is_assoc and prior_hk
 
-    if not head_in_force:
+    if head == "s15_1_bb_performers_right_hk":
+        basis_code = "s15_1_bb_outside_s21a_normal_assessment" if head_in_force else "s15_1_bb_not_yet_in_force"
+        deemed_bps = 0
+    elif not head_in_force:
         basis_code = "s15_1_ba_not_yet_in_force"
         deemed_bps = 0
     elif triggered_100:
@@ -389,6 +460,7 @@ def _eval_s21a_royalty_deeming(arguments: dict[str, Any], gov_iso: str, params: 
         "out_of_scope_note": str(params["out_of_scope_note"]),
         "deeming_head": head,
         "head_in_force": head_in_force,
+        "s21a_applicable": s21a_applicable,
         "gross_royalty_cents": gross,
         "entity_type": entity,
         "recipient_is_associate": is_assoc,
@@ -421,8 +493,7 @@ def eval_cap112_ip_deductions(arguments: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"Explicit null is not allowed for field(s): {', '.join(null_keys)}.")
 
     mode = req_enum(arguments, "mode", MODES)
-    gov_dt = req_iso_date(arguments.get("governing_date"), "governing_date")
-    gov_iso = gov_dt.isoformat()
+    gov_iso = _require_strict_iso_date(arguments.get("governing_date"), "governing_date")
     params = load_fact_json(FACT_FILE)
 
     if mode == "ip_capital_deduction":

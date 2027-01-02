@@ -29,10 +29,12 @@ SUBCOMMAND = "cap112-ip-s16e-s21a"
 PYTHON_ONLY_KEYS = {
     "fact_provenance",
     "lean_theorem_kinds",
+    "schedule_covered_from",
     "schedule_covered_until",
     "schedule_coverage_complete",
     "schedule_coverage_warning",
 }
+FIRST_COVERED_DATE = "1998-04-01"
 LAST_COVERED_DATE = "2027-03-31"
 
 
@@ -110,7 +112,7 @@ def _cli_args(payload: dict[str, Any]) -> list[str]:
 
 
 def _run_lean(binary: Path, args: list[str]) -> tuple[int, dict[str, Any]]:
-    proc = subprocess.run([str(binary), *args], check=False, text=True, capture_output=True, timeout=15)
+    proc = subprocess.run([str(binary), *args], check=False, text=True, capture_output=True, timeout=15, encoding="utf-8")
     return proc.returncode, json.loads(proc.stdout)
 
 
@@ -118,7 +120,8 @@ def _assert_parity(binary: Path, payload: dict[str, Any]) -> None:
     py = execute_tool(TOOL, payload)
     code, lean = _run_lean(binary, _cli_args(payload))
     assert code == 0, (payload, lean)
-    covered = str(payload["governing_date"]).strip() <= LAST_COVERED_DATE
+    gov = str(payload["governing_date"])
+    covered = FIRST_COVERED_DATE <= gov <= LAST_COVERED_DATE
     assert py["schedule_coverage_complete"] is covered
     if not covered:
         assert py["verification_tier"] == "tier1_official_vectors"
@@ -137,21 +140,29 @@ def test_lean_parity_all_vectors(lean_bin: Path) -> None:
         _assert_parity(lean_bin, vec["input"])
 
 
-def test_lean_parity_boundaries_and_whitespace(lean_bin: Path) -> None:
+def test_lean_parity_boundaries_and_coverage(lean_bin: Path) -> None:
     cases: list[dict[str, Any]] = [
-        {"mode": "ip_capital_deduction", "governing_date": "  2026-06-15 \t", "ip_category": "patent_right", "capital_expenditure_cents": 1234567},
+        {"mode": "ip_capital_deduction", "governing_date": "2026-06-15", "ip_category": "registered_trade_mark", "capital_expenditure_cents": 100000000, "remaining_protection_years": 2},
         {"mode": "ip_capital_deduction", "governing_date": "2011-12-15", "ip_category": "copyright", "capital_expenditure_cents": 100000003},
         {"mode": "ip_capital_deduction", "governing_date": "2011-12-16", "ip_category": "copyright", "capital_expenditure_cents": 100000003},
+        {"mode": "ip_capital_deduction", "governing_date": "2011-12-15", "ip_category": "patent_right", "capital_expenditure_cents": 100000000, "subsequent_disposal_proceeds_cents": 180000000, "prior_deductions_allowed_cents": 100000000},
+        {"mode": "ip_capital_deduction", "governing_date": "2026-06-15", "ip_category": "copyright", "capital_expenditure_cents": 100000000, "subsequent_disposal_proceeds_cents": 25000000, "prior_deductions_allowed_cents": 40000000},
         {"mode": "ip_capital_deduction", "governing_date": "2018-06-28", "ip_category": "protected_layout_design", "capital_expenditure_cents": 99999999},
         {"mode": "ip_capital_deduction", "governing_date": "2018-06-29", "ip_category": "protected_layout_design", "capital_expenditure_cents": 99999999, "remaining_protection_years": 3},
         {"mode": "ip_capital_deduction", "governing_date": "2027-03-31", "ip_category": "know_how", "capital_expenditure_cents": 50000},
         {"mode": "ip_capital_deduction", "governing_date": "2027-04-01", "ip_category": "know_how", "capital_expenditure_cents": 50000},
-        {"mode": "s21a_royalty_deeming", "governing_date": " 2003-03-31 ", "deeming_head": "s15_1_b_ip_used_in_hk", "gross_royalty_cents": 100000003},
-        {"mode": "s21a_royalty_deeming", "governing_date": "2003-04-01", "deeming_head": "s15_1_b_ip_used_in_hk", "gross_royalty_cents": 100000003},
+        {"mode": "s21a_royalty_deeming", "governing_date": "1998-03-31", "deeming_head": "s15_1_b_ip_used_in_hk", "gross_royalty_cents": 100000003},
+        {"mode": "s21a_royalty_deeming", "governing_date": "1998-04-01", "deeming_head": "s15_1_b_ip_used_in_hk", "gross_royalty_cents": 100000003},
+        {"mode": "s21a_royalty_deeming", "governing_date": "2003-03-31", "deeming_head": "s15_1_b_ip_used_in_hk", "gross_royalty_cents": 100000003},
+        {"mode": "s21a_royalty_deeming", "governing_date": "2003-04-01", "deeming_head": "s15_1_b_ip_used_in_hk", "gross_royalty_cents": 100000003, "entity_type": "unincorporated"},
+        {"mode": "s21a_royalty_deeming", "governing_date": "2004-04-01", "deeming_head": "s15_1_b_ip_used_in_hk", "gross_royalty_cents": 100000003, "entity_type": "unincorporated"},
         {"mode": "s21a_royalty_deeming", "governing_date": "2004-06-24", "deeming_head": "s15_1_ba_ip_used_outside_hk_deductible", "gross_royalty_cents": 100000003},
         {"mode": "s21a_royalty_deeming", "governing_date": "2004-06-25", "deeming_head": "s15_1_ba_ip_used_outside_hk_deductible", "gross_royalty_cents": 100000003},
+        {"mode": "s21a_royalty_deeming", "governing_date": "2008-04-01", "deeming_head": "s15_1_b_ip_used_in_hk", "gross_royalty_cents": 100000003, "entity_type": "unincorporated"},
         {"mode": "s21a_royalty_deeming", "governing_date": "2018-03-31", "deeming_head": "s15_1_a_film_broadcast", "gross_royalty_cents": 200000001, "two_tiered_eligible": True},
         {"mode": "s21a_royalty_deeming", "governing_date": "2018-04-01", "deeming_head": "s15_1_a_film_broadcast", "gross_royalty_cents": 200000001, "two_tiered_eligible": True},
+        {"mode": "s21a_royalty_deeming", "governing_date": "2018-06-28", "deeming_head": "s15_1_bb_performers_right_hk", "gross_royalty_cents": 100000000},
+        {"mode": "s21a_royalty_deeming", "governing_date": "2018-06-29", "deeming_head": "s15_1_bb_performers_right_hk", "gross_royalty_cents": 100000000, "recipient_is_associate": True, "ip_previously_owned_in_hk": True},
         {"mode": "s21a_royalty_deeming", "governing_date": "2027-04-01", "deeming_head": "s15_1_b_ip_used_in_hk", "gross_royalty_cents": 0, "entity_type": "unincorporated"},
     ]
     for case in cases:
@@ -160,30 +171,65 @@ def test_lean_parity_boundaries_and_whitespace(lean_bin: Path) -> None:
 
 def test_lean_parity_randomized(lean_bin: Path) -> None:
     rng = random.Random(451021)
-    dates = ["2003-03-31", "2003-04-01", "2004-06-24", "2004-06-25", "2011-12-15", "2011-12-16", "2018-03-31", "2018-04-01", "2018-06-28", "2018-06-29", "2026-06-15", "2027-04-01"]
+    dates = [
+        "1998-03-31",
+        "1998-04-01",
+        "2003-03-31",
+        "2003-04-01",
+        "2004-03-31",
+        "2004-04-01",
+        "2004-06-24",
+        "2004-06-25",
+        "2008-03-31",
+        "2008-04-01",
+        "2011-12-15",
+        "2011-12-16",
+        "2018-03-31",
+        "2018-04-01",
+        "2018-06-28",
+        "2018-06-29",
+        "2026-06-15",
+        "2027-04-01",
+    ]
     for _ in range(25):
+        cat = rng.choice(IP_CATEGORIES)
+        date = rng.choice(dates)
+        cap_exp = rng.choice([0, 1, 999999, 100000003, rng.randint(1, 5 * 10**10)])
+        use_bps = rng.choice([0, 3333, 5000, 7500, 10000])
+        from_assoc = rng.choice([False, True])
+        slb = rng.choice([False, True])
+        safe = rng.choice([False, True])
+        off = rng.choice([False, True])
+        in_force = (
+            cat in ("patent_right", "know_how")
+            or (cat in ("copyright", "registered_design", "registered_trade_mark") and date >= "2011-12-16")
+            or date >= "2018-06-29"
+        )
+        allowed = in_force and not (from_assoc or (slb and not safe) or off)
+        qual = (cap_exp * use_bps) // 10000 if allowed else 0
+        prior = rng.randint(0, qual) if qual > 0 else 0
         _assert_parity(
             lean_bin,
             {
                 "mode": "ip_capital_deduction",
-                "governing_date": rng.choice(dates),
-                "ip_category": rng.choice(IP_CATEGORIES),
-                "capital_expenditure_cents": rng.choice([0, 1, 999999, 100000003, rng.randint(1, 5 * 10**10)]),
-                "chargeable_profits_use_bps": rng.choice([0, 3333, 5000, 7500, 10000]),
+                "governing_date": date,
+                "ip_category": cat,
+                "capital_expenditure_cents": cap_exp,
+                "chargeable_profits_use_bps": use_bps,
                 "remaining_protection_years": rng.randint(1, 10),
-                "purchased_from_associate": rng.choice([False, True]),
-                "sale_and_leaseback": rng.choice([False, True]),
-                "s16ec5_end_user_safe_harbour_met": rng.choice([False, True]),
-                "used_principally_outside_hk_by_other": rng.choice([False, True]),
+                "purchased_from_associate": from_assoc,
+                "sale_and_leaseback": slb,
+                "s16ec5_end_user_safe_harbour_met": safe,
+                "used_principally_outside_hk_by_other": off,
                 "subsequent_disposal_proceeds_cents": rng.choice([0, rng.randint(1, 10**9)]),
-                "prior_deductions_allowed_cents": rng.choice([0, rng.randint(1, 10**9)]),
+                "prior_deductions_allowed_cents": prior,
             },
         )
         _assert_parity(
             lean_bin,
             {
                 "mode": "s21a_royalty_deeming",
-                "governing_date": rng.choice(dates),
+                "governing_date": date,
                 "deeming_head": rng.choice(DEEMING_HEADS),
                 "gross_royalty_cents": rng.choice([0, 1, 199999999, 200000000, 200000001, rng.randint(1, 5 * 10**10)]),
                 "entity_type": rng.choice(ENTITY_TYPES),
@@ -200,8 +246,11 @@ def test_lean_parity_randomized(lean_bin: Path) -> None:
         [SUBCOMMAND],
         [SUBCOMMAND, "unknown_mode"],
         [SUBCOMMAND, "ip_capital_deduction", "2026-06-15"],
+        [SUBCOMMAND, "ip_capital_deduction", " 2026-06-15", "patent_right", "100", "10000", "5", "0", "0", "0", "0", "0", "0"],
+        [SUBCOMMAND, "ip_capital_deduction", "\u00a02026-06-15", "patent_right", "100", "10000", "5", "0", "0", "0", "0", "0", "0"],
         [SUBCOMMAND, "ip_capital_deduction", "2026-02-29", "patent_right", "100", "10000", "5", "0", "0", "0", "0", "0", "0"],
         [SUBCOMMAND, "ip_capital_deduction", "2026-06-15", "patent_right", "1_000", "10000", "5", "0", "0", "0", "0", "0", "0"],
+        [SUBCOMMAND, "ip_capital_deduction", "2026-06-15", "patent_right", "100", "10000", "5", "0", "0", "0", "0", "100", "101"],
         [SUBCOMMAND, "ip_capital_deduction", "2026-06-15", "trade_secret", "100", "10000", "5", "0", "0", "0", "0", "0", "0"],
         [SUBCOMMAND, "ip_capital_deduction", "2026-06-15", "patent_right", "100", "10001", "5", "0", "0", "0", "0", "0", "0"],
         [SUBCOMMAND, "s21a_royalty_deeming", "2026-06-15", "bad_head", "100", "corporation", "0", "0", "0"],

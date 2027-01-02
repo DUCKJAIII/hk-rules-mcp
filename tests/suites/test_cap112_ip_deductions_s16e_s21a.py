@@ -12,7 +12,6 @@ import pytest
 from hk_rules_mcp.lean_theorem_kinds import GENERAL_PROPERTY, LEAN_THEOREM_KINDS
 from hk_rules_mcp.mcp_server import RATE_LIMITER, app, execute_tool
 from hk_rules_mcp.rules.cap112_ip_deductions_s16e_s21a import (
-    DEEMING_HEADS,
     IP_CATEGORIES,
     IP_DEDUCTION_LEAN_THEOREMS,
     MAX_CENTS_BOUND,
@@ -102,6 +101,14 @@ def test_s16ea_effective_date_boundary_sweeps() -> None:
         assert res["remainder_cents"] == 0
 
 
+def test_registered_trade_mark_stays_five_years_regardless_of_remaining_years() -> None:
+    for rem in (1, 2, 3, 4, 5, 10):
+        res = _run(_base_ip(ip_category="registered_trade_mark", remaining_protection_years=rem))
+        assert res["spread_years"] == 5
+        assert res["annual_base_deduction_cents"] == 20_000_000
+        assert res["remainder_cents"] == 0
+
+
 def test_spread_years_apportionment_and_conservation_sweeps() -> None:
     for rem, exp_spread in ((1, 1), (2, 2), (3, 3), (4, 4), (5, 5), (6, 5), (100, 5)):
         res = _run(_base_ip(capital_expenditure_cents=100_000_007, remaining_protection_years=rem))
@@ -117,7 +124,7 @@ def test_spread_years_apportionment_and_conservation_sweeps() -> None:
         assert res["annual_base_deduction_cents"] * res["spread_years"] + res["remainder_cents"] == exp_q
 
 
-def test_s16ec_anti_avoidance_and_s16eb_clawback_matrix() -> None:
+def test_s16ec_anti_avoidance_and_s16eb_disposal_matrix() -> None:
     for cat in IP_CATEGORIES:
         r_assoc = _run(_base_ip(ip_category=cat, purchased_from_associate=True, s16ec5_end_user_safe_harbour_met=True))
         assert r_assoc["disqualification_reason"] == "s16ec2_associate_purchase"
@@ -142,34 +149,102 @@ def test_s16ec_anti_avoidance_and_s16eb_clawback_matrix() -> None:
         assert r_off["disqualification_reason"] == "s16ec4b_offshore_licensee_use"
         assert r_off["deduction_allowed"] is False
 
-    for proceeds, prior in ((0, 0), (50_000_000, 100_000_000), (100_000_000, 100_000_000), (150_000_000, 100_000_000)):
-        res = _run(_base_ip(subsequent_disposal_proceeds_cents=proceeds, prior_deductions_allowed_cents=prior))
-        assert res["clawback_trading_receipt_cents"] == min(proceeds, prior)
-        assert res["clawback_trading_receipt_cents"] <= prior
-        assert res["clawback_trading_receipt_cents"] + res["capital_gain_excess_cents"] == proceeds
-
-
-def test_s21a_cutoffs_entity_rates_and_two_tier_cliffs() -> None:
-    for d, exp_bps, exp_code in (
-        ("2003-03-31", 1000, "s21a_1_b_10pct_pre_2003"),
-        ("2003-04-01", 3000, "s21a_1_b_30pct_standard"),
-        ("2003-04-02", 3000, "s21a_1_b_30pct_standard"),
+    # Post-2011-12-16 s. 16EB(2) balancing deduction, clawback, and capital-gain excess
+    for proceeds, prior, use_bps, exp_bal, exp_cb, exp_cg in (
+        (0, 40_000_000, 10000, 0, 0, 0),
+        (25_000_000, 40_000_000, 10000, 35_000_000, 0, 0),
+        (60_000_000, 40_000_000, 10000, 0, 0, 0),
+        (80_000_000, 40_000_000, 10000, 0, 20_000_000, 0),
+        (180_000_000, 40_000_000, 10000, 0, 40_000_000, 80_000_000),
+        (100_000_000, 20_000_000, 5000, 0, 20_000_000, 0),
     ):
-        res = _run(_base_s21a(governing_date=d))
-        assert res["deemed_profit_ratio_bps"] == exp_bps
-        assert res["s21a_basis_code"] == exp_code
+        res = _run(
+            _base_ip(
+                capital_expenditure_cents=100_000_000,
+                chargeable_profits_use_bps=use_bps,
+                subsequent_disposal_proceeds_cents=proceeds,
+                prior_deductions_allowed_cents=prior,
+            )
+        )
+        assert res["balancing_deduction_cents"] == exp_bal
+        assert res["clawback_trading_receipt_cents"] == exp_cb
+        assert res["capital_gain_excess_cents"] == exp_cg
+        if proceeds > 0:
+            assert (
+                res["unallowed_amount_cents"] + exp_cb + exp_cg
+                == res["relevant_proceeds_cents"] + exp_bal
+            )
+
+    # Pre-2011-12-16 s. 16E(3) uncapped relevant proceeds when prior deduction > 0
+    r_pre = _run(
+        _base_ip(
+            ip_category="patent_right",
+            governing_date="2011-12-15",
+            capital_expenditure_cents=100_000_000,
+            chargeable_profits_use_bps=5000,
+            subsequent_disposal_proceeds_cents=200_000_000,
+            prior_deductions_allowed_cents=50_000_000,
+        )
+    )
+    assert r_pre["s16e3_uncapped_pre_2011_applied"] is True
+    assert r_pre["relevant_proceeds_cents"] == 100_000_000
+    assert r_pre["clawback_trading_receipt_cents"] == 100_000_000
+    assert r_pre["capital_gain_excess_cents"] == 0
+    assert r_pre["balancing_deduction_cents"] == 0
+
+
+def test_s21a_historical_rates_cutoffs_and_s15_1_bb() -> None:
+    rate_matrix = [
+        ("1998-04-01", "corporation", 1600, 1000),
+        ("2003-03-31", "corporation", 1600, 1000),
+        ("2003-04-01", "corporation", 1750, 3000),
+        ("2004-03-31", "corporation", 1750, 3000),
+        ("2004-04-01", "corporation", 1750, 3000),
+        ("2008-03-31", "corporation", 1750, 3000),
+        ("2008-04-01", "corporation", 1650, 3000),
+        ("1998-04-01", "unincorporated", 1500, 1000),
+        ("2003-03-31", "unincorporated", 1500, 1000),
+        ("2003-04-01", "unincorporated", 1550, 3000),
+        ("2004-03-31", "unincorporated", 1550, 3000),
+        ("2004-04-01", "unincorporated", 1600, 3000),
+        ("2008-03-31", "unincorporated", 1600, 3000),
+        ("2008-04-01", "unincorporated", 1500, 3000),
+    ]
+    for d, ent, exp_rate, exp_deemed in rate_matrix:
+        res = _run(_base_s21a(governing_date=d, entity_type=ent))
+        assert res["standard_tax_rate_bps"] == exp_rate, (d, ent, res)
+        assert res["deemed_profit_ratio_bps"] == exp_deemed, (d, ent, res)
+        exp_tax = ((100_000_000 * exp_deemed) // 10000 * exp_rate) // 10000
+        assert res["tax_payable_cents"] == exp_tax
 
     for d, in_force in (("2004-06-24", False), ("2004-06-25", True), ("2004-06-26", True)):
         res = _run(_base_s21a(deeming_head="s15_1_ba_ip_used_outside_hk_deductible", governing_date=d))
         assert res["head_in_force"] is in_force
+        assert res["s21a_applicable"] is in_force
         assert res["deemed_profit_ratio_bps"] == (3000 if in_force else 0)
 
-    for d, in_force in (("2018-03-31", False), ("2018-04-01", True), ("2018-04-02", True)):
-        res = _run(_base_s21a(governing_date=d, two_tiered_eligible=True))
-        assert res["two_tiered_in_force"] is in_force
-        assert res["two_tiered_applied"] is in_force
+    for d, in_force, code in (
+        ("2018-06-28", False, "s15_1_bb_not_yet_in_force"),
+        ("2018-06-29", True, "s15_1_bb_outside_s21a_normal_assessment"),
+    ):
+        res = _run(
+            _base_s21a(
+                deeming_head="s15_1_bb_performers_right_hk",
+                governing_date=d,
+                recipient_is_associate=True,
+                ip_previously_owned_in_hk=True,
+                two_tiered_eligible=True,
+            )
+        )
+        assert res["head_in_force"] is in_force
+        assert res["s21a_applicable"] is False
+        assert res["s21a_100pct_triggered"] is False
+        assert res["two_tiered_applied"] is False
+        assert res["s21a_basis_code"] == code
+        assert res["deemed_profit_ratio_bps"] == 0
+        assert res["tax_payable_cents"] == 0
 
-    for head in DEEMING_HEADS:
+    for head in ("s15_1_a_film_broadcast", "s15_1_b_ip_used_in_hk", "s15_1_ba_ip_used_outside_hk_deductible"):
         for assoc in (False, True):
             for prior_hk in (False, True):
                 res = _run(_base_s21a(deeming_head=head, recipient_is_associate=assoc, ip_previously_owned_in_hk=prior_hk))
@@ -177,7 +252,6 @@ def test_s21a_cutoffs_entity_rates_and_two_tier_cliffs() -> None:
                 assert res["s21a_100pct_triggered"] is want_100
                 assert res["deemed_profit_ratio_bps"] == (10000 if want_100 else 3000)
 
-    # Exact HK$2,000,000 deemed-profits cliff under 100% deeming
     for ent, std_bps, t1_bps in (("corporation", 1650, 825), ("unincorporated", 1500, 750)):
         for gross in (199_999_999, 200_000_000, 200_000_001, 250_000_000):
             r_std = _run(
@@ -206,23 +280,29 @@ def test_s21a_cutoffs_entity_rates_and_two_tier_cliffs() -> None:
             assert r_std["tax_payable_cents"] == (gross * std_bps) // 10000
 
 
-def test_schedule_coverage_guard_step_down() -> None:
-    covered = _run(_base_s21a(governing_date="2027-03-31"))
-    assert covered["schedule_coverage_complete"] is True
-    assert covered["schedule_covered_until"] == "2027-03-31"
-    assert covered["verification_tier"] == "tier3_lean4_proved"
-    assert "schedule_coverage_warning" not in covered
+def test_schedule_coverage_guard_both_bounds() -> None:
+    before = _run(_base_s21a(governing_date="1998-03-31"))
+    assert before["schedule_coverage_complete"] is False
+    assert before["schedule_covered_from"] == "1998-04-01"
+    assert before["schedule_covered_until"] == "2027-03-31"
+    assert before["verification_tier"] == "tier1_official_vectors"
+    assert "schedule_coverage_warning" in before
 
-    past = _run(_base_s21a(governing_date="2027-04-01"))
-    assert past["schedule_coverage_complete"] is False
-    assert past["schedule_covered_until"] == "2027-03-31"
-    assert past["verification_tier"] == "tier1_official_vectors"
-    assert "schedule_coverage_warning" in past
+    lo = _run(_base_s21a(governing_date="1998-04-01"))
+    assert lo["schedule_coverage_complete"] is True
+    assert lo["verification_tier"] == "tier3_lean4_proved"
+    assert "schedule_coverage_warning" not in lo
 
+    hi = _run(_base_s21a(governing_date="2027-03-31"))
+    assert hi["schedule_coverage_complete"] is True
+    assert hi["verification_tier"] == "tier3_lean4_proved"
+    assert "schedule_coverage_warning" not in hi
 
-def test_canonical_iso_date_whitespace_handling() -> None:
-    res = _run(_base_ip(governing_date="  2026-06-15 \t"))
-    assert res["governing_date"] == "2026-06-15"
+    after = _run(_base_s21a(governing_date="2027-04-01"))
+    assert after["schedule_coverage_complete"] is False
+    assert after["schedule_covered_until"] == "2027-03-31"
+    assert after["verification_tier"] == "tier1_official_vectors"
+    assert "schedule_coverage_warning" in after
 
 
 @pytest.mark.parametrize(
@@ -233,14 +313,20 @@ def test_canonical_iso_date_whitespace_handling() -> None:
         {"mode": "invalid_mode", "governing_date": "2026-06-15"},
         _base_ip(unexpected_key=1),
         _base_ip(governing_date=None),
+        _base_ip(governing_date=" 2026-06-15"),
+        _base_ip(governing_date="2026-06-15\t"),
+        _base_ip(governing_date="\u00a02026-06-15"),
+        _base_ip(governing_date="\u30002026-06-15"),
         _base_ip(ip_category=None),
         _base_ip(capital_expenditure_cents=None),
         _base_ip(chargeable_profits_use_bps=None),
         _base_ip(purchased_from_associate=None),
-        _base_ip(gross_royalty_cents=None),  # cross-mode explicit null
-        _base_ip(gross_royalty_cents=100),  # cross-mode field
-        _base_s21a(ip_category=None),  # cross-mode explicit null
-        _base_s21a(ip_category="patent_right"),  # cross-mode field
+        _base_ip(gross_royalty_cents=None),
+        _base_ip(gross_royalty_cents=100),
+        _base_ip(capital_expenditure_cents=0, prior_deductions_allowed_cents=1),
+        _base_ip(capital_expenditure_cents=100_000, chargeable_profits_use_bps=5000, prior_deductions_allowed_cents=50_001),
+        _base_s21a(ip_category=None),
+        _base_s21a(ip_category="patent_right"),
         _base_s21a(deeming_head=None),
         _base_s21a(gross_royalty_cents=None),
         _base_s21a(two_tiered_eligible=None),
