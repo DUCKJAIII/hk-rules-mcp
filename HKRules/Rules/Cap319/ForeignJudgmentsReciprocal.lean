@@ -10,7 +10,7 @@
     * Schedule 2 (7): Austria, Belgium, France, Germany, Israel, Italy, Netherlands
   - s. 2(2) excluded in personam matters & s. 3(2) final money judgment / tax-penalty exclusions
   - s. 4(1) 6-year registration window (from judgment or last appeal judgment), Feb 29 clamping,
-    provisos (wholly satisfied / not enforceable in origin), ss. 4(5)-(6) partial satisfaction,
+    provisos (wholly satisfied / not enforceable in origin), ss. 4(5)-(6) part-satisfaction,
     tax/penalty severance, foreign accrued interest, and registration costs
   - s. 6(1)(a)(i)-(vi) mandatory setting-aside grounds, s. 6(2) deemed jurisdiction, s. 6(3)
     overrides (immovable outside origin, dispute-settlement agreement, immunity)
