@@ -5,23 +5,30 @@ Covers:
   gazetted 2025-10-03) and subsidiary legislation L.N. 130-137 of 2026 (gazetted 2026-10-16).
 - Commencement honesty: Cap. 585 (as amended) commences on a day appointed by the Secretary for
   Development by Gazette notice (target H1 2027); omitting `gazetted_commencement_date` honestly
-  reports `pending_gazette_commencement` under Cap. 128 deeds registration.
+  reports `pending_gazette_commencement` under Cap. 128 deeds registration. Dated evaluations apply
+  the Issue #142 schedule coverage guard (`covered_until: "2027-06-30"`).
 - Mode `regime_routing`: "new land first" qualification under Cap. 585 ss. 2(1) & 21 vs Cap. 128
   deeds system (excluding pre-commencement grants, short-term tenancies <= 7 years, and existing
   lease modifications/extensions without surrender & re-grant), plus disapplication of Cap. 347
-  12-year adverse possession on registered new land (Cap. 347 s. 117E; Cap. 585 Sch. 3).
+  12-year adverse possession on registered new land (Cap. 585 Sch. 3 ss. 117E-117J amending
+  Cap. 347 ss. 2(1), 7, 17).
 - Mode `indefeasibility_rectification`: immediate indefeasibility under amended Cap. 585 s. 82(2)
   (old s. 82(3) mandatory rectification repealed) for bona fide purchasers for valuable
-  consideration in possession, 12-year court rectification time bar under s. 83(1), and routing
-  of innocent dispossessed owners to Part 12 indemnity (s. 84A fraud / s. 84B mistake or omission).
+  consideration in possession, 12-year court rectification time bar under s. 83(1), and Part 12
+  indemnity routing (`s. 84A` fraud / `s. 84B` mistake or omission) both for innocent dispossessed
+  former owners barred by s. 82(2) and for innocent non-possessing bona fide purchasers for value
+  displaced by a s. 82(1) court rectification order (former owner lack of proper care bars Part 12
+  indemnity, not s. 82(1) rectification against a mala fide, volunteer, or non-possessing holder).
 - Mode `indemnity_claim`: Part 12 Land Titles Indemnity Fund payout calculation (HK$50,000,000
   fraud cap under s. 85C(1) & L.N. 133 of 2026 vs uncapped Land Registry mistake/omission under
   s. 84B reimbursed by LRTF), s. 86 & s. 86A application deadlines (1-year baseline + 6-year
   absolute extension ceiling for s. 82 court orders; 6-year window for s. 81 / general M&O; old
-  s. 87 repealed by Ord. No. 40 of 2025 s. 83), and s. 86D provisional payment availability.
+  s. 87 repealed by Ord. No. 40 of 2025 s. 83), and s. 86D provisional payment availability
+  (gated on `eligible and timely and payable_indemnity_cents > 0`).
 - Mode `indemnity_levy`: 0.014% (14 / 100,000) flat indemnity levy capped at HK$7,000 (reached at
-  HK$50,000,000), s. 9 default HK$7,000 cap for no/nominal/unascertainable consideration, and s. 10
-  Registrar valuation adjustment under L.N. 134 of 2026.
+  HK$50,000,000; monetary consideration requires >= 1 HK cent so nil/zero consideration cannot
+  bypass L.N. 134 of 2026 s. 9), s. 9 default HK$7,000 cap for no/nominal/unascertainable
+  consideration, and s. 10 Registrar valuation adjustment under L.N. 134 of 2026.
 """
 
 from __future__ import annotations
@@ -31,13 +38,22 @@ import datetime as dt
 import re
 from typing import Any
 
-from hk_rules_mcp.rules import fact_pin_for, load_fact_json, req_bool, req_enum, req_int, req_iso_date
+from hk_rules_mcp.rules import (
+    apply_schedule_coverage_guard,
+    fact_pin_for,
+    load_fact_json,
+    req_bool,
+    req_enum,
+    req_int,
+    req_iso_date,
+)
 
 PACK = "statutes"
 TOOL_NAME = "hk_cap585_land_titles_eval"
 FACT_FILE = "facts/cap585_land_titles_new_land_2026.json"
 RULE_ID = "property.cap585.land_titles_new_land_2026"
 VERIFICATION_TIER = "tier3_lean4_proved"
+SCHEDULE_LABEL = "Cap. 585 Land Titles 2025-26 legislative & indemnity schedule"
 
 STATUTORY_CUTOFFS: dict[str, str] = {
     "cap585_ord40_2025_gazetted": "2025-10-03",
@@ -137,7 +153,9 @@ _RECTIFICATION_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap585.LandTitlesNewLand2026.bona_fide_purchaser_in_possession_bars_rectification",
     "HKRules.Rules.Cap585.LandTitlesNewLand2026.s83_expired_12y_bars_rectification_and_indemnity_route",
     "HKRules.Rules.Cap585.LandTitlesNewLand2026.innocent_claimant_displaced_by_bfp_gets_indemnity_route",
-    "HKRules.Rules.Cap585.LandTitlesNewLand2026.culpable_claimant_never_gets_rectification_or_indemnity",
+    "HKRules.Rules.Cap585.LandTitlesNewLand2026.culpable_former_owner_no_indemnity_against_possessing_bfp",
+    "HKRules.Rules.Cap585.LandTitlesNewLand2026.culpable_former_owner_still_rectifies_unprotected_holder",
+    "HKRules.Rules.Cap585.LandTitlesNewLand2026.displaced_non_possessing_bfp_gets_rectification_indemnity",
 )
 
 _INDEMNITY_THEOREMS: tuple[str, ...] = (
@@ -146,6 +164,7 @@ _INDEMNITY_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap585.LandTitlesNewLand2026.extension_cannot_override_6y_ceiling",
     "HKRules.Rules.Cap585.LandTitlesNewLand2026.indemnity_payable_and_excess_partition_net_loss",
     "HKRules.Rules.Cap585.LandTitlesNewLand2026.indemnity_deadlines_ordered_1y_le_6y_le_12y",
+    "HKRules.Rules.Cap585.LandTitlesNewLand2026.zero_payable_never_provisional_payment",
 )
 
 _LEVY_THEOREMS: tuple[str, ...] = (
@@ -164,13 +183,16 @@ TOOLS: list[dict[str, Any]] = [
             "Evaluate Hong Kong Land Titles Ordinance (Cap. 585) as amended by Registration of Titles "
             "and Land (Miscellaneous Amendments) Ordinance 2025 (Ord. No. 40 of 2025) and L.N. 130-137 "
             "of 2026: (1) regime_routing for 'new land first' vs Cap. 128 deeds system, 7-year "
-            "short-term tenancy exclusion, Cap. 347 adverse possession disapplication, and honest "
-            "Gazette commencement handling; (2) indefeasibility_rectification for s. 82(2) immediate "
-            "indefeasibility (mandatory rectification repealed) and s. 83(1) 12-year rectification "
-            "time bar; (3) indemnity_claim for Part 12 HK$50M fraud cap (s. 85C(1), L.N. 133 of 2026) "
-            "vs uncapped Land Registry mistake/omission (s. 84B) and s. 86/86A claim deadlines (old "
-            "s. 87 repealed); (4) indemnity_levy for the 0.014% levy capped at HK$7,000 and s. 9/10 "
-            "nominal consideration rules (L.N. 134 of 2026). All monetary amounts are in integer HK cents."
+            "short-term tenancy exclusion, Cap. 585 Sch. 3 ss. 117E-117J adverse possession "
+            "disapplication (amending Cap. 347 ss. 2(1), 7, 17), and honest Gazette commencement "
+            "handling; (2) indefeasibility_rectification for s. 82(2) immediate indefeasibility "
+            "(mandatory rectification repealed), s. 83(1) 12-year rectification time bar, and Part 12 "
+            "indemnity triggers for both dispossessed innocent former owners and displaced "
+            "non-possessing bona fide purchasers for value; (3) indemnity_claim for Part 12 HK$50M "
+            "fraud cap (s. 85C(1), L.N. 133 of 2026) vs uncapped Land Registry mistake/omission "
+            "(s. 84B), s. 86/86A claim deadlines (old s. 87 repealed), and s. 86D provisional payment "
+            "gating; (4) indemnity_levy for the 0.014% levy capped at HK$7,000 and s. 9/10 nominal "
+            "consideration rules (L.N. 134 of 2026). All monetary amounts are in integer HK cents."
         ),
         "inputSchema": {
             "type": "object",
@@ -235,7 +257,7 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "claimant_innocent": {
                     "type": "boolean",
-                    "description": "Optional (default true): whether the former owner/claimant was not party to fraud and did not substantially contribute by act or lack of proper care (indefeasibility_rectification).",
+                    "description": "Optional (default true): whether the former owner/claimant was not party to fraud and did not substantially contribute by act or lack of proper care; governs Part 12 indemnity eligibility when s. 82(2) bars rectification (indefeasibility_rectification).",
                 },
                 "claim_cause": {
                     "type": "string",
@@ -279,9 +301,9 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "consideration_cents": {
                     "type": "integer",
-                    "minimum": 0,
+                    "minimum": 1,
                     "maximum": MAX_CENTS,
-                    "description": "Stated monetary consideration in HK cents; required iff consideration_kind='monetary_consideration' (indemnity_levy).",
+                    "description": "Stated positive monetary consideration in HK cents (>= 1); required iff consideration_kind='monetary_consideration'. For nil/zero or nominal consideration, use consideration_kind='no_nominal_or_unascertainable_consideration' under L.N. 134 of 2026 s. 9 (indemnity_levy).",
                 },
                 "registrar_determined_value_cents": {
                     "type": "integer",
@@ -337,6 +359,18 @@ def _inclusive_years_end(d: dt.date, years: int) -> dt.date:
     if d.month == 2 and d.day == 29 and not calendar.isleap(target_year):
         return dt.date(target_year, 2, 28)
     return dt.date(target_year, d.month, d.day) - dt.timedelta(days=1)
+
+
+def _apply_dated_coverage_guard(res: dict[str, Any], governing_date: dt.date) -> dict[str, Any]:
+    guarded = apply_schedule_coverage_guard(
+        res,
+        fact_file=FACT_FILE,
+        governing_date=governing_date.isoformat(),
+        schedule_label=SCHEDULE_LABEL,
+    )
+    if not guarded["schedule_coverage_complete"]:
+        guarded["lean_theorems"] = []
+    return guarded
 
 
 def _eval_regime_routing(arguments: dict[str, Any], facts: dict[str, Any]) -> dict[str, Any]:
@@ -399,7 +433,7 @@ def _eval_regime_routing(arguments: dict[str, Any], facts: dict[str, Any]) -> di
         exclusion_reason = None
         cite = citations["new_land_cap585"]
 
-    return {
+    res: dict[str, Any] = {
         "ok": True,
         "rule_id": RULE_ID,
         "mode": "regime_routing",
@@ -424,6 +458,7 @@ def _eval_regime_routing(arguments: dict[str, Any], facts: dict[str, Any]) -> di
         "lean_theorems": list(_ROUTING_THEOREMS),
         "fact_provenance": [fact_pin_for(FACT_FILE)],
     }
+    return _apply_dated_coverage_guard(res, lease_grant_date)
 
 
 def _eval_indefeasibility_rectification(arguments: dict[str, Any], facts: dict[str, Any]) -> dict[str, Any]:
@@ -450,32 +485,37 @@ def _eval_indefeasibility_rectification(arguments: dict[str, Any], facts: dict[s
     deadline = _add_months_clamped(entry_date, rect_years * 12)
     within_12y = application_date <= deadline
     owner_protected = bona_fide and valuable_consideration and in_possession
+    displaced_non_possessing_bfp = bona_fide and valuable_consideration and (not in_possession)
+    defect_indemnity_section = "Cap. 585 s. 84A" if defect_cause == "third_party_fraud" else "Cap. 585 s. 84B"
 
     if not within_12y:
         rect_permitted = False
         bar_reason: str | None = "s83_1_twelve_year_limitation_expired"
         indemnity_triggered = False
         indemnity_section: str | None = None
+        indemnity_claimant_role: str | None = None
     elif owner_protected:
         rect_permitted = False
         bar_reason = "s82_2_indefeasible_bona_fide_purchaser_in_possession"
         indemnity_triggered = claimant_innocent
-        if claimant_innocent:
-            indemnity_section = "Cap. 585 s. 84A" if defect_cause == "third_party_fraud" else "Cap. 585 s. 84B"
-        else:
-            indemnity_section = None
-    elif not claimant_innocent:
-        rect_permitted = False
-        bar_reason = "claimant_fraud_or_lack_of_proper_care"
-        indemnity_triggered = False
-        indemnity_section = None
+        indemnity_section = defect_indemnity_section if claimant_innocent else None
+        indemnity_claimant_role = "dispossessed_former_owner" if claimant_innocent else None
     else:
+        # s. 82(1) court rectification against fraudster/volunteer/non-possessing holder is NOT
+        # barred by former owner's lack of proper care; if rectification displaces an innocent
+        # non-possessing BFP for value, Part 12 indemnity (s. 84A(1)/s. 84B(1)) is triggered for them.
         rect_permitted = True
         bar_reason = None
-        indemnity_triggered = False
-        indemnity_section = None
+        if displaced_non_possessing_bfp:
+            indemnity_triggered = True
+            indemnity_section = defect_indemnity_section
+            indemnity_claimant_role = "displaced_non_possessing_bfp"
+        else:
+            indemnity_triggered = False
+            indemnity_section = None
+            indemnity_claimant_role = None
 
-    return {
+    res: dict[str, Any] = {
         "ok": True,
         "rule_id": RULE_ID,
         "mode": "indefeasibility_rectification",
@@ -496,10 +536,12 @@ def _eval_indefeasibility_rectification(arguments: dict[str, Any], facts: dict[s
         "rectification_bar_reason": bar_reason,
         "indemnity_fund_route_triggered": indemnity_triggered,
         "indemnity_section": indemnity_section,
+        "indemnity_claimant_role": indemnity_claimant_role,
         "statutory_citation": citations["rectification_s82_s83"],
         "lean_theorems": list(_RECTIFICATION_THEOREMS),
         "fact_provenance": [fact_pin_for(FACT_FILE)],
     }
+    return _apply_dated_coverage_guard(res, application_date)
 
 
 def _eval_indemnity_claim(arguments: dict[str, Any], facts: dict[str, Any]) -> dict[str, Any]:
@@ -590,7 +632,9 @@ def _eval_indemnity_claim(arguments: dict[str, Any], facts: dict[str, Any]) -> d
         excess_cents = 0
         ineligible_reason = None
 
-    return {
+    provisional_available = eligible and timely and (payable_cents > 0)
+
+    res: dict[str, Any] = {
         "ok": True,
         "rule_id": RULE_ID,
         "mode": "indemnity_claim",
@@ -620,7 +664,7 @@ def _eval_indemnity_claim(arguments: dict[str, Any], facts: dict[str, Any]) -> d
         "cap_applied": cap_applied,
         "payable_indemnity_cents": payable_cents,
         "uncompensated_excess_cents": excess_cents,
-        "provisional_payment_available_s86d": eligible,
+        "provisional_payment_available_s86d": provisional_available,
         "funding_source": (
             "land_titles_indemnity_fund_s90" if is_fraud else "land_registry_trading_fund_reimbursed_s84b"
         ),
@@ -628,6 +672,7 @@ def _eval_indemnity_claim(arguments: dict[str, Any], facts: dict[str, Any]) -> d
         "lean_theorems": list(_INDEMNITY_THEOREMS),
         "fact_provenance": [fact_pin_for(FACT_FILE)],
     }
+    return _apply_dated_coverage_guard(res, application_date)
 
 
 def _eval_indemnity_levy(arguments: dict[str, Any], facts: dict[str, Any]) -> dict[str, Any]:
@@ -635,6 +680,7 @@ def _eval_indemnity_levy(arguments: dict[str, Any], facts: dict[str, Any]) -> di
     fund = facts["indemnity_fund"]
     citations = facts["citations"]
 
+    min_monetary = limits["min_monetary_consideration_cents"]
     max_amount = limits["max_amount_cents"]
     rate_num = fund["levy_rate_numerator"]
     rate_den = fund["levy_rate_denominator"]
@@ -649,7 +695,7 @@ def _eval_indemnity_levy(arguments: dict[str, Any], facts: dict[str, Any]) -> di
             raise ValueError(
                 "registrar_determined_value_cents is not permitted when consideration_kind='monetary_consideration'."
             )
-        assessed_val: int | None = req_int(arguments, "consideration_cents", min_val=0, max_val=max_amount)
+        assessed_val: int | None = req_int(arguments, "consideration_cents", min_val=min_monetary, max_val=max_amount)
         s9_default = False
         s10_valuation = False
         cite = citations["levy_monetary"]

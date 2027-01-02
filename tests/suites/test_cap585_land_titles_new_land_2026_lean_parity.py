@@ -125,8 +125,16 @@ def _assert_parity(binary: Path, payload: dict[str, Any], label: str) -> None:
     py_res = dict(execute_tool(TOOL_NAME, payload))
     py_res.pop("fact_provenance", None)
     kinds = py_res.pop("lean_theorem_kinds", None)
-    assert isinstance(kinds, dict) and kinds
-    assert all(v == "general_property" for v in kinds.values())
+    warn = py_res.pop("schedule_coverage_warning", None)
+    if py_res.get("schedule_coverage_complete", True):
+        assert warn is None
+        assert py_res["verification_tier"] == "tier3_lean4_proved"
+        assert isinstance(kinds, dict) and kinds
+        assert all(v == "general_property" for v in kinds.values())
+    else:
+        assert isinstance(warn, str) and warn
+        assert py_res["verification_tier"] == "tier1_official_vectors"
+        assert py_res["lean_theorems"] == []
     proc = _run_lean(binary, _to_cli_args(payload))
     assert proc.returncode == 0, f"{label}: Lean exited {proc.returncode}: stdout={proc.stdout!r} stderr={proc.stderr!r}"
     lean_res = json.loads(proc.stdout)
@@ -179,9 +187,56 @@ def test_lean_parity_boundary_sweeps() -> None:
                 "gazetted_commencement_date": "2027-06-01",
             },
         ),
-        # Leap-day rectification 2028-02-29 -> 2040-02-29 / 2040-03-01
+        # Schedule coverage horizon boundary: 2027-06-30 vs 2027-07-01 across dated modes
         (
-            "rect_leap_ok",
+            "routing_horizon_last_ok",
+            {
+                "mode": "regime_routing",
+                "lease_grant_date": "2027-06-30",
+                "grant_kind": "new_government_lease_sale",
+                "lease_term_years": 50,
+                "gazetted_commencement_date": "2027-03-01",
+            },
+        ),
+        (
+            "routing_horizon_first_gap",
+            {
+                "mode": "regime_routing",
+                "lease_grant_date": "2027-07-01",
+                "grant_kind": "new_government_lease_sale",
+                "lease_term_years": 50,
+                "gazetted_commencement_date": "2027-03-01",
+            },
+        ),
+        # Rectification: displaced non-possessing BFP + culpable former owner vs fraudster + post-horizon leap-day
+        (
+            "rect_displaced_non_possessing_bfp_mo",
+            {
+                "mode": "indefeasibility_rectification",
+                "entry_date": "2026-06-01",
+                "application_date": "2027-06-30",
+                "defect_cause": "land_registry_mistake_or_omission",
+                "current_owner_bona_fide": True,
+                "valuable_consideration_given": True,
+                "current_owner_in_possession": False,
+                "claimant_innocent": False,
+            },
+        ),
+        (
+            "rect_culpable_former_owner_vs_fraudster",
+            {
+                "mode": "indefeasibility_rectification",
+                "entry_date": "2026-06-01",
+                "application_date": "2027-06-30",
+                "defect_cause": "third_party_fraud",
+                "current_owner_bona_fide": False,
+                "valuable_consideration_given": False,
+                "current_owner_in_possession": True,
+                "claimant_innocent": False,
+            },
+        ),
+        (
+            "rect_leap_post_horizon_ok",
             {
                 "mode": "indefeasibility_rectification",
                 "entry_date": "2028-02-29",
@@ -193,7 +248,7 @@ def test_lean_parity_boundary_sweeps() -> None:
             },
         ),
         (
-            "rect_leap_late",
+            "rect_leap_post_horizon_late",
             {
                 "mode": "indefeasibility_rectification",
                 "entry_date": "2028-02-29",
@@ -204,15 +259,15 @@ def test_lean_parity_boundary_sweeps() -> None:
                 "current_owner_in_possession": False,
             },
         ),
-        # Fraud cap 50M - 1 / 50M / 50M + 1
+        # Fraud cap 50M - 1 / 50M / 50M + 1 + zero net loss s. 86D gating
         (
             "fraud_cap_minus1",
             {
                 "mode": "indemnity_claim",
                 "claim_cause": "fraud_s84a",
                 "procedural_trigger": "court_rectification_order_s82",
-                "trigger_date": "2028-02-29",
-                "application_date": "2029-02-28",
+                "trigger_date": "2026-07-01",
+                "application_date": "2027-06-30",
                 "verified_loss_cents": 4_999_999_999,
             },
         ),
@@ -222,13 +277,13 @@ def test_lean_parity_boundary_sweeps() -> None:
                 "mode": "indemnity_claim",
                 "claim_cause": "fraud_s84a",
                 "procedural_trigger": "court_rectification_order_s82",
-                "trigger_date": "2028-02-29",
-                "application_date": "2029-02-28",
+                "trigger_date": "2026-07-01",
+                "application_date": "2027-06-30",
                 "verified_loss_cents": 5_000_000_000,
             },
         ),
         (
-            "fraud_cap_plus1",
+            "fraud_cap_plus1_post_horizon",
             {
                 "mode": "indemnity_claim",
                 "claim_cause": "fraud_s84a",
@@ -239,7 +294,19 @@ def test_lean_parity_boundary_sweeps() -> None:
                 "registrar_extension_granted": True,
             },
         ),
-        # Levy threshold 50M - 1 / 50M / 50M + 1
+        (
+            "indemnity_zero_net_loss_no_s86d",
+            {
+                "mode": "indemnity_claim",
+                "claim_cause": "mistake_or_omission_s84b",
+                "procedural_trigger": "registrar_rectification_s81_or_general_mo",
+                "trigger_date": "2027-01-01",
+                "application_date": "2027-06-30",
+                "verified_loss_cents": 100_000_000,
+                "other_recovery_cents": 100_000_000,
+            },
+        ),
+        # Levy threshold 50M - 1 / 50M / 50M + 1 + s. 10 zero valuation
         (
             "levy_minus1",
             {
@@ -264,6 +331,14 @@ def test_lean_parity_boundary_sweeps() -> None:
                 "consideration_cents": 5_000_000_001,
             },
         ),
+        (
+            "levy_s10_zero_valuation",
+            {
+                "mode": "indemnity_levy",
+                "consideration_kind": "no_nominal_or_unascertainable_consideration",
+                "registrar_determined_value_cents": 0,
+            },
+        ),
     ]
     try:
         for label, payload in cases:
@@ -282,8 +357,8 @@ def test_lean_cli_rejects_malformed_inputs_nonzero() -> None:
         [
             "cap585-land-titles",
             "indefeasibility_rectification",
-            "2028-06-01",
-            "2028-05-31",
+            "2027-06-01",
+            "2027-05-31",
             "third_party_fraud",
             "true",
             "true",
@@ -295,14 +370,15 @@ def test_lean_cli_rejects_malformed_inputs_nonzero() -> None:
             "indemnity_claim",
             "fraud_s84a",
             "registrar_rectification_s81_or_general_mo",
-            "2028-06-01",
-            "2028-07-01",
+            "2027-01-01",
+            "2027-06-01",
             "1000",
             "0",
             "false",
             "false",
         ],
         ["cap585-land-titles", "indemnity_levy", "monetary_consideration", ""],
+        ["cap585-land-titles", "indemnity_levy", "monetary_consideration", "0"],
         ["cap585-land-titles", "indemnity_levy", "monetary_consideration", "-5"],
     ]
     for args in bad_arg_lists:

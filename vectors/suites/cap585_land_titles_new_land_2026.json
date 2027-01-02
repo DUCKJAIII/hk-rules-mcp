@@ -16,6 +16,8 @@
       "expect": {
         "ok": true,
         "verification_tier": "tier3_lean4_proved",
+        "schedule_covered_until": "2027-06-30",
+        "schedule_coverage_complete": true,
         "gazetted_commencement_date": null,
         "commencement_status": "pending_gazette_commencement",
         "qualifies_as_new_land": false,
@@ -32,7 +34,7 @@
       "id": "cap585_lt_routing_new_land_on_commencement_date",
       "tool": "hk_cap585_land_titles_eval",
       "source_type": "clean_room_synthetic",
-      "description": "New 50-year Government lease granted on exact appointed Gazette commencement date qualifies as new land under Cap. 585 and disapplies Cap. 347 adverse possession.",
+      "description": "New 50-year Government lease granted on exact appointed Gazette commencement date qualifies as new land under Cap. 585 and disapplies Cap. 347 adverse possession via Cap. 585 Sch. 3 ss. 117E-117J.",
       "input": {
         "mode": "regime_routing",
         "lease_grant_date": "2027-03-01",
@@ -43,6 +45,7 @@
       "expect": {
         "ok": true,
         "verification_tier": "tier3_lean4_proved",
+        "schedule_coverage_complete": true,
         "commencement_status": "commenced_gazette_date_supplied",
         "is_short_term_tenancy_s2": false,
         "qualifies_as_new_land": true,
@@ -69,6 +72,8 @@
       },
       "expect": {
         "ok": true,
+        "verification_tier": "tier3_lean4_proved",
+        "schedule_coverage_complete": true,
         "qualifies_as_new_land": false,
         "governing_system": "cap128_deeds_registration",
         "cap585_title_register_applies": false,
@@ -92,6 +97,8 @@
       },
       "expect": {
         "ok": true,
+        "verification_tier": "tier3_lean4_proved",
+        "schedule_coverage_complete": true,
         "is_short_term_tenancy_s2": true,
         "qualifies_as_new_land": false,
         "governing_system": "cap128_deeds_registration",
@@ -113,6 +120,8 @@
       },
       "expect": {
         "ok": true,
+        "verification_tier": "tier3_lean4_proved",
+        "schedule_coverage_complete": true,
         "is_short_term_tenancy_s2": false,
         "qualifies_as_new_land": true,
         "governing_system": "cap585_title_registration",
@@ -136,6 +145,8 @@
       },
       "expect": {
         "ok": true,
+        "verification_tier": "tier3_lean4_proved",
+        "schedule_coverage_complete": true,
         "is_short_term_tenancy_s2": false,
         "qualifies_as_new_land": false,
         "governing_system": "cap128_deeds_registration",
@@ -144,14 +155,36 @@
       }
     },
     {
+      "id": "cap585_lt_routing_post_horizon_steps_down_to_tier1",
+      "tool": "hk_cap585_land_titles_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Lease grant date past 2027-06-30 pinned verification horizon keeps latest figures but flags schedule_coverage_complete=false and steps verification_tier down to tier1_official_vectors.",
+      "input": {
+        "mode": "regime_routing",
+        "lease_grant_date": "2027-07-01",
+        "grant_kind": "new_government_lease_sale",
+        "lease_term_years": 50,
+        "gazetted_commencement_date": "2027-03-01"
+      },
+      "expect": {
+        "ok": true,
+        "verification_tier": "tier1_official_vectors",
+        "schedule_covered_until": "2027-06-30",
+        "schedule_coverage_complete": false,
+        "qualifies_as_new_land": true,
+        "governing_system": "cap585_title_registration",
+        "lean_theorems": []
+      }
+    },
+    {
       "id": "cap585_lt_rect_bfp_in_possession_bars_rectification_fraud",
       "tool": "hk_cap585_land_titles_eval",
       "source_type": "clean_room_synthetic",
-      "description": "Bona fide purchaser for valuable consideration in possession has indefeasible title against prior third-party fraud (old s. 82(3) mandatory rectification repealed), routing innocent former owner to s. 84A indemnity.",
+      "description": "Bona fide purchaser for valuable consideration in possession has indefeasible title against prior third-party fraud (old s. 82(3) repealed), routing innocent former owner to s. 84A indemnity.",
       "input": {
         "mode": "indefeasibility_rectification",
-        "entry_date": "2027-06-01",
-        "application_date": "2029-06-01",
+        "entry_date": "2026-06-01",
+        "application_date": "2027-06-01",
         "defect_cause": "third_party_fraud",
         "current_owner_bona_fide": true,
         "valuable_consideration_given": true,
@@ -160,26 +193,56 @@
       },
       "expect": {
         "ok": true,
+        "verification_tier": "tier3_lean4_proved",
+        "schedule_coverage_complete": true,
         "rectification_limit_years": 12,
-        "rectification_deadline_date": "2039-06-01",
+        "rectification_deadline_date": "2038-06-01",
         "rectification_within_12y_s83": true,
         "mandatory_rectification_repealed": true,
         "current_owner_title_indefeasible": true,
         "rectification_permitted": false,
         "rectification_bar_reason": "s82_2_indefeasible_bona_fide_purchaser_in_possession",
         "indemnity_fund_route_triggered": true,
-        "indemnity_section": "Cap. 585 s. 84A"
+        "indemnity_section": "Cap. 585 s. 84A",
+        "indemnity_claimant_role": "dispossessed_former_owner"
       }
     },
     {
-      "id": "cap585_lt_rect_volunteer_donee_rectification_permitted",
+      "id": "cap585_lt_rect_non_possessing_bfp_displaced_gets_s84a_indemnity",
       "tool": "hk_cap585_land_titles_eval",
       "source_type": "clean_room_synthetic",
-      "description": "Current registered owner who gave no valuable consideration (volunteer/donee) lacks s. 82(2) indefeasibility shield; court rectification is permitted within 12 years.",
+      "description": "Innocent non-possessing bona fide purchaser for value is not shielded by s. 82(2); court rectification is permitted and triggers s. 84A(1) indemnity for the displaced non-possessing BFP.",
       "input": {
         "mode": "indefeasibility_rectification",
-        "entry_date": "2027-06-01",
-        "application_date": "2039-06-01",
+        "entry_date": "2026-06-01",
+        "application_date": "2027-06-30",
+        "defect_cause": "third_party_fraud",
+        "current_owner_bona_fide": true,
+        "valuable_consideration_given": true,
+        "current_owner_in_possession": false,
+        "claimant_innocent": true
+      },
+      "expect": {
+        "ok": true,
+        "verification_tier": "tier3_lean4_proved",
+        "schedule_coverage_complete": true,
+        "current_owner_title_indefeasible": false,
+        "rectification_permitted": true,
+        "rectification_bar_reason": null,
+        "indemnity_fund_route_triggered": true,
+        "indemnity_section": "Cap. 585 s. 84A",
+        "indemnity_claimant_role": "displaced_non_possessing_bfp"
+      }
+    },
+    {
+      "id": "cap585_lt_rect_volunteer_donee_rectification_no_indemnity",
+      "tool": "hk_cap585_land_titles_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Current registered owner who gave no valuable consideration (volunteer/donee) lacks s. 82(2) indefeasibility and Part 12 indemnity; court rectification is permitted within 12 years.",
+      "input": {
+        "mode": "indefeasibility_rectification",
+        "entry_date": "2015-06-30",
+        "application_date": "2027-06-30",
         "defect_cause": "third_party_fraud",
         "current_owner_bona_fide": true,
         "valuable_consideration_given": false,
@@ -188,13 +251,16 @@
       },
       "expect": {
         "ok": true,
-        "rectification_deadline_date": "2039-06-01",
+        "verification_tier": "tier3_lean4_proved",
+        "schedule_coverage_complete": true,
+        "rectification_deadline_date": "2027-06-30",
         "rectification_within_12y_s83": true,
         "current_owner_title_indefeasible": false,
         "rectification_permitted": true,
         "rectification_bar_reason": null,
         "indemnity_fund_route_triggered": false,
-        "indemnity_section": null
+        "indemnity_section": null,
+        "indemnity_claimant_role": null
       }
     },
     {
@@ -204,8 +270,8 @@
       "description": "Rectification application lodged one day past the 12-year s. 83(1) limitation period is barred even against a non-bona-fide holder.",
       "input": {
         "mode": "indefeasibility_rectification",
-        "entry_date": "2027-06-01",
-        "application_date": "2039-06-02",
+        "entry_date": "2015-06-29",
+        "application_date": "2027-06-30",
         "defect_cause": "third_party_fraud",
         "current_owner_bona_fide": false,
         "valuable_consideration_given": false,
@@ -214,23 +280,26 @@
       },
       "expect": {
         "ok": true,
-        "rectification_deadline_date": "2039-06-01",
+        "verification_tier": "tier3_lean4_proved",
+        "schedule_coverage_complete": true,
+        "rectification_deadline_date": "2027-06-29",
         "rectification_within_12y_s83": false,
         "rectification_permitted": false,
         "rectification_bar_reason": "s83_1_twelve_year_limitation_expired",
         "indemnity_fund_route_triggered": false,
-        "indemnity_section": null
+        "indemnity_section": null,
+        "indemnity_claimant_role": null
       }
     },
     {
-      "id": "cap585_lt_rect_culpable_claimant_barred_from_indemnity",
+      "id": "cap585_lt_rect_culpable_former_owner_barred_from_indemnity_against_bfp",
       "tool": "hk_cap585_land_titles_eval",
       "source_type": "clean_room_synthetic",
-      "description": "Claimant who substantially contributed by fraud or lack of proper care gets neither rectification nor Part 12 indemnity.",
+      "description": "Former owner who substantially contributed by lack of proper care is barred from Part 12 indemnity when s. 82(2) shields a possessing BFP.",
       "input": {
         "mode": "indefeasibility_rectification",
-        "entry_date": "2027-06-01",
-        "application_date": "2028-06-01",
+        "entry_date": "2026-06-01",
+        "application_date": "2027-06-01",
         "defect_cause": "land_registry_mistake_or_omission",
         "current_owner_bona_fide": true,
         "valuable_consideration_given": true,
@@ -239,11 +308,41 @@
       },
       "expect": {
         "ok": true,
+        "verification_tier": "tier3_lean4_proved",
+        "schedule_coverage_complete": true,
         "current_owner_title_indefeasible": true,
         "rectification_permitted": false,
         "rectification_bar_reason": "s82_2_indefeasible_bona_fide_purchaser_in_possession",
         "indemnity_fund_route_triggered": false,
-        "indemnity_section": null
+        "indemnity_section": null,
+        "indemnity_claimant_role": null
+      }
+    },
+    {
+      "id": "cap585_lt_rect_culpable_former_owner_still_rectifies_fraudster",
+      "tool": "hk_cap585_land_titles_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Former owner lack of proper care does NOT bar s. 82(1) court rectification against a mala fide holder/fraudster within 12 years.",
+      "input": {
+        "mode": "indefeasibility_rectification",
+        "entry_date": "2026-06-01",
+        "application_date": "2027-06-01",
+        "defect_cause": "third_party_fraud",
+        "current_owner_bona_fide": false,
+        "valuable_consideration_given": false,
+        "current_owner_in_possession": true,
+        "claimant_innocent": false
+      },
+      "expect": {
+        "ok": true,
+        "verification_tier": "tier3_lean4_proved",
+        "schedule_coverage_complete": true,
+        "current_owner_title_indefeasible": false,
+        "rectification_permitted": true,
+        "rectification_bar_reason": null,
+        "indemnity_fund_route_triggered": false,
+        "indemnity_section": null,
+        "indemnity_claimant_role": null
       }
     },
     {
@@ -255,17 +354,19 @@
         "mode": "indemnity_claim",
         "claim_cause": "fraud_s84a",
         "procedural_trigger": "court_rectification_order_s82",
-        "trigger_date": "2028-06-01",
-        "application_date": "2029-05-31",
+        "trigger_date": "2026-07-01",
+        "application_date": "2027-06-30",
         "verified_loss_cents": 8000000000,
         "other_recovery_cents": 500000000
       },
       "expect": {
         "ok": true,
+        "verification_tier": "tier3_lean4_proved",
+        "schedule_coverage_complete": true,
         "net_loss_cents": 7500000000,
         "baseline_window_years": 1,
-        "baseline_deadline_date": "2029-05-31",
-        "extension_outer_cap_date": "2034-06-01",
+        "baseline_deadline_date": "2027-06-30",
+        "extension_outer_cap_date": "2032-07-01",
         "within_baseline_window": true,
         "claim_timely": true,
         "timeliness_status": "timely_within_1y_baseline",
@@ -289,13 +390,15 @@
         "mode": "indemnity_claim",
         "claim_cause": "fraud_s84a",
         "procedural_trigger": "court_rectification_order_s82",
-        "trigger_date": "2028-06-01",
-        "application_date": "2034-06-01",
+        "trigger_date": "2021-06-30",
+        "application_date": "2027-06-30",
         "verified_loss_cents": 4000000000,
         "registrar_extension_granted": true
       },
       "expect": {
         "ok": true,
+        "verification_tier": "tier3_lean4_proved",
+        "schedule_coverage_complete": true,
         "within_baseline_window": false,
         "within_extension_outer_cap": true,
         "claim_timely": true,
@@ -303,7 +406,8 @@
         "eligible": true,
         "cap_applied": false,
         "payable_indemnity_cents": 4000000000,
-        "uncompensated_excess_cents": 0
+        "uncompensated_excess_cents": 0,
+        "provisional_payment_available_s86d": true
       }
     },
     {
@@ -315,13 +419,15 @@
         "mode": "indemnity_claim",
         "claim_cause": "fraud_s84a",
         "procedural_trigger": "court_rectification_order_s82",
-        "trigger_date": "2028-06-01",
-        "application_date": "2034-06-02",
+        "trigger_date": "2021-06-29",
+        "application_date": "2027-06-30",
         "verified_loss_cents": 2000000000,
         "registrar_extension_granted": true
       },
       "expect": {
         "ok": true,
+        "verification_tier": "tier3_lean4_proved",
+        "schedule_coverage_complete": true,
         "within_extension_outer_cap": false,
         "claim_timely": false,
         "timeliness_status": "extinguished_past_6y_absolute_cap",
@@ -341,14 +447,16 @@
         "mode": "indemnity_claim",
         "claim_cause": "mistake_or_omission_s84b",
         "procedural_trigger": "registrar_rectification_s81_or_general_mo",
-        "trigger_date": "2028-06-01",
-        "application_date": "2034-05-31",
+        "trigger_date": "2021-07-01",
+        "application_date": "2027-06-30",
         "verified_loss_cents": 12000000000
       },
       "expect": {
         "ok": true,
+        "verification_tier": "tier3_lean4_proved",
+        "schedule_coverage_complete": true,
         "baseline_window_years": 6,
-        "baseline_deadline_date": "2034-05-31",
+        "baseline_deadline_date": "2027-06-30",
         "claim_timely": true,
         "timeliness_status": "timely_within_6y_s86a_window",
         "eligible": true,
@@ -356,7 +464,34 @@
         "cap_applied": false,
         "payable_indemnity_cents": 12000000000,
         "uncompensated_excess_cents": 0,
+        "provisional_payment_available_s86d": true,
         "funding_source": "land_registry_trading_fund_reimbursed_s84b"
+      }
+    },
+    {
+      "id": "cap585_lt_indemnity_zero_net_loss_no_provisional_payment",
+      "tool": "hk_cap585_land_titles_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Timely eligible claim fully offset by other recoveries (net_loss_cents=0, payable_indemnity_cents=0) sets provisional_payment_available_s86d=false.",
+      "input": {
+        "mode": "indemnity_claim",
+        "claim_cause": "fraud_s84a",
+        "procedural_trigger": "court_rectification_order_s82",
+        "trigger_date": "2027-01-01",
+        "application_date": "2027-06-01",
+        "verified_loss_cents": 500000000,
+        "other_recovery_cents": 500000000
+      },
+      "expect": {
+        "ok": true,
+        "verification_tier": "tier3_lean4_proved",
+        "schedule_coverage_complete": true,
+        "net_loss_cents": 0,
+        "claim_timely": true,
+        "eligible": true,
+        "payable_indemnity_cents": 0,
+        "uncompensated_excess_cents": 0,
+        "provisional_payment_available_s86d": false
       }
     },
     {
@@ -371,6 +506,7 @@
       },
       "expect": {
         "ok": true,
+        "verification_tier": "tier3_lean4_proved",
         "assessed_value_cents": 1000000000,
         "levy_rate_numerator": 14,
         "levy_rate_denominator": 100000,
@@ -408,7 +544,7 @@
       "id": "cap585_lt_levy_s9_nominal_gift_default_7000",
       "tool": "hk_cap585_land_titles_eval",
       "source_type": "clean_room_synthetic",
-      "description": "Deed of gift / nominal consideration without Registrar valuation defaults to maximum HK$7,000 levy upfront under L.N. 134 of 2026 s. 9 (refund review available under s. 10).",
+      "description": "Deed of gift / nil or nominal consideration without Registrar valuation defaults to maximum HK$7,000 levy upfront under L.N. 134 of 2026 s. 9 (refund review available under s. 10).",
       "input": {
         "mode": "indemnity_levy",
         "consideration_kind": "no_nominal_or_unascertainable_consideration"

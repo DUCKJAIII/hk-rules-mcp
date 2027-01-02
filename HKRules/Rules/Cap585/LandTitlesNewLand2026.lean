@@ -7,18 +7,25 @@
   - Mode `regime_routing`: "new land first" qualification (Cap. 585 ss. 2(1), 21)
     vs Cap. 128 deeds system, honest pending-Gazette commencement handling,
     <= 7-year short-term tenancy exclusion, lease modification/extension exclusion,
-    and disapplication of Cap. 347 12-year adverse possession on registered new land.
+    and disapplication of Cap. 347 12-year adverse possession on registered new land
+    (Cap. 585 Sch. 3 ss. 117E-117J amending Cap. 347 ss. 2(1), 7, 17).
   - Mode `indefeasibility_rectification`: immediate indefeasibility under amended
     Cap. 585 s. 82(2) (repealing old s. 82(3) mandatory rectification) for a bona fide
     purchaser for valuable consideration in possession, s. 83(1) 12-year rectification
-    limitation period, and routing of innocent dispossessed owners to Part 12 indemnity.
+    limitation period, and Part 12 indemnity routing (s. 84A / s. 84B) both for
+    innocent dispossessed former owners barred by s. 82(2) and for innocent
+    non-possessing bona fide purchasers for value displaced by a s. 82(1) order.
   - Mode `indemnity_claim`: Part 12 HK$50,000,000 fraud cap (s. 85C(1); L.N. 133 of 2026)
     vs uncapped Land Registry mistake/omission (s. 84B), s. 86 & s. 86A deadlines
     (1-year baseline + 6-year absolute extension ceiling for s. 82 court orders;
-    6-year window for s. 81 / general M&O; old s. 87 repealed by Ord. No. 40 of 2025 s. 83).
+    6-year window for s. 81 / general M&O; old s. 87 repealed by Ord. No. 40 of 2025 s. 83),
+    and s. 86D provisional payment gated on `eligible && timely && payableCents > 0`.
   - Mode `indemnity_levy`: flat 0.014% (14 / 100,000) Land Titles Indemnity Fund levy
-    capped at HK$7,000 (reached at HK$50,000,000), s. 9 default HK$7,000 cap, and
-    s. 10 Registrar valuation under L.N. 134 of 2026.
+    capped at HK$7,000 (reached at HK$50,000,000; monetary consideration >= 1 cent),
+    s. 9 default HK$7,000 cap, and s. 10 Registrar valuation under L.N. 134 of 2026.
+  - Dated modes enforce the Issue #142 schedule coverage horizon (`covered_until: 2027-06-30`),
+    stepping `verification_tier` down to `tier1_official_vectors` with `lean_theorems = []`
+    when `governing_date > 2027-06-30`.
 
   Pure Lean 4.36.0 formalization with zero external dependencies and exact Nat arithmetic.
 -/
@@ -37,9 +44,14 @@ def ltRuleId : String :=
 def ltVerificationTier : String :=
   "tier3_lean4_proved"
 
+def ltTierStepDown : String :=
+  "tier1_official_vectors"
+
 def ord40GazetteDateStr : String := "2025-10-03"
 def subLegGazetteDateStr : String := "2026-10-16"
 def subLegGazetteDate : YMD := { year := 2026, month := 10, day := 16 }
+def coveredUntilDateStr : String := "2027-06-30"
+def coveredUntilDate : YMD := { year := 2027, month := 6, day := 30 }
 
 def maxAmountCents : Nat := 1000000000000000
 def shortTermTenancyMaxYears : Nat := 7
@@ -70,7 +82,9 @@ def rectificationTheorems : List String := [
   "HKRules.Rules.Cap585.LandTitlesNewLand2026.bona_fide_purchaser_in_possession_bars_rectification",
   "HKRules.Rules.Cap585.LandTitlesNewLand2026.s83_expired_12y_bars_rectification_and_indemnity_route",
   "HKRules.Rules.Cap585.LandTitlesNewLand2026.innocent_claimant_displaced_by_bfp_gets_indemnity_route",
-  "HKRules.Rules.Cap585.LandTitlesNewLand2026.culpable_claimant_never_gets_rectification_or_indemnity"
+  "HKRules.Rules.Cap585.LandTitlesNewLand2026.culpable_former_owner_no_indemnity_against_possessing_bfp",
+  "HKRules.Rules.Cap585.LandTitlesNewLand2026.culpable_former_owner_still_rectifies_unprotected_holder",
+  "HKRules.Rules.Cap585.LandTitlesNewLand2026.displaced_non_possessing_bfp_gets_rectification_indemnity"
 ]
 
 def indemnityTheorems : List String := [
@@ -78,7 +92,8 @@ def indemnityTheorems : List String := [
   "HKRules.Rules.Cap585.LandTitlesNewLand2026.mo_indemnity_uncapped_when_eligible",
   "HKRules.Rules.Cap585.LandTitlesNewLand2026.extension_cannot_override_6y_ceiling",
   "HKRules.Rules.Cap585.LandTitlesNewLand2026.indemnity_payable_and_excess_partition_net_loss",
-  "HKRules.Rules.Cap585.LandTitlesNewLand2026.indemnity_deadlines_ordered_1y_le_6y_le_12y"
+  "HKRules.Rules.Cap585.LandTitlesNewLand2026.indemnity_deadlines_ordered_1y_le_6y_le_12y",
+  "HKRules.Rules.Cap585.LandTitlesNewLand2026.zero_payable_never_provisional_payment"
 ]
 
 def levyTheorems : List String := [
@@ -374,10 +389,10 @@ def evalRegimeRouting
         cap347Years := none
         firstRegApplicant := some "director_of_lands_s21"
         exclusionReason := none
-        citation := "Cap. 585 ss. 2(1), 21; Ord. No. 40 of 2025; Cap. 347 s. 117E (adverse possession disapplied)"
+        citation := "Cap. 585 ss. 2(1), 21; Ord. No. 40 of 2025; Cap. 585 Sch. 3 ss. 117E-117J amending Cap. 347 ss. 2(1), 7, 17 (adverse possession disapplied)"
       }
 
-/-! ## Mode 2: Indefeasibility & Rectification (Cap. 585 ss. 82, 83) -/
+/-! ## Mode 2: Indefeasibility & Rectification (Cap. 585 ss. 82, 83, 84A, 84B) -/
 
 structure RectificationResult where
   deadlineDate : YMD
@@ -387,7 +402,13 @@ structure RectificationResult where
   barReason : Option String
   indemnityRouteTriggered : Bool
   indemnitySection : Option String
+  indemnityClaimantRole : Option String
   deriving Repr, DecidableEq
+
+def defectIndemnitySection (defectCause : DefectCause) : String :=
+  match defectCause with
+  | .thirdPartyFraud => "Cap. 585 s. 84A"
+  | .landRegistryMistakeOrOmission => "Cap. 585 s. 84B"
 
 def evalRectification
     (entryDate : YMD)
@@ -400,6 +421,8 @@ def evalRectification
   let deadline := addMonthsClamped entryDate (rectificationLimitYears * 12)
   let within12y := decide (applicationDate.toKey ≤ deadline.toKey)
   let ownerProtected := bonaFide && valuableConsideration && inPossession
+  let displacedNonPossessingBfp := bonaFide && valuableConsideration && (!inPossession)
+  let indSecStr := defectIndemnitySection defectCause
   if !within12y then
     {
       deadlineDate := deadline
@@ -409,15 +432,9 @@ def evalRectification
       barReason := some "s83_1_twelve_year_limitation_expired"
       indemnityRouteTriggered := false
       indemnitySection := none
+      indemnityClaimantRole := none
     }
   else if ownerProtected then
-    let indSec :=
-      if claimantInnocent then
-        match defectCause with
-        | .thirdPartyFraud => some "Cap. 585 s. 84A"
-        | .landRegistryMistakeOrOmission => some "Cap. 585 s. 84B"
-      else
-        none
     {
       deadlineDate := deadline
       within12y := true
@@ -425,17 +442,19 @@ def evalRectification
       rectificationPermitted := false
       barReason := some "s82_2_indefeasible_bona_fide_purchaser_in_possession"
       indemnityRouteTriggered := claimantInnocent
-      indemnitySection := indSec
+      indemnitySection := if claimantInnocent then some indSecStr else none
+      indemnityClaimantRole := if claimantInnocent then some "dispossessed_former_owner" else none
     }
-  else if !claimantInnocent then
+  else if displacedNonPossessingBfp then
     {
       deadlineDate := deadline
       within12y := true
       currentOwnerIndefeasible := false
-      rectificationPermitted := false
-      barReason := some "claimant_fraud_or_lack_of_proper_care"
-      indemnityRouteTriggered := false
-      indemnitySection := none
+      rectificationPermitted := true
+      barReason := none
+      indemnityRouteTriggered := true
+      indemnitySection := some indSecStr
+      indemnityClaimantRole := some "displaced_non_possessing_bfp"
     }
   else
     {
@@ -446,9 +465,10 @@ def evalRectification
       barReason := none
       indemnityRouteTriggered := false
       indemnitySection := none
+      indemnityClaimantRole := none
     }
 
-/-! ## Mode 3: Part 12 Indemnity Claim (ss. 84A, 84B, 85, 85C, 86, 86A; old s. 87 repealed) -/
+/-! ## Mode 3: Part 12 Indemnity Claim (ss. 84A, 84B, 85, 85C, 86, 86A, 86D; old s. 87 repealed) -/
 
 structure IndemnityClaimResult where
   netLossCents : Nat
@@ -465,6 +485,7 @@ structure IndemnityClaimResult where
   capApplied : Bool
   payableCents : Nat
   uncompensatedExcessCents : Nat
+  provisionalPaymentAvailable : Bool
   fundingSource : String
   citation : String
   deriving Repr, DecidableEq
@@ -528,6 +549,7 @@ def evalIndemnityClaim
       capApplied := false
       payableCents := 0
       uncompensatedExcessCents := netLoss
+      provisionalPaymentAvailable := false
       fundingSource := funding
       citation := cite
     }
@@ -550,6 +572,7 @@ def evalIndemnityClaim
       capApplied := capped
       payableCents := payable
       uncompensatedExcessCents := excess
+      provisionalPaymentAvailable := decide (payable > 0)
       fundingSource := funding
       citation := cite
     }
@@ -569,6 +592,7 @@ def evalIndemnityClaim
       capApplied := false
       payableCents := netLoss
       uncompensatedExcessCents := 0
+      provisionalPaymentAvailable := decide (netLoss > 0)
       fundingSource := funding
       citation := cite
     }
@@ -725,22 +749,45 @@ theorem s83_expired_12y_bars_rectification_and_indemnity_route
 theorem innocent_claimant_displaced_by_bfp_gets_indemnity_route
     (entryDate appDate : YMD) (cause : DefectCause)
     (hWithin : appDate.toKey ≤ (addMonthsClamped entryDate (rectificationLimitYears * 12)).toKey) :
-    (evalRectification entryDate appDate cause true true true true).indemnityRouteTriggered = true := by
+    (evalRectification entryDate appDate cause true true true true).indemnityRouteTriggered = true ∧
+    (evalRectification entryDate appDate cause true true true true).indemnityClaimantRole = some "dispossessed_former_owner" := by
   unfold evalRectification
   dsimp only
   have hW : decide (appDate.toKey ≤ (addMonthsClamped entryDate (rectificationLimitYears * 12)).toKey) = true :=
     decide_eq_true hWithin
   simp [hW]
 
-theorem culpable_claimant_never_gets_rectification_or_indemnity
-    (entryDate appDate : YMD) (cause : DefectCause) (bf vc ip : Bool) :
-    (evalRectification entryDate appDate cause bf vc ip false).rectificationPermitted = false ∧
-    (evalRectification entryDate appDate cause bf vc ip false).indemnityRouteTriggered = false := by
+theorem culpable_former_owner_no_indemnity_against_possessing_bfp
+    (entryDate appDate : YMD) (cause : DefectCause) :
+    (evalRectification entryDate appDate cause true true true false).indemnityRouteTriggered = false ∧
+    (evalRectification entryDate appDate cause true true true false).indemnityClaimantRole = none := by
   unfold evalRectification
   dsimp only
-  split
-  · simp
-  · split <;> simp
+  split <;> simp
+
+theorem culpable_former_owner_still_rectifies_unprotected_holder
+    (entryDate appDate : YMD) (cause : DefectCause) (bf vc ip : Bool)
+    (hWithin : appDate.toKey ≤ (addMonthsClamped entryDate (rectificationLimitYears * 12)).toKey)
+    (hUnprot : (bf && vc && ip) = false) :
+    (evalRectification entryDate appDate cause bf vc ip false).rectificationPermitted = true := by
+  unfold evalRectification
+  dsimp only
+  have hW : decide (appDate.toKey ≤ (addMonthsClamped entryDate (rectificationLimitYears * 12)).toKey) = true :=
+    decide_eq_true hWithin
+  rw [hW, hUnprot]
+  cases (bf && vc && !ip) <;> simp
+
+theorem displaced_non_possessing_bfp_gets_rectification_indemnity
+    (entryDate appDate : YMD) (cause : DefectCause) (claimantInnocent : Bool)
+    (hWithin : appDate.toKey ≤ (addMonthsClamped entryDate (rectificationLimitYears * 12)).toKey) :
+    (evalRectification entryDate appDate cause true true false claimantInnocent).rectificationPermitted = true ∧
+    (evalRectification entryDate appDate cause true true false claimantInnocent).indemnityRouteTriggered = true ∧
+    (evalRectification entryDate appDate cause true true false claimantInnocent).indemnityClaimantRole = some "displaced_non_possessing_bfp" := by
+  unfold evalRectification
+  dsimp only
+  have hW : decide (appDate.toKey ≤ (addMonthsClamped entryDate (rectificationLimitYears * 12)).toKey) = true :=
+    decide_eq_true hWithin
+  simp [hW]
 
 theorem fraud_indemnity_never_exceeds_50m_cap
     (trig app : YMD) (loss rec : Nat) (culp ext : Bool) :
@@ -802,7 +849,7 @@ theorem extension_cannot_override_6y_ceiling
     (evalIndemnityClaim cause .courtRectificationOrderS82 trig app loss rec culp ext).payableCents = 0 := by
   have hOrder : (inclusiveYearsEnd trig baselineCourtOrderYears).toKey ≤
       (addMonthsClamped trig (extensionOuterCapYears * 12)).toKey := by
-    rcases hValid with ⟨hY, hM1, hM2, hD1, hD2⟩
+    rcases hValid with ⟨_hY, hM1, hM2, _hD1, hD2⟩
     have hDMax : daysInMonth trig.year trig.month ≤ 31 := daysInMonth_le_31 trig.year trig.month
     have hB := inclusiveYearsEnd_bounds trig baselineCourtOrderYears hM2 (by omega)
     rcases hB with ⟨hBaseYr, hBaseM, hBaseD⟩
@@ -870,9 +917,8 @@ theorem indemnity_payable_and_excess_partition_net_loss
 
 theorem indemnity_deadlines_ordered_1y_le_6y_le_12y
     (d : YMD)
-    (hY : 1900 ≤ d.year)
     (hM1 : 1 ≤ d.month) (hM2 : d.month ≤ 12)
-    (hD1 : 1 ≤ d.day) (hD2 : d.day ≤ daysInMonth d.year d.month) :
+    (hD2 : d.day ≤ daysInMonth d.year d.month) :
     (inclusiveYearsEnd d baselineCourtOrderYears).toKey ≤
       (addMonthsClamped d (extensionOuterCapYears * 12)).toKey ∧
     (addMonthsClamped d (extensionOuterCapYears * 12)).toKey ≤
@@ -901,6 +947,73 @@ theorem indemnity_deadlines_ordered_1y_le_6y_le_12y
     omega
   unfold YMD.toKey
   omega
+
+theorem zero_payable_never_provisional_payment
+    (cause : ClaimCause) (proc : ProceduralTrigger) (trig app : YMD)
+    (loss rec : Nat) (culp ext : Bool)
+    (hZero : (evalIndemnityClaim cause proc trig app loss rec culp ext).payableCents = 0) :
+    (evalIndemnityClaim cause proc trig app loss rec culp ext).provisionalPaymentAvailable = false := by
+  unfold evalIndemnityClaim at hZero ⊢
+  dsimp only at hZero ⊢
+  cases proc <;> cases cause
+  · cases h1 : decide (app.toKey ≤ (inclusiveYearsEnd trig baselineCourtOrderYears).toKey)
+    · rw [h1] at hZero
+      cases h2 : decide (app.toKey ≤ (addMonthsClamped trig (extensionOuterCapYears * 12)).toKey)
+      · simp
+      · rw [h2] at hZero
+        cases ext
+        · simp
+        · cases culp
+          · cases hC : decide (loss - rec > fraudIndemnityCapCents)
+            · rw [hC] at hZero
+              simp at hZero ⊢
+              omega
+            · rw [hC] at hZero
+              simp [fraudIndemnityCapCents] at hZero
+          · simp
+    · rw [h1] at hZero
+      cases culp
+      · cases hC : decide (loss - rec > fraudIndemnityCapCents)
+        · rw [hC] at hZero
+          simp at hZero ⊢
+          omega
+        · rw [hC] at hZero
+          simp [fraudIndemnityCapCents] at hZero
+      · simp
+  · cases h1 : decide (app.toKey ≤ (inclusiveYearsEnd trig baselineCourtOrderYears).toKey)
+    · rw [h1] at hZero
+      cases h2 : decide (app.toKey ≤ (addMonthsClamped trig (extensionOuterCapYears * 12)).toKey)
+      · simp
+      · rw [h2] at hZero
+        cases ext
+        · simp
+        · cases culp
+          · simp at hZero ⊢
+            omega
+          · simp
+    · rw [h1] at hZero
+      cases culp
+      · simp at hZero ⊢
+        omega
+      · simp
+  · cases hW : decide (app.toKey ≤ (inclusiveYearsEnd trig generalMoYears).toKey)
+    · simp
+    · rw [hW] at hZero
+      cases culp
+      · cases hC : decide (loss - rec > fraudIndemnityCapCents)
+        · rw [hC] at hZero
+          simp at hZero ⊢
+          omega
+        · rw [hC] at hZero
+          simp [fraudIndemnityCapCents] at hZero
+      · simp
+  · cases hW : decide (app.toKey ≤ (inclusiveYearsEnd trig generalMoYears).toKey)
+    · simp
+    · rw [hW] at hZero
+      cases culp
+      · simp at hZero ⊢
+        omega
+      · simp
 
 theorem levy_never_exceeds_7000_cap
     (kind : ConsiderationKind) (valOpt : Option Nat) :
@@ -989,11 +1102,14 @@ def runCap585Cli (args : List String) : IO UInt32 := do
               .ok (some cd)
           | none => .error s!"Invalid strict ISO gazetted_commencement_date: {commStr}"
       let r := evalRegimeRouting grantDate kind term commOpt
+      let covComplete := decide (grantDate.toKey ≤ coveredUntilDate.toKey)
+      let tier := if covComplete then ltVerificationTier else ltTierStepDown
+      let thms := if covComplete then routingTheorems else []
       .ok (jObj [
         ("ok", jBool true),
         ("rule_id", jStr ltRuleId),
         ("mode", jStr Mode.regimeRouting.toSlug),
-        ("verification_tier", jStr ltVerificationTier),
+        ("verification_tier", jStr tier),
         ("lease_grant_date", jStr (formatDate grantDate)),
         ("grant_kind", jStr kind.toSlug),
         ("lease_term_years", jNat term),
@@ -1011,7 +1127,9 @@ def runCap585Cli (args : List String) : IO UInt32 := do
         ("first_registration_applicant", jOptStr r.firstRegApplicant),
         ("exclusion_reason", jOptStr r.exclusionReason),
         ("statutory_citation", jStr r.citation),
-        ("lean_theorems", jStrList routingTheorems)
+        ("lean_theorems", jStrList thms),
+        ("schedule_covered_until", jStr coveredUntilDateStr),
+        ("schedule_coverage_complete", jBool covComplete)
       ])
     | ["indefeasibility_rectification", entryStr, appStr, causeStr, bfStr, vcStr, ipStr, ciStr] => do
       let entryDate ← match parseIsoStrict entryStr with
@@ -1038,11 +1156,14 @@ def runCap585Cli (args : List String) : IO UInt32 := do
         | some b => .ok b
         | none => .error s!"Invalid claimant_innocent: {ciStr}"
       let r := evalRectification entryDate appDate cause bf vc ip ci
+      let covComplete := decide (appDate.toKey ≤ coveredUntilDate.toKey)
+      let tier := if covComplete then ltVerificationTier else ltTierStepDown
+      let thms := if covComplete then rectificationTheorems else []
       .ok (jObj [
         ("ok", jBool true),
         ("rule_id", jStr ltRuleId),
         ("mode", jStr Mode.indefeasibilityRectification.toSlug),
-        ("verification_tier", jStr ltVerificationTier),
+        ("verification_tier", jStr tier),
         ("entry_date", jStr (formatDate entryDate)),
         ("application_date", jStr (formatDate appDate)),
         ("defect_cause", jStr cause.toSlug),
@@ -1059,8 +1180,11 @@ def runCap585Cli (args : List String) : IO UInt32 := do
         ("rectification_bar_reason", jOptStr r.barReason),
         ("indemnity_fund_route_triggered", jBool r.indemnityRouteTriggered),
         ("indemnity_section", jOptStr r.indemnitySection),
-        ("statutory_citation", jStr "Cap. 585 ss. 82, 83 (as amended by Ord. No. 40 of 2025; old s. 82(3) mandatory rectification repealed)"),
-        ("lean_theorems", jStrList rectificationTheorems)
+        ("indemnity_claimant_role", jOptStr r.indemnityClaimantRole),
+        ("statutory_citation", jStr "Cap. 585 ss. 82, 83, 84A, 84B (as amended by Ord. No. 40 of 2025; old s. 82(3) mandatory rectification repealed)"),
+        ("lean_theorems", jStrList thms),
+        ("schedule_covered_until", jStr coveredUntilDateStr),
+        ("schedule_coverage_complete", jBool covComplete)
       ])
     | ["indemnity_claim", causeStr, procStr, trigStr, appStr, lossStr, recStr, culpStr, extStr] => do
       let cause ← match parseClaimCause causeStr with
@@ -1094,11 +1218,14 @@ def runCap585Cli (args : List String) : IO UInt32 := do
         | some b => .ok b
         | none => .error s!"Invalid registrar_extension_granted: {extStr}"
       let r := evalIndemnityClaim cause proc trigDate appDate loss recAmt culp ext
+      let covComplete := decide (appDate.toKey ≤ coveredUntilDate.toKey)
+      let tier := if covComplete then ltVerificationTier else ltTierStepDown
+      let thms := if covComplete then indemnityTheorems else []
       .ok (jObj [
         ("ok", jBool true),
         ("rule_id", jStr ltRuleId),
         ("mode", jStr Mode.indemnityClaim.toSlug),
-        ("verification_tier", jStr ltVerificationTier),
+        ("verification_tier", jStr tier),
         ("claim_cause", jStr cause.toSlug),
         ("procedural_trigger", jStr proc.toSlug),
         ("trigger_date", jStr (formatDate trigDate)),
@@ -1124,10 +1251,12 @@ def runCap585Cli (args : List String) : IO UInt32 := do
         ("cap_applied", jBool r.capApplied),
         ("payable_indemnity_cents", jNat r.payableCents),
         ("uncompensated_excess_cents", jNat r.uncompensatedExcessCents),
-        ("provisional_payment_available_s86d", jBool r.eligible),
+        ("provisional_payment_available_s86d", jBool r.provisionalPaymentAvailable),
         ("funding_source", jStr r.fundingSource),
         ("statutory_citation", jStr r.citation),
-        ("lean_theorems", jStrList indemnityTheorems)
+        ("lean_theorems", jStrList thms),
+        ("schedule_covered_until", jStr coveredUntilDateStr),
+        ("schedule_coverage_complete", jBool covComplete)
       ])
     | ["indemnity_levy", kindStr, valStr] => do
       let kind ← match parseConsiderationKind kindStr with
@@ -1138,8 +1267,8 @@ def runCap585Cli (args : List String) : IO UInt32 := do
         | .monetaryConsideration =>
           match parseNatStrict valStr with
           | some n =>
-            if n ≤ maxAmountCents then .ok (some n)
-            else .error s!"consideration_cents exceeds bound: {valStr}"
+            if n ≥ 1 && n ≤ maxAmountCents then .ok (some n)
+            else .error s!"consideration_cents out of bounds [1, {maxAmountCents}]: {valStr}"
           | none => .error s!"Invalid consideration_cents: {valStr}"
         | .noNominalOrUnascertainable =>
           if valStr.isEmpty then

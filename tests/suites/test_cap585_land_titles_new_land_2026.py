@@ -1,4 +1,4 @@
-"""Unit, boundary-sweep, monotonicity, vector, and HTTP 422 tests for Cap. 585 Land Titles."""
+"""Unit, boundary-sweep, monotonicity, vector, coverage-guard, and HTTP 422 tests for Cap. 585 Land Titles."""
 
 from __future__ import annotations
 
@@ -41,6 +41,7 @@ def test_all_vectors_pass() -> None:
         assert len(out["fact_provenance"]) == 1
         assert out["fact_provenance"][0]["file"] == "facts/cap585_land_titles_new_land_2026.json"
         assert out["fact_provenance"][0]["sha256"]
+        assert "Cap. 347 s. 117E" not in out["statutory_citation"]
 
 
 def test_regime_routing_term_and_date_boundaries() -> None:
@@ -58,6 +59,10 @@ def test_regime_routing_term_and_date_boundaries() -> None:
         assert out["qualifies_as_new_land"] is expected_qual
         assert out["is_short_term_tenancy_s2"] is (term <= 7)
         assert out["adverse_possession_cap347_applies"] is (not expected_qual)
+        assert out["schedule_coverage_complete"] is True
+        assert out["verification_tier"] == "tier3_lean4_proved"
+        if expected_qual:
+            assert "Cap. 585 Sch. 3 ss. 117E-117J amending Cap. 347 ss. 2(1), 7, 17" in out["statutory_citation"]
 
     # Commencement date boundary: day - 1 / day / day + 1
     for gdate, expected_qual in (("2027-03-31", False), ("2027-04-01", True), ("2027-04-02", True)):
@@ -75,17 +80,19 @@ def test_regime_routing_term_and_date_boundaries() -> None:
         assert out["cap128_deeds_system_applies"] is (not expected_qual)
 
 
-def test_rectification_s82_s83_boundaries_and_leap_day() -> None:
-    # Exact 12-year boundary: 2027-06-01 -> 2039-06-01 (within) vs 2039-06-02 (barred)
-    for app_date, expected_within, expected_perm in (
-        ("2039-05-31", True, True),
-        ("2039-06-01", True, True),
-        ("2039-06-02", False, False),
+def test_rectification_s82_s83_boundaries_displaced_bfp_and_culpable_owner() -> None:
+    # Exact 12-year boundary for displaced non-possessing BFP for value:
+    # 2015-06-30 -> 2027-06-30 (within 12y -> rectification permitted AND triggers s. 84A indemnity for displaced BFP)
+    # 2015-06-29 -> 2027-06-30 (1 day past 12y -> s. 83(1) barred, no indemnity route)
+    for entry_date, app_date, expected_within, expected_perm, expected_ind, expected_role in (
+        ("2015-07-01", "2027-06-30", True, True, True, "displaced_non_possessing_bfp"),
+        ("2015-06-30", "2027-06-30", True, True, True, "displaced_non_possessing_bfp"),
+        ("2015-06-29", "2027-06-30", False, False, False, None),
     ):
         out = _eval(
             {
                 "mode": "indefeasibility_rectification",
-                "entry_date": "2027-06-01",
+                "entry_date": entry_date,
                 "application_date": app_date,
                 "defect_cause": "third_party_fraud",
                 "current_owner_bona_fide": True,
@@ -95,8 +102,52 @@ def test_rectification_s82_s83_boundaries_and_leap_day() -> None:
         )
         assert out["rectification_within_12y_s83"] is expected_within
         assert out["rectification_permitted"] is expected_perm
+        assert out["indemnity_fund_route_triggered"] is expected_ind
+        assert out["indemnity_claimant_role"] == expected_role
+        assert out["indemnity_section"] == ("Cap. 585 s. 84A" if expected_ind else None)
 
-    # Leap-day entry 2028-02-29 + 12 years = 2040-02-29 (2040 is leap)
+    # Displaced non-possessing BFP under Land Registry mistake/omission gets s. 84B indemnity
+    non_poss_mo = _eval(
+        {
+            "mode": "indefeasibility_rectification",
+            "entry_date": "2026-01-15",
+            "application_date": "2027-06-15",
+            "defect_cause": "land_registry_mistake_or_omission",
+            "current_owner_bona_fide": True,
+            "valuable_consideration_given": True,
+            "current_owner_in_possession": False,
+            "claimant_innocent": False,
+        }
+    )
+    assert non_poss_mo["rectification_permitted"] is True
+    assert non_poss_mo["indemnity_fund_route_triggered"] is True
+    assert non_poss_mo["indemnity_section"] == "Cap. 585 s. 84B"
+    assert non_poss_mo["indemnity_claimant_role"] == "displaced_non_possessing_bfp"
+
+    # Culpable former owner (claimant_innocent=False) STILL gets s. 82(1) rectification against
+    # fraudster or volunteer, while being barred from Part 12 indemnity against a possessing BFP.
+    for bf, vc, ip, exp_perm, exp_ind in (
+        (False, False, True, True, False),   # fraudster in possession -> rectifiable
+        (True, False, True, True, False),    # volunteer/donee in possession -> rectifiable
+        (True, True, False, True, True),     # non-possessing BFP -> rectifiable; displaced BFP gets indemnity
+        (True, True, True, False, False),    # possessing BFP -> s. 82(2) bars rect; culpable former owner gets no indemnity
+    ):
+        res = _eval(
+            {
+                "mode": "indefeasibility_rectification",
+                "entry_date": "2026-06-01",
+                "application_date": "2027-06-01",
+                "defect_cause": "third_party_fraud",
+                "current_owner_bona_fide": bf,
+                "valuable_consideration_given": vc,
+                "current_owner_in_possession": ip,
+                "claimant_innocent": False,
+            }
+        )
+        assert res["rectification_permitted"] is exp_perm
+        assert res["indemnity_fund_route_triggered"] is exp_ind
+
+    # Leap-day entry 2028-02-29 + 12 years = 2040-02-29 (2040 is leap); post-horizon steps down to Tier 1
     leap_ok = _eval(
         {
             "mode": "indefeasibility_rectification",
@@ -112,10 +163,14 @@ def test_rectification_s82_s83_boundaries_and_leap_day() -> None:
     assert leap_ok["rectification_within_12y_s83"] is True
     assert leap_ok["indemnity_fund_route_triggered"] is True
     assert leap_ok["indemnity_section"] == "Cap. 585 s. 84B"
+    assert leap_ok["indemnity_claimant_role"] == "dispossessed_former_owner"
+    assert leap_ok["schedule_coverage_complete"] is False
+    assert leap_ok["verification_tier"] == "tier1_official_vectors"
+    assert leap_ok["lean_theorems"] == []
 
 
-def test_indemnity_claim_cap_and_deadline_boundaries() -> None:
-    # HK$50,000,000 fraud cap threshold - 1 / threshold / threshold + 1
+def test_indemnity_claim_cap_deadlines_and_s86d_gating() -> None:
+    # HK$50,000,000 fraud cap threshold - 1 / threshold / threshold + 1 (within 2027-06-30 horizon)
     cap = 5_000_000_000
     for loss, exp_cap_applied, exp_payable, exp_excess in (
         (cap - 1, False, cap - 1, 0),
@@ -127,8 +182,8 @@ def test_indemnity_claim_cap_and_deadline_boundaries() -> None:
                 "mode": "indemnity_claim",
                 "claim_cause": "fraud_s84a",
                 "procedural_trigger": "court_rectification_order_s82",
-                "trigger_date": "2028-01-01",
-                "application_date": "2028-12-31",
+                "trigger_date": "2026-07-01",
+                "application_date": "2027-06-30",
                 "verified_loss_cents": loss,
             }
         )
@@ -136,15 +191,35 @@ def test_indemnity_claim_cap_and_deadline_boundaries() -> None:
         assert out["cap_applied"] is exp_cap_applied
         assert out["payable_indemnity_cents"] == exp_payable
         assert out["uncompensated_excess_cents"] == exp_excess
+        assert out["provisional_payment_available_s86d"] is True
+        assert out["verification_tier"] == "tier3_lean4_proved"
 
-    # 1-year inclusive baseline boundary for trigger 2028-01-01: 2028-12-31 timely vs 2029-01-01 late without extension
+    # Zero net loss (verified_loss_cents == other_recovery_cents) -> provisional_payment_available_s86d is False
+    zero_net = _eval(
+        {
+            "mode": "indemnity_claim",
+            "claim_cause": "mistake_or_omission_s84b",
+            "procedural_trigger": "registrar_rectification_s81_or_general_mo",
+            "trigger_date": "2027-01-01",
+            "application_date": "2027-06-01",
+            "verified_loss_cents": 250_000_000,
+            "other_recovery_cents": 250_000_000,
+        }
+    )
+    assert zero_net["eligible"] is True
+    assert zero_net["claim_timely"] is True
+    assert zero_net["net_loss_cents"] == 0
+    assert zero_net["payable_indemnity_cents"] == 0
+    assert zero_net["provisional_payment_available_s86d"] is False
+
+    # 1-year inclusive baseline boundary for trigger 2026-07-01: 2027-06-30 timely vs 2027-07-01 late without extension
     d_in = _eval(
         {
             "mode": "indemnity_claim",
             "claim_cause": "fraud_s84a",
             "procedural_trigger": "court_rectification_order_s82",
-            "trigger_date": "2028-01-01",
-            "application_date": "2028-12-31",
+            "trigger_date": "2026-07-01",
+            "application_date": "2027-06-30",
             "verified_loss_cents": 100_000_000,
         }
     )
@@ -153,8 +228,8 @@ def test_indemnity_claim_cap_and_deadline_boundaries() -> None:
             "mode": "indemnity_claim",
             "claim_cause": "fraud_s84a",
             "procedural_trigger": "court_rectification_order_s82",
-            "trigger_date": "2028-01-01",
-            "application_date": "2029-01-01",
+            "trigger_date": "2026-07-01",
+            "application_date": "2027-07-01",
             "verified_loss_cents": 100_000_000,
             "registrar_extension_granted": False,
         }
@@ -164,17 +239,17 @@ def test_indemnity_claim_cap_and_deadline_boundaries() -> None:
             "mode": "indemnity_claim",
             "claim_cause": "fraud_s84a",
             "procedural_trigger": "court_rectification_order_s82",
-            "trigger_date": "2028-01-01",
-            "application_date": "2029-01-01",
+            "trigger_date": "2026-07-01",
+            "application_date": "2027-07-01",
             "verified_loss_cents": 100_000_000,
             "registrar_extension_granted": True,
         }
     )
-    assert d_in["claim_timely"] is True
-    assert d_late["claim_timely"] is False
-    assert d_late["payable_indemnity_cents"] == 0
-    assert d_ext["claim_timely"] is True
-    assert d_ext["payable_indemnity_cents"] == 100_000_000
+    assert d_in["claim_timely"] is True and d_in["schedule_coverage_complete"] is True
+    assert d_late["claim_timely"] is False and d_late["payable_indemnity_cents"] == 0
+    assert d_late["schedule_coverage_complete"] is False and d_late["verification_tier"] == "tier1_official_vectors"
+    assert d_ext["claim_timely"] is True and d_ext["payable_indemnity_cents"] == 100_000_000
+    assert d_ext["schedule_coverage_complete"] is False and d_ext["verification_tier"] == "tier1_official_vectors"
 
     # Leap-day trigger 2028-02-29: 1y inclusive -> 2029-02-28; 6y outer -> 2034-02-28
     leap_claim = _eval(
@@ -197,8 +272,8 @@ def test_indemnity_claim_cap_and_deadline_boundaries() -> None:
             "mode": "indemnity_claim",
             "claim_cause": "fraud_s84a",
             "procedural_trigger": "court_rectification_order_s82",
-            "trigger_date": "2028-01-01",
-            "application_date": "2028-02-01",
+            "trigger_date": "2027-01-01",
+            "application_date": "2027-02-01",
             "verified_loss_cents": 500_000_000,
             "claimant_fraud_or_lack_of_proper_care": True,
         }
@@ -206,6 +281,7 @@ def test_indemnity_claim_cap_and_deadline_boundaries() -> None:
     assert culp["eligible"] is False
     assert culp["ineligible_reason"] == "claimant_fraud_or_lack_of_proper_care"
     assert culp["payable_indemnity_cents"] == 0
+    assert culp["provisional_payment_available_s86d"] is False
 
 
 def test_indemnity_levy_threshold_and_monotonicity() -> None:
@@ -219,13 +295,24 @@ def test_indemnity_levy_threshold_and_monotonicity() -> None:
     assert exact["cap_applied"] is False and exact["levy_cents"] == 700_000 and exact["sub_cent_remainder_per_100k"] == 0
     assert above["cap_applied"] is True and above["levy_cents"] == 700_000 and above["sub_cent_remainder_per_100k"] == 14
 
-    # Monotonicity sweep across wide monetary range
+    # Monotonicity sweep across positive monetary range (>= 1 cent; 0 rejected under L.N. 134 s. 9)
     prev_levy = 0
-    for val in (0, 1, 7_143, 100_000, 10_000_000, 100_000_000, 1_000_000_000, 4_999_999_999, 5_000_000_000, 5_000_000_001, 20_000_000_000):
+    for val in (1, 7_143, 100_000, 10_000_000, 100_000_000, 1_000_000_000, 4_999_999_999, 5_000_000_000, 5_000_000_001, 20_000_000_000):
         res = _eval({"mode": "indemnity_levy", "consideration_kind": "monetary_consideration", "consideration_cents": val})
         assert res["levy_cents"] >= prev_levy
         assert res["levy_cents"] <= 700_000
         prev_levy = res["levy_cents"]
+
+    # Registrar valuation of 0 under s. 10 is allowed and returns 0 levy
+    s10_zero = _eval(
+        {
+            "mode": "indemnity_levy",
+            "consideration_kind": "no_nominal_or_unascertainable_consideration",
+            "registrar_determined_value_cents": 0,
+        }
+    )
+    assert s10_zero["s10_registrar_valuation_applied"] is True
+    assert s10_zero["levy_cents"] == 0
 
 
 def test_http_422_flat_json_rejections() -> None:
@@ -292,8 +379,8 @@ def test_http_422_flat_json_rejections() -> None:
         # application_date < entry_date
         {
             "mode": "indefeasibility_rectification",
-            "entry_date": "2028-06-01",
-            "application_date": "2028-05-31",
+            "entry_date": "2027-06-01",
+            "application_date": "2027-05-31",
             "defect_cause": "third_party_fraud",
             "current_owner_bona_fide": True,
             "valuable_consideration_given": True,
@@ -302,8 +389,8 @@ def test_http_422_flat_json_rejections() -> None:
         # Missing required boolean in rectification
         {
             "mode": "indefeasibility_rectification",
-            "entry_date": "2028-06-01",
-            "application_date": "2028-06-02",
+            "entry_date": "2027-06-01",
+            "application_date": "2027-06-02",
             "defect_cause": "third_party_fraud",
             "current_owner_bona_fide": True,
             "valuable_consideration_given": True,
@@ -313,8 +400,8 @@ def test_http_422_flat_json_rejections() -> None:
             "mode": "indemnity_claim",
             "claim_cause": "fraud_s84a",
             "procedural_trigger": "registrar_rectification_s81_or_general_mo",
-            "trigger_date": "2028-06-01",
-            "application_date": "2028-07-01",
+            "trigger_date": "2027-01-01",
+            "application_date": "2027-06-01",
             "verified_loss_cents": 100_000,
         },
         # Negative loss
@@ -322,8 +409,8 @@ def test_http_422_flat_json_rejections() -> None:
             "mode": "indemnity_claim",
             "claim_cause": "fraud_s84a",
             "procedural_trigger": "court_rectification_order_s82",
-            "trigger_date": "2028-06-01",
-            "application_date": "2028-07-01",
+            "trigger_date": "2027-01-01",
+            "application_date": "2027-06-01",
             "verified_loss_cents": -1,
         },
         # application_date < trigger_date
@@ -331,9 +418,15 @@ def test_http_422_flat_json_rejections() -> None:
             "mode": "indemnity_claim",
             "claim_cause": "fraud_s84a",
             "procedural_trigger": "court_rectification_order_s82",
-            "trigger_date": "2028-06-01",
-            "application_date": "2028-05-31",
+            "trigger_date": "2027-06-01",
+            "application_date": "2027-05-31",
             "verified_loss_cents": 100,
+        },
+        # Levy zero monetary consideration bypass (must use no_nominal_or_unascertainable_consideration per s. 9)
+        {
+            "mode": "indemnity_levy",
+            "consideration_kind": "monetary_consideration",
+            "consideration_cents": 0,
         },
         # Levy mismatched keys
         {
