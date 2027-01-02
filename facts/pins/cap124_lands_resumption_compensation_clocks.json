@@ -1,0 +1,9 @@
+{
+  "file": "facts/cap124_lands_resumption_compensation_clocks.json",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap124",
+  "authority_class": "hksar_statute",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2027-01-02",
+  "sha256": "75109e51634b89a83d12af6ac64730239ec2f0918c61a4eb3c31b894d1ec03cb",
+  "bytes": 2894
+}
