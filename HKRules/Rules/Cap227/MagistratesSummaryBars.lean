@@ -4,16 +4,18 @@
   - Magistrates Ordinance (Cap. 227):
     * s. 26: default 6-calendar-month bar for summary (non-indictable) offences vs explicit
       ordinance overrides and indictable-offence exclusion
-    * s. 104(1): magistrate review within 14 clear days after determination (no extension)
-    * s. 105: appeal by case stated within 14 clear days after determination (no extension)
+    * s. 104(1): magistrate review (statutory "14 clear days", conservative +14d per Judiciary guidance; no extension)
+    * s. 105: appeal by case stated (statutory "14 clear days", conservative +14d per Judiciary guidance; no extension)
     * ss. 113, 114(a), 114A: CFI appeal within 14 days after determination, s. 113(2) guilty-plea
       sentence-only gate, and s. 114A extension power
   - Criminal Procedure Ordinance (Cap. 221):
     * ss. 113B, 113C & Sch. 8 (Ord. No. 58 of 1994, commenced 1994-07-08): Levels 1-6 fine schedule
       (HK$2,000 / $5,000 / $10,000 / $25,000 / $50,000 / $100,000) & legacy dollar-band conversion
-  - Fixed Penalty (Public Cleanliness and Obstruction) Ordinance (Cap. 570):
+  - Fixed Penalty (Public Cleanliness and Obstruction) Ordinance (Cap. 570), routed by contravention_date:
+    * individual_cleanliness: HK$1,500 (from 2003-06-26) -> HK$3,000 (from 2023-10-22, Ord. No. 23 of 2023)
+    * shopfront_obstruction (Cap. 228 s. 4A): from 2016-09-24 (Ord. No. 4 of 2016) HK$1,500 -> HK$6,000
+    * unlawful_waste_deposition (Cap. 354 s. 16A): from 2023-10-22 (Ord. No. 23 of 2023) HK$6,000
     * s. 3 (Form 1, 21d), s. 6 (Form 2, 10d), s. 9 (magistrate order: 1x additional penalty + HK$300 costs)
-    * Pre-2023-10-22 (HK$1,500) vs Ord. No. 23 of 2023 (HK$3,000 individual / HK$6,000 shopfront or waste)
   - Interpretation and General Clauses Ordinance (Cap. 1) ss. 3 & 71(1)(a)-(b) calendar & rollover rules.
 
   Exact integer arithmetic; pure Lean 4.36.0 formalization with zero external dependencies.
@@ -35,6 +37,9 @@ def msbRuleId : String :=
 def msbVerificationTier : String :=
   "tier3_lean4_proved"
 
+def clearDaysNoteText : String :=
+  "Conservative +14d deadline per Judiciary guidance (no extension jurisdiction under Cap. 227 ss. 104/105)."
+
 def cap221Sch8Cutoff : YMD := { year := 1994, month := 7, day := 8 }
 def cap570FloorCutoff : YMD := { year := 2003, month := 6, day := 26 }
 def cap570ObstructionCutoff : YMD := { year := 2016, month := 9, day := 24 }
@@ -50,24 +55,39 @@ def cap570Form2Days : Nat := 10
 def cap570Pre2023Cents : Nat := 150000
 def cap570Post2023IndividualCents : Nat := 300000
 def cap570Post2023ShopfrontCents : Nat := 600000
+def cap570Post2023Waste16aCents : Nat := 600000
 def cap570OrderCostsCents : Nat := 30000
 
 def maxOverrideMonthsBound : Nat := 120
 def maxLegacyFineCentsBound : Nat := 10000000
 def maxProposedFineCentsBound : Nat := 100000000
-def maxHolidayDatesBound : Nat := 31
+-- Accommodates merged 1823 Gazette holiday list + up to 31 caller-supplied extra dates.
+def maxHolidayDatesBound : Nat := 200
 def maxWeatherDatesBound : Nat := 31
 def maxRolloverFuel : Nat := 366
 
-def msbLeanTheorems : List String := [
+def theoremsSummaryBar : List String := [
   "HKRules.Rules.Cap227.MagistratesSummaryBars.s26_summary_bar_limit_and_override",
   "HKRules.Rules.Cap227.MagistratesSummaryBars.s26_indictable_never_time_barred",
+  "HKRules.Rules.Cap227.MagistratesSummaryBars.add_months_clamped_valid_and_bounds",
+  "HKRules.Rules.Cap227.MagistratesSummaryBars.add_months_clamped_leap_anchors",
+  "HKRules.Rules.Cap227.MagistratesSummaryBars.rollover_non_regressing_and_unblocked"
+]
+
+def theoremsFineLevel : List String := [
   "HKRules.Rules.Cap227.MagistratesSummaryBars.cap221_sch8_strictly_increasing",
   "HKRules.Rules.Cap227.MagistratesSummaryBars.cap221_s113c_level_bounds_exact",
   "HKRules.Rules.Cap227.MagistratesSummaryBars.cap221_s113c_monotone",
-  "HKRules.Rules.Cap227.MagistratesSummaryBars.cap221_proposed_fine_excess_zero_iff",
-  "HKRules.Rules.Cap227.MagistratesSummaryBars.cap227_clear_days_exceeds_standard_days",
+  "HKRules.Rules.Cap227.MagistratesSummaryBars.cap221_proposed_fine_excess_zero_iff"
+]
+
+def theoremsReviewAppeal : List String := [
+  "HKRules.Rules.Cap227.MagistratesSummaryBars.cap227_s104_s105_no_extension_and_s114_exact",
   "HKRules.Rules.Cap227.MagistratesSummaryBars.cap227_s113_guilty_plea_blocks_conviction",
+  "HKRules.Rules.Cap227.MagistratesSummaryBars.rollover_non_regressing_and_unblocked"
+]
+
+def theoremsFixedPenalty : List String := [
   "HKRules.Rules.Cap227.MagistratesSummaryBars.cap570_escalation_doubles_plus_costs",
   "HKRules.Rules.Cap227.MagistratesSummaryBars.cap570_2023_hike_monotone",
   "HKRules.Rules.Cap227.MagistratesSummaryBars.rollover_non_regressing_and_unblocked"
@@ -85,6 +105,12 @@ def Mode.toSlug : Mode → String
   | .cap221FineLevel => "cap221_fine_level"
   | .reviewAppealWindow => "review_appeal_window"
   | .fixedPenaltyEscalation => "fixed_penalty_escalation"
+
+def Mode.theorems : Mode → List String
+  | .summaryProsecutionBar => theoremsSummaryBar
+  | .cap221FineLevel => theoremsFineLevel
+  | .reviewAppealWindow => theoremsReviewAppeal
+  | .fixedPenaltyEscalation => theoremsFixedPenalty
 
 def parseMode (s : String) : Option Mode :=
   match s with
@@ -147,17 +173,20 @@ def parseAppealTarget (s : String) : Option AppealTarget :=
 
 inductive CleanlinessClass where
   | individualCleanliness
-  | shopfrontOrLargeWaste
+  | shopfrontObstruction
+  | unlawfulWasteDeposition
   deriving Repr, DecidableEq
 
 def CleanlinessClass.toSlug : CleanlinessClass → String
   | .individualCleanliness => "individual_cleanliness"
-  | .shopfrontOrLargeWaste => "shopfront_or_large_waste"
+  | .shopfrontObstruction => "shopfront_obstruction"
+  | .unlawfulWasteDeposition => "unlawful_waste_deposition"
 
 def parseCleanlinessClass (s : String) : Option CleanlinessClass :=
   match s with
   | "individual_cleanliness" => some .individualCleanliness
-  | "shopfront_or_large_waste" => some .shopfrontOrLargeWaste
+  | "shopfront_obstruction" => some .shopfrontObstruction
+  | "unlawful_waste_deposition" => some .unlawfulWasteDeposition
   | _ => none
 
 inductive NoticeStage where
@@ -236,10 +265,9 @@ def routeExtensionPermitted (route : ChallengeRoute) : Bool :=
   | .s105CaseStated => false
   | .s113s114Appeal => true
 
+/-- Conservative +14d raw deadline across ss. 104(1), 105, and 114(a) (per Judiciary guidance). -/
 def rawChallengeDeadlineDayNum (route : ChallengeRoute) (detDate : YMD) : Nat :=
-  let statDays := routeStatutoryDays route
-  let offset := if routeClearDaysApplied route then statDays + 1 else statDays
-  toDayNum detDate + offset
+  toDayNum detDate + routeStatutoryDays route
 
 def rawChallengeDeadline (route : ChallengeRoute) (detDate : YMD) : YMD :=
   fromDayNum (rawChallengeDeadlineDayNum route detDate)
@@ -251,25 +279,26 @@ def guiltyPleaBarsAppeal (pleadedGuilty : Bool) (target : AppealTarget) : Bool :
     | .convictionAndSentence => true
     | .sentence => false
 
-/-- Cap. 570 base fixed penalty in HK cents routed on Ord. No. 23 of 2023 cutoff (`2023-10-22`). -/
-def cap570BasePenaltyCents (govDate : YMD) (cls : CleanlinessClass) : Nat :=
-  if govDate.toKey ≥ cap570Ord23Cutoff.toKey then
+/-- Cap. 570 base fixed penalty in HK cents routed strictly on `contraventionDate`. -/
+def cap570BasePenaltyCents (contraventionDate : YMD) (cls : CleanlinessClass) : Nat :=
+  if contraventionDate.toKey ≥ cap570Ord23Cutoff.toKey then
     match cls with
     | .individualCleanliness => cap570Post2023IndividualCents
-    | .shopfrontOrLargeWaste => cap570Post2023ShopfrontCents
+    | .shopfrontObstruction => cap570Post2023ShopfrontCents
+    | .unlawfulWasteDeposition => cap570Post2023Waste16aCents
   else
     cap570Pre2023Cents
 
 /-- Cap. 570 total payable breakdown: `(base, additionalPenalty, courtCosts, total)`. -/
-def cap570EscalationTotals (govDate : YMD) (cls : CleanlinessClass) (stage : NoticeStage) :
+def cap570EscalationTotals (contraventionDate : YMD) (cls : CleanlinessClass) (stage : NoticeStage) :
     Nat × Nat × Nat × Nat :=
-  let base := cap570BasePenaltyCents govDate cls
+  let base := cap570BasePenaltyCents contraventionDate cls
   match stage with
   | .form1Initial => (base, 0, 0, base)
   | .form2Demand => (base, 0, 0, base)
   | .magistrateOrder => (base, base, cap570OrderCostsCents, base + base + cap570OrderCostsCents)
 
-/-! ## Universal `general_property` Theorems (Lean 4.36.0) -/
+/-! ## Universal `general_property` & Anchor Theorems (Lean 4.36.0) -/
 
 theorem s26_summary_bar_limit_and_override (overrideOpt : Option Nat) :
     summaryBarLimitMonths overrideOpt = overrideOpt.getD 6 ∧
@@ -282,6 +311,33 @@ theorem s26_indictable_never_time_barred :
     evalIndictableBar.2.1 = true ∧
     evalIndictableBar.2.2 = 0 := by
   exact ⟨rfl, rfl, rfl, rfl⟩
+
+private theorem daysInMonth_pos (y m : Nat) (hlo : 1 ≤ m) (hhi : m ≤ 12) :
+    1 ≤ daysInMonth y m := by
+  have hm : m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨
+            m = 7 ∨ m = 8 ∨ m = 9 ∨ m = 10 ∨ m = 11 ∨ m = 12 := by omega
+  rcases hm with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp [daysInMonth]
+  split <;> omega
+
+theorem add_months_clamped_valid_and_bounds (d : YMD) (delta : Nat) (hDay : 1 ≤ d.day) :
+    let res := addMonthsClamped d delta
+    d.year ≤ res.year ∧
+    1 ≤ res.month ∧ res.month ≤ 12 ∧
+    1 ≤ res.day ∧ res.day ≤ daysInMonth res.year res.month := by
+  dsimp only [addMonthsClamped]
+  have hmLo : 1 ≤ ((d.month - 1) + delta) % 12 + 1 := by omega
+  have hmHi : ((d.month - 1) + delta) % 12 + 1 ≤ 12 := by omega
+  have hdPos : 1 ≤ daysInMonth (d.year + ((d.month - 1) + delta) / 12) (((d.month - 1) + delta) % 12 + 1) :=
+    daysInMonth_pos _ _ hmLo hmHi
+  exact ⟨by omega, hmLo, hmHi, Nat.le_min.mpr ⟨hDay, hdPos⟩, Nat.min_le_right _ _⟩
+
+theorem add_months_clamped_leap_anchors :
+    addMonthsClamped { year := 2023, month := 8, day := 31 } 6 = { year := 2024, month := 2, day := 29 } ∧
+    addMonthsClamped { year := 2025, month := 8, day := 31 } 6 = { year := 2026, month := 2, day := 28 } ∧
+    addMonthsClamped { year := 2026, month := 1, day := 31 } 6 = { year := 2026, month := 7, day := 31 } ∧
+    addMonthsClamped { year := 2026, month := 12, day := 15 } 6 = { year := 2027, month := 6, day := 15 } := by
+  decide
 
 theorem cap221_sch8_strictly_increasing (l1 l2 : Nat)
     (h1 : 1 ≤ l1) (h12 : l1 < l2) (h2 : l2 ≤ 6) :
@@ -321,27 +377,17 @@ theorem cap221_proposed_fine_excess_zero_iff (proposed maxFine : Nat) :
   unfold fineExcessCents
   split <;> omega
 
-theorem cap227_clear_days_exceeds_standard_days (detDate : YMD) :
-    rawChallengeDeadlineDayNum .s104Review detDate =
-      rawChallengeDeadlineDayNum .s113s114Appeal detDate + 1 ∧
-    rawChallengeDeadlineDayNum .s105CaseStated detDate =
-      rawChallengeDeadlineDayNum .s113s114Appeal detDate + 1 ∧
-    rawChallengeDeadline .s104Review detDate =
-      fromDayNum (rawChallengeDeadlineDayNum .s113s114Appeal detDate + 1) ∧
-    rawChallengeDeadline .s105CaseStated detDate =
-      fromDayNum (rawChallengeDeadlineDayNum .s113s114Appeal detDate + 1) ∧
+theorem cap227_s104_s105_no_extension_and_s114_exact (detDate : YMD) :
+    rawChallengeDeadlineDayNum .s104Review detDate = toDayNum detDate + 14 ∧
+    rawChallengeDeadlineDayNum .s105CaseStated detDate = toDayNum detDate + 14 ∧
+    rawChallengeDeadlineDayNum .s113s114Appeal detDate = toDayNum detDate + 14 ∧
+    routeClearDaysApplied .s104Review = true ∧
+    routeClearDaysApplied .s105CaseStated = true ∧
+    routeClearDaysApplied .s113s114Appeal = false ∧
     routeExtensionPermitted .s104Review = false ∧
     routeExtensionPermitted .s105CaseStated = false ∧
     routeExtensionPermitted .s113s114Appeal = true := by
-  refine ⟨?_, ?_, ?_, ?_, rfl, rfl, rfl⟩
-  · simp [rawChallengeDeadlineDayNum, routeStatutoryDays, routeClearDaysApplied,
-          s104ReviewClearDays, s114AppealDays]
-  · simp [rawChallengeDeadlineDayNum, routeStatutoryDays, routeClearDaysApplied,
-          s105CaseStatedClearDays, s114AppealDays]
-  · simp [rawChallengeDeadline, rawChallengeDeadlineDayNum, routeStatutoryDays, routeClearDaysApplied,
-          s104ReviewClearDays, s114AppealDays]
-  · simp [rawChallengeDeadline, rawChallengeDeadlineDayNum, routeStatutoryDays, routeClearDaysApplied,
-          s105CaseStatedClearDays, s114AppealDays]
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem cap227_s113_guilty_plea_blocks_conviction (pleaded : Bool) (target : AppealTarget) :
     guiltyPleaBarsAppeal pleaded .sentence = false ∧
@@ -349,13 +395,13 @@ theorem cap227_s113_guilty_plea_blocks_conviction (pleaded : Bool) (target : App
       pleaded = true ∧ (target = .conviction ∨ target = .convictionAndSentence)) := by
   cases pleaded <;> cases target <;> simp [guiltyPleaBarsAppeal]
 
-theorem cap570_escalation_doubles_plus_costs (govDate : YMD) (cls : CleanlinessClass) :
-    let base := cap570BasePenaltyCents govDate cls
-    cap570EscalationTotals govDate cls .form1Initial = (base, 0, 0, base) ∧
-    cap570EscalationTotals govDate cls .form2Demand = (base, 0, 0, base) ∧
-    cap570EscalationTotals govDate cls .magistrateOrder = (base, base, 30000, base + base + 30000) ∧
-    (cap570EscalationTotals govDate cls .magistrateOrder).2.2.2 >
-      (cap570EscalationTotals govDate cls .form1Initial).2.2.2 := by
+theorem cap570_escalation_doubles_plus_costs (contraventionDate : YMD) (cls : CleanlinessClass) :
+    let base := cap570BasePenaltyCents contraventionDate cls
+    cap570EscalationTotals contraventionDate cls .form1Initial = (base, 0, 0, base) ∧
+    cap570EscalationTotals contraventionDate cls .form2Demand = (base, 0, 0, base) ∧
+    cap570EscalationTotals contraventionDate cls .magistrateOrder = (base, base, 30000, base + base + 30000) ∧
+    (cap570EscalationTotals contraventionDate cls .magistrateOrder).2.2.2 >
+      (cap570EscalationTotals contraventionDate cls .form1Initial).2.2.2 := by
   simp [cap570EscalationTotals, cap570OrderCostsCents]
   omega
 
@@ -365,11 +411,13 @@ theorem cap570_2023_hike_monotone (preDate postDate : YMD)
     (cls : CleanlinessClass) :
     cap570BasePenaltyCents preDate cls = 150000 ∧
     cap570BasePenaltyCents preDate cls < cap570BasePenaltyCents postDate cls ∧
-    cap570BasePenaltyCents postDate .shopfrontOrLargeWaste =
+    cap570BasePenaltyCents postDate .shopfrontObstruction =
+      2 * cap570BasePenaltyCents postDate .individualCleanliness ∧
+    cap570BasePenaltyCents postDate .unlawfulWasteDeposition =
       2 * cap570BasePenaltyCents postDate .individualCleanliness := by
   cases cls <;>
     simp [cap570BasePenaltyCents, cap570Pre2023Cents, cap570Post2023IndividualCents,
-          cap570Post2023ShopfrontCents, hPost, Nat.not_le_of_gt hPre] <;>
+          cap570Post2023ShopfrontCents, cap570Post2023Waste16aCents, hPost, Nat.not_le_of_gt hPre] <;>
     omega
 
 theorem rollover_non_regressing_and_unblocked (holidays weather : List Nat) :
@@ -400,7 +448,7 @@ theorem rollover_non_regressing_and_unblocked (holidays weather : List Nat) :
       obtain ⟨hf, hs⟩ := h
       exact ⟨by omega, by simpa [hf] using hnot⟩
 
-/-! ## Strict CLI Input Parsing (No Whitespace, No Leading Zeros) -/
+/-! ## Strict CLI Input Parsing (No Whitespace, No Leading Zeros, Empty-List Preservation) -/
 
 private def isAsciiDigit (c : Char) : Bool :=
   c.val.toNat ≥ 48 && c.val.toNat ≤ 57
@@ -454,19 +502,24 @@ private def parseBoolOpt (field s : String) : Except String (Option Bool) :=
     | "false" => .ok (some false)
     | _ => .error s!"{field} must be 'true', 'false', or empty"
 
-private def parseDateList (field s : String) (maxItems : Nat) : Except String (List YMD) :=
-  if s == "" then .ok []
+/-- Distinguishes omitted (`""` -> `none`), explicit empty list (`"[]"` -> `some []`), and CSV dates. -/
+private def parseDateListOpt (field s : String) (maxItems : Nat) : Except String (Option (List YMD)) :=
+  if s == "" then .ok none
+  else if s == "[]" then .ok (some [])
   else
     let parts := s.splitOn ","
     if parts.length > maxItems then
       .error s!"{field} exceeds maximum of {maxItems} entries"
     else
-      parts.foldlM
+      let folded : Except String (List YMD) := parts.foldlM
         (fun acc item =>
           match parseISOStrict item with
           | some d => .ok (acc ++ [d])
           | none => .error s!"Invalid date in {field}: {item}")
         []
+      match folded with
+      | .ok lst => .ok (some lst)
+      | .error e => .error e
 
 private def runRollover (rawDl : YMD) (holidays weather : List YMD) : Except String (YMD × Nat) :=
   let holDays := holidays.map toDayNum
@@ -520,6 +573,8 @@ private structure Receipt where
   pleadedGuilty : Option Bool := none
   appealTarget : Option String := none
   appealBarredByGuiltyPlea : Option Bool := none
+  deadlineNote : Option String := none
+  contraventionDate : Option String := none
   cleanlinessOffenceClass : Option String := none
   noticeStage : Option String := none
   noticeDate : Option String := none
@@ -569,6 +624,8 @@ private def renderReceiptJson (r : Receipt) : String :=
     ("pleaded_guilty", jOptBool r.pleadedGuilty),
     ("appeal_target", jOptStr r.appealTarget),
     ("appeal_barred_by_guilty_plea", jOptBool r.appealBarredByGuiltyPlea),
+    ("deadline_note", jOptStr r.deadlineNote),
+    ("contravention_date", jOptStr r.contraventionDate),
     ("cleanliness_offence_class", jOptStr r.cleanlinessOffenceClass),
     ("notice_stage", jOptStr r.noticeStage),
     ("notice_date", jOptStr r.noticeDate),
@@ -585,15 +642,15 @@ private def renderReceiptJson (r : Receipt) : String :=
     ("days_remaining", jOptNat r.daysRemaining),
     ("days_overdue", jOptNat r.daysOverdue),
     ("may_proceed", jOptBool r.mayProceed),
-    ("lean_theorems", jArr (msbLeanTheorems.map jStr))
+    ("lean_theorems", jArr (r.mode.theorems.map jStr))
   ]
 
-/-! ## CLI Entrypoint (21 positional args after subcommand) -/
+/-! ## CLI Entrypoint (22 positional args after subcommand) -/
 
 def runMsbCli (args : List String) : IO UInt32 := do
-  if h21 : args.length = 21 then
+  if h22 : args.length = 22 then
     let arr := args.toArray
-    have hArr : arr.size = 21 := by simp [arr, h21]
+    have hArr : arr.size = 22 := by simp [arr, h22]
     let modeStr := arr[0]'(by omega)
     let govStr := arr[1]'(by omega)
     let catStr := arr[2]'(by omega)
@@ -609,19 +666,18 @@ def runMsbCli (args : List String) : IO UInt32 := do
     let pleaStr := arr[12]'(by omega)
     let targetStr := arr[13]'(by omega)
     let extStr := arr[14]'(by omega)
-    let clsStr := arr[15]'(by omega)
-    let stageStr := arr[16]'(by omega)
-    let noticeStr := arr[17]'(by omega)
-    let payStr := arr[18]'(by omega)
-    let holStr := arr[19]'(by omega)
-    let weathStr := arr[20]'(by omega)
+    let contraStr := arr[15]'(by omega)
+    let clsStr := arr[16]'(by omega)
+    let stageStr := arr[17]'(by omega)
+    let noticeStr := arr[18]'(by omega)
+    let payStr := arr[19]'(by omega)
+    let holStr := arr[20]'(by omega)
+    let weathStr := arr[21]'(by omega)
     let res : Except String String := do
       let mode ← match parseMode modeStr with
         | some m => .ok m
         | none => .error s!"Invalid mode: {modeStr}"
       let govDt ← parseIsoReq "governing_date" govStr
-      if govDt.toKey < cap221Sch8Cutoff.toKey then
-        .error s!"governing_date precedes {cap221Sch8Cutoff.toISO}"
       match mode with
       | .summaryProsecutionBar =>
         for (name, val) in [
@@ -634,6 +690,7 @@ def runMsbCli (args : List String) : IO UInt32 := do
           ("pleaded_guilty", pleaStr),
           ("appeal_target", targetStr),
           ("extension_granted", extStr),
+          ("contravention_date", contraStr),
           ("cleanliness_offence_class", clsStr),
           ("notice_stage", stageStr),
           ("notice_date", noticeStr),
@@ -645,22 +702,19 @@ def runMsbCli (args : List String) : IO UInt32 := do
           | some c => .ok c
           | none => .error s!"Invalid offence_category: {catStr}"
         let offDt ← parseIsoReq "offence_date" offDtStr
-        if offDt.toKey > govDt.toKey then
-          .error "offence_date cannot be after governing_date"
         let laid? ← parseIsoOpt "information_laid_date" laidStr
         match laid? with
         | some ld =>
           if ld.toKey < offDt.toKey then .error "information_laid_date cannot precede offence_date"
-          if ld.toKey > govDt.toKey then .error "information_laid_date cannot be after governing_date"
         | none => pure ()
         let override? ← parseNatOpt "override_months" overrideStr 1 maxOverrideMonthsBound
-        let holidays ← parseDateList "holiday_dates" holStr maxHolidayDatesBound
-        let weather ← parseDateList "severe_weather_dates" weathStr maxWeatherDatesBound
+        let holOpt ← parseDateListOpt "holiday_dates" holStr maxHolidayDatesBound
+        let weathOpt ← parseDateListOpt "severe_weather_dates" weathStr maxWeatherDatesBound
         match cat with
         | .indictableOrEitherWay =>
           if override?.isSome then
             .error "override_months is only valid for offence_category='summary'"
-          if !holidays.isEmpty || !weather.isEmpty then
+          if holOpt.isSome || weathOpt.isSome then
             .error "holiday_dates and severe_weather_dates are only valid for offence_category='summary'"
           let (barApp, wtBase, overdueBase) := evalIndictableBar
           .ok (renderReceiptJson {
@@ -681,7 +735,7 @@ def runMsbCli (args : List String) : IO UInt32 := do
           let limitM := summaryBarLimitMonths override?
           let overrideApp := override?.isSome
           let rawDl := addMonthsClamped offDt limitM
-          let (effDl, steps) ← runRollover rawDl holidays weather
+          let (effDl, steps) ← runRollover rawDl (holOpt.getD []) (weathOpt.getD [])
           let effNum := toDayNum effDl
           let (wt?, tb?, rem?, ov?, mp?) :=
             match laid? with
@@ -726,6 +780,7 @@ def runMsbCli (args : List String) : IO UInt32 := do
           ("pleaded_guilty", pleaStr),
           ("appeal_target", targetStr),
           ("extension_granted", extStr),
+          ("contravention_date", contraStr),
           ("cleanliness_offence_class", clsStr),
           ("notice_stage", stageStr),
           ("notice_date", noticeStr),
@@ -735,6 +790,8 @@ def runMsbCli (args : List String) : IO UInt32 := do
         ] do
           if val != "" then
             .error s!"Unexpected cross-mode field: {name}"
+        if govDt.toKey < cap221Sch8Cutoff.toKey then
+          .error s!"governing_date precedes {cap221Sch8Cutoff.toISO}"
         let fineLvl? ← parseNatOpt "fine_level" fineLvlStr 1 6
         let legacy? ← parseNatOpt "legacy_fine_cents" legacyStr 1 maxLegacyFineCentsBound
         let proposed? ← parseNatOpt "proposed_fine_cents" proposedStr 0 maxProposedFineCentsBound
@@ -772,6 +829,7 @@ def runMsbCli (args : List String) : IO UInt32 := do
           ("fine_level", fineLvlStr),
           ("legacy_fine_cents", legacyStr),
           ("proposed_fine_cents", proposedStr),
+          ("contravention_date", contraStr),
           ("cleanliness_offence_class", clsStr),
           ("notice_stage", stageStr),
           ("notice_date", noticeStr),
@@ -783,13 +841,10 @@ def runMsbCli (args : List String) : IO UInt32 := do
           | some r => .ok r
           | none => .error s!"Invalid challenge_route: {routeStr}"
         let detDt ← parseIsoReq "determination_date" detStr
-        if detDt.toKey > govDt.toKey then
-          .error "determination_date cannot be after governing_date"
         let file? ← parseIsoOpt "filing_date" fileStr
         match file? with
         | some fd =>
           if fd.toKey < detDt.toKey then .error "filing_date cannot precede determination_date"
-          if fd.toKey > govDt.toKey then .error "filing_date cannot be after governing_date"
         | none => pure ()
         let plea? ← parseBoolOpt "pleaded_guilty" pleaStr
         let target? ← if targetStr == "" then .ok none
@@ -797,8 +852,8 @@ def runMsbCli (args : List String) : IO UInt32 := do
             | some t => .ok (some t)
             | none => .error s!"Invalid appeal_target: {targetStr}"
         let ext? ← parseBoolOpt "extension_granted" extStr
-        let holidays ← parseDateList "holiday_dates" holStr maxHolidayDatesBound
-        let weather ← parseDateList "severe_weather_dates" weathStr maxWeatherDatesBound
+        let holOpt ← parseDateListOpt "holiday_dates" holStr maxHolidayDatesBound
+        let weathOpt ← parseDateListOpt "severe_weather_dates" weathStr maxWeatherDatesBound
         if route != .s113s114Appeal then
           if plea?.isSome || target?.isSome || ext?.isSome then
             .error "pleaded_guilty, appeal_target, and extension_granted only apply to s113_s114_appeal"
@@ -811,7 +866,7 @@ def runMsbCli (args : List String) : IO UInt32 := do
         let clearDays := routeClearDaysApplied route
         let extPerm := routeExtensionPermitted route
         let rawDl := rawChallengeDeadline route detDt
-        let (effDl, steps) ← runRollover rawDl holidays weather
+        let (effDl, steps) ← runRollover rawDl (holOpt.getD []) (weathOpt.getD [])
         let effNum := toDayNum effDl
         let barred? : Option Bool :=
           match route, plea?, target? with
@@ -825,6 +880,9 @@ def runMsbCli (args : List String) : IO UInt32 := do
           | .s104Review => "Cap. 227 s. 104(1) & Cap. 1 s. 71"
           | .s105CaseStated => "Cap. 227 s. 105 & Cap. 1 s. 71"
           | .s113s114Appeal => "Cap. 227 ss. 113, 114(a), 114A & Cap. 1 s. 71"
+        let dlNote := match route with
+          | .s104Review | .s105CaseStated => some clearDaysNoteText
+          | .s113s114Appeal => none
         let (extOut?, wt?, tb?, rem?, ov?, mp?) :=
           match file? with
           | some fd =>
@@ -851,6 +909,7 @@ def runMsbCli (args : List String) : IO UInt32 := do
           pleadedGuilty := plea?
           appealTarget := target?.map AppealTarget.toSlug
           appealBarredByGuiltyPlea := barred?
+          deadlineNote := dlNote
           rawDeadlineDate := some rawDl.toISO
           effectiveDeadlineDate := some effDl.toISO
           rolloverDays := some steps
@@ -878,33 +937,41 @@ def runMsbCli (args : List String) : IO UInt32 := do
         ] do
           if val != "" then
             .error s!"Unexpected cross-mode field: {name}"
-        if govDt.toKey < cap570FloorCutoff.toKey then
-          .error s!"governing_date precedes {cap570FloorCutoff.toISO}"
+        let contraDt ← parseIsoReq "contravention_date" contraStr
+        if contraDt.toKey < cap570FloorCutoff.toKey then
+          .error s!"contravention_date precedes {cap570FloorCutoff.toISO}"
         let cls ← match parseCleanlinessClass clsStr with
           | some c => .ok c
           | none => .error s!"Invalid cleanliness_offence_class: {clsStr}"
-        if cls == .shopfrontOrLargeWaste && govDt.toKey < cap570ObstructionCutoff.toKey then
-          .error "shopfront_or_large_waste added to Cap. 570 on 2016-09-24 (Ord. No. 4 of 2016)"
+        if cls == .shopfrontObstruction && contraDt.toKey < cap570ObstructionCutoff.toKey then
+          .error "shopfront_obstruction (Cap. 228 s. 4A) entered Cap. 570 on 2016-09-24 (Ord. No. 4 of 2016)"
+        if cls == .unlawfulWasteDeposition && contraDt.toKey < cap570Ord23Cutoff.toKey then
+          .error "unlawful_waste_deposition (Cap. 354 s. 16A) entered Cap. 570 on 2023-10-22 (Ord. No. 23 of 2023)"
         let stage ← match parseNoticeStage stageStr with
           | some s => .ok s
           | none => .error s!"Invalid notice_stage: {stageStr}"
         let notice? ← parseIsoOpt "notice_date" noticeStr
         let pay? ← parseIsoOpt "payment_date" payStr
-        let holidays ← parseDateList "holiday_dates" holStr maxHolidayDatesBound
-        let weather ← parseDateList "severe_weather_dates" weathStr maxWeatherDatesBound
-        let post2023 := decide (govDt.toKey ≥ cap570Ord23Cutoff.toKey)
+        let holOpt ← parseDateListOpt "holiday_dates" holStr maxHolidayDatesBound
+        let weathOpt ← parseDateListOpt "severe_weather_dates" weathStr maxWeatherDatesBound
+        let post2023 := decide (contraDt.toKey ≥ cap570Ord23Cutoff.toKey)
         let regime := if post2023 then "cap570_ord23_2023_regime" else "cap570_pre_2023_1500_regime"
+        let clsRef := match cls with
+          | .individualCleanliness => ""
+          | .shopfrontObstruction => " [Cap. 228 s. 4A]"
+          | .unlawfulWasteDeposition => " [Cap. 354 s. 16A]"
         let suffix := if post2023 then ", Ord. No. 23 of 2023" else ""
-        let (base, addPen, costs, total) := cap570EscalationTotals govDt cls stage
+        let (base, addPen, costs, total) := cap570EscalationTotals contraDt cls stage
         match stage with
         | .magistrateOrder =>
-          if notice?.isSome || pay?.isSome || !holidays.isEmpty || !weather.isEmpty then
+          if notice?.isSome || pay?.isSome || holOpt.isSome || weathOpt.isSome then
             .error "notice_date, payment_date, holiday_dates, and severe_weather_dates invalid for magistrate_order"
           .ok (renderReceiptJson {
             mode := mode
             regimeApplied := regime
             governingDate := govDt
-            statutoryCitation := s!"Cap. 570 s. 9 (Magistrate order){suffix}"
+            statutoryCitation := s!"Cap. 570 s. 9 (Magistrate order){clsRef}{suffix}"
+            contraventionDate := some contraDt.toISO
             cleanlinessOffenceClass := some cls.toSlug
             noticeStage := some stage.toSlug
             baseFixedPenaltyCents := some base
@@ -917,21 +984,20 @@ def runMsbCli (args : List String) : IO UInt32 := do
             .error "payment_date requires notice_date"
           match notice?, pay? with
           | some nd, some pd =>
-            if nd.toKey > govDt.toKey then .error "notice_date cannot be after governing_date"
+            if nd.toKey < contraDt.toKey then .error "notice_date cannot precede contravention_date"
             if pd.toKey < nd.toKey then .error "payment_date cannot precede notice_date"
-            if pd.toKey > govDt.toKey then .error "payment_date cannot be after governing_date"
           | some nd, none =>
-            if nd.toKey > govDt.toKey then .error "notice_date cannot be after governing_date"
+            if nd.toKey < contraDt.toKey then .error "notice_date cannot precede contravention_date"
           | none, _ => pure ()
           let statDays := if stage == .form1Initial then cap570Form1Days else cap570Form2Days
           let citation :=
-            if stage == .form1Initial then s!"Cap. 570 s. 3 (Form 1){suffix}"
-            else s!"Cap. 570 s. 6 (Form 2){suffix}"
+            if stage == .form1Initial then s!"Cap. 570 s. 3 (Form 1){clsRef}{suffix}"
+            else s!"Cap. 570 s. 6 (Form 2){clsRef}{suffix}"
           let (rawStr?, effStr?, steps?, wt?, tb?, rem?, ov?) ←
             match notice? with
             | some nd =>
               let rawDl := fromDayNum (toDayNum nd + statDays)
-              let (effDl, steps) ← runRollover rawDl holidays weather
+              let (effDl, steps) ← runRollover rawDl (holOpt.getD []) (weathOpt.getD [])
               let effNum := toDayNum effDl
               match pay? with
               | some pd =>
@@ -948,6 +1014,7 @@ def runMsbCli (args : List String) : IO UInt32 := do
             regimeApplied := regime
             governingDate := govDt
             statutoryCitation := citation
+            contraventionDate := some contraDt.toISO
             cleanlinessOffenceClass := some cls.toSlug
             noticeStage := some stage.toSlug
             noticeDate := notice?.map YMD.toISO
@@ -973,7 +1040,7 @@ def runMsbCli (args : List String) : IO UInt32 := do
       IO.println (jObj [("ok", jBool false), ("error", jStr err)])
       return 1
   else
-    IO.eprintln "Usage: hk-rules cap227-magistrates-bars <21 positional args>"
+    IO.eprintln "Usage: hk-rules cap227-magistrates-bars <22 positional args>"
     return 1
 
 /-- Drop-in CLI command table auto-registered by `HKRulesRegistry`. -/

@@ -2,12 +2,12 @@
   "vectors": [
     {
       "id": "cap227_s26_summary_default_6m_within_time",
-      "tool": "hk_cap383_cap227_magistrates_bars_eval",
+      "tool": "hk_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Default Cap. 227 s. 26 6-month summary bar filed on exact last day.",
       "input": {
         "mode": "summary_prosecution_bar",
-        "governing_date": "2026-08-01",
+        "governing_date": "2026-01-15",
         "offence_category": "summary",
         "offence_date": "2026-01-15",
         "information_laid_date": "2026-07-15"
@@ -23,12 +23,14 @@
         "time_barred": false,
         "days_remaining": 0,
         "days_overdue": 0,
-        "may_proceed": true
+        "may_proceed": true,
+        "holiday_coverage_complete": true,
+        "verification_tier": "tier3_lean4_proved"
       }
     },
     {
       "id": "cap227_s26_summary_default_6m_time_barred",
-      "tool": "hk_cap383_cap227_magistrates_bars_eval",
+      "tool": "hk_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Default Cap. 227 s. 26 6-month summary bar filed 1 day late.",
       "input": {
@@ -44,14 +46,15 @@
         "time_barred": true,
         "days_remaining": 0,
         "days_overdue": 1,
-        "may_proceed": false
+        "may_proceed": false,
+        "holiday_coverage_complete": true
       }
     },
     {
       "id": "cap227_s26_summary_leap_clamp_and_sunday_rollover",
-      "tool": "hk_cap383_cap227_magistrates_bars_eval",
+      "tool": "hk_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
-      "description": "Aug 31 + 6m clamps to Feb 28 (2026 non-leap), then Saturday stays unrolled while Sunday + holiday roll over.",
+      "description": "Aug 31 + 6m clamps to Feb 28 (2026 non-leap), then extra holiday + Sunday roll over to Monday.",
       "input": {
         "mode": "summary_prosecution_bar",
         "governing_date": "2026-03-10",
@@ -69,12 +72,13 @@
         "rollover_days": 2,
         "within_time": true,
         "time_barred": false,
-        "may_proceed": true
+        "may_proceed": true,
+        "holiday_coverage_complete": true
       }
     },
     {
       "id": "cap227_s26_summary_explicit_override_12m",
-      "tool": "hk_cap383_cap227_magistrates_bars_eval",
+      "tool": "hk_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Explicit ordinance override extends summary limit from 6 to 12 calendar months.",
       "input": {
@@ -94,19 +98,20 @@
         "effective_deadline_date": "2027-01-15",
         "within_time": true,
         "days_remaining": 45,
-        "may_proceed": true
+        "may_proceed": true,
+        "holiday_coverage_complete": true
       }
     },
     {
       "id": "cap227_s26_indictable_no_limitation",
-      "tool": "hk_cap383_cap227_magistrates_bars_eval",
+      "tool": "hk_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Indictable or either-way offence excluded from Cap. 227 s. 26 bar even years later.",
       "input": {
         "mode": "summary_prosecution_bar",
-        "governing_date": "2026-08-01",
+        "governing_date": "1990-01-01",
         "offence_category": "indictable_or_either_way",
-        "offence_date": "2018-01-01",
+        "offence_date": "1990-01-01",
         "information_laid_date": "2026-07-01"
       },
       "expect": {
@@ -115,12 +120,13 @@
         "within_time": true,
         "time_barred": false,
         "days_overdue": 0,
-        "may_proceed": true
+        "may_proceed": true,
+        "verification_tier": "tier3_lean4_proved"
       }
     },
     {
       "id": "cap221_sch8_level1_lookup",
-      "tool": "hk_cap383_cap227_magistrates_bars_eval",
+      "tool": "hk_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Cap. 221 Sch. 8 Level 1 equals HK$2,000 (200,000 cents).",
       "input": {
@@ -138,7 +144,7 @@
     },
     {
       "id": "cap221_sch8_level4_exceeds_ceiling",
-      "tool": "hk_cap383_cap227_magistrates_bars_eval",
+      "tool": "hk_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Cap. 221 Sch. 8 Level 4 ceiling HK$25,000 flags HK$25,000.01 as 1 cent excess.",
       "input": {
@@ -156,7 +162,7 @@
     },
     {
       "id": "cap221_s113c_legacy_band_level3",
-      "tool": "hk_cap383_cap227_magistrates_bars_eval",
+      "tool": "hk_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Cap. 221 s. 113C converts legacy HK$5,000.01 fine to Level 3 (HK$10,000 ceiling).",
       "input": {
@@ -172,7 +178,7 @@
     },
     {
       "id": "cap221_s113c_legacy_band_level6",
-      "tool": "hk_cap383_cap227_magistrates_bars_eval",
+      "tool": "hk_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Cap. 221 s. 113C converts legacy HK$100,000 fine to Level 6 (HK$100,000 ceiling).",
       "input": {
@@ -186,14 +192,38 @@
       }
     },
     {
-      "id": "cap227_s104_review_14_clear_days_on_time",
-      "tool": "hk_cap383_cap227_magistrates_bars_eval",
+      "id": "cap227_s104_review_14_days_on_time",
+      "tool": "hk_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
-      "description": "Cap. 227 s. 104(1) review filed on +15th day (14 clear intervening days) is timely.",
+      "description": "Cap. 227 s. 104(1) review filed on conservative +14d deadline per Judiciary guidance.",
+      "input": {
+        "mode": "review_appeal_window",
+        "governing_date": "2026-06-01",
+        "challenge_route": "s104_review",
+        "determination_date": "2026-06-01",
+        "filing_date": "2026-06-15"
+      },
+      "expect": {
+        "statutory_days": 14,
+        "clear_days_applied": true,
+        "extension_permitted": false,
+        "raw_deadline_date": "2026-06-15",
+        "effective_deadline_date": "2026-06-15",
+        "within_time": true,
+        "time_barred": false,
+        "may_proceed": true,
+        "holiday_coverage_complete": true
+      }
+    },
+    {
+      "id": "cap227_s105_case_stated_late",
+      "tool": "hk_cap227_magistrates_bars_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Cap. 227 s. 105 case stated filed on +15th day misses conservative +14d deadline (no extension).",
       "input": {
         "mode": "review_appeal_window",
         "governing_date": "2026-06-30",
-        "challenge_route": "s104_review",
+        "challenge_route": "s105_case_stated",
         "determination_date": "2026-06-01",
         "filing_date": "2026-06-16"
       },
@@ -201,40 +231,18 @@
         "statutory_days": 14,
         "clear_days_applied": true,
         "extension_permitted": false,
-        "raw_deadline_date": "2026-06-16",
-        "effective_deadline_date": "2026-06-16",
-        "within_time": true,
-        "time_barred": false,
-        "may_proceed": true
-      }
-    },
-    {
-      "id": "cap227_s105_case_stated_late",
-      "tool": "hk_cap383_cap227_magistrates_bars_eval",
-      "source_type": "clean_room_synthetic",
-      "description": "Cap. 227 s. 105 case stated filed on +16th day is barred (no extension).",
-      "input": {
-        "mode": "review_appeal_window",
-        "governing_date": "2026-06-30",
-        "challenge_route": "s105_case_stated",
-        "determination_date": "2026-06-01",
-        "filing_date": "2026-06-17"
-      },
-      "expect": {
-        "statutory_days": 14,
-        "clear_days_applied": true,
-        "extension_permitted": false,
-        "raw_deadline_date": "2026-06-16",
-        "effective_deadline_date": "2026-06-16",
+        "raw_deadline_date": "2026-06-15",
+        "effective_deadline_date": "2026-06-15",
         "within_time": false,
         "time_barred": true,
         "days_overdue": 1,
-        "may_proceed": false
+        "may_proceed": false,
+        "holiday_coverage_complete": true
       }
     },
     {
       "id": "cap227_s113_s114_appeal_guilty_plea_conviction_barred",
-      "tool": "hk_cap383_cap227_magistrates_bars_eval",
+      "tool": "hk_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Timely CFI appeal after guilty plea targeting conviction is barred under Cap. 227 s. 113(2).",
       "input": {
@@ -253,12 +261,13 @@
         "raw_deadline_date": "2026-06-15",
         "within_time": true,
         "appeal_barred_by_guilty_plea": true,
-        "may_proceed": false
+        "may_proceed": false,
+        "holiday_coverage_complete": true
       }
     },
     {
       "id": "cap227_s113_s114a_late_sentence_appeal_with_extension",
-      "tool": "hk_cap383_cap227_magistrates_bars_eval",
+      "tool": "hk_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Late CFI sentence appeal after guilty plea may proceed when s. 114A extension is granted.",
       "input": {
@@ -277,36 +286,45 @@
         "days_overdue": 5,
         "extension_granted": true,
         "appeal_barred_by_guilty_plea": false,
-        "may_proceed": true
+        "may_proceed": true,
+        "holiday_coverage_complete": true
       }
     },
     {
-      "id": "cap570_pre_2023_magistrate_order",
-      "tool": "hk_cap383_cap227_magistrates_bars_eval",
+      "id": "cap570_pre_2023_straddle_form1_no_retroactive_hike",
+      "tool": "hk_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
-      "description": "Pre-2023-10-22 Cap. 570 magistrate order totals HK$1,500 + HK$1,500 + HK$300 = HK$3,300.",
+      "description": "Cap. 570 2023-10-15 contravention paid on 2023-10-25 stays at HK$1,500 (steps down outside locked holiday years).",
       "input": {
         "mode": "fixed_penalty_escalation",
-        "governing_date": "2023-10-21",
-        "cleanliness_offence_class": "individual_cleanliness",
-        "notice_stage": "magistrate_order"
+        "governing_date": "2023-10-15",
+        "contravention_date": "2023-10-15",
+        "cleanliness_offence_class": "shopfront_obstruction",
+        "notice_stage": "form1_initial",
+        "notice_date": "2023-10-15",
+        "payment_date": "2023-10-25"
       },
       "expect": {
         "regime_applied": "cap570_pre_2023_1500_regime",
         "base_fixed_penalty_cents": 150000,
-        "additional_penalty_cents": 150000,
-        "court_costs_cents": 30000,
-        "total_payable_cents": 330000
+        "total_payable_cents": 150000,
+        "raw_deadline_date": "2023-11-05",
+        "effective_deadline_date": "2023-11-06",
+        "rollover_days": 1,
+        "within_time": true,
+        "holiday_coverage_complete": false,
+        "verification_tier": "tier1_official_vectors"
       }
     },
     {
       "id": "cap570_post_2023_individual_form1_rollover",
-      "tool": "hk_cap383_cap227_magistrates_bars_eval",
+      "tool": "hk_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Post-2023-10-22 Cap. 570 individual Form 1 (HK$3,000, 21d) rolls past severe weather day.",
       "input": {
         "mode": "fixed_penalty_escalation",
         "governing_date": "2026-07-01",
+        "contravention_date": "2026-06-01",
         "cleanliness_offence_class": "individual_cleanliness",
         "notice_stage": "form1_initial",
         "notice_date": "2026-06-01",
@@ -325,18 +343,21 @@
         "raw_deadline_date": "2026-06-22",
         "effective_deadline_date": "2026-06-23",
         "rollover_days": 1,
-        "within_time": true
+        "within_time": true,
+        "holiday_coverage_complete": true,
+        "verification_tier": "tier3_lean4_proved"
       }
     },
     {
-      "id": "cap570_post_2023_shopfront_magistrate_order",
-      "tool": "hk_cap383_cap227_magistrates_bars_eval",
+      "id": "cap570_post_2023_waste_16a_magistrate_order",
+      "tool": "hk_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
-      "description": "Post-2023-10-22 Cap. 570 shopfront/waste magistrate order totals HK$6,000 + HK$6,000 + HK$300 = HK$12,300.",
+      "description": "Post-2023-10-22 Cap. 354 s. 16A waste magistrate order totals HK$6,000 + HK$6,000 + HK$300 = HK$12,300.",
       "input": {
         "mode": "fixed_penalty_escalation",
         "governing_date": "2026-07-01",
-        "cleanliness_offence_class": "shopfront_or_large_waste",
+        "contravention_date": "2026-06-01",
+        "cleanliness_offence_class": "unlawful_waste_deposition",
         "notice_stage": "magistrate_order"
       },
       "expect": {
@@ -344,7 +365,28 @@
         "base_fixed_penalty_cents": 600000,
         "additional_penalty_cents": 600000,
         "court_costs_cents": 30000,
-        "total_payable_cents": 1230000
+        "total_payable_cents": 1230000,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap570_pre_2023_shopfront_magistrate_order",
+      "tool": "hk_cap227_magistrates_bars_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Pre-2023-10-22 Cap. 228 s. 4A shopfront magistrate order totals HK$1,500 + HK$1,500 + HK$300 = HK$3,300.",
+      "input": {
+        "mode": "fixed_penalty_escalation",
+        "governing_date": "2026-07-01",
+        "contravention_date": "2023-10-21",
+        "cleanliness_offence_class": "shopfront_obstruction",
+        "notice_stage": "magistrate_order"
+      },
+      "expect": {
+        "regime_applied": "cap570_pre_2023_1500_regime",
+        "base_fixed_penalty_cents": 150000,
+        "additional_penalty_cents": 150000,
+        "court_costs_cents": 30000,
+        "total_payable_cents": 330000
       }
     }
   ]

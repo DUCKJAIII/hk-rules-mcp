@@ -1,12 +1,14 @@
 {
   "dataset_id": "hksar-cap227-cap221-cap570-magistrates-bars",
-  "module": "cap383_cap227_magistrates_summary_bars",
-  "ordinance": "Magistrates Ordinance (Cap. 227) ss. 26, 104, 105, 113, 114, 114A; Criminal Procedure Ordinance (Cap. 221) ss. 113B, 113C & Sch. 8; Fixed Penalty (Public Cleanliness and Obstruction) Ordinance (Cap. 570) ss. 3, 6, 9; Cap. 1 ss. 3, 71",
+  "module": "cap227_magistrates_summary_bars",
+  "ordinance": "Magistrates Ordinance (Cap. 227) ss. 26, 104, 105, 113-114A; Criminal Procedure Ordinance (Cap. 221) ss. 113B-113C & Sch. 8; Cap. 570 ss. 3, 6, 9 (incl. Cap. 228 s. 4A & Cap. 354 s. 16A); Cap. 1 ss. 3, 71",
   "source_provider": "HKSAR Department of Justice (Hong Kong e-Legislation)",
   "upstream_url": "https://www.elegislation.gov.hk/hk/cap227",
   "secondary_urls": [
     "https://www.elegislation.gov.hk/hk/cap221",
     "https://www.elegislation.gov.hk/hk/cap570",
+    "https://www.elegislation.gov.hk/hk/cap228",
+    "https://www.elegislation.gov.hk/hk/cap354",
     "https://www.elegislation.gov.hk/hk/cap1"
   ],
   "retrieved_date": "2027-01-02",
@@ -35,7 +37,8 @@
     "form2_demand_days": 10,
     "pre_2023_fixed_penalty_cents": 150000,
     "post_2023_individual_cents": 300000,
-    "post_2023_shopfront_or_waste_cents": 600000,
+    "post_2023_shopfront_cents": 600000,
+    "post_2023_waste_16a_cents": 600000,
     "magistrate_order_costs_cents": 30000
   }
 }
