@@ -47,9 +47,9 @@ def test_worked_vectors_all_pass_and_carry_dual_provenance() -> None:
 
 def test_effective_date_cutoff_boundary_sweeps() -> None:
     # 1. Part IVA commencement: 2012-10-31 vs 2012-11-01
-    pre = execute_tool(TOOL, {"evaluation_date": "2012-10-31", "applicant_role": "principal_intermediary"})
-    on = execute_tool(TOOL, {"evaluation_date": "2012-11-01", "applicant_role": "principal_intermediary"})
-    assert pre["part_iva_active"] is False and pre["regime_phase"] == "pre_part_iva"
+    pre = execute_tool(TOOL, {"evaluation_date": "2012-10-31", "applicant_role": "principal_intermediary", "is_individual": False})
+    on = execute_tool(TOOL, {"evaluation_date": "2012-11-01", "applicant_role": "principal_intermediary", "is_individual": False})
+    assert pre["part_iva_active"] is False and pre["regime_phase"] == "pre_part_iva" and pre["registration_eligible"] is False
     assert on["part_iva_active"] is True and on["regime_phase"] == "part_iva_legacy_oci_sro"
 
     # 2. Guidelines VI.4 v1 commencement: 2012-12-31 vs 2013-01-01
@@ -71,20 +71,20 @@ def test_effective_date_cutoff_boundary_sweeps() -> None:
     assert on_v1["cpd_required_total_tenths"] == 100 and on_v1["cpd_required_core_tenths"] == 20
 
     # 3. IA insurer takeover: 2017-06-25 vs 2017-06-26
-    pre_ia1 = execute_tool(TOOL, {"evaluation_date": "2017-06-25", "applicant_role": "principal_intermediary", "type_a_ia": True, "approved_ro_count": 1})
-    on_ia1 = execute_tool(TOOL, {"evaluation_date": "2017-06-26", "applicant_role": "principal_intermediary", "type_a_ia": True, "approved_ro_count": 1})
+    pre_ia1 = execute_tool(TOOL, {"evaluation_date": "2017-06-25", "applicant_role": "principal_intermediary", "is_individual": False, "type_a_ia": True, "approved_ro_count": 1})
+    on_ia1 = execute_tool(TOOL, {"evaluation_date": "2017-06-26", "applicant_role": "principal_intermediary", "is_individual": False, "type_a_ia": True, "approved_ro_count": 1})
     assert pre_ia1["ia_regulatory_phase"] == "legacy_oci_sro"
     assert on_ia1["ia_regulatory_phase"] == "ia_insurer_sro_intermediary"
 
     # 4. Cap. 485C fees commencement: 2017-12-31 vs 2018-01-01
-    pre_fee = execute_tool(TOOL, {"evaluation_date": "2017-12-31", "applicant_role": "principal_intermediary", "type_a_sfc": True, "approved_ro_count": 1})
-    on_fee = execute_tool(TOOL, {"evaluation_date": "2018-01-01", "applicant_role": "principal_intermediary", "type_a_sfc": True, "approved_ro_count": 1})
+    pre_fee = execute_tool(TOOL, {"evaluation_date": "2017-12-31", "applicant_role": "principal_intermediary", "is_individual": False, "type_a_sfc": True, "approved_ro_count": 1})
+    on_fee = execute_tool(TOOL, {"evaluation_date": "2018-01-01", "applicant_role": "principal_intermediary", "is_individual": False, "type_a_sfc": True, "approved_ro_count": 1})
     assert pre_fee["fees_regime_active"] is False and pre_fee["application_fee_cents"] == 0 and pre_fee["annual_fee_cents"] == 0
     assert on_fee["fees_regime_active"] is True and on_fee["application_fee_cents"] == 234_000 and on_fee["annual_fee_cents"] == 143_000
 
     # 5. IA intermediary direct takeover: 2019-09-22 vs 2019-09-23
-    pre_ia2 = execute_tool(TOOL, {"evaluation_date": "2019-09-22", "applicant_role": "principal_intermediary", "type_a_ia": True, "approved_ro_count": 1})
-    on_ia2 = execute_tool(TOOL, {"evaluation_date": "2019-09-23", "applicant_role": "principal_intermediary", "type_a_ia": True, "approved_ro_count": 1})
+    pre_ia2 = execute_tool(TOOL, {"evaluation_date": "2019-09-22", "applicant_role": "principal_intermediary", "is_individual": False, "type_a_ia": True, "approved_ro_count": 1})
+    on_ia2 = execute_tool(TOOL, {"evaluation_date": "2019-09-23", "applicant_role": "principal_intermediary", "is_individual": False, "type_a_ia": True, "approved_ro_count": 1})
     assert pre_ia2["ia_regulatory_phase"] == "ia_insurer_sro_intermediary"
     assert on_ia2["ia_regulatory_phase"] == "ia_direct_licensing"
 
@@ -238,12 +238,80 @@ def test_s34l3_restricted_title_and_s34m_exemptions_matrix() -> None:
         assert bad_ind["s34l_breach"] is True
 
 
+def test_s34zz_conviction_due_process_and_ro_authority_vs_s34m() -> None:
+    # 1. s. 34ZW(2) conviction order: FR s. 34ZU investigation is NOT required, but s. 34ZZ notice IS required.
+    conv_ok = execute_tool(
+        TOOL,
+        {
+            "evaluation_date": "2026-06-15",
+            "applicant_role": "principal_intermediary",
+            "type_a_hkma": True,
+            "approved_ro_count": 1,
+            "disciplinary_basis": "criminal_conviction_under_cap485",
+            "proposed_pecuniary_penalty_cents": 0,
+            "frontline_regulator_investigated_s34zu": False,
+            "s34zz_notice_and_representation_given": True,
+        },
+    )
+    assert conv_ok["is_individual"] is False
+    assert conv_ok["s34zw_procedural_prerequisites_met"] is True
+    assert conv_ok["overall_compliant"] is True
+
+    conv_no_notice = execute_tool(
+        TOOL,
+        {
+            "evaluation_date": "2026-06-15",
+            "applicant_role": "principal_intermediary",
+            "type_a_hkma": True,
+            "approved_ro_count": 1,
+            "disciplinary_basis": "criminal_conviction_under_cap485",
+            "proposed_pecuniary_penalty_cents": 0,
+            "s34zz_notice_and_representation_given": False,
+        },
+    )
+    assert conv_no_notice["s34zw_procedural_prerequisites_met"] is False
+    assert conv_no_notice["overall_compliant"] is False
+    assert "s34zz_missing_notice_and_representations" in conv_no_notice["non_compliance_reasons"]
+
+    # 2. Active attached SI failing RO-only management authority stays exempt from s. 34L(1)-(3) under s. 34M(1)(b)/(2)(b).
+    for conduct, expected_ex in (
+        ("regulated_activity_inducement", "s34m_1_active_registered_intermediary"),
+        ("restricted_title_only", "s34m_2_registered_intermediary_title"),
+    ):
+        ro_res = execute_tool(
+            TOOL,
+            {
+                "evaluation_date": "2026-06-15",
+                "applicant_role": "responsible_officer",
+                "is_individual": True,
+                "type_b_sfc": True,
+                "attached_to_active_pi": True,
+                "pi_frontline_regulator": "sfc",
+                "ro_has_sufficient_authority_and_resources": False,
+                "activity_conduct": conduct,
+            },
+        )
+        assert ro_res["registration_eligible"] is False
+        assert ro_res["s34l_breach"] is False
+        assert ro_res["s34m_exemption_applied"] == expected_ex
+        assert ro_res["s34n_offence_provision"] == "none"
+
+
 def test_http_422_bad_inputs_and_200_smoke() -> None:
     bad_bodies: list[dict[str, Any]] = [
         # Missing required fields
         {},
         {"evaluation_date": "2026-06-01"},
         {"applicant_role": "principal_intermediary"},
+        # Explicit null rejection across required & optional keys
+        {"evaluation_date": None, "applicant_role": "principal_intermediary"},
+        {"evaluation_date": "2026-06-01", "applicant_role": None},
+        {"evaluation_date": "2026-06-01", "applicant_role": "principal_intermediary", "approved_ro_count": None},
+        {"evaluation_date": "2026-06-01", "applicant_role": "principal_intermediary", "type_a_hkma": None},
+        {"evaluation_date": "2026-06-01", "applicant_role": "principal_intermediary", "is_individual": None},
+        {"evaluation_date": "2026-06-01", "applicant_role": "subsidiary_intermediary", "cpd_core_hours_tenths": None},
+        {"evaluation_date": "2026-06-01", "applicant_role": "principal_intermediary", "majority_business_regulator": None},
+        {"evaluation_date": "2026-06-01", "applicant_role": "principal_intermediary", "decision_notice_date": None},
         # Unknown extra key
         {"evaluation_date": "2026-06-01", "applicant_role": "principal_intermediary", "unexpected_key": 1},
         # Non-canonical / whitespace / out-of-range ISO dates
@@ -253,9 +321,14 @@ def test_http_422_bad_inputs_and_200_smoke() -> None:
         {"evaluation_date": "2026-02-29", "applicant_role": "principal_intermediary"},
         {"evaluation_date": "1899-12-31", "applicant_role": "principal_intermediary"},
         {"evaluation_date": "2101-01-01", "applicant_role": "principal_intermediary"},
-        # Null or whitespace decision_notice_date
-        {"evaluation_date": "2026-06-01", "applicant_role": "principal_intermediary", "decision_notice_date": None},
+        # Whitespace, pre-Part IVA, or future decision_notice_date
         {"evaluation_date": "2026-06-01", "applicant_role": "principal_intermediary", "decision_notice_date": " 2026-05-01"},
+        {"evaluation_date": "2026-06-01", "applicant_role": "principal_intermediary", "decision_notice_date": "2012-10-31"},
+        {"evaluation_date": "2026-06-15", "applicant_role": "principal_intermediary", "decision_notice_date": "2026-12-31"},
+        # Natural person cannot be a principal_intermediary or hold Type A regulatee status (Cap. 485 s. 34E)
+        {"evaluation_date": "2026-06-01", "applicant_role": "principal_intermediary", "is_individual": True},
+        {"evaluation_date": "2026-06-01", "applicant_role": "subsidiary_intermediary", "is_individual": True, "type_a_hkma": True},
+        {"evaluation_date": "2026-06-01", "applicant_role": "unregistered_person", "is_individual": True, "type_a_sfc": True},
         # Invalid enums / whitespace enums
         {"evaluation_date": "2026-06-01", "applicant_role": " principal_intermediary"},
         {"evaluation_date": "2026-06-01", "applicant_role": "invalid_role"},
@@ -280,6 +353,7 @@ def test_http_422_bad_inputs_and_200_smoke() -> None:
         {
             "evaluation_date": "2026-06-01",
             "applicant_role": "subsidiary_intermediary",
+            "is_individual": False,
             "type_a_hkma": True,
             "majority_business_regulator": "hkma",
         },

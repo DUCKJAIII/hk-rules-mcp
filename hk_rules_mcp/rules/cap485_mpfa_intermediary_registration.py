@@ -170,6 +170,8 @@ LEAN_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap485.MpfaIntermediaryRegistration.cap485_s34zw6_ceiling_monotone",
     "HKRules.Rules.Cap485.MpfaIntermediaryRegistration.cap485_s34zw6_exact_crossover_333333333_vs_333333334",
     "HKRules.Rules.Cap485.MpfaIntermediaryRegistration.cap485_s34zw2_conviction_blocks_pecuniary_penalty",
+    "HKRules.Rules.Cap485.MpfaIntermediaryRegistration.cap485_s34zz_required_on_s34zw2_conviction_order",
+    "HKRules.Rules.Cap485.MpfaIntermediaryRegistration.cap485_s34w_ro_authority_failure_not_s34l_crime",
     "HKRules.Rules.Cap485.MpfaIntermediaryRegistration.cap485_s34n_general_strictly_exceeds_employee_penalties",
     "HKRules.Rules.Cap485.MpfaIntermediaryRegistration.cap485_s34m4_6_advice_only_does_not_exempt_inducement",
     "HKRules.Rules.Cap485.MpfaIntermediaryRegistration.cap485_vi4_v2_2024_ge_v1_and_q4_exempt",
@@ -285,8 +287,10 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "is_individual": {
                     "type": "boolean",
-                    "default": True,
-                    "description": "True for a natural person; False for a corporate body (e.g. PI or corporate insurance agency SI).",
+                    "description": (
+                        "True for a natural person; False for a corporate body (defaults to false for "
+                        "principal_intermediary and true otherwise; natural persons cannot be a PI or Type A regulatee)."
+                    ),
                 },
                 "is_licensed_insurance_agency": {
                     "type": "boolean",
@@ -571,7 +575,7 @@ def eval_cap485_mpfa_intermediary(
     type_b_hkma: bool = False,
     type_b_ia: bool = False,
     type_b_sfc: bool = False,
-    is_individual: bool = True,
+    is_individual: bool | None = None,
     is_licensed_insurance_agency: bool = False,
     approved_ro_count: int = 0,
     attached_to_active_pi: bool = False,
@@ -624,6 +628,9 @@ def eval_cap485_mpfa_intermediary(
         raise ValueError(f"cpd_registration_quarter must be one of {CPD_QUARTERS}.")
     if disciplinary_basis not in DISCIPLINARY_BASES:
         raise ValueError(f"disciplinary_basis must be one of {DISCIPLINARY_BASES}.")
+
+    if is_individual is None:
+        is_individual = applicant_role != "principal_intermediary"
 
     for bname, bval in (
         ("type_a_hkma", type_a_hkma),
@@ -682,6 +689,24 @@ def eval_cap485_mpfa_intermediary(
             raise ValueError(f"{iname} must be an integer between {lo} and {hi}.")
 
     # Cross-field domain invariants (strict parity with Lean CLI)
+    if is_individual and applicant_role == "principal_intermediary":
+        raise ValueError(
+            "A principal_intermediary must be a body corporate (is_individual=false); "
+            "natural persons cannot be Type A regulatees under Cap. 485 s. 34E."
+        )
+    if is_individual and (type_a_hkma or type_a_ia or type_a_sfc):
+        raise ValueError(
+            "Natural persons (is_individual=true) cannot hold Type A regulatee qualifications under Cap. 485 s. 34E."
+        )
+    if notice_iso is not None:
+        if notice_iso < PART_IVA_CUTOFF:
+            raise ValueError(
+                f"decision_notice_date must be on or after Part IVA commencement ({PART_IVA_CUTOFF})."
+            )
+        if notice_iso > eval_iso:
+            raise ValueError(
+                "decision_notice_date cannot be after evaluation_date."
+            )
     if majority_business_regulator != "none":
         if applicant_role != "principal_intermediary":
             raise ValueError(
@@ -782,7 +807,7 @@ def eval_cap485_mpfa_intermediary(
 
     reasons: list[str] = []
     if not part_iva_active:
-        registration_eligible = True
+        registration_eligible = False
     elif applicant_role == "principal_intermediary":
         if is_licensed_insurance_agency and not has_type_a:
             reasons.append("cap485_s34e_insurance_agency_is_type_b_not_type_a")
@@ -846,16 +871,34 @@ def eval_cap485_mpfa_intermediary(
         registration_eligible = False
 
     # 3. Prohibitions (s. 34L), Exemptions (s. 34F(2), s. 34M), Criminal Penalties (s. 34N)
+    # Under s. 34M(1)(b)/(2)(b), an active attached SI is exempt from s. 34L even if they fail RO-only s. 34W gates.
+    ro_underlying_attached_si_ok = (
+        is_individual
+        and (not has_type_a)
+        and has_type_b
+        and attached_to_active_pi
+        and si_matches_pi_fr
+        and (not industry_qual_revoked_within_1y)
+        and (not industry_qual_suspended)
+    )
     if applicant_role == "principal_intermediary":
         active_intermediary_exempt = registration_eligible and not registration_or_attachment_suspended
-    elif applicant_role in ("subsidiary_intermediary", "responsible_officer"):
+        title_intermediary_exempt = registration_eligible
+    elif applicant_role == "subsidiary_intermediary":
         active_intermediary_exempt = (
             registration_eligible
             and attached_to_active_pi
             and not registration_or_attachment_suspended
         )
+        title_intermediary_exempt = registration_eligible
+    elif applicant_role == "responsible_officer":
+        active_intermediary_exempt = (
+            ro_underlying_attached_si_ok and not registration_or_attachment_suspended
+        )
+        title_intermediary_exempt = ro_underlying_attached_si_ok
     else:
         active_intermediary_exempt = False
+        title_intermediary_exempt = False
 
     if (not part_iva_active) or activity_conduct == "none":
         s34l_breach = False
@@ -868,7 +911,7 @@ def eval_cap485_mpfa_intermediary(
         s34n_sum_jail_m = 0
         s34n_sum_daily = 0
     elif activity_conduct == "restricted_title_only":
-        if applicant_role in ("principal_intermediary", "subsidiary_intermediary", "responsible_officer") and registration_eligible:
+        if title_intermediary_exempt:
             s34l_breach = False
             s34m_exemption_applied = "s34m_2_registered_intermediary_title"
             s34n_offence_provision = "none"
@@ -1030,7 +1073,9 @@ def eval_cap485_mpfa_intermediary(
                 reasons.append("s34zw6_penalty_exceeds_statutory_ceiling")
         elif disciplinary_basis == "criminal_conviction_under_cap485":
             s34zw_pecuniary_penalty_empowered = False
-            s34zw_procedural_prerequisites_met = True
+            s34zw_procedural_prerequisites_met = s34zz_notice_and_representation_given
+            if not s34zz_notice_and_representation_given:
+                reasons.append("s34zz_missing_notice_and_representations")
             proposed_penalty_within_ceiling = proposed_pecuniary_penalty_cents == 0
             proposed_penalty_excess_cents = proposed_pecuniary_penalty_cents
             if proposed_pecuniary_penalty_cents > 0:
@@ -1179,6 +1224,9 @@ def handle_cap485_mpfa_intermediary(arguments: dict[str, Any]) -> dict[str, Any]
     extra = sorted(set(arguments.keys()) - _ALLOWED_KEYS)
     if extra:
         raise ValueError(f"Unsupported argument(s): {', '.join(extra)}")
+    for key, val in arguments.items():
+        if val is None:
+            raise ValueError(f"Field '{key}' must not be null.")
 
     eval_iso = _req_strict_iso_date(arguments.get("evaluation_date"), "evaluation_date")
     applicant_role = req_enum(arguments, "applicant_role", APPLICANT_ROLES)
@@ -1189,7 +1237,8 @@ def handle_cap485_mpfa_intermediary(arguments: dict[str, Any]) -> dict[str, Any]
     type_b_hkma = req_bool(arguments, "type_b_hkma", default=False)
     type_b_ia = req_bool(arguments, "type_b_ia", default=False)
     type_b_sfc = req_bool(arguments, "type_b_sfc", default=False)
-    is_ind = req_bool(arguments, "is_individual", default=True)
+    default_is_ind = applicant_role != "principal_intermediary"
+    is_ind = req_bool(arguments, "is_individual", default=default_is_ind)
     is_ins_agency = req_bool(arguments, "is_licensed_insurance_agency", default=False)
     ro_count = req_int(arguments, "approved_ro_count", default=0, min_val=0, max_val=MAX_RO_COUNT)
     attached = req_bool(arguments, "attached_to_active_pi", default=False)

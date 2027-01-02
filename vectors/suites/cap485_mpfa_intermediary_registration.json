@@ -18,6 +18,7 @@
         "ia_regulatory_phase": "legacy_oci_sro",
         "fees_regime_active": false,
         "assigned_frontline_regulator": "none",
+        "registration_eligible": false,
         "s34l_breach": false,
         "cpd_applicable": false,
         "s34zw_penalty_ceiling_cents": 0,
@@ -468,10 +469,10 @@
     {
       "id": "cap485_mpfa_int_synth_17_s34zw2_conviction_blocks_pecuniary_penalty",
       "source_type": "clean_room_synthetic",
-      "summary": "Under s. 34ZW(2), a Cap. 485 conviction empowers revocation/suspension/disqualification only, not a s. 34ZW(6) pecuniary penalty.",
+      "summary": "Under s. 34ZW(2), a Cap. 485 conviction empowers revocation/suspension/disqualification only, not a s. 34ZW(6) pecuniary penalty; notice 2026-12-31 appeals by 2027-02-28.",
       "tool": "hk_cap485_mpfa_intermediary_eval",
       "input": {
-        "evaluation_date": "2026-06-15",
+        "evaluation_date": "2027-01-15",
         "applicant_role": "principal_intermediary",
         "is_individual": false,
         "type_a_hkma": true,
@@ -526,6 +527,56 @@
           "s34zw7_missing_frontline_regulator_s34zu_investigation",
           "s34zw7_missing_s34zz_notice_and_representations"
         ]
+      }
+    },
+    {
+      "id": "cap485_mpfa_int_synth_19_s34zw2_conviction_missing_s34zz_due_process",
+      "source_type": "clean_room_synthetic",
+      "summary": "On a s. 34ZW(2) conviction-based disciplinary order without s. 34ZZ written notice/representations, procedural prerequisites fail even with zero pecuniary penalty.",
+      "tool": "hk_cap485_mpfa_intermediary_eval",
+      "input": {
+        "evaluation_date": "2026-06-15",
+        "applicant_role": "principal_intermediary",
+        "is_individual": false,
+        "type_a_ia": true,
+        "approved_ro_count": 1,
+        "disciplinary_basis": "criminal_conviction_under_cap485",
+        "proposed_pecuniary_penalty_cents": 0,
+        "frontline_regulator_investigated_s34zu": false,
+        "s34zz_notice_and_representation_given": false
+      },
+      "expect": {
+        "s34zw_pecuniary_penalty_empowered": false,
+        "s34zw_procedural_prerequisites_met": false,
+        "proposed_penalty_within_ceiling": true,
+        "overall_compliant": false,
+        "non_compliance_reasons": ["s34zz_missing_notice_and_representations"]
+      }
+    },
+    {
+      "id": "cap485_mpfa_int_synth_20_ro_lacks_authority_still_exempt_as_attached_si",
+      "source_type": "clean_room_synthetic",
+      "summary": "Active attached SI who fails RO-only s. 34W(4)(b) authority/resources fails RO approval (registration_eligible=false) but stays exempt from s. 34L/s. 34N under s. 34M(1)(b).",
+      "tool": "hk_cap485_mpfa_intermediary_eval",
+      "input": {
+        "evaluation_date": "2026-06-15",
+        "applicant_role": "responsible_officer",
+        "is_individual": true,
+        "type_b_ia": true,
+        "attached_to_active_pi": true,
+        "pi_frontline_regulator": "ia",
+        "ro_has_sufficient_authority_and_resources": false,
+        "activity_conduct": "regulated_activity_inducement"
+      },
+      "expect": {
+        "assigned_frontline_regulator": "ia",
+        "registration_eligible": false,
+        "s34l_breach": false,
+        "s34m_exemption_applied": "s34m_1_active_registered_intermediary",
+        "s34n_offence_provision": "none",
+        "s34n_indictment_max_fine_cents": 0,
+        "overall_compliant": false,
+        "non_compliance_reasons": ["s34w_insufficient_authority_resources_or_support"]
       }
     }
   ]

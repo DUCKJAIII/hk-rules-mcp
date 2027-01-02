@@ -67,6 +67,7 @@ def _b(v: bool) -> str:
 
 
 def _cli_args(args: dict[str, Any]) -> list[str]:
+    default_ind = args["applicant_role"] != "principal_intermediary"
     return [
         str(args["evaluation_date"]),
         str(args["applicant_role"]),
@@ -77,7 +78,7 @@ def _cli_args(args: dict[str, Any]) -> list[str]:
         _b(args.get("type_b_hkma", False)),
         _b(args.get("type_b_ia", False)),
         _b(args.get("type_b_sfc", False)),
-        _b(args.get("is_individual", True)),
+        _b(args.get("is_individual", default_ind)),
         _b(args.get("is_licensed_insurance_agency", False)),
         str(args.get("approved_ro_count", 0)),
         _b(args.get("attached_to_active_pi", False)),
@@ -156,13 +157,16 @@ def test_cap485_mpfa_intermediary_randomized_lean_parity(lean_bin: Path) -> None
         "2024-01-01",
         "2026-06-15",
     )
-    sample_notices = (None, "2023-12-31", "2024-01-31", "2026-08-31", "2026-12-31")
+    sample_notices = (None, "2012-11-01", "2017-06-26", "2023-12-31", "2024-01-31", "2026-06-15")
 
     for idx in range(60):
+        eval_date = rng.choice(sample_dates)
         role = rng.choice(APPLICANT_ROLES)
         type_a_hkma = rng.choice((False, True))
         type_a_ia = rng.choice((False, True))
         type_a_sfc = rng.choice((False, True))
+        has_any_type_a = type_a_hkma or type_a_ia or type_a_sfc
+        is_ind = False if (role == "principal_intermediary" or has_any_type_a) else rng.choice((False, True))
         held_a = [
             reg
             for reg, ok in (("hkma", type_a_hkma), ("ia", type_a_ia), ("sfc", type_a_sfc))
@@ -181,7 +185,7 @@ def test_cap485_mpfa_intermediary_randomized_lean_parity(lean_bin: Path) -> None
         rem_non_core = rng.randint(0, cpd_non_core) if rng.choice((False, True)) else 0
 
         payload: dict[str, Any] = {
-            "evaluation_date": rng.choice(sample_dates),
+            "evaluation_date": eval_date,
             "applicant_role": role,
             "type_a_hkma": type_a_hkma,
             "type_a_ia": type_a_ia,
@@ -190,7 +194,7 @@ def test_cap485_mpfa_intermediary_randomized_lean_parity(lean_bin: Path) -> None
             "type_b_hkma": rng.choice((False, True)),
             "type_b_ia": rng.choice((False, True)),
             "type_b_sfc": rng.choice((False, True)),
-            "is_individual": rng.choice((False, True)),
+            "is_individual": is_ind,
             "is_licensed_insurance_agency": rng.choice((False, True)),
             "approved_ro_count": rng.choice((0, 1, 2, 5)),
             "attached_to_active_pi": rng.choice((False, True)),
@@ -225,7 +229,8 @@ def test_cap485_mpfa_intermediary_randomized_lean_parity(lean_bin: Path) -> None
             "s34zz_notice_and_representation_given": rng.choice((False, True)),
             "annual_fee_late": rng.choice((False, True)),
         }
-        notice = rng.choice(sample_notices)
+        valid_notices = [n for n in sample_notices if n is None or n <= eval_date]
+        notice = rng.choice(valid_notices)
         if notice is not None:
             payload["decision_notice_date"] = notice
 
@@ -236,12 +241,17 @@ def test_cap485_mpfa_intermediary_randomized_lean_parity(lean_bin: Path) -> None
 
 def test_cap485_mpfa_intermediary_strict_rejection_parity(lean_bin: Path) -> None:
     bad_cases: list[dict[str, Any]] = [
-        {"evaluation_date": " 2026-06-01", "applicant_role": "principal_intermediary"},
-        {"evaluation_date": "2026-06-01 ", "applicant_role": "principal_intermediary"},
-        {"evaluation_date": "2026-02-29", "applicant_role": "principal_intermediary"},
-        {"evaluation_date": "2026-06-01", "applicant_role": "principal_intermediary", "decision_notice_date": " 2026-05-01"},
-        {"evaluation_date": "2026-06-01", "applicant_role": "principal_intermediary", "majority_business_regulator": "sfc"},
-        {"evaluation_date": "2026-06-01", "applicant_role": "principal_intermediary", "pi_frontline_regulator": "hkma"},
+        {"evaluation_date": " 2026-06-01", "applicant_role": "principal_intermediary", "is_individual": False},
+        {"evaluation_date": "2026-06-01 ", "applicant_role": "principal_intermediary", "is_individual": False},
+        {"evaluation_date": "2026-02-29", "applicant_role": "principal_intermediary", "is_individual": False},
+        {"evaluation_date": "2026-06-01", "applicant_role": "principal_intermediary", "is_individual": False, "decision_notice_date": " 2026-05-01"},
+        {"evaluation_date": "2026-06-01", "applicant_role": "principal_intermediary", "is_individual": False, "decision_notice_date": "2012-10-31"},
+        {"evaluation_date": "2026-06-15", "applicant_role": "principal_intermediary", "is_individual": False, "decision_notice_date": "2026-12-31"},
+        {"evaluation_date": "2026-06-01", "applicant_role": "principal_intermediary", "is_individual": True},
+        {"evaluation_date": "2026-06-01", "applicant_role": "subsidiary_intermediary", "is_individual": True, "type_a_hkma": True},
+        {"evaluation_date": "2026-06-01", "applicant_role": "unregistered_person", "is_individual": True, "type_a_sfc": True},
+        {"evaluation_date": "2026-06-01", "applicant_role": "principal_intermediary", "is_individual": False, "majority_business_regulator": "sfc"},
+        {"evaluation_date": "2026-06-01", "applicant_role": "principal_intermediary", "is_individual": False, "pi_frontline_regulator": "hkma"},
         {"evaluation_date": "2026-06-01", "applicant_role": "subsidiary_intermediary", "prior_revocation_under_s34zp_cpd": True},
         {"evaluation_date": "2026-06-01", "applicant_role": "subsidiary_intermediary", "cpd_core_hours_tenths": 10, "cpd_prior_year_remedial_core_tenths": 11},
     ]

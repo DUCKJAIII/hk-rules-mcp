@@ -117,6 +117,8 @@ def leanTheorems : List String := [
   "HKRules.Rules.Cap485.MpfaIntermediaryRegistration.cap485_s34zw6_ceiling_monotone",
   "HKRules.Rules.Cap485.MpfaIntermediaryRegistration.cap485_s34zw6_exact_crossover_333333333_vs_333333334",
   "HKRules.Rules.Cap485.MpfaIntermediaryRegistration.cap485_s34zw2_conviction_blocks_pecuniary_penalty",
+  "HKRules.Rules.Cap485.MpfaIntermediaryRegistration.cap485_s34zz_required_on_s34zw2_conviction_order",
+  "HKRules.Rules.Cap485.MpfaIntermediaryRegistration.cap485_s34w_ro_authority_failure_not_s34l_crime",
   "HKRules.Rules.Cap485.MpfaIntermediaryRegistration.cap485_s34n_general_strictly_exceeds_employee_penalties",
   "HKRules.Rules.Cap485.MpfaIntermediaryRegistration.cap485_s34m4_6_advice_only_does_not_exempt_inducement",
   "HKRules.Rules.Cap485.MpfaIntermediaryRegistration.cap485_vi4_v2_2024_ge_v1_and_q4_exempt",
@@ -549,7 +551,7 @@ def evalRegistrationSection (partIvaActive : Bool) (inp : MpfaIntermediaryInput)
   let siExamGateOk := !inp.isIndividual || inp.examPassedWithin1y || siExamExempt
   let regReasons := evalRegReasons partIvaActive inp
   let eligible : Bool :=
-    if !partIvaActive then true
+    if !partIvaActive then false
     else match inp.applicantRole with
       | .unregisteredPerson => false
       | _ => regReasons.isEmpty
@@ -580,6 +582,7 @@ def calcS34nExposure
     (partIvaActive : Bool)
     (role : ApplicantRole)
     (registrationEligible : Bool)
+    (roUnderlyingAttachedSiOk : Bool)
     (attachedToActivePi : Bool)
     (regOrAttachSuspended : Bool)
     (conduct : ActivityConduct)
@@ -590,12 +593,18 @@ def calcS34nExposure
     match role with
     | .principalIntermediary => registrationEligible && !regOrAttachSuspended
     | .subsidiaryIntermediary => registrationEligible && attachedToActivePi && !regOrAttachSuspended
-    | .responsibleOfficer => registrationEligible && attachedToActivePi && !regOrAttachSuspended
+    | .responsibleOfficer => roUnderlyingAttachedSiOk && !regOrAttachSuspended
+    | .unregisteredPerson => false
+  let titleIntermediaryExempt : Bool :=
+    match role with
+    | .principalIntermediary => registrationEligible
+    | .subsidiaryIntermediary => registrationEligible
+    | .responsibleOfficer => roUnderlyingAttachedSiOk
     | .unregisteredPerson => false
   if !partIvaActive || conduct == .none then
     mkS34nExposure continuingDays false "not_applicable" "none" 0 0 0 0 0 0 Option.none
   else if conduct == .restrictedTitleOnly then
-    if role != .unregisteredPerson && registrationEligible then
+    if titleIntermediaryExempt then
       mkS34nExposure continuingDays false "s34m_2_registered_intermediary_title" "none" 0 0 0 0 0 0 Option.none
     else
       mkS34nExposure continuingDays true "none" "s34n_4_restricted_title" 0 0 0 s34nTitleFineCents 0 s34nTitleDailyCents
@@ -715,12 +724,13 @@ def evalDisciplinarySection (partIvaActive : Bool) (inp : MpfaIntermediaryInput)
     | .criminalConvictionUnderCap485 =>
       let within := inp.proposedPecuniaryPenaltyCents == 0
       let rs :=
-        [] |> appendIf (inp.proposedPecuniaryPenaltyCents > 0) "s34zw2_pecuniary_penalty_not_empowered_on_conviction"
+        [] |> appendIf (!inp.s34zzNoticeAndRepresentationGiven) "s34zz_missing_notice_and_representations"
+           |> appendIf (inp.proposedPecuniaryPenaltyCents > 0) "s34zw2_pecuniary_penalty_not_empowered_on_conviction"
       { threeTimesProfitLossCents := threeX
         penaltyCeilingCents := ceil
         bindingLimb := limb
         pecuniaryPenaltyEmpowered := false
-        proceduralPrerequisitesMet := true
+        proceduralPrerequisitesMet := inp.s34zzNoticeAndRepresentationGiven
         proposedWithinCeiling := within
         proposedExcessCents := inp.proposedPecuniaryPenaltyCents
         reasons := rs }
@@ -754,11 +764,22 @@ def calcFeeSchedule (feesActive : Bool) (role : ApplicantRole) (annualFeeLate : 
     annualFeeLateSurchargeCents := lateSur
     totalAnnualFeePayableCents := annFee + lateSur }
 
+def roUnderlyingAttachedSiOk (inp : MpfaIntermediaryInput) : Bool :=
+  let hasTypeA := inp.typeAHkma || inp.typeAIa || inp.typeASfc
+  let hasTypeB := inp.typeBHkma || inp.typeBIa || inp.typeBSfc
+  let siMatchesPiFr :=
+    inp.attachedToActivePi &&
+    inp.piFrontlineRegulator != .none &&
+    hasTypeBForRegulator inp.piFrontlineRegulator inp.typeBHkma inp.typeBIa inp.typeBSfc
+  inp.isIndividual && !hasTypeA && hasTypeB && inp.attachedToActivePi && siMatchesPiFr &&
+  !inp.industryQualRevokedWithin1y && !inp.industryQualSuspended
+
 def evalMpfaIntermediary (inp : MpfaIntermediaryInput) : MpfaIntermediaryResult :=
   let reg := evalRegimeOutcome inp.evaluationDate
   let regn := evalRegistrationSection reg.partIvaActive inp
+  let roSiOk := roUnderlyingAttachedSiOk inp
   let s34n :=
-    calcS34nExposure reg.partIvaActive inp.applicantRole regn.registrationEligible inp.attachedToActivePi
+    calcS34nExposure reg.partIvaActive inp.applicantRole regn.registrationEligible roSiOk inp.attachedToActivePi
       inp.registrationOrAttachmentSuspended inp.activityConduct inp.statutoryExemption
       inp.actingAsEmployeeAgentOrRep inp.continuingOffenceDays
   let s34nReasons : List String :=
@@ -788,11 +809,12 @@ def evalMpfaIntermediary (inp : MpfaIntermediaryInput) : MpfaIntermediaryResult 
 
 /-! ## Universal General-Property Theorems -/
 
-/-- 1. Before 2012-11-01 (Part IVA commencement), statutory Part IVA gates, CPD, s. 34ZW ceiling, and fees are all inactive/zero. -/
+/-- 1. Before 2012-11-01 (Part IVA commencement), statutory Part IVA gates, registration eligibility, CPD, s. 34ZW ceiling, and fees are all inactive/false/zero. -/
 theorem cap485_part_iva_inactive_before_2012_11_01
     (inp : MpfaIntermediaryInput)
     (hPre : inp.evaluationDate.toKey < partIvaCutoff.toKey) :
     (evalMpfaIntermediary inp).regime.partIvaActive = false ∧
+    (evalMpfaIntermediary inp).registration.registrationEligible = false ∧
     (evalMpfaIntermediary inp).prohibition.breach = false ∧
     (evalMpfaIntermediary inp).cpd.applicable = false ∧
     (evalMpfaIntermediary inp).disciplinary.penaltyCeilingCents = 0 ∧
@@ -804,8 +826,10 @@ theorem cap485_part_iva_inactive_before_2012_11_01
     simp [partIvaCutoff, feesCutoff, YMD.toKey]
   have hFees : decide (feesCutoff.toKey ≤ inp.evaluationDate.toKey) = false := by
     simp only [decide_eq_false_iff_not]; omega
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · unfold evalMpfaIntermediary evalRegimeOutcome; simp only [hPart]
+  · unfold evalMpfaIntermediary evalRegimeOutcome evalRegistrationSection
+    simp only [hPart, Bool.not_false, ↓reduceIte]
   · unfold evalMpfaIntermediary evalRegimeOutcome calcS34nExposure mkS34nExposure
     simp only [hPart, Bool.not_false, Bool.true_or, ↓reduceIte]
   · unfold evalMpfaIntermediary evalRegimeOutcome evalCpdSection
@@ -957,6 +981,61 @@ theorem cap485_s34zw2_conviction_blocks_pecuniary_penalty
     simp only [beq_eq_false_iff_ne]; omega
   simp [evalMpfaIntermediary, evalRegimeOutcome, evalDisciplinarySection, hPart, hBasis, hNe]
 
+/-- 11b. Under s. 34ZZ(1)-(2), written preliminary notice and opportunity to make representations are mandatory even on s. 34ZW(2) conviction-based disciplinary orders. -/
+theorem cap485_s34zz_required_on_s34zw2_conviction_order
+    (inp : MpfaIntermediaryInput)
+    (hAct : partIvaCutoff.toKey ≤ inp.evaluationDate.toKey)
+    (hBasis : inp.disciplinaryBasis = .criminalConvictionUnderCap485)
+    (hNoNotice : inp.s34zzNoticeAndRepresentationGiven = false) :
+    (evalMpfaIntermediary inp).disciplinary.proceduralPrerequisitesMet = false ∧
+    (evalMpfaIntermediary inp).overallCompliant = false := by
+  have hPart : decide (partIvaCutoff.toKey ≤ inp.evaluationDate.toKey) = true := by
+    simp [hAct]
+  have hDiscNe : (evalDisciplinarySection true inp).reasons ≠ [] := by
+    unfold evalDisciplinarySection
+    simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, hBasis, hNoNotice, Bool.not_false]
+    apply appendIf_ne_nil_of_ne_nil
+    exact appendIf_true_ne_nil _ _
+  refine ⟨?_, ?_⟩
+  · unfold evalMpfaIntermediary evalRegimeOutcome evalDisciplinarySection
+    simp only [hPart, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hBasis, hNoNotice]
+  · unfold evalMpfaIntermediary evalRegimeOutcome
+    simp only [hPart]
+    rw [List.isEmpty_eq_false_iff]
+    intro hAll
+    have h4 := (List.append_eq_nil_iff.mp hAll).1
+    have h3 := (List.append_eq_nil_iff.mp h4).2
+    exact hDiscNe h3
+
+/-- 11c. Under s. 34M(1)(b)/(2)(b), an active non-suspended attached SI failing RO-only management authority (s. 34W(4)(b)) fails RO approval without triggering s. 34L/s. 34N criminal liability. -/
+theorem cap485_s34w_ro_authority_failure_not_s34l_crime
+    (inp : MpfaIntermediaryInput)
+    (hAct : partIvaCutoff.toKey ≤ inp.evaluationDate.toKey)
+    (hRole : inp.applicantRole = .responsibleOfficer)
+    (hSiOk : roUnderlyingAttachedSiOk inp = true)
+    (hNotSusp : inp.registrationOrAttachmentSuspended = false)
+    (hNoAuth : inp.roHasSufficientAuthorityAndResources = false) :
+    (evalMpfaIntermediary inp).registration.registrationEligible = false ∧
+    (evalMpfaIntermediary inp).prohibition.breach = false := by
+  have hPart : decide (partIvaCutoff.toKey ≤ inp.evaluationDate.toKey) = true := by
+    simp [hAct]
+  have hRegNe : evalRegReasons true inp ≠ [] := by
+    unfold evalRegReasons
+    simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, hRole, hNoAuth, Bool.not_false]
+    apply appendIf_ne_nil_of_ne_nil
+    apply appendIf_ne_nil_of_ne_nil
+    exact appendIf_true_ne_nil _ _
+  have hEmptyFalse : (evalRegReasons true inp).isEmpty = false := by
+    cases hList : evalRegReasons true inp with
+    | nil => exact absurd hList hRegNe
+    | cons _ _ => rfl
+  refine ⟨?_, ?_⟩
+  · unfold evalMpfaIntermediary evalRegimeOutcome evalRegistrationSection
+    simp only [hPart, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hRole, hEmptyFalse]
+  · unfold evalMpfaIntermediary evalRegimeOutcome calcS34nExposure mkS34nExposure
+    cases inp.activityConduct <;>
+      simp [hPart, hRole, hSiOk, hNotSusp]
+
 /-- 12. Under s. 34N, general business contravention (s. 34N(2)) strictly exceeds employee/agent contravention (s. 34N(3)) for all continuing days. -/
 theorem cap485_s34n_general_strictly_exceeds_employee_penalties (days : Nat) :
     s34nEmpIndFineCents + days * s34nEmpIndDailyCents < s34nGenIndFineCents + days * s34nGenIndDailyCents ∧
@@ -974,8 +1053,8 @@ theorem cap485_s34m4_6_advice_only_does_not_exempt_inducement
            ex = .publicMediaOrBroadcast ∨
            ex = .intraGroupWhollyOwnedCompany)
     (empRep : Bool) (days : Nat) :
-    (calcS34nExposure true .unregisteredPerson false false false .regulatedAdviceOnly ex empRep days).breach = false ∧
-    (calcS34nExposure true .unregisteredPerson false false false .regulatedActivityInducement ex empRep days).breach = true := by
+    (calcS34nExposure true .unregisteredPerson false false false false .regulatedAdviceOnly ex empRep days).breach = false ∧
+    (calcS34nExposure true .unregisteredPerson false false false false .regulatedActivityInducement ex empRep days).breach = true := by
   rcases hEx with rfl | rfl | rfl <;> cases empRep <;> simp [calcS34nExposure, mkS34nExposure]
 
 /-- 14. MPFA Guidelines VI.4 v2 (eff. 2024-01-01) required total and core hours ≥ v1 (2013-2023) for every quarter, Q4 is exempt, and core ≤ total. -/
@@ -1168,6 +1247,17 @@ def evalMpfaIntermediaryCli (args : List String) : Except String String := do
       | some b => .ok b | Option.none => .error s!"Invalid annual_fee_late: {a[39]}"
 
     -- Cross-field domain invariants matching Python
+    if isInd && role == .principalIntermediary then
+      throw "A principal_intermediary must be a body corporate (is_individual=false); natural persons cannot be Type A regulatees under Cap. 485 s. 34E."
+    if isInd && (typeAHkma || typeAIa || typeASfc) then
+      throw "Natural persons (is_individual=true) cannot hold Type A regulatee qualifications under Cap. 485 s. 34E."
+    match noticeDate? with
+    | some nd =>
+      if nd.toKey < partIvaCutoff.toKey then
+        throw "decision_notice_date must be on or after Part IVA commencement (2012-11-01)."
+      if nd.toKey > evalDate.toKey then
+        throw "decision_notice_date cannot be after evaluation_date."
+    | Option.none => pure ()
     if majReg != .none then
       if role != .principalIntermediary then
         throw "majority_business_regulator is valid only when applicant_role is principal_intermediary."
