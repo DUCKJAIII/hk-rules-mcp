@@ -1,0 +1,9 @@
+{
+  "file": "facts/cap585_land_titles_new_land_2026.json",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap585",
+  "authority_class": "hksar_statute",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2027-01-02",
+  "sha256": "898cc534c9125b782d27c363751b896924830dd82a8fac2f4aad1b9e11cdcdd8",
+  "bytes": 2860
+}
