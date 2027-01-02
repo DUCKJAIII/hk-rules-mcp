@@ -3793,6 +3793,54 @@
       "mcp_tool": "hk_cap112_double_tax_credit_eval"
     },
     {
+      "id": "cap311_cap354_cap400_environmental_penalties",
+      "pillar": "public_gates",
+      "cap": "Cap. 603 Pt. 6; Cap. 354 ss. 16-18 & 20E; Cap. 311 ss. 10, 12-13 & 30-30B; Cap. 400 ss. 4-6 & 13",
+      "effective": "2024-04-22",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "title_en": "Cap. 603 Single-Use Plastics Ban, Cap. 354 Waste Disposal, Cap. 311 Air Pollution & Cap. 400 Noise Control Penalty Gates",
+      "title_zh": "《產品環保責任條例》（第 603 章）即棄塑膠禁令、第 354 章廢物處置、第 311 章空氣污染管制及第 400 章噪音管制罰則門檻",
+      "summary_en": "Evaluates Cap. 603 Part 6 2024-04-22 Phase 1 regulated plastic products ban (Ord. No. 27 of 2023; L.N. 3 of 2024 — distinct from Cap. 354; HK$2,000 s. 83 FPN within 21d, 10d s. 86 demand notice within 6m, HK$4,300 s. 89 recovery order within 14d, HK$100,000 Level 6 court fine, s. 83(1) exclusion of s. 67 manufacture & s. 77(2) oxo-degradable plastics, s. 71/s. 74(2)(d) medical exceptions, and separate non-statutory EPD 6-month adaptation policy ending 2024-10-21 & 10-working-day warning pin), Cap. 354 Waste Disposal court ceilings (ss. 16/16A/16B >20 m^2 from 2014-08-04, s. 17, s. 18(2) emergency defence, s. 20E 24m repeat import/export), Cap. 311 Air Pollution ceilings (s. 10(7)(a) HK$500k + 12m + HK$100k/day cease-operation vs s. 10(7)(b), s. 10(5) 7d verbal confirmation, ss. 12(2)/13(2)/30(2)/30A, s. 30B per-tonne power-plant excess), and Cap. 400 Noise Control CNP restricted hours (19:00-07:00 & Sundays/gazetted general holidays via locked 1823 holidays, s. 6(4) percussive piling ban ignoring CNP, s. 6(6) domestic DIY exemption, s. 13(5) >=21d NAN lead time, HK$100k/$200k + HK$20k/day, 0m prison).",
+      "summary_zh": "評估第 603 章第 6 部 2024-04-22 首階段受管制塑膠產品禁令（2023 年第 27 號條例及 2024 年第 3 號法律公告，屬第 603 章而非第 354 章；第 83 條 HK$2,000 定額罰款 21 日、第 86 條 10 日繳款通知書及 6 個月送達上限、第 89 條 HK$4,300 追討令 14 日、第 6 級 HK$10 萬法庭罰款、第 83(1) 條排除第 67 條製造及第 77(2) 條氧化式可分解塑膠罪行、第 71/74(2)(d) 條醫療豁免，並另以非成文環保署政策 pin 區分 2024-10-21 屆滿之 6 個月適應期及 10 個工作天書面警告）、第 354 章廢物處置法庭罰則上限（第 16/16A/16B 條 2014-08-04 起逾 20 平方米私人地段建築廢物、第 17 條、第 18(2) 條緊急免責辯護、第 20E 條重犯監禁 24 個月）、第 311 章空氣污染管制罰則（第 10(7)(a) 條拒停工序 HK$50 萬加 12 個月監禁及每日 HK$10 萬、第 10(5) 條口頭通知 7 日書面確認、第 12(2)/13(2)/30(2)/30A 條及第 30B 條發電廠超額排放按噸罰款），以及第 400 章噪音管制建築噪音許可證限制時間（19:00–07:00 及星期日／1823 憲報公眾假期、第 6(4) 條限制時間內撞擊式打樁絕對禁令、第 6(6) 條住用處所單件手提電動機械豁免、第 13(5) 條 21 日消減噪音通知書提前期、HK$10 萬／HK$20 萬加每日 HK$2 萬及無監禁刑罰）。",
+      "trap_en": "LLMs misattribute the 2024-04-22 single-use plastics ban to Cap. 354 instead of Cap. 603 Part 6, treat EPD's 6-month adaptation period (2024-04-22..2024-10-21) as a statutory delay rather than administrative policy, treat s. 67 manufacture or s. 77(2) oxo-degradable offences as FPN-eligible under s. 83(1), apply Cap. 354 s. 18(2) emergency defence to Part IVA s. 20E import/export, confuse Cap. 311 s. 10(7)(a) HK$500k cease-operation penalties with s. 10(7)(b), assume a CNP authorizes percussive piling during restricted hours contrary to Cap. 400 s. 6(4), or invent imprisonment for Cap. 400 s. 6(5)/s. 13(7) fines.",
+      "trap_zh": "大模型常將 2024-04-22 即棄塑膠禁令誤歸於第 354 章而非第 603 章第 6 部、誤把環保署 6 個月適應期當作法定延期而非行政執法政策、誤以為第 67 條製造或第 77(2) 條氧化式可分解塑膠罪行適用第 83(1) 條定額罰款、將第 354 章第 18(2) 條緊急辯護誤用於第 20E 條進出口罪行、混淆第 311 章第 10(7)(a) 條 HK$50 萬與第 10(7)(b) 條罰則、違反第 400 章第 6(4) 條誤以為建築噪音許可證容許於限制時間進行撞擊式打樁，或為第 400 章第 6(5)/13(7) 條虛構監禁刑罰。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap603",
+      "candidate_slugs": [],
+      "mcp_tool": "hk_environmental_penalties_eval"
+    },
+    {
+      "id": "cap131_town_planning_s12a_s16_s17",
+      "pillar": "property",
+      "cap": "Cap. 131 ss. 5-8, 12A, 16-17B, 20-24, 29",
+      "effective": "2023-09-01",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "title_en": "Cap. 131 Town Planning 2023 Reform Clocks (OZP, s. 12A/16/17/17B) & s. 23 Enforcement Fines",
+      "title_zh": "《城市規劃條例》（第 131 章）2023 年修訂時限（分區計劃大綱圖、第 12A/16/17/17B 條）及第 23 條執法罰款",
+      "summary_en": "Evaluates Cap. 131 Town Planning Ordinance clocks and penalties as amended by Ord. No. 25 of 2023 (eff. 2023-09-01) and Ord. No. 25 of 2004 (eff. 2005-06-10): OZP/DPA plan-making (s. 5/s. 7 2m exhibition, s. 6D 21d further reps, s. 8 5m base / 7m total + SDEV 2m+2m+2m tranches up to 11m post-exh / 13m total vs pre-2023 9m + CE 6m & s. 29 transitional 9m + SDEV 2m+2m+2m, s. 8(1)(b)/(2) partial submission & URA Cap. 563 s. 25(7) bar, s. 20(5) DPA 3y+1y); s. 12A (3m->2m, s. 12A(1)/(25) eligible-person gate, repeal of initial comments, s. 12A(2) draft-plan overlap bar), s. 16 (2m), s. 16A (2m), s. 17 review (21d apply w/ s. 17(1A)-(1B) mandatory grounds refusal & s. 29(19) saving; 3m hearing & 14d notice), s. 17B appeal (60d), FI resets, Cap. 1 s. 71(1)(b) holiday/weather rollover; and enforcement fines under s. 23(6) (HK$500k+$50k/d first; HK$1M+$100k/d subsequent), s. 23(3) 30d reinstatement minimum, s. 24(1)/(4) review suspension, direct UD ss. 20(8)/21(2)/21F(2) (material date 2022-12-09), s. 22(8) Level 6, and s. 17C Level 5.",
+      "summary_zh": "評估經 2023 年第 25 號條例（2023-09-01 生效）及 2004 年第 25 號條例（2005-06-10 生效）修訂之第 131 章《城市規劃條例》時限及罰則：製圖程序（第 5/7 條 2 個月展示期、第 6D 條 21 日進一步申述、第 8 條 5 個月基本呈交期／合共 7 個月另加發展局局長最多三次各 2 個月延期至展示後 11 個月／總計 13 個月，對照修訂前 9 個月加行政長官 6 個月及第 29 條過渡期 9 個月加局長 2+2+2 個月；第 8(1)(b)/(2) 條局部呈交及第 563 章第 25(7) 條市建局排除；第 20(5) 條發展審批地區 3 年加 1 年）；第 12A 條改劃申請（3 個月縮至 2 個月、第 12A(1)/(25) 條合資格人士資格、廢除初步公眾意見、第 12A(2) 條草圖重疊限制）、第 16 條（2 個月）、第 16A 條（2 個月）、第 17 條覆核（21 日申請期連第 17(1A)-(1B) 條理由強制駁回及第 29(19) 條過渡保留；3 個月聆訊及 14 日通知）、第 17B 條上訴（60 日）、進一步資料重設時鐘及第 1 章第 71(1)(b) 條假日順延；以及第 23(6) 條執法罰款（初犯 HK$50 萬加每日 HK$5 萬；再犯 HK$100 萬加每日 HK$10 萬）、第 23(3) 條 30 日恢復原狀下限、第 24(1)/(4) 條覆核暫緩、第 20(8)/21(2)/21F(2) 條違例發展（受規管地區關鍵日期 2022-12-09）、第 22(8) 條第 6 級及第 17C 條第 5 級罰款。",
+      "trap_en": "LLMs misstate s. 8 as a separate 7-month large-scale base clock instead of 2m exhibition + 5m base (7m total) + SDEV 2m+2m+2m tranches, miss s. 29(8)-(12) keeping the 9m base for pre-2023-09-01 exhibited plans, ignore the s. 8(2) Cap. 563 URA partial-submission bar, apply pre-2023 3m/unrestricted standing to post-2023 s. 12A, miss s. 17(1B) mandatory grounds refusal or its s. 29(19) pre-2023 underlying-application saving, add daily fines to direct UD offences under ss. 20(8)/21(2)/21F(2), or misread the 2022-12-09 regulated-area material date.",
+      "trap_zh": "大模型常把第 8 條誤作獨立 7 個月大型項目基本時限（實為 2 個月展示加 5 個月呈交合共 7 個月，另加局長三次各 2 個月延期）、忽略第 29(8)-(12) 條對修訂前展示圖則保留 9 個月、遺漏第 8(2) 條排除第 563 章市建局圖則局部呈交、對 2023-09-01 後第 12A 條誤套 3 個月或不限申請人資格、忽略第 17(1B) 條缺理由必拒或第 29(19) 條保留、誤對第 20(8)/21(2)/21F(2) 條直接違例發展加計每日罰款，或錯判受規管地區 2022-12-09 關鍵日期界線。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap131",
+      "candidate_slugs": [],
+      "mcp_tool": "hk_cap131_town_planning_eval"
+    },
+    {
       "id": "cap123_buildings_minor_works_penalties",
       "pillar": "property",
       "cap": "Cap. 123 ss. 4A, 9AA, 14(1), 14AA, 24(1), 24AA(1), 26(1), 40, 44(1)-(4), 47; Cap. 123N; Cap. 123L ss. 4, 11, 13",
