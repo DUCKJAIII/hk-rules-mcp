@@ -677,7 +677,7 @@ theorem s50_s16_2l_blocks_iir_utpr_nonqual_dmtt
     let r := evalCreditCap arr cls ya d fy? res 0 und hold cdtaH? minF? hk top topC pe gi? rb?
     r.s16_2lBlocksTopUpDeduction = true ∧ r.s16_1cDeductionAvailable = false := by
   rcases hKind with rfl | rfl | rfl <;>
-    cases cls <;> simp [evalCreditCap, hInForce, isS16_2lBlockedKind]
+    cases cls <;> simp [evalCreditCap, hInForce, s50aaadTopUpDeniedReason]
 
 theorem s50aa_minimization_inactive_pre_2018
     (arr : ArrangementType) (cls : IncomeClass) (ya : Nat) (d : YMD) (fy? : Option YMD) (res : Bool)
