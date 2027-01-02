@@ -181,6 +181,12 @@ structure Section3Outcome where
   citation : String
   deriving Repr, DecidableEq
 
+/-- Domain validity guard: Cap. 571 Pt. IVA (s. 112L OFC) & Cap. 623 s. 3(2)(h) commenced simultaneously on 2018-07-30 (L.N. 96 of 2018). -/
+def isValidOfcDate (entered : YMD) (c : ContractClass) : Bool :=
+  match c with
+  | .ofcInstrumentCap571S112l => decide (entered.toKey ≥ ofcS32hCutoff.toKey)
+  | _ => true
+
 /-- Exact Cap. 623 s. 3 routing (commencement, s. 3(2)(a)-(h), s. 3(3), s. 3(4)). -/
 def routeSection3
     (entered : YMD)
@@ -188,7 +194,15 @@ def routeSection3
     (tk : Option TermKind)
     (tgt : Option EnforcementTarget) : Section3Outcome :=
   let ofcInForce := decide (entered.toKey ≥ ofcS32hCutoff.toKey)
-  if entered.toKey < commencementCutoff.toKey then
+  if !isValidOfcDate entered c then
+    { regimeApplied := "invalid_pre_2018_ofc_commencement"
+      ofcInForce := false
+      cap623Applies := false
+      excluded := false
+      s33Carveout := false
+      denialReason := some "invalid_pre_2018_ofc_commencement"
+      citation := classCitation c }
+  else if entered.toKey < commencementCutoff.toKey then
     { regimeApplied := "pre_cap623_common_law_privity"
       ofcInForce := ofcInForce
       cap623Applies := false
@@ -226,12 +240,8 @@ def routeSection3
         { regimeApplied := regime, ofcInForce := ofcInForce, cap623Applies := false, excluded := true,
           s33Carveout := false, denialReason := some "excluded_sea_carriage_positive_benefit", citation := classCitation c }
     | .ofcInstrumentCap571S112l =>
-      if ofcInForce then
-        { regimeApplied := regime, ofcInForce := ofcInForce, cap623Applies := false, excluded := true,
-          s33Carveout := false, denialReason := some "excluded_ofc_instrument_cap571_s112l", citation := classCitation c }
-      else
-        { regimeApplied := regime, ofcInForce := ofcInForce, cap623Applies := true, excluded := false,
-          s33Carveout := false, denialReason := none, citation := "Cap. 623 ss. 3(1) & 4; pre-2018-07-30 s. 3(2)(h)" }
+      { regimeApplied := regime, ofcInForce := ofcInForce, cap623Applies := false, excluded := true,
+        s33Carveout := false, denialReason := some "excluded_ofc_instrument_cap571_s112l", citation := classCitation c }
     | .employmentContract =>
       match tgt with
       | some .employee =>
@@ -260,7 +270,7 @@ structure Section4Outcome where
     Consideration (`gaveCons`) and existence at formation (`existed`) are intentionally immaterial per ss. 4(5)-(6). -/
 def evalSection4
     (c : ContractClass)
-    (ofcInForce : Bool)
+    (_ofcInForce : Bool)
     (s3Citation : String)
     (expresslyAllows : Bool)
     (purportsBenefit : Bool)
@@ -274,7 +284,7 @@ def evalSection4
   let s41b := purportsBenefit && (!intentRebutted)
   let s42 := decide (idBy != .notIdentified)
   let preserveS3Cite :=
-    c == .seaCarriageCap440 || c == .employmentContract || (c == .ofcInstrumentCap571S112l && !ofcInForce)
+    c == .seaCarriageCap440 || c == .employmentContract
   if !s41a && !purportsBenefit then
     { s41aSatisfied := s41a, s41bSatisfied := s41b, s42Identified := s42, s43RebuttalApplied := s43,
       s44Barred := barredOther, permitted := false, basis := none,
@@ -326,13 +336,14 @@ theorem s3_1_pre_commencement_always_barred
     (tgt : Option EnforcementTarget)
     (expr purp reb barred cons existed : Bool)
     (idBy : IdentifiedBy)
+    (hValid : isValidOfcDate entered c = true)
     (hPre : entered.toKey < commencementCutoff.toKey) :
     let s3 := routeSection3 entered c tk tgt
     s3.cap623Applies = false ∧
     s3.excluded = false ∧
     s3.denialReason = some "pre_commencement_common_law_privity" ∧
     evalFullPermitted entered c tk tgt expr purp idBy reb barred cons existed = false := by
-  simp [routeSection3, evalFullPermitted, hPre]
+  simp [routeSection3, hValid, evalFullPermitted, hPre]
 
 theorem s3_2_unconditional_exclusions_always_barred
     (entered : YMD)
@@ -355,7 +366,7 @@ theorem s3_2_unconditional_exclusions_always_barred
     evalFullPermitted entered c tk tgt expr purp idBy reb barred cons existed = false := by
   rcases hUncond with rfl | rfl | rfl | rfl | rfl | rfl <;>
     by_cases h : entered.toKey < commencementCutoff.toKey <;>
-    simp [routeSection3, evalFullPermitted, h] <;>
+    simp [routeSection3, isValidOfcDate, evalFullPermitted, h] <;>
     omega
 
 theorem s3_3_sea_carriage_asymmetry
@@ -367,7 +378,7 @@ theorem s3_3_sea_carriage_asymmetry
     ex.cap623Applies = true ∧ ex.excluded = false ∧ ex.s33Carveout = true ∧
     pos.cap623Applies = false ∧ pos.excluded = true ∧ pos.s33Carveout = false := by
   have hNotLt : ¬ entered.toKey < commencementCutoff.toKey := by omega
-  simp [routeSection3, hNotLt]
+  simp [routeSection3, isValidOfcDate, hNotLt]
 
 theorem s3_2_e_air_carriage_no_s3_3_carveout
     (entered : YMD)
@@ -378,7 +389,7 @@ theorem s3_2_e_air_carriage_no_s3_3_carveout
     s3.cap623Applies = false ∧
     (entered.toKey ≥ commencementCutoff.toKey → s3.excluded = true) := by
   by_cases h : entered.toKey < commencementCutoff.toKey <;>
-    simp [routeSection3, h] <;>
+    simp [routeSection3, isValidOfcDate, h] <;>
     omega
 
 theorem s3_4_employment_target_asymmetry
@@ -390,31 +401,34 @@ theorem s3_4_employment_target_asymmetry
     vsEe.cap623Applies = false ∧ vsEe.excluded = true ∧
     vsEr.cap623Applies = true ∧ vsEr.excluded = false := by
   have hNotLt : ¬ entered.toKey < commencementCutoff.toKey := by omega
-  simp [routeSection3, hNotLt]
+  simp [routeSection3, isValidOfcDate, hNotLt]
 
 theorem s3_2_h_ofc_date_cutoff
     (entered : YMD)
     (tk : Option TermKind)
-    (tgt : Option EnforcementTarget) :
+    (tgt : Option EnforcementTarget)
+    (expr purp reb barred cons existed : Bool)
+    (idBy : IdentifiedBy) :
     let s3 := routeSection3 entered .ofcInstrumentCap571S112l tk tgt
-    (entered.toKey < commencementCutoff.toKey →
-      s3.cap623Applies = false ∧ s3.excluded = false ∧ s3.ofcInForce = false) ∧
-    (entered.toKey ≥ commencementCutoff.toKey ∧ entered.toKey < ofcS32hCutoff.toKey →
-      s3.cap623Applies = true ∧ s3.excluded = false ∧ s3.ofcInForce = false) ∧
+    (entered.toKey < ofcS32hCutoff.toKey →
+      isValidOfcDate entered .ofcInstrumentCap571S112l = false ∧
+      s3.cap623Applies = false ∧
+      s3.excluded = false ∧
+      evalFullPermitted entered .ofcInstrumentCap571S112l tk tgt expr purp idBy reb barred cons existed = false) ∧
     (entered.toKey ≥ ofcS32hCutoff.toKey →
-      s3.cap623Applies = false ∧ s3.excluded = true ∧ s3.ofcInForce = true) := by
-  have hCut : commencementCutoff.toKey < ofcS32hCutoff.toKey := by decide
-  refine ⟨?_, ?_, ?_⟩
-  · intro hPre
-    have hNotOfc : ¬ entered.toKey ≥ ofcS32hCutoff.toKey := by omega
-    simp [routeSection3, hPre, hNotOfc]
-  · intro ⟨hPost, hPreOfc⟩
-    have hNotLt : ¬ entered.toKey < commencementCutoff.toKey := by omega
-    have hNotOfc : ¬ entered.toKey ≥ ofcS32hCutoff.toKey := by omega
-    simp [routeSection3, hNotLt, hNotOfc]
+      isValidOfcDate entered .ofcInstrumentCap571S112l = true ∧
+      s3.cap623Applies = false ∧
+      s3.excluded = true ∧
+      s3.ofcInForce = true ∧
+      evalFullPermitted entered .ofcInstrumentCap571S112l tk tgt expr purp idBy reb barred cons existed = false) := by
+  refine ⟨?_, ?_⟩
+  · intro hPreOfc
+    have hNotGe : ¬ entered.toKey ≥ ofcS32hCutoff.toKey := by omega
+    simp [routeSection3, isValidOfcDate, evalFullPermitted, hNotGe]
   · intro hOfc
+    have hCut : commencementCutoff.toKey < ofcS32hCutoff.toKey := by decide
     have hNotLt : ¬ entered.toKey < commencementCutoff.toKey := by omega
-    simp [routeSection3, hNotLt, hOfc]
+    simp [routeSection3, isValidOfcDate, evalFullPermitted, hOfc, hNotLt]
 
 theorem s4_3_rebuttal_cannot_block_express_limb_a
     (c : ContractClass)
@@ -604,6 +618,8 @@ def runTprCli (args : List String) : IO UInt32 := do
           | some t => .ok (some t)
           | none => .error s!"Invalid or missing term_kind: {termKindStr}"
         else .ok none
+      if !isValidOfcDate entered c then
+        .error s!"contract_entered_date must be >= {ofcS32hCutoff.toISO} (Cap. 571 Pt. IVA s. 112L OFC & Cap. 623 s. 3(2)(h) commenced simultaneously via L.N. 96 of 2018)"
       let s3 := routeSection3 entered c tk tgt
       match mode with
       | .exclusionScheduleCheck =>

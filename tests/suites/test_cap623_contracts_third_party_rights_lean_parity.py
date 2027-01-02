@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -16,10 +17,29 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 VECTOR_FILE = REPO_ROOT / "vectors" / "suites" / "cap623_contracts_third_party_rights.json"
 
 
+def _is_runnable_binary(p: Path) -> bool:
+    if not p.is_file():
+        return False
+    if sys.platform == "win32":
+        try:
+            with p.open("rb") as fh:
+                if fh.read(4) == b"\x7fELF":
+                    return False
+        except OSError:
+            return False
+    return True
+
+
 def _find_lean_binary() -> Path | None:
-    for name in ("hk-rules", "hk-rules.exe"):
+    override = os.environ.get("HK_RULES_BIN", "").strip()
+    if override:
+        p = Path(override)
+        if _is_runnable_binary(p):
+            return p
+    names = ("hk-rules.exe", "hk-rules") if sys.platform == "win32" else ("hk-rules", "hk-rules.exe")
+    for name in names:
         candidate = REPO_ROOT / ".lake" / "build" / "bin" / name
-        if candidate.is_file():
+        if _is_runnable_binary(candidate):
             return candidate
     return None
 
@@ -95,13 +115,14 @@ def test_lean_parity_exhaustive_cutoff_and_class_sweep() -> None:
     dates = ("2015-12-31", "2016-01-01", "2018-07-29", "2018-07-30", "2026-06-01")
     cases: list[dict[str, Any]] = []
     for d in dates:
-        cases.append(
-            {
-                "mode": "exclusion_schedule_check",
-                "contract_entered_date": d,
-                "contract_class": "ofc_instrument_cap571_s112l",
-            }
-        )
+        if d >= "2018-07-30":
+            cases.append(
+                {
+                    "mode": "exclusion_schedule_check",
+                    "contract_entered_date": d,
+                    "contract_class": "ofc_instrument_cap571_s112l",
+                }
+            )
         cases.append(
             {
                 "mode": "exclusion_schedule_check",
@@ -118,22 +139,7 @@ def test_lean_parity_exhaustive_cutoff_and_class_sweep() -> None:
                 "enforcement_target": "employer",
             }
         )
-    # Enforceability parity on OFC pre-2018-07-30 and sea carriage s. 3(3)
-    cases.append(
-        {
-            "mode": "enforceability_eval",
-            "contract_entered_date": "2018-07-29",
-            "contract_class": "ofc_instrument_cap571_s112l",
-            "term_kind": "positive_benefit",
-            "expressly_allows_enforcement": False,
-            "purports_to_confer_benefit": True,
-            "third_party_identified_by": "description",
-            "intent_rebutted_by_construction": False,
-            "barred_by_other_term": False,
-            "third_party_gave_consideration": False,
-            "third_party_existed_at_formation": False,
-        }
-    )
+    # Enforceability parity on OFC on/after 2018-07-30 (excluded under s. 3(2)(h))
     cases.append(
         {
             "mode": "enforceability_eval",
@@ -192,6 +198,16 @@ def test_lean_cli_rejects_bad_inputs() -> None:
             "contract_entered_date": "2026-06-01",
             "contract_class": "general_commercial",
             "expressly_allows_enforcement": True,
+        },
+        {
+            "mode": "exclusion_schedule_check",
+            "contract_entered_date": "2018-07-29",
+            "contract_class": "ofc_instrument_cap571_s112l",
+        },
+        {
+            "mode": "exclusion_schedule_check",
+            "contract_entered_date": "2015-12-31",
+            "contract_class": "ofc_instrument_cap571_s112l",
         },
     ]
     for payload in bad_payloads:

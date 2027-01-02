@@ -196,9 +196,10 @@ def _check_allowed_keys(arguments: dict[str, Any], mode: str) -> None:
     unknown = sorted(set(arguments.keys()) - _ALL_ALLOWED_KEYS)
     if unknown:
         raise ValueError(f"Unknown field(s): {', '.join(unknown)}")
-    cross_mode = sorted(
-        k for k in (set(arguments.keys()) - _ALLOWED_BY_MODE[mode]) if arguments[k] is not None
-    )
+    for key, val in arguments.items():
+        if val is None:
+            raise ValueError(f"Field '{key}' cannot be null.")
+    cross_mode = sorted(set(arguments.keys()) - _ALLOWED_BY_MODE[mode])
     if cross_mode:
         raise ValueError(f"Field(s) not allowed for mode={mode!r}: {', '.join(cross_mode)}")
 
@@ -306,24 +307,14 @@ def _route_section3(
         )
 
     if contract_class == "ofc_instrument_cap571_s112l":
-        if ofc_in_force:
-            return (
-                regime,
-                ofc_in_force,
-                False,
-                True,
-                False,
-                "excluded_ofc_instrument_cap571_s112l",
-                class_cites[contract_class],
-            )
         return (
             regime,
             ofc_in_force,
+            False,
             True,
             False,
-            False,
-            None,
-            outcome_cites["s3_2_h_pre_2018_ofc"],
+            "excluded_ofc_instrument_cap571_s112l",
+            class_cites[contract_class],
         )
 
     if contract_class == "employment_contract":
@@ -361,12 +352,14 @@ def _route_section3(
 def eval_cap623_third_party_rights(arguments: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(arguments, dict):
         raise ValueError("arguments must be an object")
+    if "mode" in arguments and arguments["mode"] is None:
+        raise ValueError("Field 'mode' cannot be null.")
     mode = req_enum(arguments, "mode", MODES)
     _check_allowed_keys(arguments, mode)
     entered_date = _parse_strict_iso(arguments.get("contract_entered_date"), "contract_entered_date")
     contract_class = req_enum(arguments, "contract_class", CONTRACT_CLASSES)
 
-    target_present = "enforcement_target" in arguments and arguments["enforcement_target"] is not None
+    target_present = "enforcement_target" in arguments
     if contract_class == "employment_contract":
         enforcement_target: str | None = req_enum(arguments, "enforcement_target", ENFORCEMENT_TARGETS)
     else:
@@ -374,7 +367,7 @@ def eval_cap623_third_party_rights(arguments: dict[str, Any]) -> dict[str, Any]:
             raise ValueError("enforcement_target is only valid for contract_class='employment_contract'")
         enforcement_target = None
 
-    term_kind_present = "term_kind" in arguments and arguments["term_kind"] is not None
+    term_kind_present = "term_kind" in arguments
     if mode == "enforceability_eval" or contract_class == "sea_carriage_cap440" or term_kind_present:
         term_kind: str | None = req_enum(arguments, "term_kind", TERM_KINDS)
     else:
@@ -383,6 +376,11 @@ def eval_cap623_third_party_rights(arguments: dict[str, Any]) -> dict[str, Any]:
     facts = load_fact_json(FACT_FILE)
     commencement = dt.date.fromisoformat(str(facts["cutoffs"]["cap623_commencement"]))
     ofc_commencement = dt.date.fromisoformat(str(facts["cutoffs"]["cap623_s3_2_h_ofc_commencement"]))
+    if contract_class == "ofc_instrument_cap571_s112l" and entered_date < ofc_commencement:
+        raise ValueError(
+            f"contract_entered_date must be >= {ofc_commencement.isoformat()} "
+            "(Cap. 571 Pt. IVA s. 112L OFC & Cap. 623 s. 3(2)(h) commenced simultaneously via L.N. 96 of 2018)."
+        )
     class_cites: dict[str, str] = {str(k): str(v) for k, v in facts["excluded_class_citations"].items()}
     outcome_cites: dict[str, str] = {str(k): str(v) for k, v in facts["outcome_citations"].items()}
 
@@ -488,9 +486,7 @@ def eval_cap623_third_party_rights(arguments: dict[str, Any]) -> dict[str, Any]:
     res["enforcement_permitted"] = True
     res["enforcement_basis"] = "s4_1_a_express" if s4_1_a_ok else "s4_1_b_purported_benefit"
     res["remedy_parity_s5"] = True
-    if contract_class in ("sea_carriage_cap440", "employment_contract") or (
-        contract_class == "ofc_instrument_cap571_s112l" and not ofc_in_force
-    ):
+    if contract_class in ("sea_carriage_cap440", "employment_contract"):
         res["statutory_citation"] = s3_citation
     elif s4_1_a_ok:
         res["statutory_citation"] = outcome_cites["s4_1_a_express"]

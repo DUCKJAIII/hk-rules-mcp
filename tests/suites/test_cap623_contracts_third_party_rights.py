@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from hk_rules_mcp.mcp_server import RATE_LIMITER, app, execute_tool
@@ -53,13 +54,18 @@ def test_commencement_and_ofc_cutoff_day_sweeps() -> None:
         assert res["cap623_applies"] is exp_applies
         assert res["regime_applied"] == exp_regime
 
-    # 2018-07-30 OFC s. 3(2)(h) cliff (Ord. No. 16 of 2016 s. 47; L.N. 96 of 2018)
-    for dt_str, exp_in_force, exp_excl, exp_applies in (
-        ("2018-07-28", False, False, True),
-        ("2018-07-29", False, False, True),
-        ("2018-07-30", True, True, False),
-        ("2018-07-31", True, True, False),
-    ):
+    # 2018-07-30 OFC s. 3(2)(h) cliff (Ord. No. 16 of 2016 s. 47; L.N. 96 of 2018):
+    # Cap. 571 Pt. IVA (s. 112L) and Cap. 623 s. 3(2)(h) commenced simultaneously -> fail closed < 2018-07-30
+    for pre_dt in ("2015-12-31", "2016-01-01", "2018-07-28", "2018-07-29"):
+        with pytest.raises(ValueError, match="2018-07-30"):
+            _run(
+                {
+                    "mode": "exclusion_schedule_check",
+                    "contract_entered_date": pre_dt,
+                    "contract_class": "ofc_instrument_cap571_s112l",
+                }
+            )
+    for dt_str in ("2018-07-30", "2018-07-31", "2026-06-01"):
         res = _run(
             {
                 "mode": "exclusion_schedule_check",
@@ -67,9 +73,9 @@ def test_commencement_and_ofc_cutoff_day_sweeps() -> None:
                 "contract_class": "ofc_instrument_cap571_s112l",
             }
         )
-        assert res["ofc_s3_2_h_in_force"] is exp_in_force
-        assert res["statutory_exclusion_applies"] is exp_excl
-        assert res["cap623_applies"] is exp_applies
+        assert res["ofc_s3_2_h_in_force"] is True
+        assert res["statutory_exclusion_applies"] is True
+        assert res["cap623_applies"] is False
 
 
 def test_section3_exclusion_matrix_and_asymmetries() -> None:
@@ -255,8 +261,109 @@ def test_http_422_validation_and_200_smoke() -> None:
             },
             "contract_class",
         ),
+        # Counterfactual pre-2018-07-30 OFC instrument (Cap. 571 s. 112L not yet in force)
+        (
+            {
+                "mode": "exclusion_schedule_check",
+                "contract_entered_date": "2018-07-29",
+                "contract_class": "ofc_instrument_cap571_s112l",
+            },
+            "2018-07-30",
+        ),
+        (
+            {
+                "mode": "enforceability_eval",
+                "contract_entered_date": "2015-12-31",
+                "contract_class": "ofc_instrument_cap571_s112l",
+                "term_kind": "positive_benefit",
+                "expressly_allows_enforcement": True,
+                "purports_to_confer_benefit": True,
+                "third_party_identified_by": "name",
+                "intent_rebutted_by_construction": False,
+                "barred_by_other_term": False,
+                "third_party_gave_consideration": False,
+                "third_party_existed_at_formation": False,
+            },
+            "2018-07-30",
+        ),
+        # Explicit null on non-nullable inputSchema fields (mode, date, class, term_kind, target, and all 7 s. 4 fields)
+        (
+            {
+                "mode": None,
+                "contract_entered_date": "2026-06-01",
+                "contract_class": "general_commercial",
+            },
+            "cannot be null",
+        ),
+        (
+            {
+                "mode": "exclusion_schedule_check",
+                "contract_entered_date": None,
+                "contract_class": "general_commercial",
+            },
+            "cannot be null",
+        ),
+        (
+            {
+                "mode": "exclusion_schedule_check",
+                "contract_entered_date": "2026-06-01",
+                "contract_class": None,
+            },
+            "cannot be null",
+        ),
+        (
+            {
+                "mode": "exclusion_schedule_check",
+                "contract_entered_date": "2026-06-01",
+                "contract_class": "general_commercial",
+                "term_kind": None,
+            },
+            "cannot be null",
+        ),
+        (
+            {
+                "mode": "exclusion_schedule_check",
+                "contract_entered_date": "2026-06-01",
+                "contract_class": "land_covenant",
+                "enforcement_target": None,
+            },
+            "cannot be null",
+        ),
+        (
+            {
+                "mode": "exclusion_schedule_check",
+                "contract_entered_date": "2026-06-01",
+                "contract_class": "employment_contract",
+                "enforcement_target": None,
+            },
+            "cannot be null",
+        ),
     ]
+    base_s4: dict[str, Any] = {
+        "mode": "enforceability_eval",
+        "contract_entered_date": "2026-06-01",
+        "contract_class": "general_commercial",
+        "term_kind": "positive_benefit",
+        "expressly_allows_enforcement": True,
+        "purports_to_confer_benefit": False,
+        "third_party_identified_by": "name",
+        "intent_rebutted_by_construction": False,
+        "barred_by_other_term": False,
+        "third_party_gave_consideration": False,
+        "third_party_existed_at_formation": True,
+    }
+    for s4_key in (
+        "expressly_allows_enforcement",
+        "purports_to_confer_benefit",
+        "third_party_identified_by",
+        "intent_rebutted_by_construction",
+        "barred_by_other_term",
+        "third_party_gave_consideration",
+        "third_party_existed_at_formation",
+    ):
+        bad_cases.append(({**base_s4, s4_key: None}, "cannot be null"))
     try:
+        RATE_LIMITER.configure(limit_rpm=200)
         for payload, pat in bad_cases:
             resp = client.post("/v1/eval/hk_cap623_third_party_rights_eval", json=payload)
             assert resp.status_code == 422, f"Expected 422 for {payload}, got {resp.status_code}: {resp.text}"

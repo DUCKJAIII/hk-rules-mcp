@@ -382,22 +382,32 @@
       }
     },
     {
-      "id": "cap623_tpr_s3_2_h_ofc_pre_2018_07_30_vs_post",
+      "id": "cap623_tpr_s4_1_b_general_exclusion_term_permitted",
       "tool": "hk_cap623_third_party_rights_eval",
       "source_type": "clean_room_synthetic",
       "input": {
-        "mode": "exclusion_schedule_check",
-        "contract_entered_date": "2018-07-29",
-        "contract_class": "ofc_instrument_cap571_s112l"
+        "mode": "enforceability_eval",
+        "contract_entered_date": "2026-06-01",
+        "contract_class": "general_commercial",
+        "term_kind": "exclusion_or_limitation",
+        "expressly_allows_enforcement": false,
+        "purports_to_confer_benefit": true,
+        "third_party_identified_by": "description",
+        "intent_rebutted_by_construction": false,
+        "barred_by_other_term": false,
+        "third_party_gave_consideration": false,
+        "third_party_existed_at_formation": false
       },
       "expect": {
         "ok": true,
-        "regime_applied": "cap623_2016_to_2018_pre_ofc",
-        "ofc_s3_2_h_in_force": false,
+        "regime_applied": "cap623_post_2018_07_30",
+        "ofc_s3_2_h_in_force": true,
         "cap623_applies": true,
         "statutory_exclusion_applies": false,
-        "denial_reason": null,
-        "statutory_citation": "Cap. 623 ss. 3(1) & 4; pre-2018-07-30 s. 3(2)(h)"
+        "enforcement_permitted": true,
+        "enforcement_basis": "s4_1_b_purported_benefit",
+        "remedy_parity_s5": true,
+        "statutory_citation": "Cap. 623 ss. 4(1)(b), (2)-(6) & 5"
       }
     },
     {
