@@ -1,0 +1,9 @@
+{
+  "file": "facts/cap623_contracts_third_party_rights.json",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap623",
+  "authority_class": "hksar_statute",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2027-01-02",
+  "sha256": "2393a832dfa3b5e6b7be8d7b4234d75222d91d5656cc628b86dd84e6f0c4a2a6",
+  "bytes": 1880
+}
