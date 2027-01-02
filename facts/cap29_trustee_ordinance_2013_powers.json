@@ -37,7 +37,7 @@
     "legacy_s17_statutory_period_count": 6
   },
   "citations": {
-    "s41w_mpf_excluded": "Cap. 29 s. 41W(2) (approved trustee of MPF registered scheme excluded; separately governed by Cap. 485 s. 26)",
+    "s41w_mpf_excluded": "Cap. 29 s. 41W(2) (MPF registered scheme excluded from s. 41W); Cap. 485 s. 26(a)-(b) (voids exemption/indemnity for dishonesty or intentional/reckless failure to exercise reasonable care)",
     "s41w_pre_commencement": "Cap. 29 Sch. 4 s. 4 (Ord. No. 13 of 2013 commenced 2013-12-01; pre-commencement acts unaffected); common law irreducible core",
     "s41w_grace_period": "Cap. 29 s. 41W(6)(a)-(b) (pre-2013-12-01 trust: 1-year transitional grace period until 2014-12-01; acts within period unaffected)",
     "s41w_outside_scope": "Cap. 29 s. 41W(1), (7) & s. 41R(1) (applies only to remunerated trustee acting in a professional capacity)",
@@ -50,8 +50,8 @@
     "part4d_pre_commencement": "Cap. 29 Part 4D ss. 41X-41Y & Sch. 4 s. 4 (commenced 2013-12-01; not in force on pre-commencement evaluation date)",
     "s41x_only": "Cap. 29 s. 41X(1)-(4) (Ord. No. 13 of 2013, eff. 2013-12-01)",
     "s41x_s41y": "Cap. 29 ss. 41X(1)-(4), 41Y(1)-(4) (Ord. No. 13 of 2013, eff. 2013-12-01; s. 41Y(1)(b)(iia) added by Ord. No. 14 of 2025 s. 99, eff. 2025-05-23)",
-    "cap257_pre1970": "Cap. 257 s. 3(2) (instrument effective before 1970-03-13; common law rule against perpetuities & pre-1970 accumulation rules)",
-    "cap257_part3_legacy": "Cap. 257 ss. 3(2), 3(2A), 6(1)-(2), 8 & 17 (Part 3 legacy regime: up to 80-year fixed period, wait-and-see, and 6 accumulation periods)",
+    "cap257_pre1970": "Cap. 257 s. 3(2) (pre-1970-03-13: common law RAP, charitable duration exempt, Accumulations Act 1800 / Jagger v Jagger no 21y inter vivos accumulation in gross)",
+    "cap257_part3_legacy": "Cap. 257 ss. 3(2), 3(2A), 6(1)-(2), 8 & 17(1)-(4) (Part 3: <=80y fixed period, wait-and-see, 6 accumulation periods incl. minorities/debts; charitable duration exempt)",
     "cap257_part2_non_charitable": "Cap. 257 ss. 3(1A), 3A(1)-(2) (Ord. No. 13 of 2013, eff. 2013-12-01: RAP & REA abolished; unlimited duration permitted)",
     "cap257_part2_charitable": "Cap. 257 ss. 3(1A), 3A(1)-(2), 3B(1)-(5) (Ord. No. 13 of 2013, eff. 2013-12-01: charitable accumulation capped at 21y unless court order or settlor death)",
     "cap257_part2_purpose": "Cap. 257 ss. 3(1A), 3C (Ord. No. 13 of 2013, eff. 2013-12-01: Part 2 does not affect rules of law limiting non-charitable purpose trust duration)"

@@ -51,6 +51,7 @@ TOOL_NAME = "hk_cap29_trustee_ordinance_eval"
 FACT_FILE = "facts/cap29_trustee_ordinance_2013_powers.json"
 RULE_ID = "corporate.cap29.trustee_ordinance_2013_powers"
 VERIFICATION_TIER = "tier3_lean4_proved"
+TIER_STEP_DOWN = "tier1_official_vectors"
 
 STATUTORY_CUTOFFS: dict[str, str] = {
     "cap257_original_commencement": "1970-03-13",
@@ -221,6 +222,8 @@ _ACCUM_EXTRA_KEYS: tuple[str, ...] = (
 
 _S41W_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap29.TrusteeOrdinance2013.s41w_mpf_scheme_always_excluded",
+    "HKRules.Rules.Cap29.TrusteeOrdinance2013.s41w_mpf_wilful_misconduct_void_under_cap485_s26b",
+    "HKRules.Rules.Cap29.TrusteeOrdinance2013.s41w_mpf_gross_negligence_unparameterized_steps_down",
     "HKRules.Rules.Cap29.TrusteeOrdinance2013.s41w_pre2013_trust_grace_period_immune",
     "HKRules.Rules.Cap29.TrusteeOrdinance2013.s41w_post2013_trust_immediate_on_or_after_commencement",
     "HKRules.Rules.Cap29.TrusteeOrdinance2013.s41w_requires_both_professional_and_remunerated",
@@ -248,9 +251,11 @@ _CAP257_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap29.TrusteeOrdinance2013.cap257_pre2013_will_stays_in_part3_even_if_effective_post2013",
     "HKRules.Rules.Cap29.TrusteeOrdinance2013.cap257_pre2013_special_power_stays_in_part3_even_if_exercised_post2013",
     "HKRules.Rules.Cap29.TrusteeOrdinance2013.cap257_s3c_non_charitable_purpose_trust_never_unlimited",
+    "HKRules.Rules.Cap29.TrusteeOrdinance2013.cap257_charitable_trust_always_permits_unlimited_duration",
     "HKRules.Rules.Cap29.TrusteeOrdinance2013.cap257_part3_fixed_period_over_80y_invalid",
     "HKRules.Rules.Cap29.TrusteeOrdinance2013.cap257_s6_2_special_power_cannot_specify_fresh_fixed_period",
     "HKRules.Rules.Cap29.TrusteeOrdinance2013.cap257_charitable_s3b_caps_accumulation_at_21y_unless_exempt",
+    "HKRules.Rules.Cap29.TrusteeOrdinance2013.cap257_pre1970_inter_vivos_no_21y_accumulation_in_gross",
 )
 
 _ISO_STRICT_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
@@ -584,32 +589,48 @@ def _eval_exemption_clause_s41w(arguments: dict[str, Any], facts: dict[str, Any]
     fault_prohibited = fault in ("fraud", "wilful_misconduct", "gross_negligence")
     invalid_s41w = s41w_applies and fault_prohibited
     invalid_common_law_fraud = fault == "fraud"
-    invalid_overall = invalid_s41w or invalid_common_law_fraud
+    mpf_recklessness_unparam = is_mpf and (fault == "gross_negligence")
 
+    invalid_overall: bool | None
     if is_mpf:
-        reason_code = "excluded_mpf_registered_scheme_cap485_s26"
+        # Cap. 29 s. 41W(2) excludes MPF registered schemes; Cap. 485 s. 26(a)-(b) governs instead
+        # (voiding exemption/indemnity for dishonesty or intentional/reckless failure to exercise care).
+        if fault in ("fraud", "wilful_misconduct"):
+            invalid_overall = True
+            reason_code = "excluded_s41w2_void_under_cap485_s26"
+        elif fault == "gross_negligence":
+            invalid_overall = None
+            reason_code = "excluded_s41w2_cap485_s26b_recklessness_boundary_unparameterized"
+        else:
+            invalid_overall = False
+            reason_code = "excluded_s41w2_permitted_under_cap485_s26"
         cite = citations["s41w_mpf_excluded"]
-    elif action_date < reform_date:
-        reason_code = "pre_2013_commencement_s41w_not_in_force"
-        cite = citations["s41w_pre_commencement"]
-    elif (not post_reform_trust) and (action_date < grace_date):
-        reason_code = "pre_2013_trust_within_1y_grace_period_s41w_6b"
-        cite = citations["s41w_grace_period"]
-    elif not in_scope:
-        reason_code = "outside_s41w_not_remunerated_professional_trustee"
-        cite = citations["s41w_outside_scope"]
-    elif invalid_s41w:
-        reason_code = "invalid_under_s41w_3_4"
-        cite = citations["s41w_active"]
     else:
-        reason_code = "permitted_under_s41w_ordinary_negligence_not_prohibited"
-        cite = citations["s41w_active"]
+        invalid_overall = invalid_s41w or invalid_common_law_fraud
+        if action_date < reform_date:
+            reason_code = "pre_2013_commencement_s41w_not_in_force"
+            cite = citations["s41w_pre_commencement"]
+        elif (not post_reform_trust) and (action_date < grace_date):
+            reason_code = "pre_2013_trust_within_1y_grace_period_s41w_6b"
+            cite = citations["s41w_grace_period"]
+        elif not in_scope:
+            reason_code = "outside_s41w_not_remunerated_professional_trustee"
+            cite = citations["s41w_outside_scope"]
+        elif invalid_s41w:
+            reason_code = "invalid_under_s41w_3_4"
+            cite = citations["s41w_active"]
+        else:
+            reason_code = "permitted_under_s41w_ordinary_negligence_not_prohibited"
+            cite = citations["s41w_active"]
+
+    tier = TIER_STEP_DOWN if mpf_recklessness_unparam else VERIFICATION_TIER
+    theorems = [] if mpf_recklessness_unparam else list(_S41W_THEOREMS)
 
     return {
         "ok": True,
         "rule_id": RULE_ID,
         "mode": "exemption_clause_s41w",
-        "verification_tier": VERIFICATION_TIER,
+        "verification_tier": tier,
         "trust_created_date": trust_created.isoformat(),
         "breach_or_action_date": action_date.isoformat(),
         "reform_commencement_date": reform_str,
@@ -622,6 +643,7 @@ def _eval_exemption_clause_s41w(arguments: dict[str, Any], facts: dict[str, Any]
         "is_mpf_registered_scheme": is_mpf,
         "mpf_carve_out_applies_s41w2": is_mpf,
         "cap485_s26_separate_regime_flag": is_mpf,
+        "mpf_s26b_recklessness_unparameterized": mpf_recklessness_unparam,
         "trustee_in_s41w_scope": in_scope,
         "breach_fault_level": fault,
         "clause_type": clause_type,
@@ -632,7 +654,7 @@ def _eval_exemption_clause_s41w(arguments: dict[str, Any], facts: dict[str, Any]
         "clause_invalid_overall": invalid_overall,
         "reason_code": reason_code,
         "statutory_citation": cite,
-        "lean_theorems": list(_S41W_THEOREMS),
+        "lean_theorems": theorems,
         "fact_provenance": [fact_pin_for(FACT_FILE)],
     }
 
@@ -1085,6 +1107,12 @@ def _eval_perpetuities_accumulations_cap257(arguments: dict[str, Any], facts: di
         ceases_settlor_death = req_bool(
             arguments, "accumulation_ceases_on_settlor_death", default=False
         )
+        if inst_kind == "will" and ceases_settlor_death:
+            raise ValueError(
+                "accumulation_ceases_on_settlor_death=true is incoherent for instrument_kind='will' "
+                "(a will takes effect on the testator's death; Cap. 257 s. 17(1)(a) omits 'testator' "
+                "and s. 3B(3) cannot exempt post-mortem accumulation)."
+            )
         by_court_order = req_bool(arguments, "accumulation_by_court_order", default=False)
     else:
         present_accum = [k for k in _ACCUM_EXTRA_KEYS if k in arguments]
@@ -1119,7 +1147,7 @@ def _eval_perpetuities_accumulations_cap257(arguments: dict[str, Any], facts: di
     is_charitable = trust_cat == "charitable_trust"
 
     rap_abolished = part2_applies and (not is_purpose)
-    unlimited_duration = part2_applies and (not is_purpose)
+    unlimited_duration = (not is_purpose) and (is_charitable or part2_applies)
     wait_and_see = part3_applies and (not is_purpose)
     s6_option_avail = part3_applies and (not is_purpose) and (inst_kind != "special_power_appointment")
 
@@ -1134,6 +1162,21 @@ def _eval_perpetuities_accumulations_cap257(arguments: dict[str, Any], facts: di
         perp_status = "valid_unlimited_or_instrument_defined_s3a"
         if spec_perp_years is not None:
             perp_end = _inclusive_years_end(eff_date, spec_perp_years)
+    elif is_charitable:
+        # Exclusively charitable trusts have always been exempt from the rule against perpetual
+        # duration / inalienability across all eras; only remote contingent initial vesting from a
+        # non-charity to a charity was subject to pre-2013 RAP.
+        perp_valid = True
+        perp_status = "charitable_endowment_exempt_from_duration_cap_pre2013_remote_vesting_rap_applies"
+        if inst_kind != "special_power_appointment" and spec_perp_years is not None:
+            perp_end = _inclusive_years_end(eff_date, spec_perp_years)
+        elif (
+            inst_kind == "special_power_appointment"
+            and power_created is not None
+            and spec_perp_years is None
+            and creating_perp_years is not None
+        ):
+            perp_end = _inclusive_years_end(power_created, creating_perp_years)
     elif part3_applies:
         if inst_kind == "special_power_appointment":
             assert power_created is not None
@@ -1238,8 +1281,18 @@ def _eval_perpetuities_accumulations_cap257(arguments: dict[str, Any], facts: di
         accum_status = "legacy_part3_s17_six_periods_apply"
         eff_accum_cap = None if ceases_settlor_death else cl_tail_years
     else:
-        accum_status = "pre_1970_accumulation_rules_apply"
-        eff_accum_cap = None if ceases_settlor_death else cl_tail_years
+        # Pre-1970-03-13 Accumulations Act 1800 (Thellusson Act; Jagger v Jagger (1883) 25 Ch D 729):
+        # 21 years ran only from death on a will; inter vivos settlements had NO 21-year fixed period
+        # in gross (only settlor's life or permitted minorities / debt provisions).
+        if inst_kind == "will":
+            accum_status = "pre_1970_thellusson_will_21y_from_death_or_minority"
+            eff_accum_cap = cl_tail_years
+        elif ceases_settlor_death:
+            accum_status = "pre_1970_thellusson_settlor_life_permitted"
+            eff_accum_cap = None
+        else:
+            accum_status = "pre_1970_thellusson_no_21y_inter_vivos_in_gross"
+            eff_accum_cap = None
 
     if regime == "pre_1970_common_law":
         cite = citations["cap257_pre1970"]
@@ -1271,6 +1324,7 @@ def _eval_perpetuities_accumulations_cap257(arguments: dict[str, Any], facts: di
         "part3_applies": part3_applies,
         "rule_against_perpetuities_abolished": rap_abolished,
         "unlimited_duration_permitted": unlimited_duration,
+        "charitable_perpetual_duration_exempt": is_charitable,
         "non_charitable_purpose_trust_s3c_limit_retained": is_purpose,
         "wait_and_see_s8_applies": wait_and_see,
         "s6_fixed_80y_option_available": s6_option_avail,

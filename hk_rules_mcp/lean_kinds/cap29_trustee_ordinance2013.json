@@ -1,6 +1,8 @@
 {
   "HKRules.Rules.Cap29.TrusteeOrdinance2013.cap257_charitable_s3b_caps_accumulation_at_21y_unless_exempt": "general_property",
+  "HKRules.Rules.Cap29.TrusteeOrdinance2013.cap257_charitable_trust_always_permits_unlimited_duration": "general_property",
   "HKRules.Rules.Cap29.TrusteeOrdinance2013.cap257_part3_fixed_period_over_80y_invalid": "general_property",
+  "HKRules.Rules.Cap29.TrusteeOrdinance2013.cap257_pre1970_inter_vivos_no_21y_accumulation_in_gross": "general_property",
   "HKRules.Rules.Cap29.TrusteeOrdinance2013.cap257_pre2013_special_power_stays_in_part3_even_if_exercised_post2013": "general_property",
   "HKRules.Rules.Cap29.TrusteeOrdinance2013.cap257_pre2013_will_stays_in_part3_even_if_effective_post2013": "general_property",
   "HKRules.Rules.Cap29.TrusteeOrdinance2013.cap257_s3c_non_charitable_purpose_trust_never_unlimited": "general_property",
@@ -9,7 +11,9 @@
   "HKRules.Rules.Cap29.TrusteeOrdinance2013.s3a_non_schedule3_power_never_triggers_statutory_duty": "general_property",
   "HKRules.Rules.Cap29.TrusteeOrdinance2013.s3a_pre2013_act_never_triggers_statutory_duty": "general_property",
   "HKRules.Rules.Cap29.TrusteeOrdinance2013.s41w_fraud_always_invalid_overall": "general_property",
+  "HKRules.Rules.Cap29.TrusteeOrdinance2013.s41w_mpf_gross_negligence_unparameterized_steps_down": "general_property",
   "HKRules.Rules.Cap29.TrusteeOrdinance2013.s41w_mpf_scheme_always_excluded": "general_property",
+  "HKRules.Rules.Cap29.TrusteeOrdinance2013.s41w_mpf_wilful_misconduct_void_under_cap485_s26b": "general_property",
   "HKRules.Rules.Cap29.TrusteeOrdinance2013.s41w_ordinary_negligence_never_invalidated_by_s41w": "general_property",
   "HKRules.Rules.Cap29.TrusteeOrdinance2013.s41w_post2013_trust_immediate_on_or_after_commencement": "general_property",
   "HKRules.Rules.Cap29.TrusteeOrdinance2013.s41w_pre2013_trust_grace_period_immune": "general_property",

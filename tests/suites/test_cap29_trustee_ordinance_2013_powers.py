@@ -113,6 +113,48 @@ def test_s41w_transitional_date_and_scope_boundary_sweeps() -> None:
         assert out["trustee_in_s41w_scope"] is exp_scope
         assert out["clause_invalid_under_s41w"] is exp_scope
 
+    # MPF Cap. 485 s. 26(a)-(b) matrix across all four fault levels
+    for fault, exp_overall, exp_tier, exp_unparam, exp_code in (
+        ("fraud", True, "tier3_lean4_proved", False, "excluded_s41w2_void_under_cap485_s26"),
+        ("wilful_misconduct", True, "tier3_lean4_proved", False, "excluded_s41w2_void_under_cap485_s26"),
+        (
+            "gross_negligence",
+            None,
+            "tier1_official_vectors",
+            True,
+            "excluded_s41w2_cap485_s26b_recklessness_boundary_unparameterized",
+        ),
+        (
+            "ordinary_negligence_or_innocent_breach",
+            False,
+            "tier3_lean4_proved",
+            False,
+            "excluded_s41w2_permitted_under_cap485_s26",
+        ),
+    ):
+        mpf_out = _eval(
+            {
+                "mode": "exemption_clause_s41w",
+                "trust_created_date": "2020-01-01",
+                "breach_or_action_date": "2026-01-01",
+                "trustee_professional_capacity": True,
+                "trustee_remunerated": True,
+                "is_mpf_registered_scheme": True,
+                "breach_fault_level": fault,
+                "clause_type": "both_exemption_and_indemnity",
+            }
+        )
+        assert mpf_out["clause_invalid_under_s41w"] is False
+        assert mpf_out["cap485_s26_separate_regime_flag"] is True
+        assert mpf_out["clause_invalid_overall"] is exp_overall
+        assert mpf_out["verification_tier"] == exp_tier
+        assert mpf_out["mpf_s26b_recklessness_unparameterized"] is exp_unparam
+        assert mpf_out["reason_code"] == exp_code
+        if exp_unparam:
+            assert mpf_out["lean_theorems"] == []
+        else:
+            assert len(mpf_out["lean_theorems"]) == 8
+
 
 def test_s3a_duty_of_care_and_schedule2_equity_boundary_sweeps() -> None:
     # Post-2013 HK$5B market cap cliff: threshold - 1 / threshold / threshold + 1
@@ -317,6 +359,67 @@ def test_cap257_perpetuities_and_accumulations_boundary_sweeps() -> None:
     assert court_ord["charitable_s3b_21y_cap_applies"] is False
     assert court_ord["accumulation_status"] == "charitable_exempt_court_order_s3b_1"
 
+    # Pre-2013 & pre-1970 charitable trusts ALWAYS retain unlimited perpetual duration
+    for eff_d, years, exp_regime in (
+        ("1968-01-01", 120, "pre_1970_common_law"),
+        ("2005-01-01", 120, "part3_legacy_1970_to_2013"),
+        ("2025-01-01", 120, "part2_post_2013_reform"),
+    ):
+        ch = _eval(
+            {
+                "mode": "perpetuities_accumulations_cap257",
+                "instrument_effective_date": eff_d,
+                "instrument_kind": "inter_vivos_trust_instrument",
+                "trust_category": "charitable_trust",
+                "specified_perpetuity_years": years,
+            }
+        )
+        assert ch["cap257_regime"] == exp_regime
+        assert ch["unlimited_duration_permitted"] is True
+        assert ch["charitable_perpetual_duration_exempt"] is True
+        assert ch["specified_perpetuity_valid"] is True
+
+    # Pre-1970 Thellusson Act: inter vivos no 21y in gross vs settlor life permitted vs will 21y from death
+    pre70_iv = _eval(
+        {
+            "mode": "perpetuities_accumulations_cap257",
+            "instrument_effective_date": "1968-01-01",
+            "instrument_kind": "inter_vivos_trust_instrument",
+            "trust_category": "non_charitable_beneficiary_trust",
+            "has_income_accumulation_clause": True,
+            "proposed_accumulation_years": 21,
+        }
+    )
+    assert pre70_iv["effective_accumulation_cap_years"] is None
+    assert pre70_iv["accumulation_status"] == "pre_1970_thellusson_no_21y_inter_vivos_in_gross"
+
+    pre70_life = _eval(
+        {
+            "mode": "perpetuities_accumulations_cap257",
+            "instrument_effective_date": "1968-01-01",
+            "instrument_kind": "inter_vivos_trust_instrument",
+            "trust_category": "non_charitable_beneficiary_trust",
+            "has_income_accumulation_clause": True,
+            "accumulation_ceases_on_settlor_death": True,
+        }
+    )
+    assert pre70_life["effective_accumulation_cap_years"] is None
+    assert pre70_life["accumulation_status"] == "pre_1970_thellusson_settlor_life_permitted"
+
+    pre70_will = _eval(
+        {
+            "mode": "perpetuities_accumulations_cap257",
+            "instrument_effective_date": "1969-01-01",
+            "instrument_kind": "will",
+            "will_execution_date": "1968-01-01",
+            "trust_category": "non_charitable_beneficiary_trust",
+            "has_income_accumulation_clause": True,
+            "proposed_accumulation_years": 21,
+        }
+    )
+    assert pre70_will["effective_accumulation_cap_years"] == 21
+    assert pre70_will["accumulation_status"] == "pre_1970_thellusson_will_21y_from_death_or_minority"
+
 
 def test_zero_dead_keys_in_facts_file() -> None:
     facts = json.loads(FACT_FILE.read_text(encoding="utf-8"))
@@ -449,6 +552,16 @@ def test_http_422_bad_inputs_and_chronological_guards() -> None:
             "trust_category": "charitable_trust",
             "has_income_accumulation_clause": False,
             "proposed_accumulation_years": 25,
+        },
+        # Incoherent testamentary will with accumulation_ceases_on_settlor_death=true (s. 3B(3) / s. 17(1)(a))
+        {
+            "mode": "perpetuities_accumulations_cap257",
+            "instrument_effective_date": "2024-05-01",
+            "instrument_kind": "will",
+            "will_execution_date": "2020-01-01",
+            "trust_category": "charitable_trust",
+            "has_income_accumulation_clause": True,
+            "accumulation_ceases_on_settlor_death": True,
         },
     ]
 

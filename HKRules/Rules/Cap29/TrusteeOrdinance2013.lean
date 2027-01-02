@@ -46,6 +46,9 @@ def cap29RuleId : String :=
 def cap29VerificationTier : String :=
   "tier3_lean4_proved"
 
+def cap29TierStepDown : String :=
+  "tier1_official_vectors"
+
 def cap257Orig1970DateStr : String := "1970-03-13"
 def cap257Orig1970Date : YMD := { year := 1970, month := 3, day := 13 }
 
@@ -73,6 +76,8 @@ def maxYearsBound : Nat := 999
 
 def s41wTheorems : List String := [
   "HKRules.Rules.Cap29.TrusteeOrdinance2013.s41w_mpf_scheme_always_excluded",
+  "HKRules.Rules.Cap29.TrusteeOrdinance2013.s41w_mpf_wilful_misconduct_void_under_cap485_s26b",
+  "HKRules.Rules.Cap29.TrusteeOrdinance2013.s41w_mpf_gross_negligence_unparameterized_steps_down",
   "HKRules.Rules.Cap29.TrusteeOrdinance2013.s41w_pre2013_trust_grace_period_immune",
   "HKRules.Rules.Cap29.TrusteeOrdinance2013.s41w_post2013_trust_immediate_on_or_after_commencement",
   "HKRules.Rules.Cap29.TrusteeOrdinance2013.s41w_requires_both_professional_and_remunerated",
@@ -100,9 +105,11 @@ def cap257Theorems : List String := [
   "HKRules.Rules.Cap29.TrusteeOrdinance2013.cap257_pre2013_will_stays_in_part3_even_if_effective_post2013",
   "HKRules.Rules.Cap29.TrusteeOrdinance2013.cap257_pre2013_special_power_stays_in_part3_even_if_exercised_post2013",
   "HKRules.Rules.Cap29.TrusteeOrdinance2013.cap257_s3c_non_charitable_purpose_trust_never_unlimited",
+  "HKRules.Rules.Cap29.TrusteeOrdinance2013.cap257_charitable_trust_always_permits_unlimited_duration",
   "HKRules.Rules.Cap29.TrusteeOrdinance2013.cap257_part3_fixed_period_over_80y_invalid",
   "HKRules.Rules.Cap29.TrusteeOrdinance2013.cap257_s6_2_special_power_cannot_specify_fresh_fixed_period",
-  "HKRules.Rules.Cap29.TrusteeOrdinance2013.cap257_charitable_s3b_caps_accumulation_at_21y_unless_exempt"
+  "HKRules.Rules.Cap29.TrusteeOrdinance2013.cap257_charitable_s3b_caps_accumulation_at_21y_unless_exempt",
+  "HKRules.Rules.Cap29.TrusteeOrdinance2013.cap257_pre1970_inter_vivos_no_21y_accumulation_in_gross"
 ]
 
 /-! ## Strict Date & Formatting Helpers -/
@@ -359,12 +366,13 @@ structure S41wResult where
   temporalRegime : String
   s41wTemporallyInForce : Bool
   mpfCarveOutApplies : Bool
+  mpfS26bRecklessnessUnparameterized : Bool
   trusteeInS41wScope : Bool
   faultProhibitedByS41w : Bool
   s41wApplies : Bool
   clauseInvalidUnderS41w : Bool
   clauseInvalidUnderCommonLawFraudCore : Bool
-  clauseInvalidOverall : Bool
+  clauseInvalidOverall : Option Bool
   reasonCode : String
   citation : String
   deriving Repr, DecidableEq
@@ -394,11 +402,26 @@ def evalExemptionClauseS41w
   let faultProh := isFaultProhibitedByS41w fault
   let invS41w := s41wApplies && faultProh
   let invClFraud := decide (fault = .fraud)
-  let invOverall := invS41w || invClFraud
+  let mpfRecklessUnparam := isMpf && decide (fault = .grossNegligence)
+  let invOverall : Option Bool :=
+    if isMpf then
+      match fault with
+      | .fraud => some true
+      | .wilfulMisconduct => some true
+      | .grossNegligence => none
+      | .ordinaryNegligenceOrInnocentBreach => some false
+    else
+      some (invS41w || invClFraud)
   let (reasonCode, citation) :=
     if isMpf then
-      ("excluded_mpf_registered_scheme_cap485_s26",
-       "Cap. 29 s. 41W(2) (approved trustee of MPF registered scheme excluded; separately governed by Cap. 485 s. 26)")
+      let rc :=
+        match fault with
+        | .fraud => "excluded_s41w2_void_under_cap485_s26"
+        | .wilfulMisconduct => "excluded_s41w2_void_under_cap485_s26"
+        | .grossNegligence => "excluded_s41w2_cap485_s26b_recklessness_boundary_unparameterized"
+        | .ordinaryNegligenceOrInnocentBreach => "excluded_s41w2_permitted_under_cap485_s26"
+      (rc,
+       "Cap. 29 s. 41W(2) (MPF registered scheme excluded from s. 41W); Cap. 485 s. 26(a)-(b) (voids exemption/indemnity for dishonesty or intentional/reckless failure to exercise reasonable care)")
     else if preComm then
       ("pre_2013_commencement_s41w_not_in_force",
        "Cap. 29 Sch. 4 s. 4 (Ord. No. 13 of 2013 commenced 2013-12-01; pre-commencement acts unaffected); common law irreducible core")
@@ -418,6 +441,7 @@ def evalExemptionClauseS41w
     temporalRegime := temporalRegime
     s41wTemporallyInForce := temporallyInForce
     mpfCarveOutApplies := isMpf
+    mpfS26bRecklessnessUnparameterized := mpfRecklessUnparam
     trusteeInS41wScope := inScope
     faultProhibitedByS41w := faultProh
     s41wApplies := s41wApplies
@@ -657,6 +681,7 @@ structure Cap257Result where
   part3Applies : Bool
   rapAbolished : Bool
   unlimitedDurationPermitted : Bool
+  charitablePerpetualDurationExempt : Bool
   purposeLimitRetained : Bool
   waitAndSeeS8Applies : Bool
   s6Fixed80yOptionAvailable : Bool
@@ -711,7 +736,7 @@ def evalCap257
   let isPurpose := decide (trustCat = .nonCharitablePurposeTrust)
   let isCharitable := decide (trustCat = .charitableTrust)
   let rapAbolished := part2 && (!isPurpose)
-  let unlimDur := part2 && (!isPurpose)
+  let unlimDur := (!isPurpose) && (isCharitable || part2)
   let waitAndSee := part3 && (!isPurpose)
   let s6OptAvail := part3 && (!isPurpose) && decide (instKind ≠ .specialPowerAppointment)
   let (perpValid, perpStatus, perpEnd) :=
@@ -720,6 +745,14 @@ def evalCap257
     else if part2 then
       let endOpt := specPerpOpt.map (inclusiveYearsEnd effDate)
       (some true, "valid_unlimited_or_instrument_defined_s3a", endOpt)
+    else if isCharitable then
+      let endOpt :=
+        match instKind, powerCreatedOpt, specPerpOpt, creatingPerpOpt with
+        | .specialPowerAppointment, some pc, none, some cy => some (inclusiveYearsEnd pc cy)
+        | .specialPowerAppointment, _, _, _ => none
+        | _, _, some y, _ => some (inclusiveYearsEnd effDate y)
+        | _, _, none, _ => none
+      (some true, "charitable_endowment_exempt_from_duration_cap_pre2013_remote_vesting_rap_applies", endOpt)
     else if part3 then
       match instKind, powerCreatedOpt with
       | .specialPowerAppointment, some pc =>
@@ -805,13 +838,18 @@ def evalCap257
       (if ceasesSettlorDeath then none else some commonLawTailYears,
        none, false, "legacy_part3_s17_six_periods_apply")
     else
-      (if ceasesSettlorDeath then none else some commonLawTailYears,
-       none, false, "pre_1970_accumulation_rules_apply")
+      match instKind with
+      | .will => (some commonLawTailYears, none, false, "pre_1970_thellusson_will_21y_from_death_or_minority")
+      | _ =>
+        if ceasesSettlorDeath then
+          (none, none, false, "pre_1970_thellusson_settlor_life_permitted")
+        else
+          (none, none, false, "pre_1970_thellusson_no_21y_inter_vivos_in_gross")
   let citation :=
     if regime == .pre1970CommonLaw then
-      "Cap. 257 s. 3(2) (instrument effective before 1970-03-13; common law rule against perpetuities & pre-1970 accumulation rules)"
+      "Cap. 257 s. 3(2) (pre-1970-03-13: common law RAP, charitable duration exempt, Accumulations Act 1800 / Jagger v Jagger no 21y inter vivos accumulation in gross)"
     else if part3 then
-      "Cap. 257 ss. 3(2), 3(2A), 6(1)-(2), 8 & 17 (Part 3 legacy regime: up to 80-year fixed period, wait-and-see, and 6 accumulation periods)"
+      "Cap. 257 ss. 3(2), 3(2A), 6(1)-(2), 8 & 17(1)-(4) (Part 3: <=80y fixed period, wait-and-see, 6 accumulation periods incl. minorities/debts; charitable duration exempt)"
     else if isPurpose then
       "Cap. 257 ss. 3(1A), 3C (Ord. No. 13 of 2013, eff. 2013-12-01: Part 2 does not affect rules of law limiting non-charitable purpose trust duration)"
     else if isCharitable then
@@ -823,6 +861,7 @@ def evalCap257
     part3Applies := part3
     rapAbolished := rapAbolished
     unlimitedDurationPermitted := unlimDur
+    charitablePerpetualDurationExempt := isCharitable
     purposeLimitRetained := isPurpose
     waitAndSeeS8Applies := waitAndSee
     s6Fixed80yOptionAvailable := s6OptAvail
@@ -844,6 +883,21 @@ theorem s41w_mpf_scheme_always_excluded
     (trustCreated actionDate : YMD) (prof remun : Bool) (fault : FaultLevel) :
     let r := evalExemptionClauseS41w trustCreated actionDate prof remun true fault
     r.s41wApplies = false ∧ r.clauseInvalidUnderS41w = false ∧ r.mpfCarveOutApplies = true := by
+  simp [evalExemptionClauseS41w]
+
+/-- Cap. 485 s. 26(b): under an MPF registered scheme, wilful misconduct exemption/indemnity is void overall despite s. 41W(2). -/
+theorem s41w_mpf_wilful_misconduct_void_under_cap485_s26b
+    (trustCreated actionDate : YMD) (prof remun : Bool) :
+    let r := evalExemptionClauseS41w trustCreated actionDate prof remun true .wilfulMisconduct
+    r.clauseInvalidUnderS41w = false ∧ r.clauseInvalidOverall = some true := by
+  simp [evalExemptionClauseS41w]
+
+/-- Cap. 485 s. 26(b): MPF gross negligence depends on unparameterized recklessness, returning `none` and triggering tier step-down. -/
+theorem s41w_mpf_gross_negligence_unparameterized_steps_down
+    (trustCreated actionDate : YMD) (prof remun : Bool) :
+    let r := evalExemptionClauseS41w trustCreated actionDate prof remun true .grossNegligence
+    r.clauseInvalidUnderS41w = false ∧ r.clauseInvalidOverall = none ∧
+      r.mpfS26bRecklessnessUnparameterized = true := by
   simp [evalExemptionClauseS41w]
 
 /-- Cap. 29 s. 41W(6)(a)-(b): pre-2013-12-01 trusts enjoy a 1-year grace period until 2014-12-01. -/
@@ -876,19 +930,19 @@ theorem s41w_requires_both_professional_and_remunerated
   · simp [evalExemptionClauseS41w, hP]
   · simp [evalExemptionClauseS41w, hR]
 
-/-- Cap. 29 s. 41W(3)-(4): ordinary negligence or innocent breach is never invalidated by s. 41W. -/
+/-- Cap. 29 s. 41W(3)-(4) & Cap. 485 s. 26: ordinary negligence or innocent breach is never invalidated. -/
 theorem s41w_ordinary_negligence_never_invalidated_by_s41w
     (trustCreated actionDate : YMD) (prof remun isMpf : Bool) :
     let r := evalExemptionClauseS41w trustCreated actionDate prof remun isMpf .ordinaryNegligenceOrInnocentBreach
-    r.clauseInvalidUnderS41w = false ∧ r.clauseInvalidOverall = false := by
-  simp [evalExemptionClauseS41w, isFaultProhibitedByS41w]
+    r.clauseInvalidUnderS41w = false ∧ r.clauseInvalidOverall = some false := by
+  cases isMpf <;> simp [evalExemptionClauseS41w, isFaultProhibitedByS41w]
 
-/-- Common law irreducible core: exemption for trustee's own fraud is always invalid overall. -/
+/-- Common law irreducible core & Cap. 485 s. 26(a): exemption for trustee's own fraud is always invalid overall. -/
 theorem s41w_fraud_always_invalid_overall
     (trustCreated actionDate : YMD) (prof remun isMpf : Bool) :
     let r := evalExemptionClauseS41w trustCreated actionDate prof remun isMpf .fraud
-    r.clauseInvalidUnderCommonLawFraudCore = true ∧ r.clauseInvalidOverall = true := by
-  simp [evalExemptionClauseS41w]
+    r.clauseInvalidUnderCommonLawFraudCore = true ∧ r.clauseInvalidOverall = some true := by
+  cases isMpf <;> simp [evalExemptionClauseS41w]
 
 /-- Cap. 29 Sch. 4 s. 4: acts done before 2013-12-01 never trigger the s. 3A statutory duty of care. -/
 theorem s3a_pre2013_act_never_triggers_statutory_duty
@@ -1067,16 +1121,29 @@ theorem cap257_s3c_non_charitable_purpose_trust_never_unlimited
   dsimp only [evalCap257]
   simp
 
-/-- Cap. 257 s. 6(1): under Part 3, specifying a fixed perpetuity period exceeding 80 years is invalid. -/
+/-- Hong Kong equity & Cap. 257: exclusively charitable trusts are exempt from perpetual-duration caps across all eras. -/
+theorem cap257_charitable_trust_always_permits_unlimited_duration
+    (effDate : YMD) (instKind : InstrumentKind)
+    (willExec powerCreated : Option YMD)
+    (specPerp creatingPerp : Option Nat) (hasAccum : Bool)
+    (accumStart : Option YMD) (proposedAccum : Option Nat)
+    (ceasesDeath byCourt : Bool) :
+    let r := evalCap257 effDate instKind willExec powerCreated .charitableTrust
+               specPerp creatingPerp hasAccum accumStart proposedAccum ceasesDeath byCourt
+    r.unlimitedDurationPermitted = true ∧ r.charitablePerpetualDurationExempt = true ∧
+      r.specifiedPerpetuityValid = some true := by
+  dsimp only [evalCap257]
+  cases hReg : classifyCap257Regime effDate instKind willExec powerCreated <;> simp
+
+/-- Cap. 257 s. 6(1): under Part 3, specifying a fixed perpetuity period exceeding 80 years for a non-charitable beneficiary trust is invalid. -/
 theorem cap257_part3_fixed_period_over_80y_invalid
-    (effDate : YMD) (trustCat : TrustCategory) (y : Nat)
+    (effDate : YMD) (y : Nat)
     (hasAccum : Bool) (accumStart : Option YMD) (proposedAccum : Option Nat)
     (ceasesDeath byCourt : Bool)
     (hPost1970 : cap257Orig1970Date.toKey ≤ effDate.toKey)
     (hPre2013 : effDate.toKey < reform2013Date.toKey)
-    (hNotPurpose : trustCat ≠ .nonCharitablePurposeTrust)
     (hOver80 : legacyS6MaxFixedYears < y) :
-    (evalCap257 effDate .interVivosTrustInstrument none none trustCat (some y) none
+    (evalCap257 effDate .interVivosTrustInstrument none none .nonCharitableBeneficiaryTrust (some y) none
       hasAccum accumStart proposedAccum ceasesDeath byCourt).specifiedPerpetuityValid = some false := by
   have hNotPre1970 : ¬(effDate.toKey < cap257Orig1970Date.toKey) := Nat.not_lt.mpr hPost1970
   have hNotLe80 : ¬(y ≤ legacyS6MaxFixedYears) := Nat.not_le.mpr hOver80
@@ -1085,18 +1152,17 @@ theorem cap257_part3_fixed_period_over_80y_invalid
     simp only [hNotPre1970, hPre2013, ite_false, ite_true]
   dsimp only [evalCap257]
   rw [hReg]
-  simp [hNotPurpose, hNotLe80]
+  simp [hNotLe80]
 
-/-- Cap. 257 s. 6(2): an appointment exercising a Part 3 special power cannot specify a fresh s. 6(1) fixed period. -/
+/-- Cap. 257 s. 6(2): an appointment exercising a Part 3 special power for a non-charitable beneficiary trust cannot specify a fresh s. 6(1) fixed period. -/
 theorem cap257_s6_2_special_power_cannot_specify_fresh_fixed_period
-    (effDate powerCreated : YMD) (trustCat : TrustCategory) (y : Nat)
+    (effDate powerCreated : YMD) (y : Nat)
     (creatingPerp : Option Nat) (hasAccum : Bool)
     (accumStart : Option YMD) (proposedAccum : Option Nat)
     (ceasesDeath byCourt : Bool)
     (hPost1970 : cap257Orig1970Date.toKey ≤ effDate.toKey)
-    (hPowerPre : powerCreated.toKey < reform2013Date.toKey)
-    (hNotPurpose : trustCat ≠ .nonCharitablePurposeTrust) :
-    (evalCap257 effDate .specialPowerAppointment none (some powerCreated) trustCat
+    (hPowerPre : powerCreated.toKey < reform2013Date.toKey) :
+    (evalCap257 effDate .specialPowerAppointment none (some powerCreated) .nonCharitableBeneficiaryTrust
       (some y) creatingPerp hasAccum accumStart proposedAccum ceasesDeath byCourt).specifiedPerpetuityValid = some false := by
   have hNotPre1970 : ¬(effDate.toKey < cap257Orig1970Date.toKey) := Nat.not_lt.mpr hPost1970
   by_cases hPre2013 : effDate.toKey < reform2013Date.toKey
@@ -1106,14 +1172,14 @@ theorem cap257_s6_2_special_power_cannot_specify_fresh_fixed_period
       simp only [hNotPre1970, hPre2013, ite_false, ite_true]
     dsimp only [evalCap257]
     rw [hReg]
-    simp [hNotPurpose]
+    simp
   · have hReg : classifyCap257Regime effDate .specialPowerAppointment none (some powerCreated) =
         .part3LegacyCarveoutPre2013SpecialPower := by
       unfold classifyCap257Regime
       simp only [hNotPre1970, hPre2013, hPowerPre, ite_false, ite_true]
     dsimp only [evalCap257]
     rw [hReg]
-    simp [hNotPurpose]
+    simp
 
 /-- Cap. 257 s. 3B(1)-(3): Part 2 charitable trust accumulations are capped at 21y unless court-ordered or tied to settlor's death. -/
 theorem cap257_charitable_s3b_caps_accumulation_at_21y_unless_exempt
@@ -1135,6 +1201,24 @@ theorem cap257_charitable_s3b_caps_accumulation_at_21y_unless_exempt
   dsimp only [evalCap257]
   rw [hReg]
   simp [charitableS3bMaxAccumYears, h21]
+
+/-- Accumulations Act 1800 / Jagger v Jagger: pre-1970-03-13 inter vivos settlements had no 21-year fixed accumulation period in gross. -/
+theorem cap257_pre1970_inter_vivos_no_21y_accumulation_in_gross
+    (effDate : YMD) (trustCat : TrustCategory)
+    (specPerp : Option Nat) (accumStart : Option YMD) (proposedAccum : Option Nat)
+    (byCourt : Bool)
+    (hPre1970 : effDate.toKey < cap257Orig1970Date.toKey)
+    (hNotPurpose : trustCat ≠ .nonCharitablePurposeTrust) :
+    let r := evalCap257 effDate .interVivosTrustInstrument none none trustCat
+               specPerp none true accumStart proposedAccum false byCourt
+    r.effectiveAccumulationCapYears = none ∧
+      r.accumulationStatus = "pre_1970_thellusson_no_21y_inter_vivos_in_gross" := by
+  have hReg : classifyCap257Regime effDate .interVivosTrustInstrument none none = .pre1970CommonLaw := by
+    unfold classifyCap257Regime
+    simp only [hPre1970, ite_true]
+  dsimp only [evalCap257]
+  rw [hReg]
+  simp [hNotPurpose]
 
 /-! ## CLI Entry Point & Auto-Registered Plugin Table -/
 
@@ -1182,11 +1266,13 @@ def runCap29Cli (args : List String) : IO UInt32 := do
         | some c => .ok c
         | none => .error s!"Invalid clause_type: {clauseStr}"
       let r := evalExemptionClauseS41w created actionDate prof remun isMpf fault
+      let tier := if r.mpfS26bRecklessnessUnparameterized then cap29TierStepDown else cap29VerificationTier
+      let thms := if r.mpfS26bRecklessnessUnparameterized then [] else s41wTheorems
       .ok (jObj [
         ("ok", jBool true),
         ("rule_id", jStr cap29RuleId),
         ("mode", jStr "exemption_clause_s41w"),
-        ("verification_tier", jStr cap29VerificationTier),
+        ("verification_tier", jStr tier),
         ("trust_created_date", jStr (formatDate created)),
         ("breach_or_action_date", jStr (formatDate actionDate)),
         ("reform_commencement_date", jStr reform2013DateStr),
@@ -1199,6 +1285,7 @@ def runCap29Cli (args : List String) : IO UInt32 := do
         ("is_mpf_registered_scheme", jBool isMpf),
         ("mpf_carve_out_applies_s41w2", jBool r.mpfCarveOutApplies),
         ("cap485_s26_separate_regime_flag", jBool r.mpfCarveOutApplies),
+        ("mpf_s26b_recklessness_unparameterized", jBool r.mpfS26bRecklessnessUnparameterized),
         ("trustee_in_s41w_scope", jBool r.trusteeInS41wScope),
         ("breach_fault_level", jStr fault.toSlug),
         ("clause_type", jStr clause.toSlug),
@@ -1206,10 +1293,10 @@ def runCap29Cli (args : List String) : IO UInt32 := do
         ("s41w_applies", jBool r.s41wApplies),
         ("clause_invalid_under_s41w", jBool r.clauseInvalidUnderS41w),
         ("clause_invalid_under_common_law_fraud_core", jBool r.clauseInvalidUnderCommonLawFraudCore),
-        ("clause_invalid_overall", jBool r.clauseInvalidOverall),
+        ("clause_invalid_overall", jOptBool r.clauseInvalidOverall),
         ("reason_code", jStr r.reasonCode),
         ("statutory_citation", jStr r.citation),
-        ("lean_theorems", jStrList s41wTheorems)
+        ("lean_theorems", jStrList thms)
       ])
     | ["duty_of_care_s3a_sch2", createdStr, actionStr, powerStr, busStr, specStr, exclInstStr,
        exclDeedStr, checkSch2Str, mcapStr, divYStr, divCashStr, listedStr, structStr] => do
@@ -1429,6 +1516,8 @@ def runCap29Cli (args : List String) : IO UInt32 := do
         | some b => .ok b
         | none => .error s!"Invalid accumulation_by_court_order: {courtStr}"
       if hasAccum then
+        if instKind == .will && ceases then
+          throw "accumulation_ceases_on_settlor_death=true is incoherent for instrument_kind='will'"
         match accumStartOpt with
         | some a =>
           if a.toKey < effDate.toKey then
@@ -1456,6 +1545,7 @@ def runCap29Cli (args : List String) : IO UInt32 := do
         ("part3_applies", jBool r.part3Applies),
         ("rule_against_perpetuities_abolished", jBool r.rapAbolished),
         ("unlimited_duration_permitted", jBool r.unlimitedDurationPermitted),
+        ("charitable_perpetual_duration_exempt", jBool r.charitablePerpetualDurationExempt),
         ("non_charitable_purpose_trust_s3c_limit_retained", jBool r.purposeLimitRetained),
         ("wait_and_see_s8_applies", jBool r.waitAndSeeS8Applies),
         ("s6_fixed_80y_option_available", jBool r.s6Fixed80yOptionAvailable),

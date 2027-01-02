@@ -157,9 +157,14 @@ def _assert_parity(binary: Path, payload: dict[str, Any], label: str) -> None:
     py_res = dict(execute_tool(TOOL_NAME, payload))
     py_res.pop("fact_provenance", None)
     kinds = py_res.pop("lean_theorem_kinds", None)
-    assert py_res["verification_tier"] == "tier3_lean4_proved"
-    assert isinstance(kinds, dict) and kinds
-    assert all(v == "general_property" for v in kinds.values())
+    if py_res.get("mpf_s26b_recklessness_unparameterized", False):
+        assert py_res["verification_tier"] == "tier1_official_vectors"
+        assert py_res["lean_theorems"] == []
+        assert kinds is None
+    else:
+        assert py_res["verification_tier"] == "tier3_lean4_proved"
+        assert isinstance(kinds, dict) and kinds
+        assert all(v == "general_property" for v in kinds.values())
     proc = _run_lean(binary, _to_cli_args(payload))
     assert proc.returncode == 0, f"{label}: Lean exited {proc.returncode}: stdout={proc.stdout!r} stderr={proc.stderr!r}"
     lean_res = json.loads(proc.stdout)
@@ -345,6 +350,42 @@ def test_lean_parity_boundary_sweeps() -> None:
                 "accumulation_by_court_order": True,
             },
         ),
+        (
+            "s41w_mpf_fraud_void_cap485_s26a",
+            {
+                "mode": "exemption_clause_s41w",
+                "trust_created_date": "2020-01-01",
+                "breach_or_action_date": "2026-01-01",
+                "trustee_professional_capacity": True,
+                "trustee_remunerated": True,
+                "is_mpf_registered_scheme": True,
+                "breach_fault_level": "fraud",
+                "clause_type": "both_exemption_and_indemnity",
+            },
+        ),
+        (
+            "cap257_pre1970_charitable_settlor_life",
+            {
+                "mode": "perpetuities_accumulations_cap257",
+                "instrument_effective_date": "1968-01-01",
+                "instrument_kind": "inter_vivos_trust_instrument",
+                "trust_category": "charitable_trust",
+                "specified_perpetuity_years": 150,
+                "has_income_accumulation_clause": True,
+                "accumulation_ceases_on_settlor_death": True,
+            },
+        ),
+        (
+            "cap257_pre2013_will_charitable_unlimited_duration",
+            {
+                "mode": "perpetuities_accumulations_cap257",
+                "instrument_effective_date": "2025-01-01",
+                "instrument_kind": "will",
+                "will_execution_date": "2010-01-01",
+                "trust_category": "charitable_trust",
+                "specified_perpetuity_years": 100,
+            },
+        ),
     ]
     try:
         for label, payload in cases:
@@ -449,6 +490,23 @@ def test_lean_cli_rejects_malformed_inputs_nonzero() -> None:
             "2020-04-30",
             "25",
             "false",
+            "false",
+        ],
+        # Testamentary will with accumulation_ceases_on_settlor_death=true
+        [
+            "cap29-trustee",
+            "perpetuities_accumulations_cap257",
+            "2024-05-01",
+            "will",
+            "2020-01-01",
+            "",
+            "charitable_trust",
+            "",
+            "",
+            "true",
+            "",
+            "",
+            "true",
             "false",
         ],
     ]

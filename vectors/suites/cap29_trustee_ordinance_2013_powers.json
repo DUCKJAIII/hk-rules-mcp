@@ -84,7 +84,7 @@
       "id": "cap29_s41w_mpf_registered_scheme_carve_out_s41w2",
       "tool": "hk_cap29_trustee_ordinance_eval",
       "source_type": "clean_room_synthetic",
-      "description": "Approved trustee of an MPF registered scheme under Cap. 485 is excluded from Cap. 29 s. 41W via s. 41W(2) and flagged for separate Cap. 485 s. 26 governance.",
+      "description": "Approved trustee of an MPF registered scheme under Cap. 485 is excluded from Cap. 29 s. 41W via s. 41W(2); gross negligence depends on unparameterized recklessness under Cap. 485 s. 26(b), stepping tier down to tier1_official_vectors with clause_invalid_overall=null.",
       "input": {
         "mode": "exemption_clause_s41w",
         "trust_created_date": "2020-01-01",
@@ -97,12 +97,66 @@
       },
       "expect": {
         "ok": true,
+        "verification_tier": "tier1_official_vectors",
         "mpf_carve_out_applies_s41w2": true,
         "cap485_s26_separate_regime_flag": true,
+        "mpf_s26b_recklessness_unparameterized": true,
         "trustee_in_s41w_scope": false,
         "s41w_applies": false,
         "clause_invalid_under_s41w": false,
-        "reason_code": "excluded_mpf_registered_scheme_cap485_s26"
+        "clause_invalid_overall": null,
+        "lean_theorems": [],
+        "reason_code": "excluded_s41w2_cap485_s26b_recklessness_boundary_unparameterized"
+      }
+    },
+    {
+      "id": "cap29_s41w_mpf_wilful_misconduct_void_cap485_s26b",
+      "tool": "hk_cap29_trustee_ordinance_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Approved trustee of an MPF registered scheme: s. 41W(2) excludes Cap. 29 s. 41W, but wilful misconduct (intentional failure) is void overall under Cap. 485 s. 26(b).",
+      "input": {
+        "mode": "exemption_clause_s41w",
+        "trust_created_date": "2020-01-01",
+        "breach_or_action_date": "2026-06-01",
+        "trustee_professional_capacity": true,
+        "trustee_remunerated": true,
+        "is_mpf_registered_scheme": true,
+        "breach_fault_level": "wilful_misconduct",
+        "clause_type": "both_exemption_and_indemnity"
+      },
+      "expect": {
+        "ok": true,
+        "verification_tier": "tier3_lean4_proved",
+        "mpf_carve_out_applies_s41w2": true,
+        "cap485_s26_separate_regime_flag": true,
+        "mpf_s26b_recklessness_unparameterized": false,
+        "clause_invalid_under_s41w": false,
+        "clause_invalid_overall": true,
+        "reason_code": "excluded_s41w2_void_under_cap485_s26"
+      }
+    },
+    {
+      "id": "cap29_s41w_mpf_ordinary_negligence_permitted_cap485_s26",
+      "tool": "hk_cap29_trustee_ordinance_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Approved trustee of an MPF registered scheme: ordinary negligence is neither dishonest nor intentional/reckless, so not invalidated by Cap. 29 s. 41W or Cap. 485 s. 26.",
+      "input": {
+        "mode": "exemption_clause_s41w",
+        "trust_created_date": "2020-01-01",
+        "breach_or_action_date": "2026-06-01",
+        "trustee_professional_capacity": true,
+        "trustee_remunerated": true,
+        "is_mpf_registered_scheme": true,
+        "breach_fault_level": "ordinary_negligence_or_innocent_breach",
+        "clause_type": "exemption_exoneration"
+      },
+      "expect": {
+        "ok": true,
+        "verification_tier": "tier3_lean4_proved",
+        "mpf_s26b_recklessness_unparameterized": false,
+        "clause_invalid_under_s41w": false,
+        "clause_invalid_overall": false,
+        "reason_code": "excluded_s41w2_permitted_under_cap485_s26"
       }
     },
     {
@@ -522,6 +576,76 @@
         "s6_fixed_80y_option_available": false,
         "specified_perpetuity_valid": false,
         "perpetuity_period_status": "pre_1970_exceeds_common_law_21y_in_gross_no_s6_80y_option"
+      }
+    },
+    {
+      "id": "cap257_pre2013_charitable_trust_unlimited_duration_over_80y",
+      "tool": "hk_cap29_trustee_ordinance_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Pre-2013-12-01 Part 3 charitable trust endowment is exempt from the 80-year duration cap across all eras (only remote non-charity-to-charity contingent vesting was subject to pre-2013 RAP).",
+      "input": {
+        "mode": "perpetuities_accumulations_cap257",
+        "instrument_effective_date": "2005-01-01",
+        "instrument_kind": "inter_vivos_trust_instrument",
+        "trust_category": "charitable_trust",
+        "specified_perpetuity_years": 150
+      },
+      "expect": {
+        "ok": true,
+        "cap257_regime": "part3_legacy_1970_to_2013",
+        "part2_applies": false,
+        "part3_applies": true,
+        "rule_against_perpetuities_abolished": false,
+        "unlimited_duration_permitted": true,
+        "charitable_perpetual_duration_exempt": true,
+        "specified_perpetuity_valid": true,
+        "perpetuity_period_status": "charitable_endowment_exempt_from_duration_cap_pre2013_remote_vesting_rap_applies",
+        "perpetuity_period_end_date": "2154-12-31"
+      }
+    },
+    {
+      "id": "cap257_pre1970_inter_vivos_thellusson_no_21y_in_gross",
+      "tool": "hk_cap29_trustee_ordinance_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Pre-1970-03-13 inter vivos settlement under Accumulations Act 1800 (Jagger v Jagger): no 21-year fixed accumulation period in gross existed before Cap. 257 s. 17(1)(e), whereas charitable perpetual duration remained valid.",
+      "input": {
+        "mode": "perpetuities_accumulations_cap257",
+        "instrument_effective_date": "1968-06-01",
+        "instrument_kind": "inter_vivos_trust_instrument",
+        "trust_category": "charitable_trust",
+        "specified_perpetuity_years": 100,
+        "has_income_accumulation_clause": true,
+        "proposed_accumulation_years": 21
+      },
+      "expect": {
+        "ok": true,
+        "cap257_regime": "pre_1970_common_law",
+        "unlimited_duration_permitted": true,
+        "charitable_perpetual_duration_exempt": true,
+        "specified_perpetuity_valid": true,
+        "effective_accumulation_cap_years": null,
+        "accumulation_status": "pre_1970_thellusson_no_21y_inter_vivos_in_gross"
+      }
+    },
+    {
+      "id": "cap257_pre1970_will_thellusson_21y_from_death",
+      "tool": "hk_cap29_trustee_ordinance_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Pre-1970-03-13 testamentary will under Accumulations Act 1800 permitted a 21-year accumulation period running from testator's death.",
+      "input": {
+        "mode": "perpetuities_accumulations_cap257",
+        "instrument_effective_date": "1969-01-15",
+        "instrument_kind": "will",
+        "will_execution_date": "1967-05-01",
+        "trust_category": "non_charitable_beneficiary_trust",
+        "has_income_accumulation_clause": true,
+        "proposed_accumulation_years": 21
+      },
+      "expect": {
+        "ok": true,
+        "cap257_regime": "pre_1970_common_law",
+        "effective_accumulation_cap_years": 21,
+        "accumulation_status": "pre_1970_thellusson_will_21y_from_death_or_minority"
       }
     }
   ]
