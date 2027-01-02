@@ -1,0 +1,9 @@
+{
+  "file": "facts/cap161_mchk_cme_programme.json",
+  "upstream_url": "https://www.mchk.org.hk/english/cme/index.html",
+  "authority_class": "hk_regulator_nonstatutory",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2027-01-02",
+  "sha256": "1eb4ec3b66b45fd4bf8ef7888f91192e2d5628d7bfd05d3acd8fc1bbcbddb8db",
+  "bytes": 890
+}
