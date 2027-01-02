@@ -9,7 +9,10 @@ on:
       - "hk_rules_mcp/mcp_server.py"
       - "facts/**"
       - "vectors/**"
+      - "HKRules.lean"
+      - "HKRules/**"
       - "hk_rules_mcp/lean_kinds/**"
+      - "roadmap.json"
       - "scripts/sync_doc_counts.py"
   workflow_dispatch:
     inputs:
@@ -35,6 +38,8 @@ jobs:
     outputs:
       changed: ${{ steps.sync.outputs.changed }}
       missing_tools_added: ${{ steps.sync.outputs.missing_tools_added }}
+      extra_tools_removed: ${{ steps.sync.outputs.extra_tools_removed }}
+      duplicate_tools_removed: ${{ steps.sync.outputs.duplicate_tools_removed }}
       total_tools: ${{ steps.sync.outputs.total_tools }}
       plugin_modules: ${{ steps.sync.outputs.plugin_modules }}
       fact_schedules: ${{ steps.sync.outputs.fact_schedules }}
@@ -55,14 +60,13 @@ jobs:
           enable-cache: true
           cache-dependency-glob: "requirements*.lock"
 
-      - name: Install Python dependencies
-        run: |
-          uv pip install --system --require-hashes --no-deps -r requirements.lock -r requirements-dev.lock
-          uv pip install --system --no-build-isolation --no-deps -e .
+      - name: Install runtime Python dependencies
+        run: uv pip install --system --require-hashes --no-deps -r requirements.lock
 
       - name: Run doc counts and tool-table synchronizer
         id: sync
         env:
+          PYTHONPATH: .
           EVENT_NAME: ${{ github.event_name }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
@@ -79,6 +83,12 @@ jobs:
             python3 scripts/sync_doc_counts.py --github-output "$GITHUB_OUTPUT"
             echo "dry_run=false" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Install dev dependencies and editable package
+        if: steps.sync.outputs.changed == 'true' && steps.sync.outputs.dry_run != 'true'
+        run: |
+          uv pip install --system --require-hashes --no-deps -r requirements-dev.lock
+          uv pip install --system --no-build-isolation --no-deps -e .
 
       - name: Run zero-Lean fast integrity checks
         if: steps.sync.outputs.changed == 'true' && steps.sync.outputs.dry_run != 'true'
@@ -97,7 +107,7 @@ jobs:
   open-pr:
     name: Open or Update Doc Counts Sync PR
     needs: sync
-    if: needs.sync.outputs.changed == 'true' && needs.sync.outputs.dry_run != 'true'
+    if: needs.sync.outputs.changed == 'true' && needs.sync.outputs.dry_run != 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -117,6 +127,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MISSING_TOOLS_ADDED: ${{ needs.sync.outputs.missing_tools_added }}
+          EXTRA_TOOLS_REMOVED: ${{ needs.sync.outputs.extra_tools_removed }}
+          DUPLICATE_TOOLS_REMOVED: ${{ needs.sync.outputs.duplicate_tools_removed }}
           TOTAL_TOOLS: ${{ needs.sync.outputs.total_tools }}
           PLUGIN_MODULES: ${{ needs.sync.outputs.plugin_modules }}
           FACT_SCHEDULES: ${{ needs.sync.outputs.fact_schedules }}
@@ -146,6 +158,8 @@ jobs:
           - Test vectors: \`${TOTAL_VECTORS}\`
           - Lean 4 theorems: \`${LEAN_THEOREMS}\`
           - Missing tools appended to README.md: \`${MISSING_TOOLS_ADDED:-none}\`
+          - Stale tools removed from README.md: \`${EXTRA_TOOLS_REMOVED:-none}\`
+          - Duplicate tools removed from README.md: \`${DUPLICATE_TOOLS_REMOVED:-none}\`
 
           > **Note (\`Protect main\`):** PRs opened or pushed using \`GITHUB_TOKEN\` do not automatically trigger \`pull_request\` workflows. After reviewing, **close and reopen this PR** so required CI checks run before merging.
           EOF
