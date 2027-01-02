@@ -1,0 +1,547 @@
+{
+  "vectors": [
+    {
+      "id": "cap112_lease_air_lessor_pre2024_dry_20pct_base",
+      "tool": "hk_cap112_leasing_concessions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Aircraft lessor in YA 2022/23 (Ord. No. 9 of 2017): 12m dry operating lease gets 20% tax base at 8.25% (1.65% effective).",
+      "input": {
+        "mode": "aircraft_lessor",
+        "governing_date": "2022-12-01",
+        "year_of_assessment_start": 2022,
+        "lease_type": "operating_dry_lease",
+        "net_lease_payments_cents": 1000000000,
+        "acquisition_cost_cents": 5000000000,
+        "hk_fte_count": 0,
+        "hk_opex_cents": 0,
+        "lease_term_months": 12
+      },
+      "expect": {
+        "regime_in_force": true,
+        "reform_2024_active": false,
+        "min_lease_term_months_required": 12,
+        "lease_type_eligible": true,
+        "substance_floor_applies": false,
+        "concession_eligible": true,
+        "tax_base_20pct_applies": true,
+        "tax_basis_mode": "legacy_20pct_tax_base",
+        "applied_rate_bps": 825,
+        "headline_effective_rate_bps": 165,
+        "capex_deduction_cents": 0,
+        "assessable_profits_cents": 200000000,
+        "tax_payable_cents": 16500000,
+        "standard_baseline_tax_cents": 165000000,
+        "tax_saving_cents": 148500000,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap112_lease_air_lessor_pre2024_short_term_disqualified",
+      "tool": "hk_cap112_leasing_concessions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Aircraft lessor in YA 2022/23: 11m dry lease fails pre-2024 12-month minimum term.",
+      "input": {
+        "mode": "aircraft_lessor",
+        "governing_date": "2022-12-01",
+        "year_of_assessment_start": 2022,
+        "lease_type": "operating_dry_lease",
+        "net_lease_payments_cents": 1000000000,
+        "acquisition_cost_cents": 0,
+        "hk_fte_count": 2,
+        "hk_opex_cents": 300000000,
+        "lease_term_months": 11
+      },
+      "expect": {
+        "lease_type_eligible": false,
+        "concession_eligible": false,
+        "tax_base_20pct_applies": false,
+        "tax_basis_mode": "standard_16_5pct",
+        "applied_rate_bps": 1650,
+        "tax_payable_cents": 165000000,
+        "tax_saving_cents": 0
+      }
+    },
+    {
+      "id": "cap112_lease_air_lessor_2024_new_100pct_capex",
+      "tool": "hk_cap112_leasing_concessions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Aircraft lessor in YA 2023/24 (Ord. No. 5 of 2024): new aircraft gets 100% upfront acquisition deduction with 1 FTE / HK$2M OPEX.",
+      "input": {
+        "mode": "aircraft_lessor",
+        "governing_date": "2024-03-01",
+        "year_of_assessment_start": 2023,
+        "lease_type": "wet_lease",
+        "net_lease_payments_cents": 1000000000,
+        "acquisition_cost_cents": 600000000,
+        "hk_fte_count": 1,
+        "hk_opex_cents": 200000000,
+        "lease_term_months": 3
+      },
+      "expect": {
+        "reform_2024_active": true,
+        "min_lease_term_months_required": 0,
+        "lease_type_eligible": true,
+        "substance_floor_applies": true,
+        "min_fte_required": 1,
+        "min_opex_cents_required": 200000000,
+        "substance_met": true,
+        "concession_eligible": true,
+        "tax_base_20pct_applies": false,
+        "tax_basis_mode": "actual_100pct_capex_deduction",
+        "applied_rate_bps": 825,
+        "capex_deduction_cents": 600000000,
+        "assessable_profits_cents": 400000000,
+        "tax_payable_cents": 33000000,
+        "standard_baseline_tax_cents": 66000000,
+        "tax_saving_cents": 33000000
+      }
+    },
+    {
+      "id": "cap112_lease_air_lessor_2024_grandfathered_20pct",
+      "tool": "hk_cap112_leasing_concessions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Aircraft lessor in YA 2024/25: pre-YA 2023/24 acquired and used dry operating lease retains 20% tax base grandfathering.",
+      "input": {
+        "mode": "aircraft_lessor",
+        "governing_date": "2024-06-30",
+        "year_of_assessment_start": 2024,
+        "lease_type": "operating_dry_lease",
+        "net_lease_payments_cents": 500000000,
+        "acquisition_cost_cents": 4000000000,
+        "hk_fte_count": 1,
+        "hk_opex_cents": 200000000,
+        "acquired_before_ya_2023_24": true,
+        "used_in_qualifying_before_ya_2023_24": true
+      },
+      "expect": {
+        "concession_eligible": true,
+        "tax_base_20pct_applies": true,
+        "tax_basis_mode": "legacy_20pct_tax_base",
+        "applied_rate_bps": 825,
+        "headline_effective_rate_bps": 165,
+        "capex_deduction_cents": 0,
+        "assessable_profits_cents": 100000000,
+        "tax_payable_cents": 8250000,
+        "standard_baseline_tax_cents": 82500000,
+        "tax_saving_cents": 74250000
+      }
+    },
+    {
+      "id": "cap112_lease_air_lessor_2024_switch_with_notional",
+      "tool": "hk_cap112_leasing_concessions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Aircraft lessor in YA 2024/25: pre-YA 2023/24 aircraft electing actual basis deducts cost net of prior notional allowances.",
+      "input": {
+        "mode": "aircraft_lessor",
+        "governing_date": "2024-09-01",
+        "year_of_assessment_start": 2024,
+        "lease_type": "operating_dry_lease",
+        "net_lease_payments_cents": 1000000000,
+        "acquisition_cost_cents": 900000000,
+        "hk_fte_count": 2,
+        "hk_opex_cents": 250000000,
+        "acquired_before_ya_2023_24": true,
+        "used_in_qualifying_before_ya_2023_24": true,
+        "elected_actual_basis": true,
+        "prior_notional_allowance_cents": 600000000
+      },
+      "expect": {
+        "tax_base_20pct_applies": false,
+        "tax_basis_mode": "actual_100pct_capex_deduction",
+        "capex_deduction_cents": 300000000,
+        "assessable_profits_cents": 700000000,
+        "tax_payable_cents": 57750000
+      }
+    },
+    {
+      "id": "cap112_lease_air_lessor_2024_funding_lease_no_capex",
+      "tool": "hk_cap112_leasing_concessions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Aircraft lessor in YA 2024/25: funding lease qualifies for 8.25% rate with zero upfront capex deduction.",
+      "input": {
+        "mode": "aircraft_lessor",
+        "governing_date": "2024-09-01",
+        "year_of_assessment_start": 2024,
+        "lease_type": "funding_lease",
+        "net_lease_payments_cents": 400000000,
+        "acquisition_cost_cents": 2000000000,
+        "hk_fte_count": 1,
+        "hk_opex_cents": 200000000
+      },
+      "expect": {
+        "concession_eligible": true,
+        "tax_base_20pct_applies": false,
+        "tax_basis_mode": "actual_funding_lease_net_finance",
+        "applied_rate_bps": 825,
+        "capex_deduction_cents": 0,
+        "assessable_profits_cents": 400000000,
+        "tax_payable_cents": 33000000
+      }
+    },
+    {
+      "id": "cap112_lease_air_lessor_2024_opex_1cent_short",
+      "tool": "hk_cap112_leasing_concessions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Aircraft lessor in YA 2023/24: HK$1,999,999.99 OPEX (1 cent below HK$2M floor) reverts to 16.5%.",
+      "input": {
+        "mode": "aircraft_lessor",
+        "governing_date": "2024-03-01",
+        "year_of_assessment_start": 2023,
+        "lease_type": "operating_dry_lease",
+        "net_lease_payments_cents": 100000000,
+        "acquisition_cost_cents": 0,
+        "hk_fte_count": 1,
+        "hk_opex_cents": 199999999
+      },
+      "expect": {
+        "substance_met": false,
+        "concession_eligible": false,
+        "applied_rate_bps": 1650,
+        "tax_payable_cents": 16500000,
+        "tax_saving_cents": 0
+      }
+    },
+    {
+      "id": "cap112_lease_ship_lessor_2020_operating_0pct_20base",
+      "tool": "hk_cap112_leasing_concessions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Ship lessor in YA 2020/21 (Ord. No. 5 of 2020): operating lease meets 2 FTE / HK$7.8M OPEX for 0% rate on 20% base.",
+      "input": {
+        "mode": "ship_lessor",
+        "governing_date": "2020-06-19",
+        "year_of_assessment_start": 2020,
+        "lease_type": "operating_lease",
+        "net_lease_payments_cents": 1000000000,
+        "acquisition_cost_cents": 5000000000,
+        "hk_fte_count": 2,
+        "hk_opex_cents": 780000000
+      },
+      "expect": {
+        "regime_in_force": true,
+        "reform_2026_active": false,
+        "elect_15pct_applied": false,
+        "min_fte_required": 2,
+        "min_opex_cents_required": 780000000,
+        "substance_met": true,
+        "concession_eligible": true,
+        "tax_base_20pct_applies": true,
+        "applied_rate_bps": 0,
+        "assessable_profits_cents": 200000000,
+        "tax_payable_cents": 0,
+        "standard_baseline_tax_cents": 165000000,
+        "tax_saving_cents": 165000000
+      }
+    },
+    {
+      "id": "cap112_lease_ship_lessor_funding_no_20base",
+      "tool": "hk_cap112_leasing_concessions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Ship lessor under s. 14S funding lease: 0% rate applies to 100% net finance charges (no 20% base reduction).",
+      "input": {
+        "mode": "ship_lessor",
+        "governing_date": "2023-06-01",
+        "year_of_assessment_start": 2023,
+        "lease_type": "funding_lease",
+        "net_lease_payments_cents": 500000000,
+        "acquisition_cost_cents": 3000000000,
+        "hk_fte_count": 2,
+        "hk_opex_cents": 780000000
+      },
+      "expect": {
+        "concession_eligible": true,
+        "tax_base_20pct_applies": false,
+        "capex_deduction_cents": 0,
+        "assessable_profits_cents": 500000000,
+        "applied_rate_bps": 0,
+        "tax_payable_cents": 0
+      }
+    },
+    {
+      "id": "cap112_lease_ship_lessor_2026_15pct_halved_floor_clawback",
+      "tool": "hk_cap112_leasing_concessions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Ship lessor YA 2025/26 (Ord. No. 15 of 2026): elective 15% halves OPEX to HK$3.9M / 1 FTE, 1yr 10% WDV deduction and capped s. 14RH(2) clawback.",
+      "input": {
+        "mode": "ship_lessor",
+        "governing_date": "2026-12-04",
+        "year_of_assessment_start": 2025,
+        "lease_type": "operating_lease",
+        "net_lease_payments_cents": 1000000000,
+        "acquisition_cost_cents": 1000000000,
+        "hk_fte_count": 1,
+        "hk_opex_cents": 390000000,
+        "elect_15pct_rate": true,
+        "prior_s14r2_years": 1,
+        "disposal_consideration_cents": 3000000000,
+        "s14r2_completed_months": 12,
+        "s14ra_completed_months": 12,
+        "prior_da_granted_cents": 100000000
+      },
+      "expect": {
+        "reform_2026_active": true,
+        "elect_15pct_applied": true,
+        "min_fte_required": 1,
+        "min_opex_cents_required": 390000000,
+        "substance_met": true,
+        "concession_eligible": true,
+        "tax_base_20pct_applies": false,
+        "applied_rate_bps": 1500,
+        "capex_deduction_cents": 900000000,
+        "disposal_clawback_cap_cents": 1000000000,
+        "disposal_clawback_raw_cents": 1500000000,
+        "disposal_clawback_cents": 1000000000,
+        "disposal_clawback_capped": true,
+        "assessable_profits_cents": 1100000000,
+        "tax_payable_cents": 165000000,
+        "standard_baseline_tax_cents": 181500000,
+        "tax_saving_cents": 16500000
+      }
+    },
+    {
+      "id": "cap112_lease_ship_lessor_2026_15pct_below_floor",
+      "tool": "hk_cap112_leasing_concessions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Ship lessor YA 2025/26 elective 15%: HK$3,899,999.99 OPEX (1 cent short) reverts to 16.5%.",
+      "input": {
+        "mode": "ship_lessor",
+        "governing_date": "2026-12-04",
+        "year_of_assessment_start": 2025,
+        "lease_type": "operating_lease",
+        "net_lease_payments_cents": 200000000,
+        "acquisition_cost_cents": 0,
+        "hk_fte_count": 1,
+        "hk_opex_cents": 389999999,
+        "elect_15pct_rate": true
+      },
+      "expect": {
+        "substance_met": false,
+        "concession_eligible": false,
+        "applied_rate_bps": 1650,
+        "tax_payable_cents": 33000000,
+        "tax_saving_cents": 0
+      }
+    },
+    {
+      "id": "cap112_lease_manager_aircraft_825",
+      "tool": "hk_cap112_leasing_concessions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Aircraft leasing manager (s. 14J, YA 2023/24): 2 FTE / HK$1M OPEX qualifies for 8.25%.",
+      "input": {
+        "mode": "leasing_manager",
+        "governing_date": "2024-03-01",
+        "year_of_assessment_start": 2023,
+        "asset_class": "aircraft",
+        "management_profits_cents": 500000000,
+        "hk_fte_count": 2,
+        "hk_opex_cents": 100000000
+      },
+      "expect": {
+        "regime_in_force": true,
+        "min_fte_required": 2,
+        "min_opex_cents_required": 100000000,
+        "substance_met": true,
+        "concession_eligible": true,
+        "applied_rate_bps": 825,
+        "tax_payable_cents": 41250000,
+        "standard_baseline_tax_cents": 82500000,
+        "tax_saving_cents": 41250000
+      }
+    },
+    {
+      "id": "cap112_lease_manager_ship_assoc_0pct",
+      "tool": "hk_cap112_leasing_concessions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Ship leasing manager (s. 14T) for associated lessor: 0% with 1 FTE / HK$1M OPEX.",
+      "input": {
+        "mode": "leasing_manager",
+        "governing_date": "2024-05-01",
+        "year_of_assessment_start": 2024,
+        "asset_class": "ship",
+        "management_profits_cents": 400000000,
+        "hk_fte_count": 1,
+        "hk_opex_cents": 100000000,
+        "is_associated_lessor": true
+      },
+      "expect": {
+        "concession_eligible": true,
+        "applied_rate_bps": 0,
+        "tax_payable_cents": 0,
+        "standard_baseline_tax_cents": 66000000,
+        "tax_saving_cents": 66000000
+      }
+    },
+    {
+      "id": "cap112_lease_manager_ship_nonassoc_825",
+      "tool": "hk_cap112_leasing_concessions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Ship leasing manager (s. 14T) for non-associated lessor: 8.25% with 1 FTE / HK$1M OPEX.",
+      "input": {
+        "mode": "leasing_manager",
+        "governing_date": "2024-05-01",
+        "year_of_assessment_start": 2024,
+        "asset_class": "ship",
+        "management_profits_cents": 400000000,
+        "hk_fte_count": 1,
+        "hk_opex_cents": 100000000,
+        "is_associated_lessor": false
+      },
+      "expect": {
+        "concession_eligible": true,
+        "applied_rate_bps": 825,
+        "tax_payable_cents": 33000000,
+        "standard_baseline_tax_cents": 66000000,
+        "tax_saving_cents": 33000000
+      }
+    },
+    {
+      "id": "cap112_lease_manager_ship_15pct_500k",
+      "tool": "hk_cap112_leasing_concessions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Ship leasing manager YA 2025/26 elective 15%: 1 FTE / HK$500k OPEX qualifies for 15%.",
+      "input": {
+        "mode": "leasing_manager",
+        "governing_date": "2026-12-04",
+        "year_of_assessment_start": 2025,
+        "asset_class": "ship",
+        "management_profits_cents": 200000000,
+        "hk_fte_count": 1,
+        "hk_opex_cents": 50000000,
+        "is_associated_lessor": false,
+        "elect_15pct_rate": true
+      },
+      "expect": {
+        "elect_15pct_applied": true,
+        "min_fte_required": 1,
+        "min_opex_cents_required": 50000000,
+        "substance_met": true,
+        "concession_eligible": true,
+        "applied_rate_bps": 1500,
+        "tax_payable_cents": 30000000,
+        "standard_baseline_tax_cents": 33000000,
+        "tax_saving_cents": 3000000
+      }
+    },
+    {
+      "id": "cap112_lease_sh_aircraft_1yr_exact_75pct",
+      "tool": "hk_cap112_leasing_concessions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Aircraft manager safe harbour (s. 14K): exact 75% ALMP and ALMA passes 1-year test.",
+      "input": {
+        "mode": "manager_safe_harbour",
+        "governing_date": "2025-03-31",
+        "asset_class": "aircraft",
+        "years_in_hk_business": 1,
+        "qualifying_profits_y0_cents": 75000000,
+        "total_profits_y0_cents": 100000000,
+        "qualifying_assets_y0_cents": 300000000,
+        "total_assets_y0_cents": 400000000
+      },
+      "expect": {
+        "cir_determination_section": "s. 14L",
+        "y0_profits_bps_floor": 7500,
+        "y0_assets_bps_floor": 7500,
+        "one_year_profits_met": true,
+        "one_year_assets_met": true,
+        "one_year_safe_harbour_passed": true,
+        "multi_year_safe_harbour_passed": false,
+        "safe_harbour_passed": true,
+        "qualifying_track": "one_year_safe_harbour"
+      }
+    },
+    {
+      "id": "cap112_lease_sh_ship_2yr_avg_saves",
+      "tool": "hk_cap112_leasing_concessions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Ship manager safe harbour (s. 14U): 70% in y0 fails 1-yr, but 80% in y1 yields exact 75% 2-year average.",
+      "input": {
+        "mode": "manager_safe_harbour",
+        "governing_date": "2025-03-31",
+        "asset_class": "ship",
+        "years_in_hk_business": 2,
+        "qualifying_profits_y0_cents": 70000000,
+        "total_profits_y0_cents": 100000000,
+        "qualifying_assets_y0_cents": 70000000,
+        "total_assets_y0_cents": 100000000,
+        "qualifying_profits_y1_cents": 80000000,
+        "total_profits_y1_cents": 100000000,
+        "qualifying_assets_y1_cents": 80000000,
+        "total_assets_y1_cents": 100000000
+      },
+      "expect": {
+        "cir_determination_section": "s. 14V",
+        "one_year_safe_harbour_passed": false,
+        "multi_year_profits_met": true,
+        "multi_year_assets_met": true,
+        "multi_year_safe_harbour_passed": true,
+        "safe_harbour_passed": true,
+        "qualifying_track": "two_year_average_safe_harbour"
+      }
+    },
+    {
+      "id": "cap112_lease_sh_ship_3yr_avg_passes_unweighted",
+      "tool": "hk_cap112_leasing_concessions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Ship manager safe harbour (s. 14U(4)(b)): unweighted 3-yr average of annual percentages (60%, 80%, 85% => 75.0%) passes even when pooled sum is below 75%.",
+      "input": {
+        "mode": "manager_safe_harbour",
+        "governing_date": "2026-03-31",
+        "asset_class": "ship",
+        "years_in_hk_business": 3,
+        "qualifying_profits_y0_cents": 600000000,
+        "total_profits_y0_cents": 1000000000,
+        "qualifying_assets_y0_cents": 60000000,
+        "total_assets_y0_cents": 100000000,
+        "qualifying_profits_y1_cents": 80000000,
+        "total_profits_y1_cents": 100000000,
+        "qualifying_assets_y1_cents": 80000000,
+        "total_assets_y1_cents": 100000000,
+        "qualifying_profits_y2_cents": 85000000,
+        "total_profits_y2_cents": 100000000,
+        "qualifying_assets_y2_cents": 85000000,
+        "total_assets_y2_cents": 100000000
+      },
+      "expect": {
+        "one_year_safe_harbour_passed": false,
+        "multi_year_profits_met": true,
+        "multi_year_assets_met": true,
+        "multi_year_safe_harbour_passed": true,
+        "safe_harbour_passed": true,
+        "qualifying_track": "three_year_average_safe_harbour"
+      }
+    },
+    {
+      "id": "cap112_lease_sh_aircraft_fails_needs_s14l",
+      "tool": "hk_cap112_leasing_concessions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Aircraft manager safe harbour: 1 cent short of 75% on 1-year and 3-year average requires s. 14L CIR determination.",
+      "input": {
+        "mode": "manager_safe_harbour",
+        "governing_date": "2026-03-31",
+        "asset_class": "aircraft",
+        "years_in_hk_business": 3,
+        "qualifying_profits_y0_cents": 74999999,
+        "total_profits_y0_cents": 100000000,
+        "qualifying_assets_y0_cents": 90000000,
+        "total_assets_y0_cents": 100000000,
+        "qualifying_profits_y1_cents": 75000000,
+        "total_profits_y1_cents": 100000000,
+        "qualifying_assets_y1_cents": 90000000,
+        "total_assets_y1_cents": 100000000,
+        "qualifying_profits_y2_cents": 75000000,
+        "total_profits_y2_cents": 100000000,
+        "qualifying_assets_y2_cents": 90000000,
+        "total_assets_y2_cents": 100000000
+      },
+      "expect": {
+        "one_year_profits_met": false,
+        "one_year_assets_met": true,
+        "one_year_safe_harbour_passed": false,
+        "multi_year_profits_met": false,
+        "multi_year_assets_met": true,
+        "multi_year_safe_harbour_passed": false,
+        "safe_harbour_passed": false,
+        "qualifying_track": "failed_safe_harbour_needs_cir_determination"
+      }
+    }
+  ]
+}

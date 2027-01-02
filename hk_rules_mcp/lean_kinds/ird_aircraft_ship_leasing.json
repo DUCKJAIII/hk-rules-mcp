@@ -1,0 +1,14 @@
+{
+  "HKRules.Rules.IRD.AircraftShipLeasing.aircraft_20pct_base_effective_rate_165": "general_property",
+  "HKRules.Rules.IRD.AircraftShipLeasing.aircraft_lessor_concession_le_standard": "general_property",
+  "HKRules.Rules.IRD.AircraftShipLeasing.aircraft_substance_gate_monotone": "general_property",
+  "HKRules.Rules.IRD.AircraftShipLeasing.leasing_manager_rate_le_standard": "general_property",
+  "HKRules.Rules.IRD.AircraftShipLeasing.leasing_manager_ship_assoc_zero_nonassoc_825": "general_property",
+  "HKRules.Rules.IRD.AircraftShipLeasing.safe_harbour_75pct_threshold_iff": "general_property",
+  "HKRules.Rules.IRD.AircraftShipLeasing.safe_harbour_one_year_implies_overall": "general_property",
+  "HKRules.Rules.IRD.AircraftShipLeasing.safe_harbour_ratio_ge_75_monotone": "general_property",
+  "HKRules.Rules.IRD.AircraftShipLeasing.ship_lessor_15pct_halves_opex_floor": "general_property",
+  "HKRules.Rules.IRD.AircraftShipLeasing.ship_lessor_clawback_bounded": "general_property",
+  "HKRules.Rules.IRD.AircraftShipLeasing.ship_lessor_funding_never_20pct_base": "general_property",
+  "HKRules.Rules.IRD.AircraftShipLeasing.ship_lessor_zero_rate_tax_zero": "general_property"
+}

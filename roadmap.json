@@ -3694,6 +3694,29 @@
         "hk_cap26_sale_of_goods_eval"
       ],
       "mcp_tool": "hk_cap26_cap71_ceco_sogo_eval"
+    },
+    {
+      "id": "cap112_aircraft_ship_leasing_concessions",
+      "pillar": "tax",
+      "cap": "Cap. 112 ss. 14G-14N, 14IA-14IF (Sch. 17F); ss. 14O-14ZB, 14PA & 14RA-14RH (Sch. 17FA)",
+      "effective": "2026-12-04",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "mcp_tool": "hk_cap112_leasing_concessions_eval",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "title_en": "Cap. 112 Aircraft & Ship Leasing Concessions (8.25% / 0% / 15%) & ss. 14K/14U Safe Harbours",
+      "title_zh": "第 112 章飛機及船舶租賃稅務優惠（8.25%／0%／15%）及第 14K/14U 條安全港",
+      "summary_en": "Evaluates qualifying aircraft lessors and managers (ss. 14G-14N, 14IA-14IF, Sch. 17F; Ord. No. 9 of 2017 & Ord. No. 5 of 2024: 8.25%, pre-YA 2023/24 20% base & >=12m dry lease vs 100% acquisition deduction, wet/funding/short-term leases, 1 FTE/HK$2M & 2 FTE/HK$1M floors), ship lessors and managers (ss. 14O-14ZB, 14PA, 14RA-14RH, Sch. 17FA; Ord. No. 5 of 2020 & Ord. No. 15 of 2026: 0%/8.25%/elective 15%, s. 14S funding lease exclusion from 20% base, s. 14RA 10% reducing-balance WDV, s. 14RH(2) capped clawback, halved 15%-tier OPEX floors), and ss. 14K/14U 75% 1-/2-/3-year average manager safe harbours using exact integer cross-multiplication.",
+      "summary_zh": "評估合資格飛機出租人及管理人（第 14G-14N、14IA-14IF 條及附表 17F；2017 年第 9 號及 2024 年第 5 號條例：8.25%、2023/24 前 20% 稅基及 12 個月乾租與 100% 購置扣減、濕租／融資租賃、1 名全職/HK$200 萬及 2 名全職/HK$100 萬門檻）、船舶出租人及管理人（第 14O-14ZB、14PA 及 14RA-14RH 條及附表 17FA；2020 年第 5 號及 2026 年第 15 號條例：0%／8.25%／選擇性 15%、第 14S 條融資租賃不適用 20% 稅基、第 14RA 條 10% 遞減餘額扣減、第 14RH(2) 條封頂回撥及減半門檻），以及第 14K/14U 條 75% 一／二／三年平均安全港測試。",
+      "trap_en": "LLMs cite non-existent ss. 14G-14ZZ instead of ss. 14G-14N and ss. 14O-14ZB, confuse Ord. No. 5 of 2024 with Ord. No. 1 of 2024, apply the 20% tax base to s. 14S ship funding leases or new post-YA 2023/24 aircraft, or test ss. 14K/14U multi-year safe harbours using pooled sums instead of unweighted annual-percentage averages.",
+      "trap_zh": "大模型常誤引不存在的第 14G-14ZZ 條、將 2024 年第 5 號條例誤稱第 1 號、將 20% 稅基套用於第 14S 條船舶融資租賃或 2023/24 後新購飛機，或以合併總額而非年度百分比平均值計算第 14K/14U 條安全港。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap112"
     }
   ]
 }
