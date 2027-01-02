@@ -1,0 +1,38 @@
+{
+  "dataset_id": "cap4a_judgment_execution",
+  "source_provider": "Hong Kong e-Legislation",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap4A",
+  "secondary_urls": [
+    "https://www.elegislation.gov.hk/hk/cap336H",
+    "https://www.elegislation.gov.hk/hk/cap347!en/s4",
+    "https://www.elegislation.gov.hk/hk/cap1!en/s71"
+  ],
+  "references": [
+    "Cap. 4A O. 3 rr. 2 and 4, O. 45 r. 3, O. 46 rr. 2, 3, 5 and 8, O. 49 rr. 1 and 3, O. 50 r. 2, O. 65 rr. 7 and 10, O. 113 r. 7",
+    "Cap. 336H, the same rules",
+    "Cap. 347 s. 4(4)",
+    "Cap. 25 s. 38(2), Cap. 338 s. 32",
+    "Cap. 32 ss. 181, 183, 184 and 186, Cap. 6 ss. 12, 14, 20 and 45"
+  ],
+  "retrieved_date": "2026-12-26",
+  "judgments_from": "1991-07-01",
+  "enforce": {
+    "leave_after_years": 6,
+    "summary_possession_leave_after_months": 3,
+    "leave_order_lasts_years": 1,
+    "enforcement_years": 12,
+    "interest_years": 6
+  },
+  "writ": {
+    "valid_months": 12,
+    "extension_months": 12,
+    "after_interpleader_months": 12
+  },
+  "service": {
+    "garnishee_days_before_hearing": 15,
+    "debtor_days_after_garnishee": 7,
+    "debtor_days_before_hearing": 7,
+    "charging_order_days_before_hearing": 7,
+    "garnishee_min_judgment_cents": 100000
+  }
+}
