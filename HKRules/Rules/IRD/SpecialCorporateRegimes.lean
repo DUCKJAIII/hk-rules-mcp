@@ -4,9 +4,10 @@
   mirroring `eval_corporate_concession` in `hk_rules_mcp/rules/cap112_special_regimes.py`:
   - ss.14C-14F & Sch. 17B: Qualifying Corporate Treasury Centre (QCTC) 8.25% half-rate, non-FI & CMC gates,
     and s.14E 75% 1-year / unweighted multi-year safe harbour rules
-  - ss.14G-14N, 14IA-14IM & Sch. 17F (Ord. No. 9 of 2017 & Ord. No. 5 of 2024): Aircraft Leasing 8.25%,
-    pre-YA 2023/24 >12-month head-lease gate (s.14G(1)), 20% deemed tax base grandfathering, FTE/OPEX floors,
-    s.14K safe harbour, ss.14IH-14IK disposals, s.14IL subleases, s.14IM funding leases, and financier gates
+  - ss.14G-14N, 14IA-14IG, 14IL-14IM & Sch. 17F (Ord. No. 9 of 2017, s.14H/14J from 2017-04-01; Ord. No. 5 of 2024):
+    Aircraft Leasing 8.25%, pre-YA 2023/24 >12-month head-lease gate (s.14G(1)), 20% deemed tax base grandfathering
+    (owner-only, s.14I(3)(a)), FTE/OPEX floors, s.14K safe harbour, s.14IL subleases, s.14IM funding leases, and
+    financier gates (aircraft disposals out of scope)
   - ss.14O-14ZB, 14PA, 14RA-14RI & Sch. 17FA (Ord. No. 5 of 2020 & Ord. No. 15 of 2026): Ship Leasing
     0% / 8.25% / 15%, pre-YA 2025/26 >12-month head-lease gate (s.14O(1)), s.14U safe harbour, s.14RB
     cost deduction (10% reducing balance), operating-lease-only s.14RG/14RH(2) clawback, and s.14RI subleasing.
@@ -41,7 +42,7 @@ def shipFirstYear : Nat := 2020
 def ship2026ReformYear : Nat := 2025
 
 def qctcCommencementKey : Nat := 20160401
-def aircraftCommencementKey : Nat := 20170707
+def aircraftCommencementKey : Nat := 20170401
 def shipCommencementKey : Nat := 20200401
 
 def aircraftLessorMinFte : Nat := 1
@@ -228,9 +229,9 @@ def reducingBalanceWdvTail (costCents : Nat) (years : Nat) : Nat :=
 def statutoryCitation : Regime → String
   | .qctc => "Cap. 112 ss. 14C-14F & Sch. 17B (Ord. No. 12 of 2016, gazetted 2016-06-03)"
   | .aircraftLessor =>
-    "Cap. 112 ss. 14G-14I, 14IA-14IM & Sch. 17F (Ord. No. 9 of 2017, 2017-07-07; Ord. No. 5 of 2024, 2024-03-01)"
+    "Cap. 112 ss. 14G-14I, 14IA-14IG, 14IL-14IM & Sch. 17F (Ord. No. 9 of 2017, commenced 2017-04-01, gazetted 2017-07-07; Ord. No. 5 of 2024, 2024-03-01; aircraft disposals out of scope)"
   | .aircraftLeasingManager =>
-    "Cap. 112 ss. 14J-14L & Sch. 17F (Ord. No. 9 of 2017, 2017-07-07; Ord. No. 5 of 2024, 2024-03-01)"
+    "Cap. 112 ss. 14J-14L & Sch. 17F (Ord. No. 9 of 2017, commenced 2017-04-01, gazetted 2017-07-07; Ord. No. 5 of 2024, 2024-03-01)"
   | .shipLessor =>
     "Cap. 112 ss. 14O-14S, 14PA, 14RA-14RI & Sch. 17FA (Ord. No. 5 of 2020, 2020-04-01; Ord. No. 15 of 2026, 2026-12-04)"
   | .shipLeasingManager =>
@@ -247,16 +248,16 @@ def safeHarbourSection : Regime → String
   | .shipLeasingManager => "s. 14U & Sch. 17FA (CIR s. 14V)"
   | .aircraftLessor | .shipLessor => ""
 
-def headLeaseGtMonthsReq (r : Regime) (yaStart : Nat) (isSublease : Bool) : Nat :=
+def headLeaseGtMonthsReq (r : Regime) (yaStart : Nat) (isSublease : Bool) (lt : LeaseType) : Nat :=
   match r with
   | .aircraftLessor =>
     if yaStart < aircraft2024ReformYear && !isSublease then preReformHeadLeaseGtMonths else 0
   | .shipLessor =>
-    if yaStart < ship2026ReformYear && !isSublease then preReformHeadLeaseGtMonths else 0
+    if yaStart < ship2026ReformYear && (!isSublease || lt == .fundingLease) then preReformHeadLeaseGtMonths else 0
   | _ => 0
 
-def headLeaseTermOk (r : Regime) (yaStart : Nat) (isSublease hasTerm : Bool) (termMonths : Nat) : Bool :=
-  let req := headLeaseGtMonthsReq r yaStart isSublease
+def headLeaseTermOk (r : Regime) (yaStart : Nat) (isSublease : Bool) (lt : LeaseType) (hasTerm : Bool) (termMonths : Nat) : Bool :=
+  let req := headLeaseGtMonthsReq r yaStart isSublease lt
   !hasTerm || decide (req == 0) || decide (termMonths > req)
 
 def substanceReq (r : Regime) (yaStart : Nat) (elect15 : Bool) : SubstanceReq :=
@@ -383,8 +384,8 @@ def evalSpecialRegime (inp : SpecialRegimeInput) : SpecialRegimeResult :=
     | .aircraftLessor =>
       if inp.yearStart < aircraft2024ReformYear then inp.leaseType == .operatingLease else true
     | _ => true
-  let hlReq := headLeaseGtMonthsReq inp.regime inp.yearStart inp.isSublease
-  let termOk := headLeaseTermOk inp.regime inp.yearStart inp.isSublease inp.hasLeaseTerm inp.leaseTermMonths
+  let hlReq := headLeaseGtMonthsReq inp.regime inp.yearStart inp.isSublease inp.leaseType
+  let termOk := headLeaseTermOk inp.regime inp.yearStart inp.isSublease inp.leaseType inp.hasLeaseTerm inp.leaseTermMonths
   let sh := evalMultiYearSafeHarbour inp.regime inp.yearsInHkBusiness
     inp.shQpY0 inp.shTpY0 inp.shQaY0 inp.shTaY0
     inp.shQpY1 inp.shTpY1 inp.shQaY1 inp.shTaY1
@@ -395,9 +396,11 @@ def evalSpecialRegime (inp : SpecialRegimeInput) : SpecialRegimeResult :=
     decide (inp.qctcCtaCents * 100 >= inp.qctcTotalAssetsCents * qctcSafeHarbourPct)
   let qctcTrackOk :=
     match inp.qctcTrack with
+    | .commissionerDetermination => true
     | .safeHarbour1yr | .safeHarbour3yr =>
       if sh.evaluated then sh.overallPassed else (ctpOk && ctaOk)
-    | .dedicated | .commissionerDetermination => true
+    | .dedicated =>
+      if sh.evaluated then sh.overallPassed else true
   let qctcOk :=
     match inp.regime with
     | .qctc => (!inp.isFinancialInstitution) && inp.centralMgmtControlInHk && qctcTrackOk
@@ -415,11 +418,11 @@ def evalSpecialRegime (inp : SpecialRegimeInput) : SpecialRegimeResult :=
   let elig20 :=
     match inp.regime with
     | .aircraftLessor =>
-      eligible && (inp.leaseType == .operatingLease) &&
+      eligible && (inp.leaseType == .operatingLease) && (!inp.isSublease) &&
       (decide (inp.yearStart < aircraft2024ReformYear) || (inp.acquiredBeforeYa2023_24 && inp.usedBeforeYa2023_24)) &&
       (!inp.connectedForeignAllowance) && (!inp.electedActualBasis)
     | .shipLessor =>
-      eligible && (inp.leaseType == .operatingLease) && decide (inp.yearStart < ship2026ReformYear)
+      eligible && (inp.leaseType == .operatingLease) && (!inp.isSublease) && decide (inp.yearStart < ship2026ReformYear)
     | _ => false
   let shipDispYr :=
     inp.regime == .shipLessor && decide (inp.yearStart >= ship2026ReformYear) &&
@@ -427,15 +430,15 @@ def evalSpecialRegime (inp : SpecialRegimeInput) : SpecialRegimeResult :=
   let capexDed :=
     match inp.regime with
     | .aircraftLessor =>
-      if eligible && inp.yearStart >= aircraft2024ReformYear && inp.leaseType != .fundingLease && !elig20 then
+      if eligible && inp.yearStart >= aircraft2024ReformYear && inp.leaseType != .fundingLease && !inp.isSublease && !elig20 then
         inp.acquisitionCostCents - inp.notionalAllowanceCents
       else 0
     | .shipLessor =>
-      if eligible && inp.yearStart >= ship2026ReformYear && inp.leaseType == .operatingLease && !shipDispYr then
+      if eligible && inp.yearStart >= ship2026ReformYear && inp.leaseType == .operatingLease && !inp.isSublease && !shipDispYr then
         reducingBalanceWdvTail inp.acquisitionCostCents inp.priorS14r2Years
       else 0
     | _ => 0
-  let clawCap := capexDed + inp.priorDaGrantedCents
+  let clawCap := if inp.regime == .shipLessor then capexDed + inp.priorDaGrantedCents else 0
   let rawClaw :=
     if shipDispYr then
       if inp.s14r2CompletedMonths > 0 then
@@ -536,7 +539,7 @@ theorem cap112_aircraft_20pct_base_gate (inp : SpecialRegimeInput)
     inp.electedActualBasis = false := by
   simp only [evalSpecialRegime, hReg, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq,
     Bool.not_eq_true', decide_eq_true_eq] at hElig
-  exact ⟨hElig.1.1.1.2, hElig.1.1.2, hElig.1.2, hElig.2⟩
+  exact ⟨hElig.1.1.1.1.2, hElig.1.1.2, hElig.1.2, hElig.2⟩
 
 /-- Economic substance checks are monotone in both FTE headcount and HK OPEX cents. -/
 theorem cap112_substance_gate_monotone
@@ -630,10 +633,11 @@ theorem cap112_effective_tax_le_baseline (inp : SpecialRegimeInput) :
         (match inp.regime with
           | .aircraftLessor => if inp.yearStart < aircraft2024ReformYear then inp.leaseType == .operatingLease else true
           | _ => true) &&
-        headLeaseTermOk inp.regime inp.yearStart inp.isSublease inp.hasLeaseTerm inp.leaseTermMonths &&
+        headLeaseTermOk inp.regime inp.yearStart inp.isSublease inp.leaseType inp.hasLeaseTerm inp.leaseTermMonths &&
         (match inp.regime with
           | .qctc => (!inp.isFinancialInstitution) && inp.centralMgmtControlInHk &&
               (match inp.qctcTrack with
+               | .commissionerDetermination => true
                | .safeHarbour1yr | .safeHarbour3yr =>
                    if (evalMultiYearSafeHarbour inp.regime inp.yearsInHkBusiness
                         inp.shQpY0 inp.shTpY0 inp.shQaY0 inp.shTaY0
@@ -647,7 +651,16 @@ theorem cap112_effective_tax_le_baseline (inp : SpecialRegimeInput) :
                         decide (inp.qctcCtpCents * 100 ≥ inp.qctcTotalProfitsCents * qctcSafeHarbourPct) &&
                         (decide (inp.qctcTotalAssetsCents > 0) &&
                         decide (inp.qctcCtaCents * 100 ≥ inp.qctcTotalAssetsCents * qctcSafeHarbourPct))
-               | .dedicated | .commissionerDetermination => true)
+               | .dedicated =>
+                   if (evalMultiYearSafeHarbour inp.regime inp.yearsInHkBusiness
+                        inp.shQpY0 inp.shTpY0 inp.shQaY0 inp.shTaY0
+                        inp.shQpY1 inp.shTpY1 inp.shQaY1 inp.shTaY1
+                        inp.shQpY2 inp.shTpY2 inp.shQaY2 inp.shTaY2).evaluated
+                   then (evalMultiYearSafeHarbour inp.regime inp.yearsInHkBusiness
+                        inp.shQpY0 inp.shTpY0 inp.shQaY0 inp.shTaY0
+                        inp.shQpY1 inp.shTpY1 inp.shQaY1 inp.shTaY1
+                        inp.shQpY2 inp.shTpY2 inp.shQaY2 inp.shTaY2).overallPassed
+                   else true)
           | _ => true) &&
         (match inp.regime with
           | .qctc => true
@@ -778,14 +791,16 @@ theorem cap112_safe_harbour_one_year_implies_overall
     simp
 
 /-- Pre-reform non-sublease head leases (aircraft s.14G(1) pre-YA 2023/24, ship s.14O(1) pre-YA 2025/26)
-    require strictly more than 12 months (12 fails, 13 passes). -/
+    and pre-YA 2025/26 ship funding-lease sub-leases require strictly more than 12 months (12 fails, 13 passes). -/
 theorem cap112_head_lease_term_gt_12_gate (yaStart : Nat) :
     (yaStart < aircraft2024ReformYear →
-      headLeaseTermOk .aircraftLessor yaStart false true 12 = false ∧
-      headLeaseTermOk .aircraftLessor yaStart false true 13 = true) ∧
+      headLeaseTermOk .aircraftLessor yaStart false .operatingLease true 12 = false ∧
+      headLeaseTermOk .aircraftLessor yaStart false .operatingLease true 13 = true) ∧
     (yaStart < ship2026ReformYear →
-      headLeaseTermOk .shipLessor yaStart false true 12 = false ∧
-      headLeaseTermOk .shipLessor yaStart false true 13 = true) := by
+      headLeaseTermOk .shipLessor yaStart false .operatingLease true 12 = false ∧
+      headLeaseTermOk .shipLessor yaStart false .operatingLease true 13 = true ∧
+      headLeaseTermOk .shipLessor yaStart true .fundingLease true 12 = false ∧
+      headLeaseTermOk .shipLessor yaStart true .fundingLease true 13 = true) := by
   constructor
   · intro h
     simp [headLeaseTermOk, headLeaseGtMonthsReq, preReformHeadLeaseGtMonths, h]
@@ -985,6 +1000,13 @@ def evalSpecialRegimeCli (args : List String) : Except String String := do
           if qa1 > ta1 then throw "sh_qa_y1_cents must not exceed sh_ta_y1_cents"
           if qp2 > tp2 then throw "sh_qp_y2_cents must not exceed sh_tp_y2_cents"
           if qa2 > ta2 then throw "sh_qa_y2_cents must not exceed sh_ta_y2_cents"
+          if regime == .qctc && qctcTrack == .dedicated then
+            if qp0 < tp0 || qa0 < ta0 then
+              throw "qctc_track='dedicated' is incompatible with non-100% corporate treasury profits or assets"
+            if yrs >= 2 && (qp1 < tp1 || qa1 < ta1) then
+              throw "qctc_track='dedicated' is incompatible with non-100% corporate treasury profits or assets"
+            if yrs >= 3 && (qp2 < tp2 || qa2 < ta2) then
+              throw "qctc_track='dedicated' is incompatible with non-100% corporate treasury profits or assets"
         .ok (hg, gs, gk, ht, tv, sub, yrs, qp0, tp0, qa0, ta0, qp1, tp1, qa1, ta1, qp2, tp2, qa2, ta2)
       else
         .ok (false, "", 0, false, 0, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)

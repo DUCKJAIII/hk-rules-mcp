@@ -533,12 +533,12 @@
     {
       "id": "cap112_sr_synth_20_aircraft_pre_commencement_governing_date",
       "source_type": "clean_room_synthetic",
-      "summary": "Aircraft lessor with governing_date 2017-07-06 (1 day before Ord. No. 9 of 2017 gazette) is not yet in force.",
+      "summary": "Aircraft lessor with governing_date 2017-03-31 (1 day before Cap. 112 Sch. 41 ss. 1-2 commencement on 2017-04-01) is not yet in force.",
       "tool": "hk_corporate_concession_eval",
       "input": {
         "regime": "aircraft_lessor",
         "year_of_assessment_start": 2017,
-        "governing_date": "2017-07-06",
+        "governing_date": "2017-03-31",
         "qualifying_profits_cents": 100000000
       },
       "expect": {

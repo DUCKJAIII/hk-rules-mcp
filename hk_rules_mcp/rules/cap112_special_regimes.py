@@ -41,7 +41,7 @@ LEAN_THEOREMS = (
 )
 STATUTORY_CUTOFFS: dict[str, str] = {
     "cap112_qctc_2016_commencement": "2016-04-01",
-    "cap112_aircraft_leasing_ord9_2017_gazette": "2017-07-07",
+    "cap112_aircraft_leasing_ord9_2017_commencement": "2017-04-01",
     "cap112_ship_leasing_ord5_2020_commencement": "2020-04-01",
     "cap112_aircraft_leasing_2024_reform": "2023-04-01",
     "cap112_ship_leasing_2026_reform": "2025-04-01",
@@ -142,7 +142,7 @@ TOOLS: list[dict[str, Any]] = [
         "name": "hk_corporate_concession_eval",
         "description": (
             "Evaluates Cap. 112 special corporate tax regimes: QCTC 8.25% (ss.14C-14F, Sch. 17B), "
-            "Aircraft Leasing 2024 reform (ss.14G-14N, 14IA-14IM, Sch. 17F: 20% base grandfathering, "
+            "Aircraft Leasing 2024 reform (ss.14G-14N, 14IA-14IG, 14IL-14IM, Sch. 17F: 20% base grandfathering, "
             "pre-2024 >12m head-lease gate, FTE/OPEX floors, associated financier subject-to-tax & BO gates), "
             "Ship Leasing 2026 reform (ss.14O-14ZB, 14PA, 14RA-14RI, Sch. 17FA: 0%/8.25%/15%, pre-2026 >12m "
             "head-lease gate, s.14RB cost deduction, ss.14RG/14RH(2) operating-lease clawback), and "
@@ -568,13 +568,15 @@ def _statutory_citation(regime: str, facts: dict[str, Any]) -> str:
         return f"Cap. 112 ss. 14C-14F & Sch. 17B (Ord. No. 12 of 2016, gazetted {qctc['gazette_date']})"
     if regime == "aircraft_lessor":
         return (
-            f"Cap. 112 ss. 14G-14I, 14IA-14IM & Sch. 17F "
-            f"(Ord. No. 9 of 2017, {air['commencement_date']}; Ord. No. 5 of 2024, {air['amendment_2024_gazette_date']})"
+            f"Cap. 112 ss. 14G-14I, 14IA-14IG, 14IL-14IM & Sch. 17F "
+            f"(Ord. No. 9 of 2017, commenced {air['commencement_date']}, gazetted {air['gazette_date']}; "
+            f"Ord. No. 5 of 2024, {air['amendment_2024_gazette_date']}; aircraft disposals out of scope)"
         )
     if regime == "aircraft_leasing_manager":
         return (
             f"Cap. 112 ss. 14J-14L & Sch. 17F "
-            f"(Ord. No. 9 of 2017, {air['commencement_date']}; Ord. No. 5 of 2024, {air['amendment_2024_gazette_date']})"
+            f"(Ord. No. 9 of 2017, commenced {air['commencement_date']}, gazetted {air['gazette_date']}; "
+            f"Ord. No. 5 of 2024, {air['amendment_2024_gazette_date']})"
         )
     if regime == "ship_lessor":
         return (
@@ -672,6 +674,14 @@ def eval_corporate_concession(arguments: dict[str, Any]) -> dict[str, Any]:
                 raise ValueError(f"sh_qp_{yr}_cents must not exceed sh_tp_{yr}_cents")
             if sh_vals[f"sh_qa_{yr}_cents"] > sh_vals[f"sh_ta_{yr}_cents"]:
                 raise ValueError(f"sh_qa_{yr}_cents must not exceed sh_ta_{yr}_cents")
+        if regime == "qctc" and qctc_track == "dedicated":
+            active_yrs = ("y0",) if years_in_hk_business == 1 else (("y0", "y1") if years_in_hk_business == 2 else ("y0", "y1", "y2"))
+            for yr in active_yrs:
+                if sh_vals[f"sh_qp_{yr}_cents"] < sh_vals[f"sh_tp_{yr}_cents"] or sh_vals[f"sh_qa_{yr}_cents"] < sh_vals[f"sh_ta_{yr}_cents"]:
+                    raise ValueError(
+                        "qctc_track='dedicated' is incompatible with non-100% corporate treasury profits or assets; "
+                        "use 'safe_harbour_1yr', 'safe_harbour_3yr', or 'commissioner_determination'"
+                    )
 
     bps_den = int(facts["bps_denominator"])
     standard_corp_rate_bps = int(facts["standard_corp_rate_bps"])
@@ -705,7 +715,9 @@ def eval_corporate_concession(arguments: dict[str, Any]) -> dict[str, Any]:
     else:
         lease_type_eligible = True
 
-    # Pre-reform > 12-month head-lease term gate (sub-leases exempt)
+    # Pre-reform > 12-month head-lease term gate:
+    # - aircraft s. 14G(1): operating sub-leases exempt;
+    # - ship s. 14O(1): only operating_lease sub-leases exempt (funding_lease sub-leases stay gated).
     if (
         regime == "aircraft_lessor"
         and ya_start < air_facts["amendment_2024_from_yoa_start"]
@@ -715,7 +727,7 @@ def eval_corporate_concession(arguments: dict[str, Any]) -> dict[str, Any]:
     elif (
         regime == "ship_lessor"
         and ya_start < ship_facts["amendment_2026_from_yoa_start"]
-        and not is_sublease
+        and (not is_sublease or lease_type == "funding_lease")
     ):
         head_lease_gt_months = int(ship_facts["pre_reform_head_lease_gt_months"])
     else:
@@ -781,8 +793,10 @@ def eval_corporate_concession(arguments: dict[str, Any]) -> dict[str, Any]:
         qctc_total_assets_cents > 0 and qctc_cta_cents * 100 >= qctc_total_assets_cents * safe_harbour_pct
     )
     if regime == "qctc":
-        if qctc_track in ("safe_harbour_1yr", "safe_harbour_3yr"):
-            qctc_track_met = sh_overall_passed if sh_evaluated else (qctc_ctp_safe_harbour_met and qctc_cta_safe_harbour_met)
+        if sh_evaluated:
+            qctc_track_met = True if qctc_track == "commissioner_determination" else sh_overall_passed
+        elif qctc_track in ("safe_harbour_1yr", "safe_harbour_3yr"):
+            qctc_track_met = qctc_ctp_safe_harbour_met and qctc_cta_safe_harbour_met
         else:
             qctc_track_met = True
         qctc_gate_met = (not is_financial_institution) and central_mgmt_control_in_hk and qctc_track_met
@@ -811,7 +825,7 @@ def eval_corporate_concession(arguments: dict[str, Any]) -> dict[str, Any]:
         and ya_start >= ship_facts["amendment_2026_from_yoa_start"]
     )
 
-    # 20% deemed net-lease tax base gate
+    # 20% deemed net-lease tax base gate (owner-only; sub-leases excluded under ss. 14I(3)(a)/14R(3))
     if regime == "aircraft_lessor":
         pre_reform_or_grandfathered = (
             ya_start < air_facts["amendment_2024_from_yoa_start"]
@@ -820,6 +834,7 @@ def eval_corporate_concession(arguments: dict[str, Any]) -> dict[str, Any]:
         eligible_for_20pct_tax_base = (
             concession_eligible
             and lease_type == "operating_lease"
+            and (not is_sublease)
             and pre_reform_or_grandfathered
             and (not connected_person_unclawedback_foreign_allowance)
             and (not elected_actual_basis)
@@ -828,12 +843,13 @@ def eval_corporate_concession(arguments: dict[str, Any]) -> dict[str, Any]:
         eligible_for_20pct_tax_base = (
             concession_eligible
             and lease_type == "operating_lease"
+            and (not is_sublease)
             and ya_start < ship_facts["amendment_2026_from_yoa_start"]
         )
     else:
         eligible_for_20pct_tax_base = False
 
-    # Capex deduction (aircraft 2024 reform & ship s.14RB 2026 reform; no double-claim in ship disposal year)
+    # Capex deduction (owner-only; sub-leases under ss. 14IL/14RI excluded; no double-claim in ship disposal year)
     ship_disposal_year = (
         regime == "ship_lessor"
         and ya_start >= ship_facts["amendment_2026_from_yoa_start"]
@@ -845,6 +861,7 @@ def eval_corporate_concession(arguments: dict[str, Any]) -> dict[str, Any]:
         and concession_eligible
         and ya_start >= air_facts["amendment_2024_from_yoa_start"]
         and lease_type != "funding_lease"
+        and (not is_sublease)
         and not eligible_for_20pct_tax_base
     ):
         capex_deduction_cents = max(0, acquisition_cost_cents - notional_allowance_cents)
@@ -853,6 +870,7 @@ def eval_corporate_concession(arguments: dict[str, Any]) -> dict[str, Any]:
         and concession_eligible
         and ya_start >= ship_facts["amendment_2026_from_yoa_start"]
         and lease_type == "operating_lease"
+        and (not is_sublease)
         and not ship_disposal_year
     ):
         capex_deduction_cents = _reducing_balance_wdv(
@@ -861,8 +879,8 @@ def eval_corporate_concession(arguments: dict[str, Any]) -> dict[str, Any]:
     else:
         capex_deduction_cents = 0
 
-    # Ship lessor operating-lease disposal clawback (s.14RH(2) apportioned vs s.14RG un-apportioned)
-    clawback_cap_cents = capex_deduction_cents + prior_da_granted_cents
+    # Ship lessor operating-lease disposal clawback (s.14RH(2) apportioned vs s.14RG un-apportioned; 0 for non-ship)
+    clawback_cap_cents = (capex_deduction_cents + prior_da_granted_cents) if regime == "ship_lessor" else 0
     total_completed_months = s14r2_completed_months + s14ra_completed_months
     if ship_disposal_year:
         if s14r2_completed_months > 0:

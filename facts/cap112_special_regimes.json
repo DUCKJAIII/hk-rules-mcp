@@ -21,7 +21,8 @@
   },
   "aircraft_leasing": {
     "effective_from_yoa_start": 2017,
-    "commencement_date": "2017-07-07",
+    "commencement_date": "2017-04-01",
+    "gazette_date": "2017-07-07",
     "amendment_2024_from_yoa_start": 2023,
     "amendment_2024_gazette_date": "2024-03-01",
     "pre_reform_head_lease_gt_months": 12,

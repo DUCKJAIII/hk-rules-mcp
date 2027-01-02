@@ -277,9 +277,11 @@ def test_fuzz_differential_lean_parity(lean_bin: Path) -> None:
             "sh_ta_y2_cents": ta2,
         }
         if rng.random() < 0.5:
-            case["governing_date"] = rng.choice(("2016-03-31", "2016-04-01", "2017-07-06", "2017-07-07", "2020-03-31", "2020-04-01", "2026-12-04"))
+            case["governing_date"] = rng.choice(("2016-03-31", "2016-04-01", "2017-03-31", "2017-04-01", "2017-07-07", "2020-03-31", "2020-04-01", "2026-12-04"))
         if rng.random() < 0.5:
             case["lease_term_months"] = rng.choice((6, 12, 13, 24))
+        if case["regime"] == "qctc" and yrs >= 1 and case["qctc_track"] == "dedicated":
+            case["qctc_track"] = "safe_harbour_3yr"
         py = execute_tool(TOOL, case)
         rc, lean = _run_lean(lean_bin, case, extended=True)
         assert rc == 0, (case, lean)
@@ -343,6 +345,57 @@ def test_blind_review_regressions_lean_parity(lean_bin: Path) -> None:
             "lender_tax_actually_paid": False,
             "lender_is_beneficial_owner": False,
         },
+        # PR #526 review fixes: sub-lease exclusions (2a/2b/2c), aircraft 2017-04-01 cutoff, QCTC s.14E
+        {
+            "regime": "aircraft_lessor",
+            "year_of_assessment_start": 2017,
+            "governing_date": "2017-04-01",
+            "qualifying_profits_cents": 100_000_000,
+        },
+        {
+            "regime": "aircraft_lessor",
+            "year_of_assessment_start": 2024,
+            "qualifying_profits_cents": 1_000_000_000,
+            "hk_fte_count": 1,
+            "hk_opex_cents": 200_000_000,
+            "lease_type": "operating_lease",
+            "is_sublease": True,
+            "acquisition_cost_cents": 600_000_000,
+            "prior_da_granted_cents": 50_000_000,
+        },
+        {
+            "regime": "ship_lessor",
+            "year_of_assessment_start": 2024,
+            "hk_fte_count": 2,
+            "hk_opex_cents": 780_000_000,
+            "lease_type": "funding_lease",
+            "lease_term_months": 12,
+            "is_sublease": True,
+        },
+        {
+            "regime": "ship_lessor",
+            "year_of_assessment_start": 2025,
+            "hk_fte_count": 2,
+            "hk_opex_cents": 780_000_000,
+            "lease_type": "operating_lease",
+            "is_sublease": True,
+            "acquisition_cost_cents": 1_000_000_000,
+        },
+        {
+            "regime": "qctc",
+            "year_of_assessment_start": 2025,
+            "qctc_track": "commissioner_determination",
+            "years_in_hk_business": 1,
+            "sh_qp_y0_cents": 50,
+            "sh_tp_y0_cents": 100,
+            "sh_qa_y0_cents": 50,
+            "sh_ta_y0_cents": 100,
+        },
+        {
+            "regime": "qctc",
+            "year_of_assessment_start": 2025,
+            "years_in_hk_business": 1,
+        },
     ]
     for case in cases:
         py = execute_tool(TOOL, case)
@@ -363,6 +416,8 @@ def test_lean_cli_rejects_bad_inputs(lean_bin: Path) -> None:
         + ["2025-06-01", "", "0", "1", "101", "100", "50", "100", "0", "0", "0", "0", "0", "0", "0", "0"],
         [_fmt_arg(DEFAULTS[k]) for k in LEGACY_FIELD_ORDER]
         + ["2025-06-01", "+12", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"],
+        [_fmt_arg(DEFAULTS[k]) for k in LEGACY_FIELD_ORDER]
+        + ["2025-06-01", "", "0", "1", "70", "100", "100", "100", "0", "0", "0", "0", "0", "0", "0", "0"],
     ]
     for args in bad_cases:
         cmd = args if args[0] == "cap112-special-regimes" else ["cap112-special-regimes", *args]
