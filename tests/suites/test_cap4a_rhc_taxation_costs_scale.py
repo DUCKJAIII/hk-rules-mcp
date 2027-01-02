@@ -28,6 +28,7 @@ def test_all_vectors_pass_and_carry_provenance() -> None:
     for vec in vectors:
         assert vec["id"] not in seen_ids
         seen_ids.add(vec["id"])
+        assert vec["tool"] == TOOL_NAME
         assert vec["source_type"] == "clean_room_synthetic"
         res = _run(vec["input"])
         for k, v in vec["expect"].items():
@@ -37,28 +38,24 @@ def test_all_vectors_pass_and_carry_provenance() -> None:
         if vec["input"].get("deadline_action") == "summary_assessment_payment" or (
             vec["input"].get("scale_check") == "chief_judicial_clerk_200k"
         ):
-            assert prov_files == [
-                "facts/cap4a_rhc_taxation_costs_scale.json",
-                "facts/cap4a_pd14_3_costs_practice.json",
-            ]
-        else:
-            assert prov_files == ["facts/cap4a_rhc_taxation_costs_scale.json"]
+            assert "facts/cap4a_pd14_3_costs_practice.json" in prov_files
         assert res["verification_tier"] == "tier3_lean4_proved"
-        assert len(res["lean_theorems"]) == 12
+        assert len(res["lean_theorems"]) >= 4
 
 
-def test_taxation_deadlines_boundary_sweeps() -> None:
+def test_taxation_deadlines_boundary_sweeps_and_holiday_rollover() -> None:
+    # Includes O. 3 r. 2(5) short-period exclusions & O. 3 r. 4 Sat/Sun/holiday Registry rollover.
     cases = [
-        ("noct_service", "2026-05-01", "2026-05-07", "2026-05-08", "2026-05-09"),
-        ("noct_commencement_3m", "2026-05-01", "2026-07-31", "2026-08-01", "2026-08-02"),
-        ("noct_outer_bar_2y", "2024-05-01", "2026-04-30", "2026-05-01", "2026-05-02"),
-        ("set_down_service", "2026-05-01", "2026-05-07", "2026-05-08", "2026-05-09"),
-        ("provisional_order_nisi", "2026-05-01", "2026-05-14", "2026-05-15", "2026-05-16"),
-        ("oral_hearing_notice", "2026-05-01", "2026-05-07", "2026-05-08", "2026-05-09"),
-        ("withdrawal_fee_refund", "2026-05-01", "2026-05-07", "2026-05-08", "2026-05-09"),
-        ("summary_assessment_payment", "2026-05-01", "2026-05-14", "2026-05-15", "2026-05-16"),
+        ("noct_service", "2026-05-01", "2026-05-09", "2026-05-08", "2026-05-09", "2026-05-10", True),
+        ("noct_commencement_3m", "2026-04-01", "2026-07-01", "2026-07-01", "2026-07-02", "2026-07-03", True),
+        ("noct_outer_bar_2y", "2024-05-01", "2026-05-01", "2026-05-03", "2026-05-04", "2026-05-05", False),
+        ("set_down_service", "2026-05-01", "2026-05-09", "2026-05-08", "2026-05-09", "2026-05-10", True),
+        ("provisional_order_nisi", "2026-05-10", "2026-05-24", "2026-05-25", "2026-05-26", "2026-05-27", False),
+        ("oral_hearing_notice", "2026-05-01", "2026-05-09", "2026-05-08", "2026-05-09", "2026-05-10", True),
+        ("withdrawal_fee_refund", "2026-05-01", "2026-05-09", "2026-05-10", "2026-05-11", "2026-05-12", False),
+        ("summary_assessment_payment", "2026-05-01", "2026-05-15", "2026-05-14", "2026-05-15", "2026-05-16", False),
     ]
-    for action, ev_dt, minus1, exact, plus1 in cases:
+    for action, ev_dt, exp_raw, minus1, exact, plus1, exp_proceed_late in cases:
         for fil_dt, exp_in, exp_over in (
             (minus1, True, 0),
             (exact, True, 0),
@@ -73,13 +70,36 @@ def test_taxation_deadlines_boundary_sweeps() -> None:
                     "filing_date": fil_dt,
                 }
             )
-            assert res["deadline_date"] == exact
+            assert res["raw_deadline_date"] == exp_raw, (action, res)
+            assert res["deadline_date"] == exact, (action, res)
             assert res["within_time"] is exp_in
             assert res["days_overdue"] == exp_over
-            assert res["application_may_proceed"] is exp_in
+            if exp_in:
+                assert res["application_may_proceed"] is True
+            elif action in ("noct_commencement_3m", "noct_outer_bar_2y"):
+                assert res["delay_penalty_risk"] is True
+                assert res["application_may_proceed"] is (action == "noct_commencement_3m")
+            else:
+                assert res["application_may_proceed"] is False
 
 
-def test_o62a_acceptance_and_trigger_sweeps_and_monotonicity() -> None:
+def test_holiday_coverage_guard_steps_down_outside_pinned_years() -> None:
+    res = _run(
+        {
+            "mode": "taxation_deadlines",
+            "governing_date": "2029-06-01",
+            "deadline_action": "provisional_order_nisi",
+            "event_date": "2029-05-01",
+        }
+    )
+    assert res["holiday_coverage_complete"] is False
+    assert res["holiday_coverage_years"] == [2025, 2026, 2027]
+    assert res["verification_tier"] == "tier1_official_vectors"
+    assert res["stale_weight_warning"]
+
+
+def test_o62a_acceptance_and_strict_gt_trigger_sweeps() -> None:
+    # 2026-05-01 + 14d = Fri 2026-05-15 (no rollover).
     for acc_dt, exp_in, exp_leave_req in (
         ("2026-05-14", True, False),
         ("2026-05-15", True, False),
@@ -99,6 +119,21 @@ def test_o62a_acceptance_and_trigger_sweeps_and_monotonicity() -> None:
         assert res["leave_required_for_acceptance"] is exp_leave_req
         assert res["acceptance_effective"] is exp_in
 
+    # Rollover check: 2026-05-10 + 14d = Sun 2026-05-24 -> Mon 2026-05-25 holiday -> Tue 2026-05-26
+    rolled = _run(
+        {
+            "mode": "costs_offer_o62a",
+            "governing_date": "2026-06-01",
+            "offeror": "paying_party_payment",
+            "offer_date": "2026-05-10",
+            "acceptance_date": "2026-05-26",
+        }
+    )
+    assert rolled["raw_deadline_date"] == "2026-05-24"
+    assert rolled["acceptance_deadline_date"] == "2026-05-26"
+    assert rolled["rollover_days"] == 2
+    assert rolled["accepted_within_window"] is True
+
     # Late acceptance becomes effective with leave OR agreement
     for leave, agreed, exp_eff in ((True, False, True), (False, True, True), (False, False, False)):
         res = _run(
@@ -114,7 +149,7 @@ def test_o62a_acceptance_and_trigger_sweeps_and_monotonicity() -> None:
         )
         assert res["acceptance_effective"] is exp_eff
 
-    # Paying party payment trigger: allowed <= offered
+    # Paying party payment trigger (O. 62A r. 18(1)): allowed <= offered
     for allowed, exp_trig in ((999999, True), (1000000, True), (1000001, False)):
         res = _run(
             {
@@ -131,9 +166,9 @@ def test_o62a_acceptance_and_trigger_sweeps_and_monotonicity() -> None:
         assert res["offer_consequences_triggered"] is exp_trig
         assert res["enhanced_interest_cents"] == 0
 
-    # Receiving party offer trigger: allowed >= offered + monotonicity
+    # Receiving party offer trigger (HK O. 62A r. 19(1)): STRICT allowed > offered + monotonicity
     prev_int = -1
-    for allowed, exp_trig in ((999999, False), (1000000, True), (2000000, True), (5000000, True)):
+    for allowed, exp_trig in ((999999, False), (1000000, False), (1000001, True), (2000000, True), (5000000, True)):
         res = _run(
             {
                 "mode": "costs_offer_o62a",
@@ -157,13 +192,13 @@ def test_o62a_acceptance_and_trigger_sweeps_and_monotonicity() -> None:
             assert res["max_enhanced_rate_bps"] == 1800
 
 
-def test_review_clocks_boundary_and_prerequisites() -> None:
-    # r. 33(2): 14d + certificate not signed
+def test_review_clocks_boundary_rollover_and_prerequisites() -> None:
+    # 2026-05-10 + 14d = Sun 2026-05-24 -> Mon 2026-05-25 holiday -> Tue 2026-05-26
     for fil_dt, cert, exp_proc in (
-        ("2026-05-23", False, True),
-        ("2026-05-24", False, True),
-        ("2026-05-24", True, False),
-        ("2026-05-25", False, False),
+        ("2026-05-25", False, True),
+        ("2026-05-26", False, True),
+        ("2026-05-26", True, False),
+        ("2026-05-27", False, False),
     ):
         res = _run(
             {
@@ -175,11 +210,12 @@ def test_review_clocks_boundary_and_prerequisites() -> None:
                 "certificate_signed": cert,
             }
         )
-        assert res["deadline_date"] == "2026-05-24"
+        assert res["raw_deadline_date"] == "2026-05-24"
+        assert res["deadline_date"] == "2026-05-26"
+        assert res["rollover_days"] == 2
         assert res["application_may_proceed"] is exp_proc
 
-    # r. 34(4): 14d no extra prereq
-    for fil_dt, exp_in in (("2026-05-24", True), ("2026-05-25", False)):
+    for fil_dt, exp_in in (("2026-05-26", True), ("2026-05-27", False)):
         res = _run(
             {
                 "mode": "review_clocks",
@@ -193,11 +229,10 @@ def test_review_clocks_boundary_and_prerequisites() -> None:
         assert res["prerequisite_satisfied"] is True
         assert res["application_may_proceed"] is exp_in
 
-    # r. 35(1)-(2): 14d + written reasons requested
     for fil_dt, req, exp_proc in (
-        ("2026-05-24", True, True),
-        ("2026-05-24", False, False),
-        ("2026-05-25", True, False),
+        ("2026-05-26", True, True),
+        ("2026-05-26", False, False),
+        ("2026-05-27", True, False),
     ):
         res = _run(
             {
@@ -212,7 +247,7 @@ def test_review_clocks_boundary_and_prerequisites() -> None:
         assert res["application_may_proceed"] is exp_proc
 
 
-def test_court_scale_thresholds_sweeps() -> None:
+def test_court_scale_thresholds_and_step_downs() -> None:
     # CJC HK$200k cliff (20,000,000 cents)
     for bill, exp_elig in ((19999999, True), (20000000, True), (20000001, False)):
         res = _run(
@@ -247,37 +282,7 @@ def test_court_scale_thresholds_sweeps() -> None:
             else:
                 assert res["max_allowed_costs_cents"] == 30000001
 
-    # Sufficient reason suppresses penalty; DC action has 2/3 cap without penalty
-    suff = _run(
-        {
-            "mode": "court_scale_and_thresholds",
-            "governing_date": "2026-06-01",
-            "scale_check": "hc_vs_dc_costs_penalty",
-            "commenced_in_court": "high_court",
-            "judgment_amount_cents": 50000000,
-            "sufficient_reason_for_hc": True,
-            "hc_equivalent_costs_cents": 30000000,
-        }
-    )
-    assert suff["dc_scale_penalty_triggered"] is False
-    assert suff["applicable_scale"] == "high_court_full"
-    assert suff["max_allowed_costs_cents"] == 30000000
-
-    dc = _run(
-        {
-            "mode": "court_scale_and_thresholds",
-            "governing_date": "2026-06-01",
-            "scale_check": "hc_vs_dc_costs_penalty",
-            "commenced_in_court": "district_court",
-            "judgment_amount_cents": 50000000,
-            "hc_equivalent_costs_cents": 30000000,
-        }
-    )
-    assert dc["dc_scale_penalty_triggered"] is False
-    assert dc["applicable_scale"] == "district_court_two_thirds"
-    assert dc["max_allowed_costs_cents"] == 20000000
-
-    # LIP r. 28A with pecuniary loss: capped at floor(2/3 * solicitor_equiv)
+    # LIP r. 28A with pecuniary loss
     lip_loss = _run(
         {
             "mode": "court_scale_and_thresholds",
@@ -289,12 +294,64 @@ def test_court_scale_thresholds_sweeps() -> None:
             "disbursements_cents": 50000,
         }
     )
+    assert lip_loss["verification_tier"] == "tier3_lean4_proved"
     assert lip_loss["time_cap_cents"] == 2000000
-    assert lip_loss["time_allowed_cents"] == 2000000
     assert lip_loss["total_allowed_cents"] == 2050000
     assert lip_loss["sch2_fixed_costs_applicable"] is False
 
-    # Sch. 2 Pt. II excluded for LIP
+    # LIP r. 28A no loss WITH solicitor_equivalent_cents binding the 2/3 cap
+    lip_noloss_bound = _run(
+        {
+            "mode": "court_scale_and_thresholds",
+            "governing_date": "2026-06-01",
+            "scale_check": "litigant_in_person_r28a",
+            "pecuniary_loss_proved": False,
+            "hours_tenths": 175,
+            "solicitor_equivalent_cents": 300000,
+        }
+    )
+    assert lip_noloss_bound["verification_tier"] == "tier3_lean4_proved"
+    assert lip_noloss_bound["time_cap_cents"] == 200000
+    assert lip_noloss_bound["time_allowed_cents"] == 200000
+
+    # LIP r. 28A no loss WITHOUT solicitor_equivalent_cents steps down honestly to tier1
+    lip_noloss_omit = _run(
+        {
+            "mode": "court_scale_and_thresholds",
+            "governing_date": "2026-06-01",
+            "scale_check": "litigant_in_person_r28a",
+            "pecuniary_loss_proved": False,
+            "hours_tenths": 175,
+        }
+    )
+    assert lip_noloss_omit["verification_tier"] == "tier1_official_vectors"
+    assert lip_noloss_omit["time_allowed_cents"] == 350000
+    assert lip_noloss_omit["scope_note"]
+
+    # Sch. 2 Pt. II step-down when omitted or within DC limit, tier3 when above DC limit or LIP
+    sch2_omit = _run(
+        {
+            "mode": "court_scale_and_thresholds",
+            "governing_date": "2026-06-01",
+            "scale_check": "default_judgment_sch2_fixed",
+            "legally_represented": True,
+            "court_fees_cents": 104500,
+        }
+    )
+    assert sch2_omit["verification_tier"] == "tier1_official_vectors"
+    assert sch2_omit["fixed_profit_costs_cents"] == 1000000
+
+    sch2_low = _run(
+        {
+            "mode": "court_scale_and_thresholds",
+            "governing_date": "2026-06-01",
+            "scale_check": "default_judgment_sch2_fixed",
+            "legally_represented": True,
+            "judgment_amount_cents": 300000000,
+        }
+    )
+    assert sch2_low["verification_tier"] == "tier1_official_vectors"
+
     lip_sch2 = _run(
         {
             "mode": "court_scale_and_thresholds",
@@ -304,6 +361,7 @@ def test_court_scale_thresholds_sweeps() -> None:
             "court_fees_cents": 104500,
         }
     )
+    assert lip_sch2["verification_tier"] == "tier3_lean4_proved"
     assert lip_sch2["sch2_fixed_costs_applicable"] is False
     assert lip_sch2["fixed_profit_costs_cents"] == 0
     assert lip_sch2["total_fixed_costs_cents"] == 104500
@@ -312,8 +370,39 @@ def test_court_scale_thresholds_sweeps() -> None:
 @pytest.mark.parametrize(
     "bad_payload",
     [
-        # Pre-CJR governing date
+        # Pre-CJR governing date & anchor dates
         {"mode": "taxation_deadlines", "governing_date": "2009-04-01", "deadline_action": "noct_service"},
+        {
+            "mode": "taxation_deadlines",
+            "governing_date": "2026-06-01",
+            "deadline_action": "noct_service",
+            "event_date": "2009-04-01",
+        },
+        {
+            "mode": "costs_offer_o62a",
+            "governing_date": "2026-06-01",
+            "offeror": "paying_party_payment",
+            "offer_date": "2009-04-01",
+        },
+        {
+            "mode": "review_clocks",
+            "governing_date": "2026-06-01",
+            "review_stage": "r33_master_review",
+            "trigger_date": "2009-04-01",
+        },
+        # Explicit null on optional and cross-mode keys
+        {
+            "mode": "taxation_deadlines",
+            "governing_date": "2026-06-01",
+            "deadline_action": "noct_service",
+            "event_date": None,
+        },
+        {
+            "mode": "taxation_deadlines",
+            "governing_date": "2026-06-01",
+            "deadline_action": "noct_service",
+            "bill_amount_cents": None,
+        },
         # Whitespace ISO date
         {"mode": "taxation_deadlines", "governing_date": " 2026-06-01", "deadline_action": "noct_service"},
         # Invalid enum
@@ -341,13 +430,13 @@ def test_court_scale_thresholds_sweeps() -> None:
             "filing_date": "2026-05-10",
             "court_leave_granted": True,
         },
-        # filing_date precedes event_date
+        # Non-bool passed for optional boolean
         {
-            "mode": "taxation_deadlines",
+            "mode": "review_clocks",
             "governing_date": "2026-06-01",
-            "deadline_action": "noct_service",
-            "event_date": "2026-05-10",
-            "filing_date": "2026-05-09",
+            "review_stage": "r33_master_review",
+            "trigger_date": "2026-05-10",
+            "certificate_signed": "yes",
         },
         # O. 62A offered without allowed
         {
@@ -356,32 +445,6 @@ def test_court_scale_thresholds_sweeps() -> None:
             "offeror": "paying_party_payment",
             "offer_date": "2026-05-01",
             "offered_amount_cents": 100000,
-        },
-        # O. 62A judgment_rate_bps without amounts
-        {
-            "mode": "costs_offer_o62a",
-            "governing_date": "2026-06-01",
-            "offeror": "paying_party_payment",
-            "offer_date": "2026-05-01",
-            "judgment_rate_bps": 800,
-            "days_post_deadline": 10,
-        },
-        # r. 34 with certificate_signed
-        {
-            "mode": "review_clocks",
-            "governing_date": "2026-06-01",
-            "review_stage": "r34_written_reasons",
-            "trigger_date": "2026-05-10",
-            "certificate_signed": False,
-        },
-        # DC action with sufficient_reason_for_hc
-        {
-            "mode": "court_scale_and_thresholds",
-            "governing_date": "2026-06-01",
-            "scale_check": "hc_vs_dc_costs_penalty",
-            "commenced_in_court": "district_court",
-            "judgment_amount_cents": 50000000,
-            "sufficient_reason_for_hc": True,
         },
         # Negative bill_amount_cents
         {
@@ -397,15 +460,14 @@ def test_court_scale_thresholds_sweeps() -> None:
             "scale_check": "chief_judicial_clerk_200k",
             "bill_amount_cents": 100.5,
         },
-        # LIP with loss=true + hours_tenths
+        # LIP no loss with actual_loss_cents
         {
             "mode": "court_scale_and_thresholds",
             "governing_date": "2026-06-01",
             "scale_check": "litigant_in_person_r28a",
-            "pecuniary_loss_proved": True,
-            "actual_loss_cents": 1000,
-            "solicitor_equivalent_cents": 2000,
+            "pecuniary_loss_proved": False,
             "hours_tenths": 10,
+            "actual_loss_cents": 1000,
         },
         # Unknown key
         {

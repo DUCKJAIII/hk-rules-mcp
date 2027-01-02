@@ -3,12 +3,13 @@
   Clean-room formalization of:
   - Rules of the High Court (Cap. 4A) Order 62 (post-2009-04-02 Civil Justice Reform):
     * rr. 21(2), 21A(2), 21B(3), 21C(2), 21D, 22(1), 22(7), 9D: taxation & payment deadlines
+      (with O. 3 r. 2(5) short-period <= 7d exclusion & O. 3 r. 4 Registry closure rollover)
     * rr. 33(2), 34(4), 35(1)-(2): 14-day review clocks & mandatory prerequisites
     * r. 13(1A): HK$200,000 Chief Judicial Clerk provisional taxation ceiling (pre-CJR HK$100,000)
-    * r. 28A(1)-(5): litigant in person costs (2/3 solicitor cap with loss; HK$200/hr without loss; Sch. 2 excluded)
-    * r. 32 & Sch. 2 Pt. II: HK$10,000 fixed default judgment costs (represented plaintiff)
+    * r. 28A(1)-(5): litigant in person costs (2/3 solicitor cap with loss; min(HK$200/hr, 2/3 equiv) without loss; Sch. 2 excluded)
+    * r. 32 & Sch. 2 Pt. II: HK$10,000 fixed default judgment costs (represented plaintiff, O. 13/O. 19 HC scope)
   - Rules of the High Court (Cap. 4A) Order 62A (post-2009-04-02):
-    * rr. 8-10, 18-20: 14-day acceptance window, trigger rules & 10% (1000 bps) enhanced interest uplift
+    * rr. 8-10, 18-20: 14-day acceptance window, trigger rules (r. 18 <=, r. 19(1) strict >) & 10% enhanced interest uplift
   - District Court Ordinance (Cap. 336) s. 32(1) (L.N. 131/2018) & RDC (Cap. 336H) O. 62 r. 32(1A):
     * HK$1M pre-2018-12-03 vs HK$3M post-2018-12-03 general civil limit & 2/3 scale cap
   - Non-statutory Judiciary Practice Direction 14.3 reference fields (separate fact pin)
@@ -24,13 +25,16 @@ namespace HKRules.Rules.Cap4A.RhcTaxationCostsScale
 
 open HKRules.Kernel.EffectiveDate
 open HKRules.Kernel.Json
-open HKRules.Rules.Cap117.StampingRollover (toDayNum fromDayNum addDays)
+open HKRules.Rules.Cap117.StampingRollover (toDayNum fromDayNum addDays isSaturdayDay isSundayDay)
 
 def ruleId : String :=
   "litigation.cap4a.rhc_taxation_costs_scale"
 
-def verificationTier : String :=
+def tier3 : String :=
   "tier3_lean4_proved"
+
+def tier1 : String :=
+  "tier1_official_vectors"
 
 def cjrCutoff : YMD := { year := 2009, month := 4, day := 2 }
 def dc3mCutoff : YMD := { year := 2018, month := 12, day := 3 }
@@ -73,19 +77,36 @@ def maxDaysBound : Nat := 36500
 def maxRateBpsBound : Nat := 5000
 def maxHourTenthsBound : Nat := 100000
 
-def leanTheorems : List String := [
+def deadlineLeanTheorems : List String := [
   "HKRules.Rules.Cap4A.RhcTaxationCostsScale.add_months_day_within_month",
   "HKRules.Rules.Cap4A.RhcTaxationCostsScale.deadline_within_time_iff_le",
   "HKRules.Rules.Cap4A.RhcTaxationCostsScale.outer_bar_leave_overrides_deadline",
+  "HKRules.Rules.Cap4A.RhcTaxationCostsScale.r22_3m_delay_does_not_bar_commencement",
+  "HKRules.Rules.Cap4A.RhcTaxationCostsScale.o3_r4_non_filing_never_rolls"
+]
+
+def o62aLeanTheorems : List String := [
   "HKRules.Rules.Cap4A.RhcTaxationCostsScale.o62a_paying_trigger_iff_le",
-  "HKRules.Rules.Cap4A.RhcTaxationCostsScale.o62a_receiving_trigger_iff_ge",
+  "HKRules.Rules.Cap4A.RhcTaxationCostsScale.o62a_receiving_trigger_iff_gt",
   "HKRules.Rules.Cap4A.RhcTaxationCostsScale.o62a_untriggered_zero_enhanced_interest",
   "HKRules.Rules.Cap4A.RhcTaxationCostsScale.o62a_enhanced_interest_monotone_amount",
+  "HKRules.Rules.Cap4A.RhcTaxationCostsScale.o3_r4_non_filing_never_rolls"
+]
+
+def reviewLeanTheorems : List String := [
+  "HKRules.Rules.Cap4A.RhcTaxationCostsScale.deadline_within_time_iff_le",
   "HKRules.Rules.Cap4A.RhcTaxationCostsScale.r33_signed_certificate_blocks_review",
   "HKRules.Rules.Cap4A.RhcTaxationCostsScale.r35_missing_reasons_blocks_judge_review",
+  "HKRules.Rules.Cap4A.RhcTaxationCostsScale.o3_r4_non_filing_never_rolls"
+]
+
+def scaleLeanTheorems : List String := [
   "HKRules.Rules.Cap4A.RhcTaxationCostsScale.cjc_200k_threshold_boundary",
+  "HKRules.Rules.Cap4A.RhcTaxationCostsScale.dc_limit_date_routing",
   "HKRules.Rules.Cap4A.RhcTaxationCostsScale.dc_two_thirds_le_hc_costs",
-  "HKRules.Rules.Cap4A.RhcTaxationCostsScale.lip_loss_cap_and_sch2_exclusion"
+  "HKRules.Rules.Cap4A.RhcTaxationCostsScale.lip_loss_cap_and_sch2_exclusion",
+  "HKRules.Rules.Cap4A.RhcTaxationCostsScale.lip_no_loss_bounds",
+  "HKRules.Rules.Cap4A.RhcTaxationCostsScale.sch2_default_fixed_costs_rule"
 ]
 
 inductive Mode where
@@ -149,6 +170,14 @@ def deadlineSpec : DeadlineAction → Nat × String × String
   | .oralHearingNotice => (oralHearingNoticeDays, "days", "Cap. 4A O. 62 r. 21C(2)")
   | .withdrawalFeeRefund => (withdrawalFeeRefundDays, "days", "Cap. 4A O. 62 r. 21D")
   | .summaryAssessmentPayment => (summaryAssessmentPaymentDays, "days", "Cap. 4A O. 62 r. 9D")
+
+def isShortPeriodAction : DeadlineAction → Bool
+  | .noctService | .setDownService | .oralHearingNotice | .withdrawalFeeRefund => true
+  | _ => false
+
+def isCourtOfficeFilingAction : DeadlineAction → Bool
+  | .noctCommencement3m | .noctOuterBar2y | .provisionalOrderNisi | .withdrawalFeeRefund => true
+  | _ => false
 
 inductive O62aOfferor where
   | payingPartyPayment
@@ -215,6 +244,40 @@ def parseCourt : String → Option CourtKind
   | "district_court" => some .districtCourt
   | _ => none
 
+/-- Cap. 4A O. 3 r. 2(5): for periods <= 7 days, Sundays and general holidays are excluded. -/
+def isShortPeriodExcludedDayNum (holDays : List Nat) (z : Nat) : Bool :=
+  isSundayDay z || holDays.contains z
+
+def addShortDaysLoop (holDays : List Nat) : Nat → Nat → Nat → Option Nat
+  | _, cur, 0 => some cur
+  | 0, _, _ + 1 => none
+  | fuel + 1, cur, remaining + 1 =>
+    let nxt := cur + 1
+    if isShortPeriodExcludedDayNum holDays nxt then
+      addShortDaysLoop holDays fuel nxt (remaining + 1)
+    else
+      addShortDaysLoop holDays fuel nxt remaining
+
+/-- Cap. 4A O. 3 r. 4: Registry offices are closed on Saturdays, Sundays & general holidays. -/
+def isCourtClosedDayNum (holDays : List Nat) (z : Nat) : Bool :=
+  isSaturdayDay z || isSundayDay z || holDays.contains z
+
+def rollCourtDayNum (holDays : List Nat) : Nat → Nat → Option (Nat × Nat)
+  | 0, cur => if isCourtClosedDayNum holDays cur then none else some (cur, 0)
+  | fuel + 1, cur =>
+    if isCourtClosedDayNum holDays cur then
+      match rollCourtDayNum holDays fuel (cur + 1) with
+      | some (finalDay, steps) => some (finalDay, steps + 1)
+      | none => none
+    else
+      some (cur, 0)
+
+def rollCourtDay (holDays : List Nat) (isFiling : Bool) (raw : YMD) : Option (YMD × Nat) :=
+  if isFiling then
+    (rollCourtDayNum holDays 400 (toDayNum raw)).map (fun (z, s) => (fromDayNum z, s))
+  else
+    some (raw, 0)
+
 /-- Add `deltaMonths` calendar months to `d`, clamping day to end of target month. -/
 def addMonthsClamped (d : YMD) (deltaMonths : Nat) : YMD :=
   let total := (d.year * 12 + (d.month - 1)) + deltaMonths
@@ -223,14 +286,17 @@ def addMonthsClamped (d : YMD) (deltaMonths : Nat) : YMD :=
   let lastDay := daysInMonth targetYear targetMonth
   { year := targetYear, month := targetMonth, day := Nat.min d.day lastDay }
 
-def computeActionDeadline (action : DeadlineAction) (eventDate : YMD) : YMD :=
+def computeRawActionDeadline (holDays : List Nat) (action : DeadlineAction) (eventDate : YMD) : Option YMD :=
   let (val, unit, _) := deadlineSpec action
   if unit == "days" then
-    addDays eventDate val
+    if isShortPeriodAction action then
+      (addShortDaysLoop holDays 400 (toDayNum eventDate) val).map fromDayNum
+    else
+      some (addDays eventDate val)
   else if unit == "months" then
-    addMonthsClamped eventDate val
+    some (addMonthsClamped eventDate val)
   else
-    addMonthsClamped eventDate (val * 12)
+    some (addMonthsClamped eventDate (val * 12))
 
 def evalTimeliness (filingDate deadlineDate : YMD) : Bool × Nat :=
   let fk := toDayNum filingDate
@@ -242,10 +308,17 @@ def evalTimeliness (filingDate deadlineDate : YMD) : Bool × Nat :=
 def evalOuterBarProceed (within leaveGranted : Bool) : Bool :=
   within || leaveGranted
 
+def deadlineMayProceed (action : DeadlineAction) (within leaveGranted : Bool) : Bool :=
+  match action with
+  | .noctOuterBar2y => evalOuterBarProceed within leaveGranted
+  | .noctCommencement3m => true
+  | _ => within
+
+/-- HK Cap. 4A O. 62A r. 18(1) paying-party payment (<=) vs r. 19(1) receiving-party offer (strict >). -/
 def o62aConsequencesTriggered (offeror : O62aOfferor) (offeredCents allowedCents : Nat) : Bool :=
   match offeror with
   | .payingPartyPayment => decide (allowedCents ≤ offeredCents)
-  | .receivingPartyOffer => decide (allowedCents ≥ offeredCents)
+  | .receivingPartyOffer => decide (allowedCents > offeredCents)
 
 def o62aEnhancedInterestCents
     (offeror : O62aOfferor) (triggered : Bool) (allowedCents jrateBps daysPost : Nat) : Nat :=
@@ -277,9 +350,15 @@ def lipWithLossAllowed (actualLossCents solEquivCents : Nat) : Nat × Nat × Boo
   let cap := (lipLossNum * solEquivCents) / lipLossDen
   (cap, Nat.min actualLossCents cap, false)
 
-def lipNoLossAllowed (hoursTenths : Nat) : Nat × Nat × Bool :=
-  let cap := (lipNoLossHourlyCapCents * hoursTenths) / 10
+def lipNoLossAllowed (hoursTenths : Nat) (solEquiv? : Option Nat) : Nat × Nat × Bool :=
+  let hoursCap := (lipNoLossHourlyCapCents * hoursTenths) / 10
+  let cap := match solEquiv? with
+    | some se => Nat.min hoursCap ((lipLossNum * se) / lipLossDen)
+    | none => hoursCap
   (cap, cap, false)
+
+def sch2FixedDefaultProfit (legallyRep : Bool) : Nat :=
+  if legallyRep then sch2DefaultRepresentedCents else 0
 
 /-! ## Universal `general_property` Theorems (Lean 4.36.0) -/
 
@@ -297,12 +376,20 @@ theorem outer_bar_leave_overrides_deadline (within leave : Bool) :
     evalOuterBarProceed within leave = true ↔ within = true ∨ leave = true := by
   cases within <;> cases leave <;> simp [evalOuterBarProceed]
 
+theorem r22_3m_delay_does_not_bar_commencement (within leave : Bool) :
+    deadlineMayProceed .noctCommencement3m within leave = true := by
+  simp [deadlineMayProceed]
+
+theorem o3_r4_non_filing_never_rolls (holDays : List Nat) (raw : YMD) :
+    rollCourtDay holDays false raw = some (raw, 0) := by
+  simp [rollCourtDay]
+
 theorem o62a_paying_trigger_iff_le (offered allowed : Nat) :
     o62aConsequencesTriggered .payingPartyPayment offered allowed = true ↔ allowed ≤ offered := by
   simp [o62aConsequencesTriggered]
 
-theorem o62a_receiving_trigger_iff_ge (offered allowed : Nat) :
-    o62aConsequencesTriggered .receivingPartyOffer offered allowed = true ↔ allowed ≥ offered := by
+theorem o62a_receiving_trigger_iff_gt (offered allowed : Nat) :
+    o62aConsequencesTriggered .receivingPartyOffer offered allowed = true ↔ allowed > offered := by
   simp [o62aConsequencesTriggered]
 
 theorem o62a_untriggered_zero_enhanced_interest
@@ -331,6 +418,15 @@ theorem cjc_200k_threshold_boundary (b : Nat) :
     (isCjcEligible (cjcLimitPost2009Cents + 1) = false) := by
   refine ⟨by simp [isCjcEligible], ?_, ?_⟩ <;> simp [isCjcEligible, cjcLimitPost2009Cents]
 
+theorem dc_limit_date_routing (govDate : YMD) :
+    (govDate.toKey < dc3mCutoff.toKey → dcLimitForDate govDate = dcLimitPre2018Cents) ∧
+    (govDate.toKey ≥ dc3mCutoff.toKey → dcLimitForDate govDate = dcLimitPost2018Cents) := by
+  constructor
+  · intro h; simp [dcLimitForDate, h]
+  · intro h
+    have hnot : ¬ govDate.toKey < dc3mCutoff.toKey := Nat.not_lt_of_ge h
+    simp [dcLimitForDate, hnot]
+
 theorem dc_two_thirds_le_hc_costs (hcCosts : Nat) :
     twoThirdsCap hcCosts ≤ hcCosts := by
   simp [twoThirdsCap, dcScaleNum, dcScaleDen]
@@ -344,21 +440,44 @@ theorem lip_loss_cap_and_sch2_exclusion (actualLoss solEquiv : Nat) :
   have hcap : 2 * solEquiv / 3 ≤ solEquiv := by omega
   exact Nat.le_trans (Nat.min_le_right _ _) hcap
 
+theorem lip_no_loss_bounds (hoursTenths : Nat) (solEquiv? : Option Nat) :
+    let res := lipNoLossAllowed hoursTenths solEquiv?
+    res.2.1 ≤ (lipNoLossHourlyCapCents * hoursTenths) / 10 ∧
+    (match solEquiv? with | some se => res.2.1 ≤ (lipLossNum * se) / lipLossDen | none => True) ∧
+    res.2.2 = false := by
+  cases solEquiv? with
+  | none =>
+    simp [lipNoLossAllowed]
+  | some se =>
+    simp [lipNoLossAllowed, Nat.min_le_left, Nat.min_le_right]
+
+theorem sch2_default_fixed_costs_rule (legallyRep : Bool) :
+    (legallyRep = true → sch2FixedDefaultProfit legallyRep = sch2DefaultRepresentedCents) ∧
+    (legallyRep = false → sch2FixedDefaultProfit legallyRep = 0) := by
+  cases legallyRep <;> simp [sch2FixedDefaultProfit]
+
 /-! ## Strict Receipt JSON & CLI Adapter -/
 
 structure ReceiptData where
   mode : Mode
+  verificationTier : String := tier3
   regimeApplied : String
   governingDate : YMD
   statutoryCitation : String
+  leanTheorems : List String
   deadlineAction : Option String := none
   deadlineLimitValue : Option Nat := none
   deadlineLimitUnit : Option String := none
+  shortPeriodO3R25 : Option Bool := none
+  courtOfficeFiling : Option Bool := none
   eventDate : Option String := none
+  rawDeadlineDate : Option String := none
   deadlineDate : Option String := none
+  rolloverDays : Option Nat := none
   filingDate : Option String := none
   withinTime : Option Bool := none
   daysOverdue : Option Nat := none
+  delayPenaltyRisk : Option Bool := none
   courtLeaveGranted : Option Bool := none
   applicationMayProceed : Option Bool := none
   offeror : Option String := none
@@ -404,6 +523,7 @@ structure ReceiptData where
   fixedProfitCostsCents : Option Nat := none
   courtFeesCents : Option Nat := none
   totalFixedCostsCents : Option Nat := none
+  scopeNote : Option String := none
   pd143CallOverReturnDays? : Option Nat := none
   pd143ObjectionsClearDays? : Option Nat := none
   pd143SummaryAppendix? : Option String := none
@@ -425,7 +545,7 @@ def renderReceiptJson (r : ReceiptData) : String :=
   jObj [
     ("ok", jBool true),
     ("rule_id", jStr ruleId),
-    ("verification_tier", jStr verificationTier),
+    ("verification_tier", jStr r.verificationTier),
     ("regime_applied", jStr r.regimeApplied),
     ("mode", jStr r.mode.toSlug),
     ("governing_date", jStr r.governingDate.toISO),
@@ -433,11 +553,16 @@ def renderReceiptJson (r : ReceiptData) : String :=
     ("deadline_action", jOptStr r.deadlineAction),
     ("deadline_limit_value", jOptNat r.deadlineLimitValue),
     ("deadline_limit_unit", jOptStr r.deadlineLimitUnit),
+    ("short_period_o3_r2_5", jOptBool r.shortPeriodO3R25),
+    ("court_office_filing", jOptBool r.courtOfficeFiling),
     ("event_date", jOptStr r.eventDate),
+    ("raw_deadline_date", jOptStr r.rawDeadlineDate),
     ("deadline_date", jOptStr r.deadlineDate),
+    ("rollover_days", jOptNat r.rolloverDays),
     ("filing_date", jOptStr r.filingDate),
     ("within_time", jOptBool r.withinTime),
     ("days_overdue", jOptNat r.daysOverdue),
+    ("delay_penalty_risk", jOptBool r.delayPenaltyRisk),
     ("court_leave_granted", jOptBool r.courtLeaveGranted),
     ("application_may_proceed", jOptBool r.applicationMayProceed),
     ("offeror", jOptStr r.offeror),
@@ -483,11 +608,12 @@ def renderReceiptJson (r : ReceiptData) : String :=
     ("fixed_profit_costs_cents", jOptNat r.fixedProfitCostsCents),
     ("court_fees_cents", jOptNat r.courtFeesCents),
     ("total_fixed_costs_cents", jOptNat r.totalFixedCostsCents),
+    ("scope_note", jOptStr r.scopeNote),
     ("pd14_3_call_over_return_days", jOptNat r.pd143CallOverReturnDays?),
     ("pd14_3_list_of_objections_clear_days", jOptNat r.pd143ObjectionsClearDays?),
     ("pd14_3_summary_assessment_appendix", jOptStr r.pd143SummaryAppendix?),
     ("pd14_3_reference_note", jOptStr r.pd143ReferenceNote?),
-    ("lean_theorems", jArr (leanTheorems.map jStr))
+    ("lean_theorems", jArr (r.leanTheorems.map jStr))
   ]
 
 private def parseAsciiDigits (s : String) : Option Nat :=
@@ -523,8 +649,32 @@ private def parseIsoStrict (field s : String) : Except String YMD :=
           .ok { year := y, month := m, day := d }
       | _, _, _ => .error s!"{field} must contain ASCII digits"
 
-private def parseIsoOpt (field s : String) : Except String (Option YMD) :=
-  if s == "" then .ok none else (parseIsoStrict field s).map some
+private def parseIsoCjrOpt (field s : String) : Except String (Option YMD) :=
+  if s == "" then .ok none
+  else
+    match parseIsoStrict field s with
+    | .error e => .error e
+    | .ok d =>
+      if d.toKey < cjrCutoff.toKey then
+        .error s!"{field} {d.toISO} precedes CJR commencement {cjrCutoff.toISO}"
+      else
+        .ok (some d)
+
+private def parseIsoCjrStrict (field s : String) : Except String YMD := do
+  let d ← parseIsoStrict field s
+  if d.toKey < cjrCutoff.toKey then
+    .error s!"{field} {d.toISO} precedes CJR commencement {cjrCutoff.toISO}"
+  .ok d
+
+private def parseHolidayCsv (s : String) : Except String (List Nat) :=
+  if s == "" || s == "-" then .ok []
+  else
+    let parts := s.splitOn ","
+    parts.foldlM
+      (fun acc tok => do
+        let d ← parseIsoStrict "holiday" tok
+        .ok (toDayNum d :: acc))
+      []
 
 private def parseNatOpt (field s : String) (lo hi : Nat) : Except String (Option Nat) :=
   if s == "" then .ok none
@@ -562,15 +712,14 @@ def runCli (args : List String) : IO UInt32 := do
     stageStr, triggerStr, certSignedStr, reasonsReqStr,
     scaleStr, billStr, courtStr, judgmentStr, suffHcStr, hcCostsStr,
     lossProvedStr, actualLossStr, solEquivStr, hoursTenthsStr, disbStr,
-    legallyRepStr, courtFeesStr
+    legallyRepStr, courtFeesStr, holCsvStr
   ] := args then
     let res : Except String String := do
       let mode ← match parseMode modeStr with
         | some m => .ok m
         | none => .error s!"Invalid mode: {modeStr}"
-      let govDt ← parseIsoStrict "governing_date" govStr
-      if govDt.toKey < cjrCutoff.toKey then
-        .error s!"governing_date {govDt.toISO} precedes CJR commencement {cjrCutoff.toISO}"
+      let govDt ← parseIsoCjrStrict "governing_date" govStr
+      let holDays ← parseHolidayCsv holCsvStr
       match mode with
       | .taxationDeadlines =>
         rejectNonEmpty [
@@ -590,14 +739,16 @@ def runCli (args : List String) : IO UInt32 := do
         let action ← match parseDeadlineAction actionStr with
           | some a => .ok a
           | none => .error s!"Invalid deadline_action: {actionStr}"
-        let eventOpt ← parseIsoOpt "event_date" eventStr
-        let filingOpt ← parseIsoOpt "filing_date" filingStr
+        let eventOpt ← parseIsoCjrOpt "event_date" eventStr
+        let filingOpt ← parseIsoCjrOpt "filing_date" filingStr
         let leaveOpt ← parseBoolOpt "court_leave_granted" leaveStr
         if leaveOpt.isSome && action != .noctOuterBar2y then
           .error "court_leave_granted is only allowed for deadline_action='noct_outer_bar_2y'"
         if filingOpt.isSome && eventOpt.isNone then
           .error "filing_date requires event_date"
         let (limitVal, limitUnit, citation) := deadlineSpec action
+        let shortPeriod := isShortPeriodAction action
+        let courtFiling := isCourtOfficeFilingAction action
         let isSummary := decide (action == .summaryAssessmentPayment)
         let appOpt := if isSummary then some pd143Appendix else none
         let noteOpt := if isSummary then some pd143Note else none
@@ -610,14 +761,22 @@ def runCli (args : List String) : IO UInt32 := do
             regimeApplied := "cap4a_o62_cjr_post_2009"
             governingDate := govDt
             statutoryCitation := citation
+            leanTheorems := deadlineLeanTheorems
             deadlineAction := some action.toSlug
             deadlineLimitValue := some limitVal
             deadlineLimitUnit := some limitUnit
+            shortPeriodO3R25 := some shortPeriod
+            courtOfficeFiling := some courtFiling
             pd143SummaryAppendix? := appOpt
             pd143ReferenceNote? := noteOpt
           })
         | some evDt =>
-          let dlDt := computeActionDeadline action evDt
+          let rawDl ← match computeRawActionDeadline holDays action evDt with
+            | some d => .ok d
+            | none => .error "Holiday rollover fuel exhausted computing short deadline"
+          let (dlDt, rollDays) ← match rollCourtDay holDays courtFiling rawDl with
+            | some pair => .ok pair
+            | none => .error "Holiday rollover fuel exhausted rolling court deadline"
           match filingOpt with
           | none =>
             if leaveOpt.isSome then
@@ -627,11 +786,16 @@ def runCli (args : List String) : IO UInt32 := do
               regimeApplied := "cap4a_o62_cjr_post_2009"
               governingDate := govDt
               statutoryCitation := citation
+              leanTheorems := deadlineLeanTheorems
               deadlineAction := some action.toSlug
               deadlineLimitValue := some limitVal
               deadlineLimitUnit := some limitUnit
+              shortPeriodO3R25 := some shortPeriod
+              courtOfficeFiling := some courtFiling
               eventDate := some evDt.toISO
+              rawDeadlineDate := some rawDl.toISO
               deadlineDate := some dlDt.toISO
+              rolloverDays := some rollDays
               pd143SummaryAppendix? := appOpt
               pd143ReferenceNote? := noteOpt
             })
@@ -639,25 +803,34 @@ def runCli (args : List String) : IO UInt32 := do
             if filDt.toKey < evDt.toKey then
               .error "filing_date cannot precede event_date"
             let (within, overdue) := evalTimeliness filDt dlDt
-            let (leaveOut, proceed) :=
-              if action == .noctOuterBar2y then
+            let (leaveOut, riskOut, proceed) :=
+              match action with
+              | .noctOuterBar2y =>
                 let lv := leaveOpt.getD false
-                (some lv, evalOuterBarProceed within lv)
-              else
-                (none, within)
+                (some lv, some (!within), deadlineMayProceed action within lv)
+              | .noctCommencement3m =>
+                (none, some (!within), deadlineMayProceed action within false)
+              | _ =>
+                (none, none, deadlineMayProceed action within false)
             .ok (renderReceiptJson {
               mode := mode
               regimeApplied := "cap4a_o62_cjr_post_2009"
               governingDate := govDt
               statutoryCitation := citation
+              leanTheorems := deadlineLeanTheorems
               deadlineAction := some action.toSlug
               deadlineLimitValue := some limitVal
               deadlineLimitUnit := some limitUnit
+              shortPeriodO3R25 := some shortPeriod
+              courtOfficeFiling := some courtFiling
               eventDate := some evDt.toISO
+              rawDeadlineDate := some rawDl.toISO
               deadlineDate := some dlDt.toISO
+              rolloverDays := some rollDays
               filingDate := some filDt.toISO
               withinTime := some within
               daysOverdue := some overdue
+              delayPenaltyRisk := riskOut
               courtLeaveGranted := leaveOut
               applicationMayProceed := some proceed
               pd143SummaryAppendix? := appOpt
@@ -679,8 +852,8 @@ def runCli (args : List String) : IO UInt32 := do
         let offeror ← match parseOfferor offerorStr with
           | some o => .ok o
           | none => .error s!"Invalid offeror: {offerorStr}"
-        let offerDt ← parseIsoStrict "offer_date" offerDtStr
-        let acceptOpt ← parseIsoOpt "acceptance_date" acceptDtStr
+        let offerDt ← parseIsoCjrStrict "offer_date" offerDtStr
+        let acceptOpt ← parseIsoCjrOpt "acceptance_date" acceptDtStr
         let leaveOpt ← parseBoolOpt "court_leave_granted" leaveStr
         let agreedOpt ← parseBoolOpt "other_party_agreed_costs" agreedStr
         let offeredOpt ← parseNatOpt "offered_amount_cents" offeredStr 0 maxCentsBound
@@ -695,7 +868,10 @@ def runCli (args : List String) : IO UInt32 := do
           .error "judgment_rate_bps and days_post_deadline require offered_amount_cents and taxed_allowed_cents"
         if jrateOpt.isSome != daysPostOpt.isSome then
           .error "judgment_rate_bps and days_post_deadline must be supplied together"
-        let accDeadline := addDays offerDt o62aAcceptanceWindowDays
+        let rawAccDl := addDays offerDt o62aAcceptanceWindowDays
+        let (accDeadline, rollDays) ← match rollCourtDay holDays true rawAccDl with
+          | some pair => .ok pair
+          | none => .error "Holiday rollover fuel exhausted rolling acceptance deadline"
         let citation := match offeror with
           | .payingPartyPayment => "Cap. 4A O. 62A rr. 8, 10 & 18"
           | .receivingPartyOffer => "Cap. 4A O. 62A rr. 9 & 19-20"
@@ -724,7 +900,13 @@ def runCli (args : List String) : IO UInt32 := do
           regimeApplied := "cap4a_o62a_cjr_post_2009"
           governingDate := govDt
           statutoryCitation := citation
+          leanTheorems := o62aLeanTheorems
+          shortPeriodO3R25 := some false
+          courtOfficeFiling := some true
           eventDate := some offerDt.toISO
+          rawDeadlineDate := some rawAccDl.toISO
+          deadlineDate := some accDeadline.toISO
+          rolloverDays := some rollDays
           filingDate := accFil
           offeror := some offeror.toSlug
           acceptanceWindowDays := some o62aAcceptanceWindowDays
@@ -760,8 +942,8 @@ def runCli (args : List String) : IO UInt32 := do
         let stage ← match parseReviewStage stageStr with
           | some s => .ok s
           | none => .error s!"Invalid review_stage: {stageStr}"
-        let trigDt ← parseIsoStrict "trigger_date" triggerStr
-        let filOpt ← parseIsoOpt "filing_date" filingStr
+        let trigDt ← parseIsoCjrStrict "trigger_date" triggerStr
+        let filOpt ← parseIsoCjrOpt "filing_date" filingStr
         let certOpt ← parseBoolOpt "certificate_signed" certSignedStr
         let reasonsOpt ← parseBoolOpt "written_reasons_requested" reasonsReqStr
         let (citation, certOut, reasonsOut, prereqOk) ← match stage with
@@ -779,7 +961,10 @@ def runCli (args : List String) : IO UInt32 := do
               .error "certificate_signed is only allowed for review_stage='r33_master_review'"
             let rr := reasonsOpt.getD false
             .ok ("Cap. 4A O. 62 r. 35(1)-(2)", none, some rr, rr)
-        let dlDt := addDays trigDt reviewClockDays
+        let rawDl := addDays trigDt reviewClockDays
+        let (dlDt, rollDays) ← match rollCourtDay holDays true rawDl with
+          | some pair => .ok pair
+          | none => .error "Holiday rollover fuel exhausted rolling review deadline"
         let (filOut, withinOut, overdueOut, proceedOut) ← match filOpt with
           | none => .ok (none, none, none, none)
           | some fDt =>
@@ -796,11 +981,16 @@ def runCli (args : List String) : IO UInt32 := do
           regimeApplied := "cap4a_o62_cjr_post_2009"
           governingDate := govDt
           statutoryCitation := citation
+          leanTheorems := reviewLeanTheorems
           reviewStage := some stage.toSlug
           deadlineLimitValue := some reviewClockDays
           deadlineLimitUnit := some "days"
+          shortPeriodO3R25 := some false
+          courtOfficeFiling := some true
           eventDate := some trigDt.toISO
+          rawDeadlineDate := some rawDl.toISO
           deadlineDate := some dlDt.toISO
+          rolloverDays := some rollDays
           filingDate := filOut
           withinTime := withinOut
           daysOverdue := overdueOut
@@ -842,6 +1032,7 @@ def runCli (args : List String) : IO UInt32 := do
             regimeApplied := "cap4a_o62_cjr_post_2009"
             governingDate := govDt
             statutoryCitation := "Cap. 4A O. 62 r. 13(1A)"
+            leanTheorems := scaleLeanTheorems
             scaleCheck := some sc.toSlug
             billAmountCents := some bill
             cjcLimitCents := some cjcLimitPost2009Cents
@@ -892,6 +1083,7 @@ def runCli (args : List String) : IO UInt32 := do
             regimeApplied := regime
             governingDate := govDt
             statutoryCitation := citation
+            leanTheorems := scaleLeanTheorems
             scaleCheck := some sc.toSlug
             commencedInCourt := some court.toSlug
             dcJurisdictionLimitCents := some dcLimit
@@ -912,7 +1104,7 @@ def runCli (args : List String) : IO UInt32 := do
           let lossProved ← parseBoolStrict "pecuniary_loss_proved" lossProvedStr
           let disbOpt ← parseNatOpt "disbursements_cents" disbStr 0 maxCentsBound
           let disbVal := disbOpt.getD 0
-          let (tCap, tAllowed, sch2App) ←
+          let (tCap, tAllowed, sch2App, tier, noteOpt) ←
             if lossProved then
               if hoursTenthsStr != "" then
                 .error "hours_tenths is only allowed when pecuniary_loss_proved=false"
@@ -924,20 +1116,31 @@ def runCli (args : List String) : IO UInt32 := do
               let se ← match seOpt with
                 | some n => .ok n
                 | none => .error "solicitor_equivalent_cents is required"
-              .ok (lipWithLossAllowed al se)
+              let (c, a, s2) := lipWithLossAllowed al se
+              .ok (c, a, s2, tier3, none)
             else
-              if actualLossStr != "" || solEquivStr != "" then
-                .error "actual_loss_cents and solicitor_equivalent_cents require pecuniary_loss_proved=true"
+              if actualLossStr != "" then
+                .error "actual_loss_cents requires pecuniary_loss_proved=true"
               let htOpt ← parseNatOpt "hours_tenths" hoursTenthsStr 0 maxHourTenthsBound
               let ht ← match htOpt with
                 | some n => .ok n
                 | none => .error "hours_tenths is required"
-              .ok (lipNoLossAllowed ht)
+              let seOpt ← parseNatOpt "solicitor_equivalent_cents" solEquivStr 0 maxCentsBound
+              let (c, a, s2) := lipNoLossAllowed ht seOpt
+              let (t, nOpt) := match seOpt with
+                | some _ => (tier3, none)
+                | none => (
+                    tier1,
+                    some "O. 62 r. 28A(2) 2/3 solicitor-equivalent cap was not verified because solicitor_equivalent_cents was omitted."
+                  )
+              .ok (c, a, s2, t, nOpt)
           .ok (renderReceiptJson {
             mode := mode
+            verificationTier := tier
             regimeApplied := "cap4a_o62_r28a_lip"
             governingDate := govDt
             statutoryCitation := "Cap. 4A O. 62 r. 28A(1)-(5)"
+            leanTheorems := scaleLeanTheorems
             scaleCheck := some sc.toSlug
             pecuniaryLossProved := some lossProved
             timeCapCents := some tCap
@@ -945,33 +1148,58 @@ def runCli (args : List String) : IO UInt32 := do
             disbursementsCents := some disbVal
             totalAllowedCents := some (tAllowed + disbVal)
             sch2FixedCostsApplicable := some sch2App
+            scopeNote := noteOpt
           })
         | .defaultJudgmentSch2Fixed =>
           rejectNonEmpty [
             ("bill_amount_cents", billStr), ("commenced_in_court", courtStr),
-            ("judgment_amount_cents", judgmentStr), ("sufficient_reason_for_hc", suffHcStr),
-            ("hc_equivalent_costs_cents", hcCostsStr), ("pecuniary_loss_proved", lossProvedStr),
-            ("actual_loss_cents", actualLossStr), ("solicitor_equivalent_cents", solEquivStr),
-            ("hours_tenths", hoursTenthsStr), ("disbursements_cents", disbStr)
+            ("sufficient_reason_for_hc", suffHcStr), ("hc_equivalent_costs_cents", hcCostsStr),
+            ("pecuniary_loss_proved", lossProvedStr), ("actual_loss_cents", actualLossStr),
+            ("solicitor_equivalent_cents", solEquivStr), ("hours_tenths", hoursTenthsStr),
+            ("disbursements_cents", disbStr)
           ]
           let legallyRep ← parseBoolStrict "legally_represented" legallyRepStr
           let feesOpt ← parseNatOpt "court_fees_cents" courtFeesStr 0 maxCentsBound
           let feesVal := feesOpt.getD 0
-          let fixedProfit := if legallyRep then sch2DefaultRepresentedCents else 0
+          let judgOpt ← parseNatOpt "judgment_amount_cents" judgmentStr 0 maxCentsBound
+          let dcLimit := dcLimitForDate govDt
+          let fixedProfit := sch2FixedDefaultProfit legallyRep
+          let (tier, scopeNote) :=
+            if !legallyRep then
+              (tier3, "Cap. 4A O. 62 r. 28A(5) excludes Sch. 2 fixed costs for litigants in person.")
+            else
+              match judgOpt with
+              | none => (
+                  tier1,
+                  "Single-defendant ordinary-service O. 13/O. 19 HC scope; judgment_amount_cents omitted so District Court threshold eligibility is unverified."
+                )
+              | some j =>
+                if j ≤ dcLimit then
+                  (
+                    tier1,
+                    "Single-defendant ordinary-service O. 13/O. 19 HC scope; judgment_amount_cents is within the District Court limit so reduced/DC-scale fixed costs may apply."
+                  )
+                else
+                  (tier3, "Single-defendant ordinary-service O. 13/O. 19 High Court default judgment scope.")
           let citation :=
             if legallyRep then "Cap. 4A O. 62 r. 32 & Sch. 2 Pt. II"
             else "Cap. 4A O. 62 r. 28A(5) (Sch. 2 excluded for LIP)"
           .ok (renderReceiptJson {
             mode := mode
+            verificationTier := tier
             regimeApplied := "cap4a_o62_sch2_post_2009"
             governingDate := govDt
             statutoryCitation := citation
+            leanTheorems := scaleLeanTheorems
             scaleCheck := some sc.toSlug
+            dcJurisdictionLimitCents := some dcLimit
+            judgmentAmountCents := judgOpt
             legallyRepresented := some legallyRep
             sch2FixedCostsApplicable := some legallyRep
             fixedProfitCostsCents := some fixedProfit
             courtFeesCents := some feesVal
             totalFixedCostsCents := some (fixedProfit + feesVal)
+            scopeNote := some scopeNote
           })
     match res with
     | .ok out =>
@@ -981,7 +1209,7 @@ def runCli (args : List String) : IO UInt32 := do
       IO.println (jObj [("ok", jBool false), ("error", jStr err)])
       return 1
   else
-    IO.eprintln "Usage: hk-rules cap4a-taxation-costs <31 positional args>"
+    IO.eprintln "Usage: hk-rules cap4a-taxation-costs <32 positional args>"
     return 1
 
 /-- Drop-in CLI command table auto-registered by `HKRulesRegistry`. -/
