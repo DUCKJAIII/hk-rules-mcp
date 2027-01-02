@@ -325,6 +325,23 @@ def test_lean_cli_rejects_bad_inputs_with_json_error() -> None:
             "cleanliness_offence_class": "unlawful_waste_deposition",
             "notice_stage": "form1_initial",
         },
+        # Invalid date lists rejected even when notice_date is omitted (Python/Lean parity)
+        {
+            "mode": "fixed_penalty_escalation",
+            "governing_date": "2026-06-30",
+            "contravention_date": "2026-06-01",
+            "cleanliness_offence_class": "individual_cleanliness",
+            "notice_stage": "form1_initial",
+            "holiday_dates": ["NOT-A-DATE"],
+        },
+        {
+            "mode": "fixed_penalty_escalation",
+            "governing_date": "2026-06-30",
+            "contravention_date": "2026-06-01",
+            "cleanliness_offence_class": "individual_cleanliness",
+            "notice_stage": "form2_demand",
+            "severe_weather_dates": ["2026-99-99"],
+        },
     ]
     for idx, payload in enumerate(bad_payloads):
         proc = _run_lean(binary, payload)

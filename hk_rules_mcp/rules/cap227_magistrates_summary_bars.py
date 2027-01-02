@@ -698,6 +698,8 @@ def _eval_fixed_penalty_escalation(
         cls_ref = " [Cap. 354 s. 16A]"
     suffix = ", Ord. No. 23 of 2023" if post_2023 else ""
 
+    holidays: list[dt.date] = []
+    weather: list[dt.date] = []
     if stage == "magistrate_order":
         if notice_date is not None or payment_date is not None or has_holidays or has_weather:
             raise ValueError(
@@ -708,6 +710,8 @@ def _eval_fixed_penalty_escalation(
         costs = cap570["magistrate_order_costs_cents"]
         citation = f"Cap. 570 s. 9 (Magistrate order){cls_ref}{suffix}"
     else:
+        holidays = _parse_date_list(arguments, "holiday_dates", MAX_HOLIDAY_DATES)
+        weather = _parse_date_list(arguments, "severe_weather_dates", MAX_WEATHER_DATES)
         if payment_date is not None and notice_date is None:
             raise ValueError("payment_date requires notice_date")
         if notice_date is not None and notice_date < contravention_date:
@@ -741,8 +745,6 @@ def _eval_fixed_penalty_escalation(
 
     if stage != "magistrate_order" and notice_date is not None:
         assert stat_days is not None
-        holidays = _parse_date_list(arguments, "holiday_dates", MAX_HOLIDAY_DATES)
-        weather = _parse_date_list(arguments, "severe_weather_dates", MAX_WEATHER_DATES)
         raw_dl = notice_date + dt.timedelta(days=stat_days)
         eff_dl, rollover_days, coverage_years = _rollover_deadline_with_holidays(raw_dl, holidays, weather)
         res["notice_date"] = notice_date.isoformat()

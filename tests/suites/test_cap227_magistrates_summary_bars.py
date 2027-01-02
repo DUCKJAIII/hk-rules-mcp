@@ -520,6 +520,39 @@ def test_cap570_escalation_straddle_and_offence_cutoffs() -> None:
             "offence_date": "2026-01-01",
             "holiday_dates": ["2026-01-01"] * 32,
         },
+        # Invalid / over-limit holiday_dates and severe_weather_dates when notice_date is omitted
+        {
+            "mode": "fixed_penalty_escalation",
+            "governing_date": "2026-06-30",
+            "contravention_date": "2026-06-01",
+            "cleanliness_offence_class": "individual_cleanliness",
+            "notice_stage": "form1_initial",
+            "holiday_dates": ["2026-01-01"] * 32,
+        },
+        {
+            "mode": "fixed_penalty_escalation",
+            "governing_date": "2026-06-30",
+            "contravention_date": "2026-06-01",
+            "cleanliness_offence_class": "individual_cleanliness",
+            "notice_stage": "form1_initial",
+            "holiday_dates": "not-a-list",
+        },
+        {
+            "mode": "fixed_penalty_escalation",
+            "governing_date": "2026-06-30",
+            "contravention_date": "2026-06-01",
+            "cleanliness_offence_class": "individual_cleanliness",
+            "notice_stage": "form2_demand",
+            "holiday_dates": ["NOT-A-DATE"],
+        },
+        {
+            "mode": "fixed_penalty_escalation",
+            "governing_date": "2026-06-30",
+            "contravention_date": "2026-06-01",
+            "cleanliness_offence_class": "individual_cleanliness",
+            "notice_stage": "form2_demand",
+            "severe_weather_dates": [12345],
+        },
         # Unknown key
         {
             "mode": "cap221_fine_level",
