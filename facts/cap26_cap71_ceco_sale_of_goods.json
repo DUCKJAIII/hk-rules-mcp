@@ -7,7 +7,8 @@
   "secondary_url": "https://www.elegislation.gov.hk/hk/cap26",
   "retrieved_date": "2027-01-02",
   "cutoffs": {
-    "cap71_commencement": "1990-12-01"
+    "cap71_commencement": "1990-12-01",
+    "cap609_commencement": "2011-06-01"
   },
   "ceco_parameters": {
     "schedule2_guideline_count": 5,

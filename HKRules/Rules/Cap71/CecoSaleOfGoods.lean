@@ -3,21 +3,23 @@
   Clean-room formalization of:
   - Control of Exemption Clauses Ordinance (Cap. 71, commenced 1990-12-01):
     * s. 3 & Sch. 2: reasonableness test (5 guidelines)
-    * s. 4: dealing as consumer (s. 4(2) bars auction and competitive tender)
+    * s. 4: dealing as consumer (s. 4(1)(c) private-use test applies to goods contracts only;
+      s. 4(2) bars auction and competitive tender)
     * s. 7(1): business liability for death/personal injury from negligence cannot be excluded
     * s. 7(2): other business-liability negligence loss subject to reasonableness
-    * s. 8: contract breach / standard written terms subject to reasonableness
+    * s. 8: contract breach / standard written terms (contract term only) subject to reasonableness
     * s. 9: consumer indemnity contract term subject to reasonableness
     * s. 11(1)-(4): Cap. 26 s. 14 title unexcludable; ss. 15-17 void vs consumer, reasonableness B2B
     * s. 12(2)-(3): miscellaneous contracts passing possession/ownership of goods
-    * s. 15(1) & Cap. 609 s. 20(3): consumer future-dispute arbitration gate
-    * s. 16(1)-(4): exempted/international supply contracts (contract terms only)
+    * s. 15(1) & Cap. 609 s. 20(3) (from 2011-06-01; predecessor Cap. 341 earlier): consumer arbitration gate
+    * s. 16(1)-(4): exempted/international supply contracts (contract terms only; independent tortious
+      negligence routed outside s. 16(1))
     * s. 17(1): HK proper law only by choice excludes ss. 7-12 (decoupled from s. 15)
     * s. 17(2): foreign law overridden if evasive or HK consumer essential steps in HK
     * Sch. 1: para. 1(a)-(e) excludes ss. 7, 8, 9, 12 (not s. 11); paras. 2-3 maritime retains s. 7(1)
       and consumer protection; para. 4 employment retains ss. 7(1)-(2) in favour of employee
   - Sale of Goods Ordinance (Cap. 26):
-    * s. 2(5), ss. 13(3), 14-17, 36-38, 55, 57(1)
+    * s. 2(5), ss. 13(3), 14(1), 15, 16(2)-(3), 17, 36-38, 55-57
 
   Exact integer arithmetic; pure Lean 4.36.0 formalization with zero external dependencies.
 -/
@@ -37,6 +39,7 @@ def cecoVerificationTier : String :=
   "tier3_lean4_proved"
 
 def cap71Cutoff : YMD := { year := 1990, month := 12, day := 1 }
+def cap609Cutoff : YMD := { year := 2011, month := 6, day := 1 }
 def sch2GuidelineCount : Nat := 5
 def maxAmountCentsBound : Nat := 100000000000000
 def maxRetentionDaysBound : Nat := 36500
@@ -187,17 +190,30 @@ def ClauseOutcome.toSlug : ClauseOutcome → String
 
 inductive SogoRemedy where
   | noBreach
+  | rescissionTotalFailure
   | rejectAndDamages
   | damagesOnlyWarrantyS13_3
   deriving Repr, DecidableEq
 
 def SogoRemedy.toSlug : SogoRemedy → String
   | .noBreach => "no_breach"
+  | .rescissionTotalFailure => "rescission_total_failure"
   | .rejectAndDamages => "reject_and_damages"
   | .damagesOnlyWarrantyS13_3 => "damages_only_warranty_s13_3"
 
-def dealsAsConsumer (buyerBiz sellerBiz privateUse auctionTender : Bool) : Bool :=
-  (!buyerBiz) && sellerBiz && privateUse && (!auctionTender)
+def dealsAsConsumer (buyerBiz sellerBiz privateUse isGoods auctionTender : Bool) : Bool :=
+  (!buyerBiz) && sellerBiz && (!isGoods || privateUse) && (!auctionTender)
+
+def isGoodsClaim : ClaimKind → Bool
+  | .sogoS14Title => true
+  | .sogoS15_17QualityDescSample => true
+  | .miscGoodsPass => true
+  | _ => false
+
+def isNegligenceClaim : ClaimKind → Bool
+  | .deathPiNegligence => true
+  | .otherNegligenceLoss => true
+  | _ => false
 
 def isSs7_8_9_12 : ClaimKind → Bool
   | .deathPiNegligence => true
@@ -251,6 +267,7 @@ def evalExemptionClause
     (writtenStd : Bool)
     (claimantIsEmp : Bool)
     (intlQual : Bool)
+    (isIndepTort : Bool)
     (hkChoiceOnly : Bool)
     (foreignLaw : Bool)
     (evades : Bool)
@@ -282,9 +299,10 @@ def evalExemptionClause
     { outcome := .permittedExcludedBySch1, effective := some true,
       reasonablenessRequired := false, s16DeathPiCaveat := false,
       citation := "Cap. 71 Sch. 1 para. 4 (ss. 7(1)-(2) operate only in favour of employee)" }
-  else if intlQual && mech == .contractTerm && claim != .deathPiNegligence then
+  else if intlQual && mech == .contractTerm && !isIndepTort then
     { outcome := .permittedS16InternationalSupply, effective := some true,
-      reasonablenessRequired := false, s16DeathPiCaveat := false,
+      reasonablenessRequired := false,
+      s16DeathPiCaveat := claim == .deathPiNegligence,
       citation := "Cap. 71 s. 16(1)-(2) (exempted/international supply contract term)" }
   else
     let (baseOutcome, baseEff, reasReq, caveat, cit) :
@@ -295,7 +313,11 @@ def evalExemptionClause
           (.permittedOutsideCecoScope, some true, false, false,
            "Cap. 71 ss. 2(2), 7(1) (non-business liability outside s. 7)")
         else
-          (.voidAbsoluteBar, some false, false, intlQual && mech == Mechanism.contractTerm, "Cap. 71 s. 7(1)")
+          let cav := intlQual && mech == Mechanism.contractTerm && isIndepTort
+          (.voidAbsoluteBar, some false, false, cav,
+           if cav then
+             "Cap. 71 s. 7(1) (independent tortious negligence outside s. 16(1) contract liability)"
+           else "Cap. 71 s. 7(1)")
       | .otherNegligenceLoss =>
         if !sellerBiz then
           (.permittedOutsideCecoScope, some true, false, false,
@@ -303,7 +325,9 @@ def evalExemptionClause
         else
           (.subjectToReasonableness, none, true, false, "Cap. 71 s. 7(2)")
       | .contractBreachTerm =>
-        if consumer || (sellerBiz && writtenStd) then
+        if mech != Mechanism.contractTerm then
+          (.permittedOutsideCecoScope, some true, false, false, "Cap. 71 s. 8(2) (contract term only)")
+        else if consumer || (sellerBiz && writtenStd) then
           (.subjectToReasonableness, none, true, false, "Cap. 71 s. 8(1)-(2)")
         else
           (.permittedOutsideCecoScope, some true, false, false,
@@ -354,28 +378,29 @@ def evalExemptionClause
 
 /-- Cap. 71 s. 15(1) consumer arbitration gate — decoupled from s. 17(1). -/
 def evalArbitrationGate
-    (cap71InForce consumer foreignLaw evades hkSteps postConsent consumerInvoked : Bool) :
+    (cap71InForce cap609InForce consumer foreignLaw evades hkSteps postConsent consumerInvoked : Bool) :
     Bool × String × String :=
+  let arbStat := if cap609InForce then "Cap. 609 s. 20(3)" else "predecessor Cap. 341"
   if !cap71InForce then
-    (true, "not_controlled_pre_cap71", "Pre-Cap. 71 common law (before 1990-12-01)")
+    (true, "not_controlled_pre_cap71", "Pre-Cap. 71 common law (before 1990-12-01); Cap. 341 arbitration")
   else if foreignLaw && !(evades || (consumer && hkSteps)) then
     (true, "permitted_outside_ceco_scope",
      "Cap. 71 s. 17(2) (foreign law governs; no evasion or HK consumer steps)")
   else if !consumer then
-    (true, "enforceable_non_consumer", "Cap. 71 s. 15(1) & Cap. 609 s. 20(3)")
+    (true, "enforceable_non_consumer", s!"Cap. 71 s. 15(1) & {arbStat}")
   else if postConsent || consumerInvoked then
-    (true, "enforceable_consumer_consent_or_election", "Cap. 71 s. 15(1)(a)-(b) & Cap. 609 s. 20(3)")
+    (true, "enforceable_consumer_consent_or_election", s!"Cap. 71 s. 15(1)(a)-(b) & {arbStat}")
   else
-    (false, "unenforceable_against_consumer", "Cap. 71 s. 15(1) & Cap. 609 s. 20(3)")
+    (false, "unenforceable_against_consumer", s!"Cap. 71 s. 15(1) & {arbStat}")
 
 def evalSogoBreached
     (kind : SogoBreachKind)
-    (sellerBiz defectDisclosed examReveals purposeRelied bulkMatches latentDefect : Bool) : Bool :=
+    (sellerBiz defectDisclosed prevExam examReveals purposeRelied bulkMatches latentDefect : Bool) : Bool :=
   match kind with
   | .none => false
   | .s14Title => true
   | .s15Description => true
-  | .s16_2MerchantableQuality => sellerBiz && !defectDisclosed && !examReveals
+  | .s16_2MerchantableQuality => sellerBiz && !defectDisclosed && !(prevExam && examReveals)
   | .s16_3FitnessForPurpose => sellerBiz && purposeRelied
   | .s17Sample => !bulkMatches || latentDefect
 
@@ -384,42 +409,46 @@ def evalGoodsAccepted
     (daysRetained reasonableDays : Nat) : Bool :=
   let examGate := prevExam || examOpp
   let inconsistentTrig := delivered && inconsistentAct && !subSaleOnly && examGate
-  let expressTrig := expressAcc && examGate
-  let lapseTrig := delivered && decide (daysRetained > reasonableDays) && examGate
+  let expressTrig := delivered && expressAcc && examGate
+  let lapseTrig := delivered && decide (daysRetained > reasonableDays)
   expressTrig || inconsistentTrig || lapseTrig
 
-def evalSogoRemedy (breached accepted : Bool) : SogoRemedy × Bool :=
+def evalSogoRemedy (kind : SogoBreachKind) (breached accepted : Bool) : SogoRemedy × Bool :=
   if !breached then (.noBreach, false)
+  else if kind == .s14Title then (.rescissionTotalFailure, true)
   else if accepted then (.damagesOnlyWarrantyS13_3, false)
   else (.rejectAndDamages, true)
 
-def sogoCitation : SogoBreachKind → String
-  | .s14Title => "Cap. 26 ss. 13(3), 14, 36-38, 55, 57(1)"
-  | .s15Description => "Cap. 26 ss. 13(3), 15, 36-38, 55, 57(1)"
-  | .s16_2MerchantableQuality => "Cap. 26 ss. 2(5), 13(3), 16(2), 36-38, 55, 57(1)"
-  | .s16_3FitnessForPurpose => "Cap. 26 ss. 13(3), 16(3), 36-38, 55, 57(1)"
-  | .s17Sample => "Cap. 26 ss. 13(3), 17, 36-38, 55, 57(1)"
-  | .none => "Cap. 26 ss. 36-38, 57(1)"
+def sogoCitation (cap71InForce : Bool) (kind : SogoBreachKind) : String :=
+  let s57Ref := if cap71InForce then "57(1)" else "57(1) (pre-Cap. 71)"
+  match kind with
+  | .s14Title => s!"Cap. 26 ss. 14(1), 36-38, 56, {s57Ref} (total failure of consideration)"
+  | .s15Description => s!"Cap. 26 ss. 13(3), 15, 36-38, 55, {s57Ref}"
+  | .s16_2MerchantableQuality => s!"Cap. 26 ss. 2(5), 13(3), 16(2), 36-38, 55, {s57Ref}"
+  | .s16_3FitnessForPurpose => s!"Cap. 26 ss. 13(3), 16(3), 36-38, 55, {s57Ref}"
+  | .s17Sample => s!"Cap. 26 ss. 13(3), 17, 36-38, 55, {s57Ref}"
+  | .none => s!"Cap. 26 ss. 36-38, {s57Ref}"
 
 /-! ## Universal `general_property` Theorems (Lean 4.36.0) -/
 
-theorem s4_auction_or_tender_bars_consumer (buyerBiz sellerBiz privateUse : Bool) :
-    dealsAsConsumer buyerBiz sellerBiz privateUse true = false := by
+theorem s4_auction_or_tender_bars_consumer (buyerBiz sellerBiz privateUse isGoods : Bool) :
+    dealsAsConsumer buyerBiz sellerBiz privateUse isGoods true = false := by
   simp [dealsAsConsumer]
 
-theorem s4_consumer_iff_conditions (buyerBiz sellerBiz privateUse auctionTender : Bool) :
-    dealsAsConsumer buyerBiz sellerBiz privateUse auctionTender = true ↔
-      buyerBiz = false ∧ sellerBiz = true ∧ privateUse = true ∧ auctionTender = false := by
-  cases buyerBiz <;> cases sellerBiz <;> cases privateUse <;> cases auctionTender <;>
-    simp [dealsAsConsumer]
+theorem s4_consumer_iff_conditions (buyerBiz sellerBiz privateUse isGoods auctionTender : Bool) :
+    dealsAsConsumer buyerBiz sellerBiz privateUse isGoods auctionTender = true ↔
+      buyerBiz = false ∧ sellerBiz = true ∧ (isGoods = false ∨ privateUse = true) ∧
+        auctionTender = false := by
+  cases buyerBiz <;> cases sellerBiz <;> cases privateUse <;> cases isGoods <;>
+    cases auctionTender <;> simp [dealsAsConsumer]
 
 theorem s7_1_death_pi_business_always_void
     (mech : Mechanism) (consumer writtenStd intlQual : Bool) (reasSat : Option Bool) :
     (evalExemptionClause true .deathPiNegligence mech .standardGoodsOrServices
-      consumer true writtenStd false intlQual false false false false reasSat).outcome =
+      consumer true writtenStd false intlQual true false false false false reasSat).outcome =
         .voidAbsoluteBar ∧
     (evalExemptionClause true .deathPiNegligence mech .standardGoodsOrServices
-      consumer true writtenStd false intlQual false false false false reasSat).effective =
+      consumer true writtenStd false intlQual true false false false false reasSat).effective =
         some false := by
   cases mech <;> cases intlQual <;>
     simp [evalExemptionClause, isSch1Excluded, isSch1Maritime, isSch1Employment]
@@ -428,7 +457,7 @@ theorem s11_1_title_always_void_on_contract_term
     (cat : ContractCategory) (consumer sellerBiz writtenStd claimantIsEmp : Bool)
     (reasSat : Option Bool) :
     (evalExemptionClause true .sogoS14Title .contractTerm cat
-      consumer sellerBiz writtenStd claimantIsEmp false false false false false reasSat).outcome =
+      consumer sellerBiz writtenStd claimantIsEmp false false false false false false reasSat).outcome =
         .voidAbsoluteBar := by
   cases cat <;>
     simp [evalExemptionClause, isSch1Excluded, isSch1Maritime, isSch1Employment, isSs7_8_9_12]
@@ -437,22 +466,22 @@ theorem s11_2_consumer_cannot_exclude_s15_17
     (cat : ContractCategory) (sellerBiz writtenStd claimantIsEmp : Bool)
     (reasSat : Option Bool) :
     (evalExemptionClause true .sogoS15_17QualityDescSample .contractTerm cat
-      true sellerBiz writtenStd claimantIsEmp false false false false false reasSat).outcome =
+      true sellerBiz writtenStd claimantIsEmp false false false false false false reasSat).outcome =
         .voidConsumerProtection := by
   cases cat <;>
     simp [evalExemptionClause, isSch1Excluded, isSch1Maritime, isSch1Employment, isSs7_8_9_12]
 
 theorem s16_requires_contract_term_not_notice
     (claim : ClaimKind) (cat : ContractCategory)
-    (consumer sellerBiz writtenStd claimantIsEmp intlQual hkChoice foreignLaw evades hkSteps : Bool)
+    (consumer sellerBiz writtenStd claimantIsEmp intlQual isIndepTort hkChoice foreignLaw evades hkSteps : Bool)
     (reasSat : Option Bool) :
     (evalExemptionClause true claim .notice cat
-      consumer sellerBiz writtenStd claimantIsEmp intlQual hkChoice foreignLaw evades hkSteps reasSat).outcome ≠
+      consumer sellerBiz writtenStd claimantIsEmp intlQual isIndepTort hkChoice foreignLaw evades hkSteps reasSat).outcome ≠
         .permittedS16InternationalSupply := by
   have peel : ∀ (c : Bool) (a b : ExemptionEvalResult),
-      a.outcome ≠ .permittedS16InternationalSupply →
-      b.outcome ≠ .permittedS16InternationalSupply →
-      (if c = true then a else b).outcome ≠ .permittedS16InternationalSupply := by
+      a.outcome ≠ ClauseOutcome.permittedS16InternationalSupply →
+      b.outcome ≠ ClauseOutcome.permittedS16InternationalSupply →
+      (if c = true then a else b).outcome ≠ ClauseOutcome.permittedS16InternationalSupply := by
     intro c a b ha hb
     cases c
     · exact hb
@@ -477,9 +506,8 @@ theorem s16_requires_contract_term_not_notice
       | none => simp
       | some v => cases v <;> simp
   have hNotIntl :
-      (intlQual && (Mechanism.notice == Mechanism.contractTerm) &&
-        (claim != ClaimKind.deathPiNegligence)) = false := by
-    cases intlQual <;> rfl
+      (intlQual && (Mechanism.notice == Mechanism.contractTerm) && !isIndepTort) = false := by
+    cases intlQual <;> cases isIndepTort <;> rfl
   unfold evalExemptionClause
   dsimp only
   apply peel; · decide
@@ -494,7 +522,7 @@ theorem s16_requires_contract_term_not_notice
   cases claim
   · cases sellerBiz <;> simp
   · cases sellerBiz <;> simp
-  · cases consumer <;> cases sellerBiz <;> cases writtenStd <;> simp
+  · simp
   · cases consumer <;> simp
   · simp
   · simp
@@ -502,19 +530,19 @@ theorem s16_requires_contract_term_not_notice
 
 theorem s17_1_excludes_ss7_12_decoupled_from_s15
     (claim : ClaimKind) (mech : Mechanism) (cat : ContractCategory)
-    (consumer sellerBiz writtenStd claimantIsEmp intlQual : Bool) (reasSat : Option Bool) :
+    (consumer sellerBiz writtenStd claimantIsEmp intlQual isIndepTort : Bool) (reasSat : Option Bool) :
     (evalExemptionClause true claim mech cat
-      consumer sellerBiz writtenStd claimantIsEmp intlQual true false false false reasSat).outcome =
+      consumer sellerBiz writtenStd claimantIsEmp intlQual isIndepTort true false false false reasSat).outcome =
         .permittedS17_1HkByChoice ∧
-    (evalArbitrationGate true true false false false false false).1 = false := by
+    (evalArbitrationGate true true true false false false false false).1 = false := by
   constructor
   · simp [evalExemptionClause]
   · rfl
 
-theorem s15_consumer_arbitration_gate_iff (postConsent consumerInvoked : Bool) :
-    (evalArbitrationGate true true false false false postConsent consumerInvoked).1 = true ↔
+theorem s15_consumer_arbitration_gate_iff (cap609 postConsent consumerInvoked : Bool) :
+    (evalArbitrationGate true cap609 true false false false postConsent consumerInvoked).1 = true ↔
       (postConsent = true ∨ consumerInvoked = true) := by
-  cases postConsent <;> cases consumerInvoked <;> simp [evalArbitrationGate]
+  cases cap609 <;> cases postConsent <;> cases consumerInvoked <;> simp [evalArbitrationGate]
 
 theorem loss_conservation_when_decided (claimed : Nat) (capOpt : Option Nat) :
     (computeLossSplit claimed capOpt).1 + (computeLossSplit claimed capOpt).2 = claimed ∧
@@ -527,10 +555,11 @@ theorem loss_conservation_when_decided (claimed : Nat) (capOpt : Option Nat) :
 
 theorem s37_no_acceptance_without_exam_opportunity
     (delivered expressAcc inconsistentAct subSaleOnly : Bool)
-    (daysRetained reasonableDays : Nat) :
+    (daysRetained reasonableDays : Nat) (hLe : daysRetained ≤ reasonableDays) :
     evalGoodsAccepted delivered false false expressAcc inconsistentAct subSaleOnly
       daysRetained reasonableDays = false := by
-  simp [evalGoodsAccepted]
+  have hNotGt : ¬ (daysRetained > reasonableDays) := by omega
+  simp [evalGoodsAccepted, hNotGt]
 
 theorem s37_subsale_alone_blocks_inconsistent_act
     (delivered prevExam examOpp inconsistentAct : Bool)
@@ -541,10 +570,10 @@ theorem s37_subsale_alone_blocks_inconsistent_act
   simp [evalGoodsAccepted, hNotGt]
 
 theorem sogo_no_breach_always_no_remedy
-    (sellerBiz defectDisclosed examReveals purposeRelied bulkMatches latentDefect accepted : Bool) :
-    evalSogoBreached .none sellerBiz defectDisclosed examReveals purposeRelied bulkMatches latentDefect = false ∧
-    evalSogoRemedy
-      (evalSogoBreached .none sellerBiz defectDisclosed examReveals purposeRelied bulkMatches latentDefect)
+    (sellerBiz defectDisclosed prevExam examReveals purposeRelied bulkMatches latentDefect accepted : Bool) :
+    evalSogoBreached .none sellerBiz defectDisclosed prevExam examReveals purposeRelied bulkMatches latentDefect = false ∧
+    evalSogoRemedy .none
+      (evalSogoBreached .none sellerBiz defectDisclosed prevExam examReveals purposeRelied bulkMatches latentDefect)
       accepted = (.noBreach, false) := by
   simp [evalSogoBreached, evalSogoRemedy]
 
@@ -688,12 +717,12 @@ private def renderReceiptJson (r : Receipt) : String :=
     ("lean_theorems", jArr (cecoLeanTheorems.map jStr))
   ]
 
-/-! ## CLI Entrypoint (36 positional args after subcommand) -/
+/-! ## CLI Entrypoint (38 positional args after subcommand) -/
 
 def runCecoSogoCli (args : List String) : IO UInt32 := do
-  if h36 : args.length = 36 then
+  if h38 : args.length = 38 then
     let arr := args.toArray
-    have hArr : arr.size = 36 := by simp [arr, h36]
+    have hArr : arr.size = 38 := by simp [arr, h38]
     let modeStr := arr[0]'(by omega)
     let govStr := arr[1]'(by omega)
     let claimStr := arr[2]'(by omega)
@@ -730,12 +759,15 @@ def runCecoSogoCli (args : List String) : IO UInt32 := do
     let subSaleStr := arr[33]'(by omega)
     let daysRetStr := arr[34]'(by omega)
     let reasDaysStr := arr[35]'(by omega)
+    let isGoodsStr := arr[36]'(by omega)
+    let indepTortStr := arr[37]'(by omega)
     let res : Except String String := do
       let mode ← match parseMode modeStr with
         | some m => .ok m
         | none => .error s!"Invalid mode: {modeStr}"
       let govDt ← parseIsoReq "governing_date" govStr
       let cap71InForce := decide (govDt.toKey ≥ cap71Cutoff.toKey)
+      let cap609InForce := decide (govDt.toKey ≥ cap609Cutoff.toKey)
       match mode with
       | .exemptionClauseControl =>
         for (name, val) in [
@@ -782,6 +814,8 @@ def runCecoSogoCli (args : List String) : IO UInt32 := do
         let capOpt ← parseNatOpt "liability_cap_cents" capStr 0 maxAmountCentsBound
         let sch2MetOpt ← parseNatOpt "sch2_factors_met_count" sch2MetStr 0 sch2GuidelineCount
         let reasSatOpt ← parseBoolOpt "reasonableness_satisfied" reasSatStr
+        let isGoodsOpt ← parseBoolOpt "is_goods_contract" isGoodsStr
+        let indepTortOpt ← parseBoolOpt "is_independent_tort_negligence" indepTortStr
         if hkChoice && foreignLaw then
           .error "hk_law_only_by_choice and foreign_choice_of_law cannot both be true"
         if !foreignLaw && (evadesOpt.isSome || hkStepsOpt.isSome) then
@@ -795,18 +829,24 @@ def runCecoSogoCli (args : List String) : IO UInt32 := do
             if claimantEmpOpt.isSome then
               .error "claimant_is_employee is only valid for employment_contract"
             else .ok false
-        let consumer := dealsAsConsumer buyerBiz sellerBiz privateUse auction
+        if isGoodsClaim claim && isGoodsOpt == some false then
+          .error "is_goods_contract cannot be false for sale or supply of goods claims"
+        let isGoods := isGoodsOpt.getD true
+        let isIndepTort ←
+          if !isNegligenceClaim claim then
+            if indepTortOpt.isSome then
+              .error "is_independent_tort_negligence is only valid for negligence claim kinds"
+            else .ok false
+          else .ok (indepTortOpt.getD false)
+        let consumer := dealsAsConsumer buyerBiz sellerBiz privateUse isGoods auction
         let ev := evalExemptionClause cap71InForce claim mech cat consumer sellerBiz writtenStd
-          claimantIsEmp intl hkChoice foreignLaw (evadesOpt.getD false) (hkStepsOpt.getD false) reasSatOpt
+          claimantIsEmp intl isIndepTort hkChoice foreignLaw (evadesOpt.getD false) (hkStepsOpt.getD false) reasSatOpt
         let (enfCap, recLoss, effExcl) :=
           match ev.effective with
           | none => (none, none, none)
           | some true =>
             let (rec, excl) := computeLossSplit claimedLoss capOpt
-            let ec := match capOpt with
-              | none => 0
-              | some c => Nat.min claimedLoss c
-            (some ec, some rec, some excl)
+            (capOpt, some rec, some excl)
           | some false => (none, some claimedLoss, some 0)
         .ok (renderReceiptJson {
           mode := mode
@@ -854,7 +894,8 @@ def runCecoSogoCli (args : List String) : IO UInt32 := do
           ("act_inconsistent_with_ownership", inconsActStr),
           ("sub_sale_or_disposition_only", subSaleStr),
           ("days_retained_without_rejection", daysRetStr),
-          ("reasonable_time_days", reasDaysStr)
+          ("reasonable_time_days", reasDaysStr),
+          ("is_independent_tort_negligence", indepTortStr)
         ] do
           if val != "" then
             .error s!"Unexpected cross-mode field: {name}"
@@ -867,11 +908,13 @@ def runCecoSogoCli (args : List String) : IO UInt32 := do
         let hkStepsOpt ← parseBoolOpt "hk_consumer_essential_steps_in_hk" hkStepsStr
         let postConsent ← parseBoolStrict "post_dispute_written_consent" postConsentStr
         let consumerInv ← parseBoolStrict "consumer_invoked_arbitration" consumerInvStr
+        let isGoodsOpt ← parseBoolOpt "is_goods_contract" isGoodsStr
         if !foreignLaw && (evadesOpt.isSome || hkStepsOpt.isSome) then
           .error "foreign_choice_evades_ceco and hk_consumer_essential_steps_in_hk require foreign_choice_of_law=true"
-        let consumer := dealsAsConsumer buyerBiz sellerBiz privateUse auction
+        let isGoods := isGoodsOpt.getD true
+        let consumer := dealsAsConsumer buyerBiz sellerBiz privateUse isGoods auction
         let (enf, outcome, cit) :=
-          evalArbitrationGate cap71InForce consumer foreignLaw
+          evalArbitrationGate cap71InForce cap609InForce consumer foreignLaw
             (evadesOpt.getD false) (hkStepsOpt.getD false) postConsent consumerInv
         .ok (renderReceiptJson {
           mode := mode
@@ -904,7 +947,9 @@ def runCecoSogoCli (args : List String) : IO UInt32 := do
           ("sch2_factors_met_count", sch2MetStr),
           ("reasonableness_satisfied", reasSatStr),
           ("post_dispute_written_consent", postConsentStr),
-          ("consumer_invoked_arbitration", consumerInvStr)
+          ("consumer_invoked_arbitration", consumerInvStr),
+          ("is_goods_contract", isGoodsStr),
+          ("is_independent_tort_negligence", indepTortStr)
         ] do
           if val != "" then
             .error s!"Unexpected cross-mode field: {name}"
@@ -925,22 +970,23 @@ def runCecoSogoCli (args : List String) : IO UInt32 := do
         let subSale ← parseBoolStrict "sub_sale_or_disposition_only" subSaleStr
         let daysRet ← parseNatReq "days_retained_without_rejection" daysRetStr 0 maxRetentionDaysBound
         let reasDays ← parseNatReq "reasonable_time_days" reasDaysStr 1 maxRetentionDaysBound
-        let breached := evalSogoBreached breachKind sellerBiz defectDisc examRev purposeRel bulkMatch latentDef
+        let breached := evalSogoBreached breachKind sellerBiz defectDisc prevExam examRev purposeRel bulkMatch latentDef
         let examGate := prevExam || examOpp
         let accepted := evalGoodsAccepted delivered prevExam examOpp expressAcc inconsAct subSale daysRet reasDays
-        let (remedy, mayReject) := evalSogoRemedy breached accepted
+        let (remedy, mayReject) := evalSogoRemedy breachKind breached accepted
+        let boundReturn : Option Bool := if delivered && mayReject then some false else none
         .ok (renderReceiptJson {
           mode := mode
           regimeApplied := if cap71InForce then "cap26_with_cap71_interlock" else "cap26_pre_cap71"
           governingDate := govDt
           cap71InForce := cap71InForce
-          statutoryCitation := sogoCitation breachKind
+          statutoryCitation := sogoCitation cap71InForce breachKind
           sogoBreachKind := some breachKind.toSlug
           impliedTermBreached := some breached
           examGateMet := some examGate
           goodsAccepted := some accepted
           buyerMayReject := some mayReject
-          buyerBoundToReturn := some false
+          buyerBoundToReturn := boundReturn
           availableRemedy := some remedy.toSlug
           cap71S57Interlock := some cap71InForce
         })
@@ -952,7 +998,7 @@ def runCecoSogoCli (args : List String) : IO UInt32 := do
       IO.println (jObj [("ok", jBool false), ("error", jStr err)])
       return 1
   else
-    IO.eprintln "Usage: hk-rules cap71-ceco-sogo <36 positional args>"
+    IO.eprintln "Usage: hk-rules cap71-ceco-sogo <38 positional args>"
     return 1
 
 /-- Drop-in CLI command table auto-registered by `HKRulesRegistry`. -/

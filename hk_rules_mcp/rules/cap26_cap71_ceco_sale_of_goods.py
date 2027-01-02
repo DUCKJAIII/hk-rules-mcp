@@ -3,23 +3,28 @@
 Covers:
 - Cap. 71 Control of Exemption Clauses Ordinance (commenced 1990-12-01, Ord. No. 59 of 1989):
   - s. 3 & Sch. 2: requirement of reasonableness (5 statutory guidelines)
-  - s. 4: dealing as consumer (s. 4(2) bars auction and competitive tender)
+  - s. 4: dealing as consumer (s. 4(1)(c) private-use test applies to goods contracts only;
+    s. 4(2) bars auction and competitive tender)
   - s. 7(1): business liability for death or personal injury from negligence cannot be excluded
   - s. 7(2): other business-liability negligence loss subject to reasonableness
-  - s. 8: contract breach / standard written terms subject to reasonableness
+  - s. 8: contract breach / standard written terms (contract term only) subject to reasonableness
   - s. 9: consumer indemnity contract term subject to reasonableness
   - s. 11(1)-(4): Cap. 26 s. 14 title unexcludable; ss. 15-17 void vs consumer, reasonableness B2B
   - s. 12(2)-(3): miscellaneous contracts passing possession/ownership of goods
-  - s. 15(1) & Cap. 609 s. 20(3): consumer future-dispute arbitration unenforceable absent consent/election
-  - s. 16(1)-(4): exempted/international supply contracts (contract terms only; s. 7(1) caveat flagged)
+  - s. 15(1) & Cap. 609 s. 20(3) (from 2011-06-01; predecessor Cap. 341 earlier): consumer
+    future-dispute arbitration unenforceable absent post-dispute consent or election
+  - s. 16(1)-(4): exempted/international supply contracts (contract terms only; literal text covers
+    contractual liability under the contract, with independent tortious negligence caveat flagged)
   - s. 17(1): HK proper law only by choice excludes ss. 7-12 (decoupled from s. 15)
   - s. 17(2): foreign law overridden if evasive or HK-resident consumer with essential steps in HK
   - Sch. 1: para. 1(a)-(e) excludes ss. 7, 8, 9, 12 (not s. 11); paras. 2-3 maritime retains s. 7(1)
     and consumer protection; para. 4 employment retains ss. 7(1)-(2) in favour of the employee
 - Cap. 26 Sale of Goods Ordinance:
   - s. 2(5): merchantable quality (Ord. No. 85 of 1994)
-  - ss. 13(3), 14, 15, 16(2)-(3), 17: implied conditions & warranty downgrade on acceptance
-  - ss. 36, 37(1)-(2), (4)-(6), 38, 55, 57(1): inspection gate, sub-sale carve-out, rejection & Cap. 71 interlock
+  - ss. 13(3), 14(1), 15, 16(2)-(3), 17, 56: implied conditions, s. 16(2)(b) actual pre-contract
+    examination requirement, and s. 14(1) total failure of consideration non-downgrade
+  - ss. 36, 37(1)-(2), (4)-(6), 38, 55, 57(1): s. 37(2) exam gate on s. 37(1) only, delivery gate,
+    sub-sale carve-out, s. 38 no-return rule (unless otherwise agreed), and Cap. 71 interlock
 """
 
 from __future__ import annotations
@@ -85,6 +90,7 @@ _CANONICAL_ISO_RE = re.compile(r"\A[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
 
 STATUTORY_CUTOFFS: dict[str, str] = {
     "cap71_ceco_commencement": "1990-12-01",
+    "cap609_arbitration_commencement": "2011-06-01",
 }
 
 LEAN_THEOREMS: tuple[str, ...] = (
@@ -125,6 +131,8 @@ _ALLOWED_BY_MODE: dict[str, frozenset[str]] = {
             "liability_cap_cents",
             "sch2_factors_met_count",
             "reasonableness_satisfied",
+            "is_goods_contract",
+            "is_independent_tort_negligence",
         }
     ),
     "consumer_arbitration_gate": frozenset(
@@ -140,6 +148,7 @@ _ALLOWED_BY_MODE: dict[str, frozenset[str]] = {
             "hk_consumer_essential_steps_in_hk",
             "post_dispute_written_consent",
             "consumer_invoked_arbitration",
+            "is_goods_contract",
         }
     ),
     "sogo_implied_terms_acceptance": frozenset(
@@ -177,68 +186,196 @@ _SS7_8_9_12_CLAIMS = frozenset(
     }
 )
 
+_GOODS_CLAIMS = frozenset(
+    {
+        "sogo_s14_title",
+        "sogo_s15_17_quality_desc_sample",
+        "misc_goods_pass",
+    }
+)
+
 TOOLS: list[dict[str, Any]] = [
     {
         "name": "hk_cap26_cap71_ceco_sogo_eval",
         "description": (
             "Evaluates Hong Kong Cap. 71 Control of Exemption Clauses Ordinance (s. 7(1) absolute bar "
             "for business death/personal injury negligence, s. 4 dealing as consumer, ss. 7(2)/8/9/11/12 "
-            "consumer vs B2B reasonableness gates, s. 15 consumer arbitration gate & Cap. 609 s. 20(3), "
-            "s. 16 international supply contract terms, s. 17 choice-of-law routing, and Sch. 1 exclusions) "
-            "and Cap. 26 Sale of Goods Ordinance implied terms & acceptance rules (ss. 2(5), 13(3), "
-            "14-17, 36-38, 55, 57(1)) using exact integer arithmetic (0 floats)."
+            "consumer vs B2B reasonableness gates, s. 15 consumer arbitration gate & Cap. 609 s. 20(3) / "
+            "predecessor Cap. 341, s. 16 international supply contract terms, s. 17 choice-of-law routing, "
+            "and Sch. 1 exclusions) and Cap. 26 Sale of Goods Ordinance implied terms & acceptance rules "
+            "(ss. 2(5), 13(3), 14-17, 36-38, 55-57) using exact integer arithmetic (0 floats)."
         ),
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
             "required": ["mode", "governing_date"],
             "properties": {
-                "mode": {"type": "string", "enum": list(MODES)},
+                "mode": {
+                    "type": "string",
+                    "enum": list(MODES),
+                    "description": "Evaluation mode: exemption_clause_control, consumer_arbitration_gate, or sogo_implied_terms_acceptance.",
+                },
                 "governing_date": {
                     "type": "string",
-                    "description": "Canonical ISO date YYYY-MM-DD (Cap. 71 commenced 1990-12-01).",
+                    "description": "Canonical ISO date YYYY-MM-DD (Cap. 71 commenced 1990-12-01; Cap. 609 commenced 2011-06-01).",
                 },
-                "claim_kind": {"type": "string", "enum": list(CLAIM_KINDS)},
-                "mechanism": {"type": "string", "enum": list(MECHANISMS)},
-                "contract_category": {"type": "string", "enum": list(CONTRACT_CATEGORIES)},
-                "buyer_is_business": {"type": "boolean"},
-                "seller_is_business": {"type": "boolean"},
-                "goods_ordinarily_private_use": {"type": "boolean"},
-                "sale_by_auction_or_tender": {"type": "boolean"},
-                "written_standard_terms": {"type": "boolean"},
-                "claimant_is_employee": {"type": "boolean"},
-                "international_supply_qualifies": {"type": "boolean"},
-                "hk_law_only_by_choice": {"type": "boolean"},
-                "foreign_choice_of_law": {"type": "boolean"},
-                "foreign_choice_evades_ceco": {"type": "boolean"},
-                "hk_consumer_essential_steps_in_hk": {"type": "boolean"},
-                "claimed_loss_cents": {"type": "integer", "minimum": 0, "maximum": MAX_AMOUNT_CENTS},
-                "liability_cap_cents": {"type": "integer", "minimum": 0, "maximum": MAX_AMOUNT_CENTS},
-                "sch2_factors_met_count": {"type": "integer", "minimum": 0, "maximum": 5},
-                "reasonableness_satisfied": {"type": "boolean"},
-                "post_dispute_written_consent": {"type": "boolean"},
-                "consumer_invoked_arbitration": {"type": "boolean"},
-                "sogo_breach_kind": {"type": "string", "enum": list(SOGO_BREACH_KINDS)},
-                "defect_drawn_to_attention_pre_contract": {"type": "boolean"},
-                "pre_contract_exam_would_reveal": {"type": "boolean"},
-                "purpose_made_known_and_relied": {"type": "boolean"},
-                "bulk_corresponds_with_sample": {"type": "boolean"},
-                "latent_unmerchantable_sample_defect": {"type": "boolean"},
-                "goods_delivered": {"type": "boolean"},
-                "buyer_previously_examined": {"type": "boolean"},
-                "reasonable_exam_opportunity_given": {"type": "boolean"},
-                "express_intimation_of_acceptance": {"type": "boolean"},
-                "act_inconsistent_with_ownership": {"type": "boolean"},
-                "sub_sale_or_disposition_only": {"type": "boolean"},
+                "claim_kind": {
+                    "type": "string",
+                    "enum": list(CLAIM_KINDS),
+                    "description": "Liability head controlled under Cap. 71 ss. 7-12.",
+                },
+                "mechanism": {
+                    "type": "string",
+                    "enum": list(MECHANISMS),
+                    "description": "Whether liability is excluded/restricted by contract_term or unilateral notice.",
+                },
+                "contract_category": {
+                    "type": "string",
+                    "enum": list(CONTRACT_CATEGORIES),
+                    "description": "Contract category checked against Cap. 71 Sch. 1 paras. 1-4.",
+                },
+                "buyer_is_business": {
+                    "type": "boolean",
+                    "description": "True if buyer contracts in the course of a business or holds self out as doing so (Cap. 71 s. 4(1)(a)).",
+                },
+                "seller_is_business": {
+                    "type": "boolean",
+                    "description": "True if seller/relying party acts in the course of a business (Cap. 71 ss. 2(2), 4(1)(b); Cap. 26 s. 16).",
+                },
+                "goods_ordinarily_private_use": {
+                    "type": "boolean",
+                    "description": "True if goods are of a type ordinarily supplied for private use or consumption (Cap. 71 s. 4(1)(c), goods contracts only).",
+                },
+                "sale_by_auction_or_tender": {
+                    "type": "boolean",
+                    "description": "True for sale by auction or competitive tender, which bars consumer status (Cap. 71 s. 4(2)).",
+                },
+                "written_standard_terms": {
+                    "type": "boolean",
+                    "description": "True if party deals on the other's written standard terms of business (Cap. 71 s. 8(1)).",
+                },
+                "claimant_is_employee": {
+                    "type": "boolean",
+                    "description": "Required for employment_contract: true if claimant is the employee (Cap. 71 Sch. 1 para. 4).",
+                },
+                "international_supply_qualifies": {
+                    "type": "boolean",
+                    "description": "True if contract meets Cap. 71 s. 16(3)-(4) exempted/international supply criteria.",
+                },
+                "hk_law_only_by_choice": {
+                    "type": "boolean",
+                    "description": "True if Hong Kong law is proper law only by choice of parties (Cap. 71 s. 17(1), ss. 7-12 only).",
+                },
+                "foreign_choice_of_law": {
+                    "type": "boolean",
+                    "description": "True if contract applies or purports to apply non-Hong Kong law (Cap. 71 s. 17(2)).",
+                },
+                "foreign_choice_evades_ceco": {
+                    "type": "boolean",
+                    "description": "True if foreign law term was imposed wholly or mainly to evade Cap. 71 (s. 17(2)(a)). Requires foreign_choice_of_law=true.",
+                },
+                "hk_consumer_essential_steps_in_hk": {
+                    "type": "boolean",
+                    "description": "True if HK-resident consumer took essential contract steps in HK (s. 17(2)(b)). Requires foreign_choice_of_law=true.",
+                },
+                "claimed_loss_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": MAX_AMOUNT_CENTS,
+                    "description": "Total claimed loss in exact integer HK cents.",
+                },
+                "liability_cap_cents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": MAX_AMOUNT_CENTS,
+                    "description": "Optional contractual liability cap in integer HK cents; omit for total exclusion.",
+                },
+                "sch2_factors_met_count": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 5,
+                    "description": "Optional count (0-5) of Cap. 71 Sch. 2 reasonableness guidelines satisfied.",
+                },
+                "reasonableness_satisfied": {
+                    "type": "boolean",
+                    "description": "Optional judicial/assessed determination of Cap. 71 s. 3 reasonableness; omit for subject_to_reasonableness.",
+                },
+                "is_goods_contract": {
+                    "type": "boolean",
+                    "description": "Optional (default true): true for sale/hire-purchase/s. 12 goods contracts; false for pure service contracts where Cap. 71 s. 4(1)(c) does not apply.",
+                },
+                "is_independent_tort_negligence": {
+                    "type": "boolean",
+                    "description": "Optional (default false, negligence claims only): true for independent tortious negligence outside s. 16(1) contractual liability.",
+                },
+                "post_dispute_written_consent": {
+                    "type": "boolean",
+                    "description": "True if consumer gave written consent after dispute arose (Cap. 71 s. 15(1)(a)).",
+                },
+                "consumer_invoked_arbitration": {
+                    "type": "boolean",
+                    "description": "True if consumer had recourse to arbitration personally (Cap. 71 s. 15(1)(b)).",
+                },
+                "sogo_breach_kind": {
+                    "type": "string",
+                    "enum": list(SOGO_BREACH_KINDS),
+                    "description": "Cap. 26 implied condition allegedly breached (none, s14_title, s15_description, s16_2_merchantable_quality, s16_3_fitness_for_purpose, s17_sample).",
+                },
+                "defect_drawn_to_attention_pre_contract": {
+                    "type": "boolean",
+                    "description": "True if defect was specifically drawn to buyer's attention before contract (Cap. 26 s. 16(2)(a)).",
+                },
+                "pre_contract_exam_would_reveal": {
+                    "type": "boolean",
+                    "description": "True if pre-contract examination ought to reveal the defect; excuses s. 16(2)(b) only when buyer_previously_examined is also true.",
+                },
+                "purpose_made_known_and_relied": {
+                    "type": "boolean",
+                    "description": "True if buyer made known particular purpose and reasonably relied on seller's skill/judgment (Cap. 26 s. 16(3)).",
+                },
+                "bulk_corresponds_with_sample": {
+                    "type": "boolean",
+                    "description": "True if bulk corresponds with sample in quality (Cap. 26 s. 17(2)(a)).",
+                },
+                "latent_unmerchantable_sample_defect": {
+                    "type": "boolean",
+                    "description": "True if defect renders goods unmerchantable and is not apparent on reasonable sample examination (Cap. 26 s. 17(2)(c)).",
+                },
+                "goods_delivered": {
+                    "type": "boolean",
+                    "description": "True if goods have been delivered to the buyer (required for Cap. 26 s. 37 deemed acceptance and s. 38 return assessment).",
+                },
+                "buyer_previously_examined": {
+                    "type": "boolean",
+                    "description": "True if buyer examined the goods before contract (Cap. 26 ss. 16(2)(b), 37(2)).",
+                },
+                "reasonable_exam_opportunity_given": {
+                    "type": "boolean",
+                    "description": "True if buyer received a reasonable opportunity to examine goods on delivery (Cap. 26 ss. 36, 37(2)).",
+                },
+                "express_intimation_of_acceptance": {
+                    "type": "boolean",
+                    "description": "True if buyer intimated acceptance to the seller (Cap. 26 s. 37(1)(a)).",
+                },
+                "act_inconsistent_with_ownership": {
+                    "type": "boolean",
+                    "description": "True if buyer performed an act inconsistent with seller's ownership (Cap. 26 s. 37(1)(b)).",
+                },
+                "sub_sale_or_disposition_only": {
+                    "type": "boolean",
+                    "description": "True if inconsistent act consists only of delivery under sub-sale/disposition (Cap. 26 s. 37(6)).",
+                },
                 "days_retained_without_rejection": {
                     "type": "integer",
                     "minimum": 0,
                     "maximum": MAX_RETENTION_DAYS,
+                    "description": "Days buyer retained delivered goods without intimating rejection (Cap. 26 s. 37(4)).",
                 },
                 "reasonable_time_days": {
                     "type": "integer",
                     "minimum": 1,
                     "maximum": MAX_RETENTION_DAYS,
+                    "description": "Caller-supplied reasonable time benchmark in days taking s. 37(5) exam opportunity into account (question of fact, s. 58).",
                 },
             },
         },
@@ -267,35 +404,33 @@ def _req_bounded_int(arguments: dict[str, Any], field: str, lo: int, hi: int) ->
 
 
 def _opt_bounded_int(arguments: dict[str, Any], field: str, lo: int, hi: int) -> int | None:
-    if field not in arguments or arguments[field] is None:
+    if field not in arguments:
         return None
     return _req_bounded_int(arguments, field, lo, hi)
 
 
 def _req_strict_bool(arguments: dict[str, Any], field: str) -> bool:
-    if field not in arguments or arguments[field] is None:
+    if field not in arguments:
         raise ValueError(f"{field} is required")
     return req_bool(arguments, field, default=False)
 
 
 def _opt_strict_bool(arguments: dict[str, Any], field: str) -> bool | None:
-    if field not in arguments or arguments[field] is None:
+    if field not in arguments:
         return None
-    raw = arguments[field]
-    if not isinstance(raw, bool):
-        raise ValueError(f"{field} must be a boolean")
-    return raw
+    return req_bool(arguments, field, default=False)
 
 
 def _check_allowed_keys(arguments: dict[str, Any], mode: str) -> None:
     if not isinstance(arguments, dict):
         raise ValueError("arguments must be an object")
+    for k, v in arguments.items():
+        if v is None:
+            raise ValueError(f"{k} cannot be null")
     unknown = sorted(set(arguments.keys()) - _ALL_ALLOWED_KEYS)
     if unknown:
         raise ValueError(f"Unknown field(s): {', '.join(unknown)}")
-    cross_mode = sorted(
-        k for k in (set(arguments.keys()) - _ALLOWED_BY_MODE[mode]) if arguments[k] is not None
-    )
+    cross_mode = sorted(set(arguments.keys()) - _ALLOWED_BY_MODE[mode])
     if cross_mode:
         raise ValueError(f"Field(s) not allowed for mode={mode!r}: {', '.join(cross_mode)}")
 
@@ -349,12 +484,13 @@ def _deals_as_consumer(
     buyer_is_business: bool,
     seller_is_business: bool,
     goods_ordinarily_private_use: bool,
+    is_goods_contract: bool,
     sale_by_auction_or_tender: bool,
 ) -> bool:
     return (
         (not buyer_is_business)
         and seller_is_business
-        and goods_ordinarily_private_use
+        and ((not is_goods_contract) or goods_ordinarily_private_use)
         and (not sale_by_auction_or_tender)
     )
 
@@ -396,6 +532,8 @@ def _eval_exemption_clause_control(
     cap_opt = _opt_bounded_int(arguments, "liability_cap_cents", 0, MAX_AMOUNT_CENTS)
     sch2_met = _opt_bounded_int(arguments, "sch2_factors_met_count", 0, sch2_total)
     reas_sat_opt = _opt_strict_bool(arguments, "reasonableness_satisfied")
+    is_goods_opt = _opt_strict_bool(arguments, "is_goods_contract")
+    indep_tort_opt = _opt_strict_bool(arguments, "is_independent_tort_negligence")
 
     if hk_choice_only and foreign_law:
         raise ValueError("hk_law_only_by_choice and foreign_choice_of_law cannot both be true")
@@ -412,6 +550,17 @@ def _eval_exemption_clause_control(
             raise ValueError("claimant_is_employee is only valid for contract_category='employment_contract'")
         claimant_is_emp = False
 
+    if claim_kind in _GOODS_CLAIMS and is_goods_opt is False:
+        raise ValueError("is_goods_contract cannot be false for sale or supply of goods claims")
+    is_goods = True if is_goods_opt is None else is_goods_opt
+
+    if claim_kind not in ("death_personal_injury_negligence", "other_negligence_loss"):
+        if indep_tort_opt is not None:
+            raise ValueError("is_independent_tort_negligence is only valid for negligence claim kinds")
+        is_indep_tort = False
+    else:
+        is_indep_tort = False if indep_tort_opt is None else indep_tort_opt
+
     evades = False if evades_opt is None else evades_opt
     hk_steps = False if hk_steps_opt is None else hk_steps_opt
 
@@ -419,6 +568,7 @@ def _eval_exemption_clause_control(
         buyer_is_business=buyer_biz,
         seller_is_business=seller_biz,
         goods_ordinarily_private_use=private_use,
+        is_goods_contract=is_goods,
         sale_by_auction_or_tender=auction_tender,
     )
 
@@ -461,9 +611,10 @@ def _eval_exemption_clause_control(
         outcome = "permitted_excluded_by_sch1"
         effective = True
         citation = "Cap. 71 Sch. 1 para. 4 (ss. 7(1)-(2) operate only in favour of employee)"
-    elif intl_qual and mechanism == "contract_term" and claim_kind != "death_personal_injury_negligence":
+    elif intl_qual and mechanism == "contract_term" and not is_indep_tort:
         outcome = "permitted_s16_international_supply"
         effective = True
+        s16_caveat = claim_kind == "death_personal_injury_negligence"
         citation = "Cap. 71 s. 16(1)-(2) (exempted/international supply contract term)"
     elif claim_kind == "death_personal_injury_negligence":
         if not seller_biz:
@@ -473,8 +624,12 @@ def _eval_exemption_clause_control(
         else:
             outcome = "void_absolute_bar"
             effective = False
-            s16_caveat = intl_qual and mechanism == "contract_term"
-            citation = "Cap. 71 s. 7(1)"
+            s16_caveat = intl_qual and mechanism == "contract_term" and is_indep_tort
+            citation = (
+                "Cap. 71 s. 7(1) (independent tortious negligence outside s. 16(1) contract liability)"
+                if s16_caveat
+                else "Cap. 71 s. 7(1)"
+            )
     elif claim_kind == "other_negligence_loss":
         if not seller_biz:
             outcome = "permitted_outside_ceco_scope"
@@ -484,7 +639,11 @@ def _eval_exemption_clause_control(
             reas_req = True
             citation = "Cap. 71 s. 7(2)"
     elif claim_kind == "contract_breach_term":
-        if consumer or (seller_biz and written_std):
+        if mechanism != "contract_term":
+            outcome = "permitted_outside_ceco_scope"
+            effective = True
+            citation = "Cap. 71 s. 8(2) (contract term only)"
+        elif consumer or (seller_biz and written_std):
             reas_req = True
             citation = "Cap. 71 s. 8(1)-(2)"
         else:
@@ -550,7 +709,7 @@ def _eval_exemption_clause_control(
         eff_excl: int | None = None
     elif effective:
         rec, excl = _compute_loss_split(claimed_loss, cap_opt)
-        enf_cap = 0 if cap_opt is None else min(claimed_loss, cap_opt)
+        enf_cap = cap_opt
         rec_loss = rec
         eff_excl = excl
     else:
@@ -586,6 +745,7 @@ def _eval_consumer_arbitration_gate(
     arguments: dict[str, Any],
     governing_date: dt.date,
     cap71_in_force: bool,
+    cap609_in_force: bool,
 ) -> dict[str, Any]:
     buyer_biz = _req_strict_bool(arguments, "buyer_is_business")
     seller_biz = _req_strict_bool(arguments, "seller_is_business")
@@ -596,6 +756,7 @@ def _eval_consumer_arbitration_gate(
     hk_steps_opt = _opt_strict_bool(arguments, "hk_consumer_essential_steps_in_hk")
     post_consent = _req_strict_bool(arguments, "post_dispute_written_consent")
     consumer_invoked = _req_strict_bool(arguments, "consumer_invoked_arbitration")
+    is_goods_opt = _opt_strict_bool(arguments, "is_goods_contract")
 
     if not foreign_law and (evades_opt is not None or hk_steps_opt is not None):
         raise ValueError(
@@ -603,18 +764,22 @@ def _eval_consumer_arbitration_gate(
         )
     evades = False if evades_opt is None else evades_opt
     hk_steps = False if hk_steps_opt is None else hk_steps_opt
+    is_goods = True if is_goods_opt is None else is_goods_opt
 
     consumer = _deals_as_consumer(
         buyer_is_business=buyer_biz,
         seller_is_business=seller_biz,
         goods_ordinarily_private_use=private_use,
+        is_goods_contract=is_goods,
         sale_by_auction_or_tender=auction_tender,
     )
+
+    arb_statute = "Cap. 609 s. 20(3)" if cap609_in_force else "predecessor Cap. 341"
 
     if not cap71_in_force:
         enforceable = True
         outcome = "not_controlled_pre_cap71"
-        citation = "Pre-Cap. 71 common law (before 1990-12-01)"
+        citation = "Pre-Cap. 71 common law (before 1990-12-01); Cap. 341 arbitration"
     elif foreign_law and not (evades or (consumer and hk_steps)):
         enforceable = True
         outcome = "permitted_outside_ceco_scope"
@@ -622,15 +787,15 @@ def _eval_consumer_arbitration_gate(
     elif not consumer:
         enforceable = True
         outcome = "enforceable_non_consumer"
-        citation = "Cap. 71 s. 15(1) & Cap. 609 s. 20(3)"
+        citation = f"Cap. 71 s. 15(1) & {arb_statute}"
     elif post_consent or consumer_invoked:
         enforceable = True
         outcome = "enforceable_consumer_consent_or_election"
-        citation = "Cap. 71 s. 15(1)(a)-(b) & Cap. 609 s. 20(3)"
+        citation = f"Cap. 71 s. 15(1)(a)-(b) & {arb_statute}"
     else:
         enforceable = False
         outcome = "unenforceable_against_consumer"
-        citation = "Cap. 71 s. 15(1) & Cap. 609 s. 20(3)"
+        citation = f"Cap. 71 s. 15(1) & {arb_statute}"
 
     regime = "cap71_ceco_post_1990" if cap71_in_force else "pre_cap71_common_law"
     res = _base_result(
@@ -675,7 +840,7 @@ def _eval_sogo_implied_terms_acceptance(
     elif breach_kind == "s15_description":
         breached = True
     elif breach_kind == "s16_2_merchantable_quality":
-        breached = seller_biz and (not defect_disclosed) and (not exam_reveals)
+        breached = seller_biz and (not defect_disclosed) and not (prev_exam and exam_reveals)
     elif breach_kind == "s16_3_fitness_for_purpose":
         breached = seller_biz and purpose_relied
     else:  # s17_sample
@@ -683,13 +848,16 @@ def _eval_sogo_implied_terms_acceptance(
 
     exam_gate_met = prev_exam or exam_opp
     inconsistent_triggers = delivered and inconsistent_act and (not sub_sale_only) and exam_gate_met
-    express_triggers = express_acc and exam_gate_met
-    lapse_triggers = delivered and (days_retained > reasonable_days) and exam_gate_met
+    express_triggers = delivered and express_acc and exam_gate_met
+    lapse_triggers = delivered and (days_retained > reasonable_days)
     accepted = express_triggers or inconsistent_triggers or lapse_triggers
 
     if not breached:
         remedy = "no_breach"
         may_reject = False
+    elif breach_kind == "s14_title":
+        remedy = "rescission_total_failure"
+        may_reject = True
     elif accepted:
         remedy = "damages_only_warranty_s13_3"
         may_reject = False
@@ -697,18 +865,21 @@ def _eval_sogo_implied_terms_acceptance(
         remedy = "reject_and_damages"
         may_reject = True
 
+    bound_to_return: bool | None = False if (delivered and may_reject) else None
+
+    s57_ref = "57(1)" if cap71_in_force else "57(1) (pre-Cap. 71)"
     if breach_kind == "s14_title":
-        citation = "Cap. 26 ss. 13(3), 14, 36-38, 55, 57(1)"
+        citation = f"Cap. 26 ss. 14(1), 36-38, 56, {s57_ref} (total failure of consideration)"
     elif breach_kind == "s15_description":
-        citation = "Cap. 26 ss. 13(3), 15, 36-38, 55, 57(1)"
+        citation = f"Cap. 26 ss. 13(3), 15, 36-38, 55, {s57_ref}"
     elif breach_kind == "s16_2_merchantable_quality":
-        citation = "Cap. 26 ss. 2(5), 13(3), 16(2), 36-38, 55, 57(1)"
+        citation = f"Cap. 26 ss. 2(5), 13(3), 16(2), 36-38, 55, {s57_ref}"
     elif breach_kind == "s16_3_fitness_for_purpose":
-        citation = "Cap. 26 ss. 13(3), 16(3), 36-38, 55, 57(1)"
+        citation = f"Cap. 26 ss. 13(3), 16(3), 36-38, 55, {s57_ref}"
     elif breach_kind == "s17_sample":
-        citation = "Cap. 26 ss. 13(3), 17, 36-38, 55, 57(1)"
+        citation = f"Cap. 26 ss. 13(3), 17, 36-38, 55, {s57_ref}"
     else:
-        citation = "Cap. 26 ss. 36-38, 57(1)"
+        citation = f"Cap. 26 ss. 36-38, {s57_ref}"
 
     regime = "cap26_with_cap71_interlock" if cap71_in_force else "cap26_pre_cap71"
     res = _base_result(
@@ -723,7 +894,7 @@ def _eval_sogo_implied_terms_acceptance(
     res["exam_gate_met"] = exam_gate_met
     res["goods_accepted"] = accepted
     res["buyer_may_reject"] = may_reject
-    res["buyer_bound_to_return"] = False
+    res["buyer_bound_to_return"] = bound_to_return
     res["available_remedy"] = remedy
     res["cap71_s57_interlock"] = cap71_in_force
     return res
@@ -736,13 +907,15 @@ def eval_cap26_cap71_ceco_sogo(arguments: dict[str, Any]) -> dict[str, Any]:
     _check_allowed_keys(arguments, mode)
     governing_date = _parse_strict_iso(arguments.get("governing_date"), "governing_date")
     facts = load_fact_json(FACT_FILE)
-    cutoff = dt.date.fromisoformat(str(facts["cutoffs"]["cap71_commencement"]))
-    cap71_in_force = governing_date >= cutoff
+    cap71_cutoff = dt.date.fromisoformat(str(facts["cutoffs"]["cap71_commencement"]))
+    cap609_cutoff = dt.date.fromisoformat(str(facts["cutoffs"]["cap609_commencement"]))
+    cap71_in_force = governing_date >= cap71_cutoff
+    cap609_in_force = governing_date >= cap609_cutoff
 
     if mode == "exemption_clause_control":
         return _eval_exemption_clause_control(arguments, governing_date, cap71_in_force, facts)
     if mode == "consumer_arbitration_gate":
-        return _eval_consumer_arbitration_gate(arguments, governing_date, cap71_in_force)
+        return _eval_consumer_arbitration_gate(arguments, governing_date, cap71_in_force, cap609_in_force)
     return _eval_sogo_implied_terms_acceptance(arguments, governing_date, cap71_in_force)
 
 
