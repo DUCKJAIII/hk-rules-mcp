@@ -290,8 +290,8 @@ TOOLS = [
                 "hk_effective_rate_bps": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 10000,
-                    "description": "Optional HK effective tax rate in bps (e.g. 1650 = 16.5%) paired with gross_foreign_income_cents.",
+                    "maximum": 9999,
+                    "description": "Optional HK effective tax rate in bps (0..9999, e.g. 1650 = 16.5%) paired with gross_foreign_income_cents.",
                 },
                 "hk_assessment_notice_date": {
                     "type": "string",
@@ -436,21 +436,25 @@ def _s50aaad_top_up_denied_reason(
     is_pe_income: bool,
     top_up_kind: str,
 ) -> str | None:
-    if not s50aaad_in_force or top_up_kind == "none":
+    if top_up_kind == "none":
         return None
     if top_up_kind == "foreign_iir":
-        return "s50aaad_foreign_iir_denied"
+        return "s50aaad_foreign_iir_denied" if s50aaad_in_force else "pre_2025_top_up_not_creditable"
     if top_up_kind == "foreign_utpr":
-        return "s50aaad_foreign_utpr_denied"
+        return "s50aaad_foreign_utpr_denied" if s50aaad_in_force else "pre_2025_top_up_not_creditable"
     if top_up_kind == "foreign_dmtt_non_qualified":
-        return "s50aaad_non_qualified_dmtt_denied"
+        return "s50aaad_non_qualified_dmtt_denied" if s50aaad_in_force else "pre_2025_top_up_not_creditable"
     if top_up_kind == "foreign_qdmtt_pe":
+        if not s50aaad_in_force:
+            return "pre_2025_top_up_not_creditable"
         return None if _cls_pe_ok(income_class, is_pe_income) else "s50aaad_qdmtt_outside_pe_or_dividend"
     if top_up_kind == "foreign_qdmtt_investee_dividend":
+        if not s50aaad_in_force:
+            return "pre_2025_top_up_not_creditable"
         if income_class == "dividend" and holding_bps >= min_holding_bps:
             return None
         return "s50aaad_qdmtt_outside_pe_or_dividend"
-    return "s50aaad_qdmtt_outside_pe_or_dividend"
+    return "s50aaad_qdmtt_outside_pe_or_dividend" if s50aaad_in_force else "pre_2025_top_up_not_creditable"
 
 
 def _is_s16_2l_blocked_kind(top_up_kind: str) -> bool:
@@ -553,9 +557,16 @@ def _eval_credit_cap_mode(arguments: dict[str, Any], facts: dict[str, Any], ya_s
     if "gross_foreign_income_cents" in arguments:
         gross_income = req_int(arguments, "gross_foreign_income_cents", min_val=0, max_val=max_amount)
     if "hk_effective_rate_bps" in arguments:
-        hk_rate_bps = req_int(arguments, "hk_effective_rate_bps", min_val=0, max_val=bps_den)
+        hk_rate_bps = req_int(arguments, "hk_effective_rate_bps", min_val=0, max_val=bps_den - 1)
     if (gross_income is None) != (hk_rate_bps is None):
         raise ValueError("Provide both gross_foreign_income_cents and hk_effective_rate_bps, or neither.")
+    if gross_income is not None and hk_rate_bps is not None:
+        expected_hk = (gross_income * hk_rate_bps) // bps_den
+        if abs(hk_tax_attr - expected_hk) > 1:
+            raise ValueError(
+                f"hk_tax_attributable_cents ({hk_tax_attr}) does not match "
+                f"gross_foreign_income_cents * hk_effective_rate_bps / 10000 ({expected_hk}, tolerance 1 cent)."
+            )
 
     ya_start = _ya_start_date(ya_start_year)
     ya_end = _ya_end_date(ya_start_year)
@@ -667,7 +678,7 @@ def _eval_credit_cap_mode(arguments: dict[str, Any], facts: dict[str, Any], ya_s
         excess = claimable - allowed
         adj = 0 if hk_rate_bps == 0 else ((gross_income - min(excess, gross_income)) * hk_rate_bps) // bps_den
         adj_hk = max(adj, allowed)
-        s50_5_ded = excess
+        s50_5_ded = min(excess, gross_income)
         gd_applied = True
     else:
         allowed = hk_tax_attr
@@ -714,16 +725,21 @@ def _eval_credit_cap_mode(arguments: dict[str, Any], facts: dict[str, Any], ya_s
         and arrangement_type in ("cdta_s50", "non_cdta_fsie_s50aaa")
     )
     s16_2l_blocks = s50aaad_in_force and (
-        _is_s16_2l_blocked_kind(top_up_kind)
-        or (top_up_kind == "foreign_qdmtt_pe" and not _cls_pe_ok(income_class, is_pe_income))
-        or top_up_kind == "foreign_qdmtt_other"
+        _s50aaad_top_up_denied_reason(
+            True, income_class, holding_bps, min_holding_bps, is_pe_income, top_up_kind
+        )
+        is not None
     )
     s16_1c_avail = False if income_class != "interest" else not (
         s16_2j_blocks or (s16_2l_blocks and foreign_tax_paid == 0)
     )
 
     ambiguous_fy = s50aaad_basis == "ambiguous_ya2024_fail_closed" and top_up_kind != "none"
-    step_down = gd_step_down or ambiguous_fy
+    pre_2025_qdmtt_step_down = (not s50aaad_in_force) and top_up_kind in (
+        "foreign_qdmtt_pe",
+        "foreign_qdmtt_investee_dividend",
+    )
+    step_down = gd_step_down or ambiguous_fy or pre_2025_qdmtt_step_down
     receipt: dict[str, Any] = {
         "ok": True,
         "rule_id": RULE_ID,
@@ -813,6 +829,11 @@ def _eval_claim_window_mode(arguments: dict[str, Any], facts: dict[str, Any], ya
         notice_date = _req_canonical_iso_date(
             arguments.get("hk_assessment_notice_date"), "hk_assessment_notice_date", min_year, max_year
         )
+        if notice_date < _ya_start_date(ya_start_year):
+            raise ValueError(
+                f"hk_assessment_notice_date {notice_date.isoformat()} cannot precede start of YA "
+                f"{_ya_label(ya_start_year)} ({_ya_start_date(ya_start_year).isoformat()})."
+            )
     claim_date = _req_canonical_iso_date(arguments.get("claim_date"), "claim_date", min_year, max_year)
     if claim_date < _ya_start_date(ya_start_year):
         raise ValueError(

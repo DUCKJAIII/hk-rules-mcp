@@ -256,21 +256,29 @@ def s50aaadTopUpDeniedReason
     (holdingBps : Nat)
     (isPeIncome : Bool)
     (kind : ForeignTopUpTaxKind) : Option String :=
-  if !s50aaadInForce then none
-  else
-    match kind with
-    | .none => none
-    | .foreignIir => some "s50aaad_foreign_iir_denied"
-    | .foreignUtpr => some "s50aaad_foreign_utpr_denied"
-    | .foreignDmttNonQualified => some "s50aaad_non_qualified_dmtt_denied"
-    | .foreignQdmttPe =>
-      if cls == .employmentServices then some "s50aaad_qdmtt_outside_pe_or_dividend"
-      else if cls == .businessProfits || isPeIncome then none
-      else some "s50aaad_qdmtt_outside_pe_or_dividend"
-    | .foreignQdmttInvesteeDividend =>
-      if cls == .dividend && decide (holdingBps ≥ underlyingDividendHoldingBps) then none
-      else some "s50aaad_qdmtt_outside_pe_or_dividend"
-    | .foreignQdmttOther => some "s50aaad_qdmtt_outside_pe_or_dividend"
+  match kind with
+  | .none => none
+  | .foreignIir =>
+    if s50aaadInForce then some "s50aaad_foreign_iir_denied"
+    else some "pre_2025_top_up_not_creditable"
+  | .foreignUtpr =>
+    if s50aaadInForce then some "s50aaad_foreign_utpr_denied"
+    else some "pre_2025_top_up_not_creditable"
+  | .foreignDmttNonQualified =>
+    if s50aaadInForce then some "s50aaad_non_qualified_dmtt_denied"
+    else some "pre_2025_top_up_not_creditable"
+  | .foreignQdmttPe =>
+    if !s50aaadInForce then some "pre_2025_top_up_not_creditable"
+    else if cls == .employmentServices then some "s50aaad_qdmtt_outside_pe_or_dividend"
+    else if cls == .businessProfits || isPeIncome then none
+    else some "s50aaad_qdmtt_outside_pe_or_dividend"
+  | .foreignQdmttInvesteeDividend =>
+    if !s50aaadInForce then some "pre_2025_top_up_not_creditable"
+    else if cls == .dividend && decide (holdingBps ≥ underlyingDividendHoldingBps) then none
+    else some "s50aaad_qdmtt_outside_pe_or_dividend"
+  | .foreignQdmttOther =>
+    if s50aaadInForce then some "s50aaad_qdmtt_outside_pe_or_dividend"
+    else some "pre_2025_top_up_not_creditable"
 
 def isS16_2lBlockedKind : ForeignTopUpTaxKind → Bool
   | .foreignIir | .foreignUtpr | .foreignDmttNonQualified => true
@@ -370,7 +378,7 @@ private def creditTuple (baseElig : Bool) (claimable hk : Nat) (gi? rb? : Option
       let c := grossDownCredit gi rb claimable hk
       let d := claimable - c
       let adj := if rb == 0 then 0 else ((gi - Nat.min d gi) * rb) / bpsDenominator
-      (c, d, Nat.max adj c, some d, true, false)
+      (c, d, Nat.max adj c, some (Nat.min d gi), true, false)
     | _, _ =>
       (hk, claimable - hk, hk, none, false, true)
 
@@ -516,13 +524,15 @@ def evalCreditCap
     (incomeClass == .interest) && post2018 && creditElig &&
       (arrangement == .cdtaS50 || arrangement == .nonCdtaFsieS50aaa)
   let s16_2lBlocks :=
-    s50aaadInForce && (isS16_2lBlockedKind topUpKind || (topUpKind == .foreignQdmttPe && !(clsPeOk incomeClass isPeIncome)) || topUpKind == .foreignQdmttOther)
+    s50aaadInForce && (s50aaadTopUpDeniedReason true incomeClass dividendEquityHoldingBps isPeIncome topUpKind).isSome
   let s16_1cAvail :=
     if incomeClass != .interest then false
     else if s16_2jBlocks then false
     else if s16_2lBlocks && decide (foreignTaxPaidCents == 0) then false
     else true
   let ambiguousFy := (s50aaadBasis == "ambiguous_ya2024_fail_closed") && (topUpKind != .none)
+  let pre2025QdmttStepDown :=
+    !s50aaadInForce && (topUpKind == .foreignQdmttPe || topUpKind == .foreignQdmttInvesteeDividend)
   {
     regime := regime
     s50aaadInForce := s50aaadInForce
@@ -550,7 +560,7 @@ def evalCreditCap
     s16_1cDeductionAvailable := s16_1cAvail
     s16_2jBlocksDeduction := s16_2jBlocks
     s16_2lBlocksTopUpDeduction := s16_2lBlocks
-    needsStepDown := gdStepDown || ambiguousFy
+    needsStepDown := gdStepDown || ambiguousFy || pre2025QdmttStepDown
   }
 where
   clsPeOk (cls : IncomeClass) (pe : Bool) : Bool :=
@@ -1191,9 +1201,16 @@ def evalMode1Cli (rest : List String) : Except String String :=
       throw "foreign_top_up_tax_cents must be 0 when foreign_top_up_tax_kind is 'none'."
     let isPe ← parseBoolStrict peS "is_pe_income"
     let gi? ← parseOptNatBounded giS 0 maxAmountCentsBound "gross_foreign_income_cents"
-    let rb? ← parseOptNatBounded rbS 0 bpsDenominator "hk_effective_rate_bps"
+    let rb? ← parseOptNatBounded rbS 0 (bpsDenominator - 1) "hk_effective_rate_bps"
     if gi?.isSome != rb?.isSome then
       throw "Provide both gross_foreign_income_cents and hk_effective_rate_bps, or neither."
+    match gi?, rb? with
+    | some gi, some rb =>
+      let expectedHk := (gi * rb) / bpsDenominator
+      let diff := if hk ≥ expectedHk then hk - expectedHk else expectedHk - hk
+      if diff > 1 then
+        throw s!"hk_tax_attributable_cents ({hk}) does not match gross_foreign_income_cents * hk_effective_rate_bps / 10000 ({expectedHk}, tolerance 1 cent)."
+    | _, _ => pure ()
     -- Cross-field basis-period check
     match fy? with
     | none =>
@@ -1275,6 +1292,11 @@ def evalMode2Cli (rest : List String) : Except String String :=
     if arr == .nonCdtaFsieS50aaa && ya < 2022 then
       throw "non_cdta_fsie_s50aaa s. 50AAA unilateral credit commenced 2023-01-01 (earliest YA 2022/23)."
     let notice? ← parseOptISOStrict noticeS
+    match notice? with
+    | some nd =>
+      if decide (nd.toKey < (yaStartDate ya).toKey) then
+        throw s!"hk_assessment_notice_date {nd.toISO} cannot precede start of YA {yaLabel ya} ({(yaStartDate ya).toISO})."
+    | none => pure ()
     let claimDate ← match parseISOStrict claimS with
       | some d => .ok d
       | none => .error s!"Invalid claim_date: {claimS}"

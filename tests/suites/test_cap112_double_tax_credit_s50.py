@@ -139,7 +139,7 @@ def test_s8_1c_s16_2j_s16_2l_and_s50aaad_pe_guards() -> None:
     assert r_inv_low["disallowed_top_up_cents"] == 150000
     assert r_inv_low["allowed_tax_credit_cents"] == 50000  # ordinary direct WHT preserved
 
-    # Pre-2025 FY with income_date in 2025 does NOT trigger s. 50AAAD
+    # Pre-2025 FY with income_date in 2025 denies foreign_iir (no credit pre-2025)
     r_fy24 = _eval(
         {
             "mode": "credit_cap_and_deduction",
@@ -155,8 +155,70 @@ def test_s8_1c_s16_2j_s16_2l_and_s50aaad_pe_guards() -> None:
         }
     )
     assert r_fy24["s50aaad_in_force"] is False
-    assert r_fy24["eligible_top_up_cents"] == 200000
-    assert r_fy24["allowed_tax_credit_cents"] == 300000
+    assert r_fy24["top_up_denied_reason"] == "pre_2025_top_up_not_creditable"
+    assert r_fy24["eligible_top_up_cents"] == 0
+    assert r_fy24["disallowed_top_up_cents"] == 200000
+    assert r_fy24["allowed_tax_credit_cents"] == 100000
+
+    # Pre-2025 foreign_qdmtt_pe denies credit & steps down honestly to Tier 1
+    r_fy24_qdmtt = _eval(
+        {
+            "mode": "credit_cap_and_deduction",
+            "ya_start_year": 2024,
+            "arrangement_type": "cdta_s50",
+            "income_class": "business_profits",
+            "income_date": "2025-02-01",
+            "fiscal_year_start_date": "2024-04-01",
+            "foreign_tax_paid_cents": 100000,
+            "foreign_top_up_tax_kind": "foreign_qdmtt_pe",
+            "foreign_top_up_tax_cents": 200000,
+            "hk_tax_attributable_cents": 500000,
+        }
+    )
+    assert r_fy24_qdmtt["s50aaad_in_force"] is False
+    assert r_fy24_qdmtt["top_up_denied_reason"] == "pre_2025_top_up_not_creditable"
+    assert r_fy24_qdmtt["eligible_top_up_cents"] == 0
+    assert r_fy24_qdmtt["verification_tier"] == "tier1_official_vectors"
+    assert r_fy24_qdmtt["lean_theorems"] == []
+
+    # s. 16(2L) blocks foreign_qdmtt_investee_dividend on interest (no leak)
+    r_inv_int = _eval(
+        {
+            "mode": "credit_cap_and_deduction",
+            "ya_start_year": 2025,
+            "arrangement_type": "cdta_s50",
+            "income_class": "interest",
+            "income_date": "2025-07-01",
+            "fiscal_year_start_date": "2025-01-01",
+            "foreign_tax_paid_cents": 0,
+            "foreign_top_up_tax_kind": "foreign_qdmtt_investee_dividend",
+            "foreign_top_up_tax_cents": 150000,
+            "hk_tax_attributable_cents": 500000,
+        }
+    )
+    assert r_inv_int["top_up_denied_reason"] == "s50aaad_qdmtt_outside_pe_or_dividend"
+    assert r_inv_int["s16_2l_blocks_top_up_deduction"] is True
+    assert r_inv_int["s16_1c_deduction_available"] is False
+
+    # F > I clamps s. 50(5) deduction to gross_foreign_income_cents
+    r_fgt_i = _eval(
+        {
+            "mode": "credit_cap_and_deduction",
+            "ya_start_year": 2024,
+            "arrangement_type": "cdta_s50",
+            "income_class": "interest",
+            "income_date": "2024-09-01",
+            "foreign_tax_paid_cents": 120000,
+            "gross_foreign_income_cents": 100000,
+            "hk_effective_rate_bps": 1650,
+            "hk_tax_attributable_cents": 16500,
+        }
+    )
+    assert r_fgt_i["allowed_tax_credit_cents"] == 0
+    assert r_fgt_i["uncredited_excess_foreign_tax_cents"] == 120000
+    assert r_fgt_i["s50_5_excess_deductible_against_income_cents"] == 100000
+    assert r_fgt_i["adjusted_hk_tax_attributable_cents"] == 0
+    assert r_fgt_i["net_hk_tax_payable_cents"] == 0
 
 
 def test_boundary_sweep_underlying_and_conservation() -> None:
@@ -260,6 +322,37 @@ def test_rest_http_422_cross_field_nulls_and_weather_validation() -> None:
                 "foreign_tax_paid_cents": 100,
                 "hk_tax_attributable_cents": 200,
                 "gross_foreign_income_cents": 1000,
+            },
+            # Mode 1: hk_effective_rate_bps == 10000 rejected (singular 10000 - bps)
+            {
+                "mode": "credit_cap_and_deduction",
+                "ya_start_year": 2024,
+                "arrangement_type": "cdta_s50",
+                "income_class": "interest",
+                "income_date": "2024-06-01",
+                "foreign_tax_paid_cents": 100,
+                "hk_tax_attributable_cents": 1000,
+                "gross_foreign_income_cents": 1000,
+                "hk_effective_rate_bps": 10000,
+            },
+            # Mode 1: mismatched hk_tax_attributable_cents vs gross * bps / 10000
+            {
+                "mode": "credit_cap_and_deduction",
+                "ya_start_year": 2024,
+                "arrangement_type": "cdta_s50",
+                "income_class": "interest",
+                "income_date": "2024-06-01",
+                "foreign_tax_paid_cents": 25000,
+                "hk_tax_attributable_cents": 20000,
+                "gross_foreign_income_cents": 100000,
+                "hk_effective_rate_bps": 1650,
+            },
+            # Cross-field Mode 2: hk_assessment_notice_date before YA start
+            {
+                "mode": "claim_window_s50_9",
+                "ya_start_year": 2024,
+                "hk_assessment_notice_date": "2024-03-31",
+                "claim_date": "2026-01-01",
             },
             # Cross-field Mode 2: non_cdta_fsie_s50aaa before YA 2022/23
             {
