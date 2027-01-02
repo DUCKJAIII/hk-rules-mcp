@@ -10,7 +10,7 @@
     * Schedule 2 (7): Austria, Belgium, France, Germany, Israel, Italy, Netherlands
   - s. 2(2) excluded in personam matters & s. 3(2) final money judgment / tax-penalty exclusions
   - s. 4(1) 6-year registration window (from judgment or last appeal judgment), Feb 29 clamping,
-    provisos (wholly satisfied / not enforceable in origin), ss. 4(5)-(6) part-satisfaction,
+    provisos (wholly satisfied / not enforceable in origin), ss. 4(4)-(6) part-satisfaction,
     tax/penalty severance, foreign accrued interest, and registration costs
   - s. 6(1)(a)(i)-(vi) mandatory setting-aside grounds, s. 6(2) deemed jurisdiction, s. 6(3)
     overrides (immovable outside origin, dispute-settlement agreement, immunity)
@@ -286,7 +286,18 @@ def totalEnforceable (elig mustSA : Bool) (bal intr costs : Nat) : Nat :=
   p + i + c
 
 def deemedJurisdictionS62 (basis : JurisBasis) (exc : S63Exception) : Bool :=
-  (basis != .none) && (exc == .none)
+  match basis, exc with
+  | .none, _ => false
+  | _, .none => true
+  | _, .immovableOutside => false
+  | .s62aivResident, .contraryToAgreement => false
+  | .s62avOfficeTxn, .contraryToAgreement => false
+  | .s62bImmovableInRem, .contraryToAgreement => false
+  | _, .contraryToAgreement => true
+  | .s62aiVoluntary, .sovereignImmunity => true
+  | .s62aiiPlaintiff, .sovereignImmunity => true
+  | .s62aiiiPriorAgreement, .sovereignImmunity => true
+  | _, .sovereignImmunity => false
 
 def canEnforce (elig mustSA stayActive : Bool) : Bool :=
   elig && (!mustSA) && (!stayActive)
@@ -346,15 +357,20 @@ theorem cap319_days_remaining_overdue_partition (anchor app : YMD) :
       (isTimeBarred anchor app = false → daysOverdue anchor app = 0) := by
   constructor <;> intro h <;> simp [daysRemaining, daysOverdue, h]
 
-theorem cap319_s6_3_overrides_s6_2_deeming (basis : JurisBasis) (exc : S63Exception)
-    (hExc : exc ≠ .none) :
-    deemedJurisdictionS62 basis exc = false := by
-  unfold deemedJurisdictionS62
-  cases exc with
-  | none => exact absurd rfl hExc
-  | immovableOutside => simp
-  | contraryToAgreement => simp
-  | sovereignImmunity => simp
+theorem cap319_s6_3_overrides_s6_2_deeming (basis : JurisBasis) :
+    deemedJurisdictionS62 basis .immovableOutside = false ∧
+      deemedJurisdictionS62 .s62aivResident .contraryToAgreement = false ∧
+      deemedJurisdictionS62 .s62avOfficeTxn .contraryToAgreement = false ∧
+      deemedJurisdictionS62 .s62bImmovableInRem .contraryToAgreement = false ∧
+      deemedJurisdictionS62 .s62aiVoluntary .contraryToAgreement = true ∧
+      deemedJurisdictionS62 .s62aiiPlaintiff .contraryToAgreement = true ∧
+      deemedJurisdictionS62 .s62aiiiPriorAgreement .contraryToAgreement = true ∧
+      deemedJurisdictionS62 .s62cOtherHk .contraryToAgreement = true ∧
+      deemedJurisdictionS62 .s62aiVoluntary .sovereignImmunity = true ∧
+      deemedJurisdictionS62 .s62aiiPlaintiff .sovereignImmunity = true ∧
+      deemedJurisdictionS62 .s62aiiiPriorAgreement .sovereignImmunity = true ∧
+      deemedJurisdictionS62 .s62aivResident .sovereignImmunity = false := by
+  cases basis <;> simp [deemedJurisdictionS62]
 
 theorem cap319_amount_conservation (orig tax sat : Nat) (isTax whollySat : Bool) :
     balanceRemaining orig tax sat isTax whollySat +
@@ -520,10 +536,12 @@ private def evalCap319Cli (args : List String) : Except String String := do
   let dRem := daysRemaining anchor appDate
   let dOver := daysOverdue anchor appDate
 
-  let scope := scopeApplies origin isSup isFin isCiv isExclInP isTax isMon
+  let effAllTax := isTax || (origAmt > 0 && taxAmt == origAmt)
+  let scope := scopeApplies origin isSup isFin isCiv isExclInP effAllTax isMon
   let regPrin := registrablePrincipal origAmt taxAmt isTax
   let balRem := balanceRemaining origAmt taxAmt satAmt isTax whollySat
   let exclOrig := excludedOriginal origAmt taxAmt satAmt isTax whollySat
+  let effWhollySat := whollySat || ((!effAllTax) && origAmt > 0 && balRem == 0 && intrAmt == 0)
 
   let bars : List String :=
     (if !desig then ["non_designated_jurisdiction_cap319a"] else []) ++
@@ -535,7 +553,7 @@ private def evalCap319Cli (args : List String) : Except String String := do
     (if isTax then ["tax_fine_or_penalty_excluded_s3_2b"]
      else if origAmt > 0 && regPrin == 0 then ["no_registrable_monetary_balance_s3"]
      else []) ++
-    (if whollySat then ["wholly_satisfied_s4_1"] else []) ++
+    (if effWhollySat then ["wholly_satisfied_s4_1"] else []) ++
     (if !enfOrigin then ["not_enforceable_in_origin_s4_1"] else []) ++
     (if timeBarred then ["registration_time_barred_s4_1"] else [])
 
@@ -572,7 +590,6 @@ private def evalCap319Cli (args : List String) : Except String String := do
     if !elig then ("not_eligible_for_cap319_registration", false)
     else if mustSA then ("must_set_aside_s6_1a", false)
     else if saPending then ("setting_aside_application_pending", true)
-    else if appealPend then ("s7_1_appeal_pending_discretionary_stay", true)
     else match notice? with
       | none => ("awaiting_notice_of_registration_o71", true)
       | some _ =>
@@ -581,6 +598,7 @@ private def evalCap319Cli (args : List String) : Except String String := do
         | some true => ("o71_setting_aside_window_open", true)
         | some false => ("stay_lifted_enforceable", false)
 
+  let s7StayAvail := elig && !mustSA && appealPend && saPending
   let canEnf := canEnforce elig mustSA stayActive
 
   let contrastJson := jObj [
@@ -650,6 +668,7 @@ private def evalCap319Cli (args : List String) : Except String String := do
     ("setting_aside_application_pending", jBool saPending),
     ("execution_stay_active", jBool stayActive),
     ("execution_stay_reason", jStr stayReason),
+    ("s7_discretionary_stay_available", jBool s7StayAvail),
     ("can_enforce_under_cap319", jBool canEnf),
     ("regime_contrast", contrastJson),
     ("verification_tier", jStr cap319VerificationTier),

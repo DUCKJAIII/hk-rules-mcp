@@ -8,7 +8,7 @@ Covers:
   - Schedule 2 (7): austria, belgium, france, germany, israel, italy, netherlands
 - s. 2(2) excluded in personam matters & s. 3(2) final money judgment / tax-penalty exclusions
 - s. 4(1) 6-year registration window (from judgment or last appeal judgment), Feb 29 clamping,
-  provisos (wholly satisfied / not enforceable in origin), ss. 4(5)-(6) partial satisfaction,
+  provisos (wholly satisfied / not enforceable in origin), ss. 4(4)-(6) part-satisfaction,
   tax/penalty severance, foreign accrued interest, and registration costs
 - s. 6(1)(a)(i)-(vi) mandatory setting-aside grounds, s. 6(2) deemed jurisdiction, s. 6(3)
   overrides (immovable outside origin, dispute-settlement agreement, immunity)
@@ -437,6 +437,7 @@ def handle_hk_cap319_foreign_judgment_eval(arguments: dict[str, Any]) -> dict[st
         days_remaining = (registration_deadline - application_date).days
         days_overdue = 0
 
+    effectively_all_tax = is_tax_penalty or (original_amount > 0 and tax_component == original_amount)
     cap319_scope_applies = (
         cap319a_designated
         and is_superior
@@ -444,7 +445,7 @@ def handle_hk_cap319_foreign_judgment_eval(arguments: dict[str, Any]) -> dict[st
         and is_civil_or_comp
         and (not is_excl_in_personam)
         and is_monetary
-        and (not is_tax_penalty)
+        and (not effectively_all_tax)
     )
     common_law_barred_s8 = cap319_scope_applies
 
@@ -456,6 +457,12 @@ def handle_hk_cap319_foreign_judgment_eval(arguments: dict[str, Any]) -> dict[st
     else:
         balance_remaining = registrable_principal - already_satisfied
     excluded_original = original_amount - balance_remaining
+    effectively_wholly_satisfied = wholly_satisfied or (
+        (not effectively_all_tax)
+        and original_amount > 0
+        and balance_remaining == 0
+        and foreign_interest == 0
+    )
 
     registration_bars: list[str] = []
     if not cap319a_designated:
@@ -474,7 +481,7 @@ def handle_hk_cap319_foreign_judgment_eval(arguments: dict[str, Any]) -> dict[st
         registration_bars.append("tax_fine_or_penalty_excluded_s3_2b")
     elif original_amount > 0 and registrable_principal == 0:
         registration_bars.append("no_registrable_monetary_balance_s3")
-    if wholly_satisfied:
+    if effectively_wholly_satisfied:
         registration_bars.append("wholly_satisfied_s4_1")
     if not enforceable_in_origin:
         registration_bars.append("not_enforceable_in_origin_s4_1")
@@ -483,7 +490,30 @@ def handle_hk_cap319_foreign_judgment_eval(arguments: dict[str, Any]) -> dict[st
 
     eligible = len(registration_bars) == 0
 
-    deemed_jurisdiction = (s6_basis != "none") and (s6_3_exc == "none")
+    s6_3b_overrides = frozenset(
+        {
+            "s6_2a_iv_resident_or_principal_place",
+            "s6_2a_v_office_transaction",
+            "s6_2b_immovable_or_in_rem_situated",
+        }
+    )
+    s6_submission_bases = frozenset(
+        {
+            "s6_2a_i_voluntary_appearance",
+            "s6_2a_ii_plaintiff_or_counterclaim",
+            "s6_2a_iii_prior_agreement",
+        }
+    )
+    if s6_basis == "none":
+        deemed_jurisdiction = False
+    elif s6_3_exc == "none":
+        deemed_jurisdiction = True
+    elif s6_3_exc == "s6_3a_immovable_outside_origin":
+        deemed_jurisdiction = False
+    elif s6_3_exc == "s6_3b_contrary_to_dispute_agreement":
+        deemed_jurisdiction = s6_basis not in s6_3b_overrides
+    else:  # s6_3c_sovereign_diplomatic_immunity
+        deemed_jurisdiction = s6_basis in s6_submission_bases
 
     mandatory_sa: list[str] = []
     if s6_not_app or (cap319a_designated and not eligible):
@@ -534,9 +564,6 @@ def handle_hk_cap319_foreign_judgment_eval(arguments: dict[str, Any]) -> dict[st
     elif sa_pending:
         stay_reason = "setting_aside_application_pending"
         stay_active = True
-    elif appeal_pending:
-        stay_reason = "s7_1_appeal_pending_discretionary_stay"
-        stay_active = True
     elif notice_served is None:
         stay_reason = "awaiting_notice_of_registration_o71"
         stay_active = True
@@ -547,6 +574,7 @@ def handle_hk_cap319_foreign_judgment_eval(arguments: dict[str, Any]) -> dict[st
         stay_reason = "stay_lifted_enforceable"
         stay_active = False
 
+    s7_discretionary_stay_available = eligible and (not must_set_aside) and appeal_pending and sa_pending
     can_enforce = eligible and (not must_set_aside) and (not stay_active)
 
     return {
@@ -601,6 +629,7 @@ def handle_hk_cap319_foreign_judgment_eval(arguments: dict[str, Any]) -> dict[st
         "setting_aside_application_pending": sa_pending,
         "execution_stay_active": stay_active,
         "execution_stay_reason": stay_reason,
+        "s7_discretionary_stay_available": s7_discretionary_stay_available,
         "can_enforce_under_cap319": can_enforce,
         "regime_contrast": {
             "cap319_window_years": reg_window_years,

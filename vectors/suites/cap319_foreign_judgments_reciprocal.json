@@ -483,7 +483,7 @@
       "id": "cap319_fj_v18",
       "tool": "hk_cap319_foreign_judgment_eval",
       "source_type": "clean_room_synthetic",
-      "description": "Austria Sch. 2 pending appeal keeps s. 7(1) discretionary stay active even after notice.",
+      "description": "Austria Sch. 2 pending appeal without a set-aside application does not auto-stay after O. 71 window closes.",
       "input": {
         "origin_jurisdiction": "austria",
         "judgment_date": "2025-05-01",
@@ -506,8 +506,44 @@
         "discretionary_setting_aside_grounds": [
           "s7_1_appeal_pending_or_intended"
         ],
+        "execution_stay_active": false,
+        "execution_stay_reason": "stay_lifted_enforceable",
+        "s7_discretionary_stay_available": false,
+        "can_enforce_under_cap319": true,
+        "total_enforceable_cents": 7000000
+      }
+    },
+    {
+      "id": "cap319_fj_v19",
+      "tool": "hk_cap319_foreign_judgment_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Austria Sch. 2 pending appeal with pending set-aside application keeps stay active and enables s. 7(1).",
+      "input": {
+        "origin_jurisdiction": "austria",
+        "judgment_date": "2025-05-01",
+        "application_date": "2026-05-01",
+        "is_designated_superior_court": true,
+        "is_final_and_conclusive": true,
+        "is_civil_or_criminal_compensation": true,
+        "is_excluded_in_personam_category": false,
+        "is_tax_fine_or_penalty": false,
+        "is_monetary_sum": true,
+        "appeal_pending_or_intended": true,
+        "setting_aside_application_pending": true,
+        "original_amount_cents": 7000000,
+        "notice_served_date": "2026-05-02",
+        "as_of_date": "2026-05-30"
+      },
+      "expect": {
+        "eligible_for_registration": true,
+        "must_set_aside_s6_1a": false,
+        "may_set_aside_or_adjourn": true,
+        "discretionary_setting_aside_grounds": [
+          "s7_1_appeal_pending_or_intended"
+        ],
         "execution_stay_active": true,
-        "execution_stay_reason": "s7_1_appeal_pending_discretionary_stay",
+        "execution_stay_reason": "setting_aside_application_pending",
+        "s7_discretionary_stay_available": true,
         "can_enforce_under_cap319": false,
         "total_enforceable_cents": 7000000
       }

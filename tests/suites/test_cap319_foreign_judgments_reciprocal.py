@@ -142,15 +142,47 @@ def test_six_year_window_ord11_2026_and_o71_setting_aside_sweeps() -> None:
 
 
 def test_s6_3_exceptions_and_amount_conservation() -> None:
-    for exc in (
-        "s6_3a_immovable_outside_origin",
-        "s6_3b_contrary_to_dispute_agreement",
-        "s6_3c_sovereign_diplomatic_immunity",
-    ):
-        res = _run(_base(s6_jurisdiction_basis="s6_2a_i_voluntary_appearance", s6_3_exception=exc))
-        assert res["original_court_deemed_jurisdiction_s6_2"] is False
-        assert res["must_set_aside_s6_1a"] is True
-        assert "s6_1a_ii_no_jurisdiction" in res["mandatory_setting_aside_grounds"]
+    all_bases = (
+        "none",
+        "s6_2a_i_voluntary_appearance",
+        "s6_2a_ii_plaintiff_or_counterclaim",
+        "s6_2a_iii_prior_agreement",
+        "s6_2a_iv_resident_or_principal_place",
+        "s6_2a_v_office_transaction",
+        "s6_2b_immovable_or_in_rem_situated",
+        "s6_2c_other_hk_recognized",
+    )
+    s6_3b_overrides = {
+        "s6_2a_iv_resident_or_principal_place",
+        "s6_2a_v_office_transaction",
+        "s6_2b_immovable_or_in_rem_situated",
+    }
+    submission_bases = {
+        "s6_2a_i_voluntary_appearance",
+        "s6_2a_ii_plaintiff_or_counterclaim",
+        "s6_2a_iii_prior_agreement",
+    }
+    for basis in all_bases:
+        for exc in (
+            "none",
+            "s6_3a_immovable_outside_origin",
+            "s6_3b_contrary_to_dispute_agreement",
+            "s6_3c_sovereign_diplomatic_immunity",
+        ):
+            if basis == "none":
+                exp = False
+            elif exc == "none":
+                exp = True
+            elif exc == "s6_3a_immovable_outside_origin":
+                exp = False
+            elif exc == "s6_3b_contrary_to_dispute_agreement":
+                exp = basis not in s6_3b_overrides
+            else:
+                exp = basis in submission_bases
+            res = _run(_base(s6_jurisdiction_basis=basis, s6_3_exception=exc))
+            assert res["original_court_deemed_jurisdiction_s6_2"] is exp, f"{basis} x {exc}"
+            assert res["must_set_aside_s6_1a"] is (not exp)
+            assert ("s6_1a_ii_no_jurisdiction" in res["mandatory_setting_aside_grounds"]) is (not exp)
 
     # Conservation across mixed severance and partial satisfaction (including sat > registrable)
     for orig, tax, sat, intr, costs in (
@@ -176,11 +208,68 @@ def test_s6_3_exceptions_and_amount_conservation() -> None:
             + res["enforceable_costs_cents"]
         )
 
+    # 100%-paid principal + 0 interest (even with wholly_satisfied omitted and registration costs > 0)
+    paid = _run(
+        _base(
+            original_amount_cents=10000,
+            already_satisfied_cents=10000,
+            foreign_accrued_interest_cents=0,
+            registration_costs_cents=500,
+        )
+    )
+    assert paid["eligible_for_registration"] is False
+    assert "wholly_satisfied_s4_1" in paid["registration_bars"]
+    assert paid["total_enforceable_cents"] == 0
+
+    # 100%-paid principal via severance + sat, 0 interest -> also barred
+    paid_sev = _run(
+        _base(
+            original_amount_cents=10000,
+            tax_or_penalty_component_cents=3000,
+            already_satisfied_cents=7000,
+            foreign_accrued_interest_cents=0,
+            registration_costs_cents=500,
+        )
+    )
+    assert paid_sev["eligible_for_registration"] is False
+    assert "wholly_satisfied_s4_1" in paid_sev["registration_bars"]
+    assert paid_sev["total_enforceable_cents"] == 0
+
+    # 100%-paid principal with unpaid interest > 0 remains registrable
+    paid_intr = _run(
+        _base(
+            original_amount_cents=10000,
+            already_satisfied_cents=10000,
+            foreign_accrued_interest_cents=250,
+            registration_costs_cents=500,
+        )
+    )
+    assert paid_intr["eligible_for_registration"] is True
+    assert paid_intr["total_enforceable_cents"] == 750
+
+    # 100%-tax component clears scope & s. 8 bar even when is_tax_fine_or_penalty is False
+    all_tax = _run(
+        _base(
+            original_amount_cents=10000,
+            tax_or_penalty_component_cents=10000,
+            is_tax_fine_or_penalty=False,
+        )
+    )
+    assert all_tax["cap319_scope_applies"] is False
+    assert all_tax["common_law_action_barred_s8"] is False
+    assert all_tax["eligible_for_registration"] is False
+    assert "no_registrable_monetary_balance_s3" in all_tax["registration_bars"]
+    assert "wholly_satisfied_s4_1" not in all_tax["registration_bars"]
+
 
 def test_http_422_bad_inputs() -> None:
     RATE_LIMITER.configure(limit_rpm=None)
     try:
         client = TestClient(app)
+        ok_resp = client.post(f"/v1/eval/{TOOL}", json=_base())
+        assert ok_resp.status_code == 200, ok_resp.text
+        assert ok_resp.json()["ok"] is True
+
         bad_payloads: list[dict[str, Any]] = [
             _base(unknown_field=1),
             _base(origin_jurisdiction="switzerland"),
@@ -200,12 +289,14 @@ def test_http_422_bad_inputs() -> None:
             _base(original_amount_cents=10**14 + 1),
         ]
         for payload in bad_payloads:
-            resp = client.post(f"/v1/eval/{TOOL}", json={"arguments": payload})
+            resp = client.post(f"/v1/eval/{TOOL}", json=payload)
             assert resp.status_code == 422, f"Expected 422 for {payload!r}, got {resp.status_code}: {resp.text}"
+            assert "Unknown arguments: arguments" not in resp.text, resp.text
         # Missing required boolean
         missing = _base()
         del missing["is_monetary_sum"]
-        resp = client.post(f"/v1/eval/{TOOL}", json={"arguments": missing})
+        resp = client.post(f"/v1/eval/{TOOL}", json=missing)
         assert resp.status_code == 422
+        assert "Unknown arguments: arguments" not in resp.text, resp.text
     finally:
         RATE_LIMITER.configure(limit_rpm=None)
