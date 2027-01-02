@@ -2,6 +2,7 @@
   "vectors": [
     {
       "id": "cap227_s26_summary_default_6m_within_time",
+      "tool": "hk_cap383_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Default Cap. 227 s. 26 6-month summary bar filed on exact last day.",
       "input": {
@@ -27,6 +28,7 @@
     },
     {
       "id": "cap227_s26_summary_default_6m_time_barred",
+      "tool": "hk_cap383_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Default Cap. 227 s. 26 6-month summary bar filed 1 day late.",
       "input": {
@@ -47,6 +49,7 @@
     },
     {
       "id": "cap227_s26_summary_leap_clamp_and_sunday_rollover",
+      "tool": "hk_cap383_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Aug 31 + 6m clamps to Feb 28 (2026 non-leap), then Saturday stays unrolled while Sunday + holiday roll over.",
       "input": {
@@ -55,7 +58,9 @@
         "offence_category": "summary",
         "offence_date": "2025-08-31",
         "information_laid_date": "2026-03-02",
-        "holiday_dates": ["2026-02-28"],
+        "holiday_dates": [
+          "2026-02-28"
+        ],
         "severe_weather_dates": []
       },
       "expect": {
@@ -69,6 +74,7 @@
     },
     {
       "id": "cap227_s26_summary_explicit_override_12m",
+      "tool": "hk_cap383_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Explicit ordinance override extends summary limit from 6 to 12 calendar months.",
       "input": {
@@ -93,6 +99,7 @@
     },
     {
       "id": "cap227_s26_indictable_no_limitation",
+      "tool": "hk_cap383_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Indictable or either-way offence excluded from Cap. 227 s. 26 bar even years later.",
       "input": {
@@ -113,6 +120,7 @@
     },
     {
       "id": "cap221_sch8_level1_lookup",
+      "tool": "hk_cap383_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Cap. 221 Sch. 8 Level 1 equals HK$2,000 (200,000 cents).",
       "input": {
@@ -130,6 +138,7 @@
     },
     {
       "id": "cap221_sch8_level4_exceeds_ceiling",
+      "tool": "hk_cap383_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Cap. 221 Sch. 8 Level 4 ceiling HK$25,000 flags HK$25,000.01 as 1 cent excess.",
       "input": {
@@ -147,6 +156,7 @@
     },
     {
       "id": "cap221_s113c_legacy_band_level3",
+      "tool": "hk_cap383_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Cap. 221 s. 113C converts legacy HK$5,000.01 fine to Level 3 (HK$10,000 ceiling).",
       "input": {
@@ -162,6 +172,7 @@
     },
     {
       "id": "cap221_s113c_legacy_band_level6",
+      "tool": "hk_cap383_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Cap. 221 s. 113C converts legacy HK$100,000 fine to Level 6 (HK$100,000 ceiling).",
       "input": {
@@ -176,6 +187,7 @@
     },
     {
       "id": "cap227_s104_review_14_clear_days_on_time",
+      "tool": "hk_cap383_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Cap. 227 s. 104(1) review filed on +15th day (14 clear intervening days) is timely.",
       "input": {
@@ -198,6 +210,7 @@
     },
     {
       "id": "cap227_s105_case_stated_late",
+      "tool": "hk_cap383_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Cap. 227 s. 105 case stated filed on +16th day is barred (no extension).",
       "input": {
@@ -221,6 +234,7 @@
     },
     {
       "id": "cap227_s113_s114_appeal_guilty_plea_conviction_barred",
+      "tool": "hk_cap383_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Timely CFI appeal after guilty plea targeting conviction is barred under Cap. 227 s. 113(2).",
       "input": {
@@ -244,6 +258,7 @@
     },
     {
       "id": "cap227_s113_s114a_late_sentence_appeal_with_extension",
+      "tool": "hk_cap383_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Late CFI sentence appeal after guilty plea may proceed when s. 114A extension is granted.",
       "input": {
@@ -267,6 +282,7 @@
     },
     {
       "id": "cap570_pre_2023_magistrate_order",
+      "tool": "hk_cap383_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Pre-2023-10-22 Cap. 570 magistrate order totals HK$1,500 + HK$1,500 + HK$300 = HK$3,300.",
       "input": {
@@ -285,6 +301,7 @@
     },
     {
       "id": "cap570_post_2023_individual_form1_rollover",
+      "tool": "hk_cap383_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Post-2023-10-22 Cap. 570 individual Form 1 (HK$3,000, 21d) rolls past severe weather day.",
       "input": {
@@ -294,7 +311,9 @@
         "notice_stage": "form1_initial",
         "notice_date": "2026-06-01",
         "payment_date": "2026-06-23",
-        "severe_weather_dates": ["2026-06-22"]
+        "severe_weather_dates": [
+          "2026-06-22"
+        ]
       },
       "expect": {
         "regime_applied": "cap570_ord23_2023_regime",
@@ -311,6 +330,7 @@
     },
     {
       "id": "cap570_post_2023_shopfront_magistrate_order",
+      "tool": "hk_cap383_cap227_magistrates_bars_eval",
       "source_type": "clean_room_synthetic",
       "description": "Post-2023-10-22 Cap. 570 shopfront/waste magistrate order totals HK$6,000 + HK$6,000 + HK$300 = HK$12,300.",
       "input": {
