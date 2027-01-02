@@ -1,0 +1,349 @@
+{
+  "vectors": [
+    {
+      "id": "cap4a_o62_noct_service_on_time",
+      "source_type": "clean_room_synthetic",
+      "note": "Cap. 4A O. 62 r. 21(2) 7-day service of Notice of Commencement of Taxation on exact boundary day.",
+      "input": {
+        "mode": "taxation_deadlines",
+        "governing_date": "2026-06-01",
+        "deadline_action": "noct_service",
+        "event_date": "2026-05-01",
+        "filing_date": "2026-05-08"
+      },
+      "expect": {
+        "ok": true,
+        "deadline_limit_value": 7,
+        "deadline_limit_unit": "days",
+        "deadline_date": "2026-05-08",
+        "within_time": true,
+        "days_overdue": 0,
+        "application_may_proceed": true
+      },
+      "tool": "hk_cap4a_taxation_costs_eval"
+    },
+    {
+      "id": "cap4a_o62_3m_commencement_leap_clamp",
+      "source_type": "clean_room_synthetic",
+      "note": "Cap. 4A O. 62 r. 22(1) 3-month commencement window clamping 2025-11-30 to 2026-02-28.",
+      "input": {
+        "mode": "taxation_deadlines",
+        "governing_date": "2026-03-02",
+        "deadline_action": "noct_commencement_3m",
+        "event_date": "2025-11-30",
+        "filing_date": "2026-03-01"
+      },
+      "expect": {
+        "ok": true,
+        "deadline_limit_value": 3,
+        "deadline_limit_unit": "months",
+        "deadline_date": "2026-02-28",
+        "within_time": false,
+        "days_overdue": 1,
+        "application_may_proceed": false
+      },
+      "tool": "hk_cap4a_taxation_costs_eval"
+    },
+    {
+      "id": "cap4a_o62_2y_outer_bar_with_leave",
+      "source_type": "clean_room_synthetic",
+      "note": "Cap. 4A O. 62 r. 22(7) 2-year outer limit after 2024-02-29 leap day bypassed only with court leave.",
+      "input": {
+        "mode": "taxation_deadlines",
+        "governing_date": "2026-04-01",
+        "deadline_action": "noct_outer_bar_2y",
+        "event_date": "2024-02-29",
+        "filing_date": "2026-03-01",
+        "court_leave_granted": true
+      },
+      "expect": {
+        "ok": true,
+        "deadline_date": "2026-02-28",
+        "within_time": false,
+        "days_overdue": 1,
+        "court_leave_granted": true,
+        "application_may_proceed": true
+      },
+      "tool": "hk_cap4a_taxation_costs_eval"
+    },
+    {
+      "id": "cap4a_o62_provisional_order_nisi_14d",
+      "source_type": "clean_room_synthetic",
+      "note": "Cap. 4A O. 62 r. 21B(3) order nisi becomes absolute after 14 days without oral-hearing request.",
+      "input": {
+        "mode": "taxation_deadlines",
+        "governing_date": "2026-06-01",
+        "deadline_action": "provisional_order_nisi",
+        "event_date": "2026-05-10",
+        "filing_date": "2026-05-24"
+      },
+      "expect": {
+        "ok": true,
+        "deadline_limit_value": 14,
+        "deadline_date": "2026-05-24",
+        "within_time": true,
+        "days_overdue": 0
+      },
+      "tool": "hk_cap4a_taxation_costs_eval"
+    },
+    {
+      "id": "cap4a_o62_summary_assessment_pd143_ref",
+      "source_type": "clean_room_synthetic",
+      "note": "Cap. 4A O. 62 r. 9D 14-day summary assessment payment carrying separate non-statutory PD 14.3 pin.",
+      "input": {
+        "mode": "taxation_deadlines",
+        "governing_date": "2026-06-01",
+        "deadline_action": "summary_assessment_payment",
+        "event_date": "2026-06-01"
+      },
+      "expect": {
+        "ok": true,
+        "deadline_limit_value": 14,
+        "deadline_date": "2026-06-15",
+        "pd14_3_summary_assessment_appendix": "Appendix A"
+      },
+      "tool": "hk_cap4a_taxation_costs_eval"
+    },
+    {
+      "id": "cap4a_o62_withdrawal_fee_refund_7d",
+      "source_type": "clean_room_synthetic",
+      "note": "Cap. 4A O. 62 r. 21D 7-day withdrawal window after setting down for taxing fee concession.",
+      "input": {
+        "mode": "taxation_deadlines",
+        "governing_date": "2026-06-01",
+        "deadline_action": "withdrawal_fee_refund",
+        "event_date": "2026-05-01",
+        "filing_date": "2026-05-09"
+      },
+      "expect": {
+        "ok": true,
+        "deadline_limit_value": 7,
+        "deadline_date": "2026-05-08",
+        "within_time": false,
+        "days_overdue": 1
+      },
+      "tool": "hk_cap4a_taxation_costs_eval"
+    },
+    {
+      "id": "cap4a_o62a_paying_payment_accepted_in_14d",
+      "source_type": "clean_room_synthetic",
+      "note": "Cap. 4A O. 62A r. 8 14-day acceptance without leave (distinct from substantive O. 22 28-day window).",
+      "input": {
+        "mode": "costs_offer_o62a",
+        "governing_date": "2026-06-01",
+        "offeror": "paying_party_payment",
+        "offer_date": "2026-05-01",
+        "acceptance_date": "2026-05-15"
+      },
+      "expect": {
+        "ok": true,
+        "acceptance_window_days": 14,
+        "acceptance_deadline_date": "2026-05-15",
+        "accepted_within_window": true,
+        "leave_required_for_acceptance": false,
+        "acceptance_effective": true
+      },
+      "tool": "hk_cap4a_taxation_costs_eval"
+    },
+    {
+      "id": "cap4a_o62a_paying_payment_late_equal_triggers",
+      "source_type": "clean_room_synthetic",
+      "note": "Cap. 4A O. 62A r. 18 receiving party fails to beat sanctioned payment when allowed equals payment.",
+      "input": {
+        "mode": "costs_offer_o62a",
+        "governing_date": "2026-06-01",
+        "offeror": "paying_party_payment",
+        "offer_date": "2026-05-01",
+        "acceptance_date": "2026-05-16",
+        "offered_amount_cents": 50000000,
+        "taxed_allowed_cents": 50000000,
+        "judgment_rate_bps": 800,
+        "days_post_deadline": 100
+      },
+      "expect": {
+        "ok": true,
+        "accepted_within_window": false,
+        "leave_required_for_acceptance": true,
+        "acceptance_effective": false,
+        "offer_consequences_triggered": true,
+        "indemnity_costs_triggered": true,
+        "max_enhanced_rate_bps": 1800,
+        "enhanced_interest_cents": 0
+      },
+      "tool": "hk_cap4a_taxation_costs_eval"
+    },
+    {
+      "id": "cap4a_o62a_receiving_offer_triggers_enhanced_interest",
+      "source_type": "clean_room_synthetic",
+      "note": "Cap. 4A O. 62A rr. 9 & 19-20 receiving party offer matched by taxed bill yields 18% enhanced interest floor.",
+      "input": {
+        "mode": "costs_offer_o62a",
+        "governing_date": "2026-06-01",
+        "offeror": "receiving_party_offer",
+        "offer_date": "2026-05-01",
+        "offered_amount_cents": 40000000,
+        "taxed_allowed_cents": 40000000,
+        "judgment_rate_bps": 800,
+        "days_post_deadline": 365
+      },
+      "expect": {
+        "ok": true,
+        "offer_consequences_triggered": true,
+        "indemnity_costs_triggered": true,
+        "enhanced_interest_uplift_bps": 1000,
+        "max_enhanced_rate_bps": 1800,
+        "enhanced_interest_cents": 7200000
+      },
+      "tool": "hk_cap4a_taxation_costs_eval"
+    },
+    {
+      "id": "cap4a_o62_r33_signed_certificate_blocks",
+      "source_type": "clean_room_synthetic",
+      "note": "Cap. 4A O. 62 r. 33(2) proviso bars Master review once certificate is signed even within 14 days.",
+      "input": {
+        "mode": "review_clocks",
+        "governing_date": "2026-06-01",
+        "review_stage": "r33_master_review",
+        "trigger_date": "2026-05-10",
+        "filing_date": "2026-05-15",
+        "certificate_signed": true
+      },
+      "expect": {
+        "ok": true,
+        "deadline_limit_value": 14,
+        "deadline_date": "2026-05-24",
+        "within_time": true,
+        "prerequisite_satisfied": false,
+        "application_may_proceed": false
+      },
+      "tool": "hk_cap4a_taxation_costs_eval"
+    },
+    {
+      "id": "cap4a_o62_r35_missing_reasons_blocks",
+      "source_type": "clean_room_synthetic",
+      "note": "Cap. 4A O. 62 r. 35(1) bars Judge review if r. 34(4) written reasons were not requested.",
+      "input": {
+        "mode": "review_clocks",
+        "governing_date": "2026-06-01",
+        "review_stage": "r35_judge_review",
+        "trigger_date": "2026-05-10",
+        "filing_date": "2026-05-20",
+        "written_reasons_requested": false
+      },
+      "expect": {
+        "ok": true,
+        "deadline_date": "2026-05-24",
+        "within_time": true,
+        "prerequisite_satisfied": false,
+        "application_may_proceed": false
+      },
+      "tool": "hk_cap4a_taxation_costs_eval"
+    },
+    {
+      "id": "cap4a_o62_r13_1a_cjc_200k_exact_boundary",
+      "source_type": "clean_room_synthetic",
+      "note": "Cap. 4A O. 62 r. 13(1A) bill of exactly HK$200,000 remains eligible for Chief Judicial Clerk provisional taxation.",
+      "input": {
+        "mode": "court_scale_and_thresholds",
+        "governing_date": "2026-06-01",
+        "scale_check": "chief_judicial_clerk_200k",
+        "bill_amount_cents": 20000000
+      },
+      "expect": {
+        "ok": true,
+        "cjc_limit_cents": 20000000,
+        "pre_cjr_cjc_limit_cents": 10000000,
+        "cjc_provisional_taxation_eligible": true,
+        "requires_taxing_master": false,
+        "pd14_3_call_over_return_days": 28,
+        "pd14_3_list_of_objections_clear_days": 3
+      },
+      "tool": "hk_cap4a_taxation_costs_eval"
+    },
+    {
+      "id": "cap4a_hc_vs_dc_penalty_pre_2018_1m",
+      "source_type": "clean_room_synthetic",
+      "note": "Pre-2018-12-03 District Court HK$1M limit does not penalize HK$1.5M High Court judgment.",
+      "input": {
+        "mode": "court_scale_and_thresholds",
+        "governing_date": "2018-12-02",
+        "scale_check": "hc_vs_dc_costs_penalty",
+        "commenced_in_court": "high_court",
+        "judgment_amount_cents": 150000000,
+        "sufficient_reason_for_hc": false,
+        "hc_equivalent_costs_cents": 30000000
+      },
+      "expect": {
+        "ok": true,
+        "dc_jurisdiction_limit_cents": 100000000,
+        "dc_scale_penalty_triggered": false,
+        "applicable_scale": "high_court_full",
+        "max_allowed_costs_cents": 30000000
+      },
+      "tool": "hk_cap4a_taxation_costs_eval"
+    },
+    {
+      "id": "cap4a_hc_vs_dc_penalty_post_2018_3m",
+      "source_type": "clean_room_synthetic",
+      "note": "Post-2018-12-03 L.N. 131/2018 HK$3M limit triggers District Court two-thirds cap on HK$1.5M HC judgment.",
+      "input": {
+        "mode": "court_scale_and_thresholds",
+        "governing_date": "2018-12-03",
+        "scale_check": "hc_vs_dc_costs_penalty",
+        "commenced_in_court": "high_court",
+        "judgment_amount_cents": 150000000,
+        "sufficient_reason_for_hc": false,
+        "hc_equivalent_costs_cents": 30000000
+      },
+      "expect": {
+        "ok": true,
+        "dc_jurisdiction_limit_cents": 300000000,
+        "dc_scale_penalty_triggered": true,
+        "applicable_scale": "district_court_two_thirds",
+        "max_allowed_costs_cents": 20000000
+      },
+      "tool": "hk_cap4a_taxation_costs_eval"
+    },
+    {
+      "id": "cap4a_o62_r28a_lip_no_loss_half_hour",
+      "source_type": "clean_room_synthetic",
+      "note": "Cap. 4A O. 62 r. 28A LIP without pecuniary loss at 17.5 hours (175 tenths) x HK$200/hr plus disbursements.",
+      "input": {
+        "mode": "court_scale_and_thresholds",
+        "governing_date": "2026-06-01",
+        "scale_check": "litigant_in_person_r28a",
+        "pecuniary_loss_proved": false,
+        "hours_tenths": 175,
+        "disbursements_cents": 150000
+      },
+      "expect": {
+        "ok": true,
+        "time_cap_cents": 350000,
+        "time_allowed_cents": 350000,
+        "total_allowed_cents": 500000,
+        "sch2_fixed_costs_applicable": false
+      },
+      "tool": "hk_cap4a_taxation_costs_eval"
+    },
+    {
+      "id": "cap4a_o62_sch2_default_represented",
+      "source_type": "clean_room_synthetic",
+      "note": "Cap. 4A O. 62 r. 32 & Sch. 2 Pt. II HK$10,000 fixed default judgment profit costs plus court fees.",
+      "input": {
+        "mode": "court_scale_and_thresholds",
+        "governing_date": "2026-06-01",
+        "scale_check": "default_judgment_sch2_fixed",
+        "legally_represented": true,
+        "court_fees_cents": 104500
+      },
+      "expect": {
+        "ok": true,
+        "sch2_fixed_costs_applicable": true,
+        "fixed_profit_costs_cents": 1000000,
+        "court_fees_cents": 104500,
+        "total_fixed_costs_cents": 1104500
+      },
+      "tool": "hk_cap4a_taxation_costs_eval"
+    }
+  ]
+}
