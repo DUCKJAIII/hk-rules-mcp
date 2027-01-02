@@ -1,9 +1,9 @@
 {
   "file": "facts/cap112_special_regimes.json",
-  "upstream_url": "https://www.ird.gov.hk/eng/tax/bus_ala.htm",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap112",
   "authority_class": "hksar_statute",
   "content_kind": "clean_room_parameters",
-  "retrieved_date": "2026-12-23",
-  "sha256": "3e62406670398611a23e01f88ae21dfb9cc7c3a21371c32186df7cf5bd3fb616",
-  "bytes": 1641
+  "retrieved_date": "2027-01-02",
+  "sha256": "6db5aaacba8776ae2a3a81444f5f90f9a69941b45a9aee4e36ab1b0e8ad52314",
+  "bytes": 2083
 }
