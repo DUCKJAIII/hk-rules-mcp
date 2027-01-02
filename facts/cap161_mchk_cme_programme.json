@@ -8,6 +8,8 @@
     "MCHK & HKAM carry-forward rule: excess points cannot be carried forward to the next 3-year cycle"
   ],
   "retrieved_date": "2027-01-02",
+  "coverage_kind": "annual_review",
+  "covered_until": "2027-12-31",
   "cycle_years": 3,
   "cycle_min_points": 90,
   "mchk_non_specialist": {

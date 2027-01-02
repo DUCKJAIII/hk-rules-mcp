@@ -11,11 +11,13 @@ from typing import Any
 
 import pytest
 
-from hk_rules_mcp.mcp_server import RATE_LIMITER, execute_tool
+from hk_rules_mcp.mcp_server import RATE_LIMITER, execute_tool, load_holiday_coverage_years, load_holidays
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 VECTOR_FILE = REPO_ROOT / "vectors" / "suites" / "cap161_medical_registration_cpd_ethics.json"
 TOOL_NAME = "hk_cap161_medical_registration_eval"
+HOLIDAYS_CSV = ",".join(sorted(load_holidays().keys()))
+COVERAGE_YEARS_CSV = ",".join(str(y) for y in sorted(load_holiday_coverage_years()))
 
 
 def _is_runnable_binary(p: Path) -> bool:
@@ -107,11 +109,15 @@ def _to_cli_args(payload: dict[str, Any]) -> list[str]:
             "cap161-medical",
             mode,
             _s(payload.get("order_date")),
+            _s(payload.get("review_determination_date")),
             _s(payload.get("proposed_order_kind")),
             _s(payload.get("proposed_fine_cents", 0)),
             _s(payload.get("suspension_period_months", 0)),
             _s(payload.get("appellant_role", "registered_medical_practitioner")),
+            _b(bool(payload.get("council_considers_insufficient_for_public_protection", False))),
             _s(payload.get("appeal_filing_date")),
+            HOLIDAYS_CSV,
+            COVERAGE_YEARS_CSV,
         ]
     return [
         "cap161-medical",
@@ -138,9 +144,30 @@ def _assert_parity(binary: Path, payload: dict[str, Any], label: str) -> None:
     py_res = dict(execute_tool(TOOL_NAME, payload))
     py_res.pop("fact_provenance", None)
     kinds = py_res.pop("lean_theorem_kinds", None)
-    assert py_res["verification_tier"] == "tier3_lean4_proved"
-    assert isinstance(kinds, dict) and kinds
-    assert all(v == "general_property" for v in kinds.values())
+    sched_warn = py_res.pop("schedule_coverage_warning", None)
+    hol_warn = py_res.pop("stale_weight_warning", None)
+
+    stepped_down = (
+        py_res.get("schedule_coverage_complete") is False
+        or py_res.get("holiday_coverage_complete") is False
+        or py_res.get("hkam_college_self_study_stepdown_applied") is True
+    )
+    if stepped_down:
+        assert py_res["verification_tier"] == "tier1_official_vectors"
+        assert py_res["lean_theorems"] == []
+    else:
+        assert py_res["verification_tier"] == "tier3_lean4_proved"
+        assert isinstance(kinds, dict) and kinds
+        assert all(v == "general_property" for v in kinds.values())
+    if py_res.get("schedule_coverage_complete") is False:
+        assert isinstance(sched_warn, str) and sched_warn
+    else:
+        assert sched_warn is None
+    if py_res.get("holiday_coverage_complete") is False:
+        assert isinstance(hol_warn, str) and hol_warn
+    else:
+        assert hol_warn is None
+
     proc = _run_lean(binary, _to_cli_args(payload))
     assert proc.returncode == 0, f"{label}: Lean exited {proc.returncode}: stdout={proc.stdout!r} stderr={proc.stderr!r}"
     lean_res = json.loads(proc.stdout)
@@ -181,10 +208,34 @@ def test_lean_parity_boundary_sweeps() -> None:
             },
         ),
         (
-            "s14c_10_b_non_hkpr_2021_blocked",
+            "hkust_day_before_2026",
             {
                 "mode": "special_registration_pathway",
                 "evaluation_date": "2026-12-17",
+                "applicant_pathway": "rmq_direct",
+                "employing_institution": "hkust",
+                "is_hk_permanent_resident": True,
+                "holds_recognized_medical_qualification": True,
+                "registered_in_qualifying_place": True,
+            },
+        ),
+        (
+            "hkust_day_of_2026",
+            {
+                "mode": "special_registration_pathway",
+                "evaluation_date": "2026-12-18",
+                "applicant_pathway": "rmq_direct",
+                "employing_institution": "hkust",
+                "is_hk_permanent_resident": False,
+                "holds_recognized_medical_qualification": True,
+                "registered_in_qualifying_place": True,
+            },
+        ),
+        (
+            "s14c_10_b_non_hkpr_retained_2026",
+            {
+                "mode": "special_registration_pathway",
+                "evaluation_date": "2026-12-18",
                 "applicant_pathway": "licensing_exam_assessment",
                 "employing_institution": "department_of_health",
                 "is_hk_permanent_resident": False,
@@ -192,13 +243,13 @@ def test_lean_parity_boundary_sweeps() -> None:
             },
         ),
         (
-            "s14c_10_b_non_hkpr_2026_allowed",
+            "s14c_10_b_hkpr_allowed_2026",
             {
                 "mode": "special_registration_pathway",
                 "evaluation_date": "2026-12-18",
                 "applicant_pathway": "licensing_exam_assessment",
                 "employing_institution": "department_of_health",
-                "is_hk_permanent_resident": False,
+                "is_hk_permanent_resident": True,
                 "holds_recognized_medical_qualification": True,
             },
         ),
@@ -212,7 +263,7 @@ def test_lean_parity_boundary_sweeps() -> None:
             },
         ),
         (
-            "cme_mchk_first_time_pc_2028",
+            "cme_mchk_first_time_pc_2028_stepdown",
             {
                 "mode": "cme_cycle_compliance",
                 "evaluation_date": "2028-01-01",
@@ -222,28 +273,50 @@ def test_lean_parity_boundary_sweeps() -> None:
             },
         ),
         (
-            "cme_hkam_passive_75_boundary",
+            "cme_hkam_passive_75_covered_tier3",
             {
                 "mode": "cme_cycle_compliance",
-                "evaluation_date": "2028-03-01",
+                "evaluation_date": "2027-12-31",
                 "cme_track": "specialist_hkam",
                 "year1_active_points": 15,
                 "year1_passive_points": 75,
             },
         ),
         (
-            "disc_suspended_36m_ok",
+            "cme_hkam_self_study_stepdown_tier1",
             {
-                "mode": "disciplinary_and_appeal",
-                "order_date": "2026-01-31",
-                "proposed_order_kind": "suspended_order",
-                "suspension_period_months": 36,
-                "appellant_role": "complainant_patient",
-                "appeal_filing_date": "2026-02-28",
+                "mode": "cme_cycle_compliance",
+                "evaluation_date": "2027-06-01",
+                "cme_track": "specialist_hkam",
+                "year1_active_points": 10,
+                "year1_passive_points": 75,
+                "year3_self_study_points": 5,
             },
         ),
         (
-            "disc_no_filing_date",
+            "disc_sfh_without_council_finding_no_standing",
+            {
+                "mode": "disciplinary_and_appeal",
+                "order_date": "2026-12-18",
+                "proposed_order_kind": "no_s21_order_decision",
+                "appellant_role": "secretary_for_health",
+                "council_considers_insufficient_for_public_protection": False,
+                "appeal_filing_date": "2027-01-18",
+            },
+        ),
+        (
+            "disc_labour_day_holiday_rollover",
+            {
+                "mode": "disciplinary_and_appeal",
+                "order_date": "2026-04-01",
+                "proposed_order_kind": "suspended_order",
+                "suspension_period_months": 36,
+                "appellant_role": "registered_medical_practitioner",
+                "appeal_filing_date": "2026-05-04",
+            },
+        ),
+        (
+            "disc_pre_2018_out_of_coverage_stepdown",
             {
                 "mode": "disciplinary_and_appeal",
                 "order_date": "2018-04-05",
@@ -263,7 +336,7 @@ def test_lean_parity_boundary_sweeps() -> None:
             },
         ),
         (
-            "s28_2_a_indictment_60m_vs_61m",
+            "s28_2_a_indictment_61m",
             {
                 "mode": "criminal_offence_s28",
                 "offence_kind": "unlicensed_practice_s28_2_a",
@@ -271,17 +344,6 @@ def test_lean_parity_boundary_sweeps() -> None:
                 "exempt_under_s28_3": False,
                 "proposed_fine_cents": 0,
                 "proposed_imprisonment_months": 61,
-            },
-        ),
-        (
-            "s28_2_b_indictment_84m_ok",
-            {
-                "mode": "criminal_offence_s28",
-                "offence_kind": "unlicensed_practice_personal_injury_s28_2_b",
-                "conviction_mode": "indictment",
-                "exempt_under_s28_3": False,
-                "proposed_fine_cents": 0,
-                "proposed_imprisonment_months": 84,
             },
         ),
         (
@@ -311,7 +373,8 @@ def test_lean_cli_rejects_bad_inputs() -> None:
         ["cap161-medical", "special_registration_pathway", " 2026-12-18", "rmq_direct", "hospital_authority", "true", "true", "true", "false", "false", "0", "0", "0", "false"],
         ["cap161-medical", "special_registration_pathway", "2026-02-29", "rmq_direct", "hospital_authority", "true", "true", "true", "false", "false", "0", "0", "0", "false"],
         ["cap161-medical", "cme_cycle_compliance", "2028-01-01", "non_specialist_mchk", "false", "1001", "0", "0", "0", "0", "0", "0", "0", "0", "0"],
-        ["cap161-medical", "disciplinary_and_appeal", "2026-12-18", "reprimand", "0", "0", "registered_medical_practitioner", "2026-12-17"],
+        ["cap161-medical", "disciplinary_and_appeal", "2026-12-18", "2026-12-17", "reprimand", "0", "0", "registered_medical_practitioner", "false", "", HOLIDAYS_CSV, COVERAGE_YEARS_CSV],
+        ["cap161-medical", "disciplinary_and_appeal", "2026-12-10", "2026-12-18", "reprimand", "0", "0", "registered_medical_practitioner", "false", "2026-12-17", HOLIDAYS_CSV, COVERAGE_YEARS_CSV],
         ["cap161-medical", "criminal_offence_s28", "unlawful_use_of_title_s28_1", "bad_mode", "false", "0", "0"],
     ]
     for args in bad_cli_cases:

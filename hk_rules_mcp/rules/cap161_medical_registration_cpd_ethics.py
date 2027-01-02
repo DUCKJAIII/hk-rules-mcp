@@ -1,27 +1,34 @@
 """Clean-room Cap. 161 Medical Registration Ordinance, Special Registration & MCHK/HKAM CME evaluator.
 
 Covers:
-- Cap. 161 Medical Registration Ordinance ss. 8(1)(ba), 14A, 14C-14F, 20A(2A)(d), 20K-20O, 21, 25,
-  26, 28, Schedules 1A & 1B, routed across all statutory effective-date cutoffs:
+- Cap. 161 Medical Registration Ordinance ss. 7A(1)(b)(ii), 8(1)(ba), 14A, 14C-14F, 20A(2A)(d),
+  20K-20O, 21, 25, 26, 28, Schedules 1, 1A & 1B, routed across all statutory effective-date cutoffs:
   * Ord. No. 15 of 2018 (eff. 2018-04-06): s. 14A Limited Registration extended from 1y to 3y;
     Inquiry Panels introduced.
   * Ord. No. 37 of 2021 (eff. 2021-10-29): ss. 14C-14F Special Registration (validity <= 3y) in
     Schedule 1B specified institutions (HA, DH, HKU, CUHK), s. 14C(10)(c) 5-year Limited
     Registration bridging route, and s. 8(1)(ba) 5-year post-specialist Special Registration
     pathway to Full Registration without Licensing Examination.
-  * Ord. No. 18 of 2026 (eff. 2026-12-18): Clause 15(b) repeals s. 14C non-HKPR disparity;
-    Inquiry Panels renamed Medical Tribunal Panels (MTP) with s. 21(1)(iia)/(iib) practice
-    conditions and immediate suspension powers; s. 26 Secretary for Health appeal right;
-    s. 20A(2A)(d) Mandatory CME for practising certificate renewals (transitional waiver for
-    enactment renewals; mandatory rollout from 2028-01-01; first-time PC applicants exempt).
+  * Ord. No. 18 of 2026 (eff. 2026-12-18): repeals non-HKPR disparity on s. 14C(10)(a) RMQ direct
+    Special Registration while retaining HKPR under s. 7A(1)(b)(ii) / s. 14C(10)(b) (Bill Clause 11
+    withdrawn at Committee Stage, CB(2)1718/2026(01)); adds HKUST to Schedule 1 / Schedule 1B
+    specified local universities; renames Inquiry Panels to Medical Tribunal Panels (MTP) with
+    s. 21(1)(iia)/(iib) practice conditions and immediate suspension powers; adds s. 26(1B)
+    Secretary for Health appeal standing subject to Council finding of insufficiency for public
+    protection; anchors s. 20A(2A)(d) Mandatory CME for practising certificate renewals
+    (transitional waiver on enactment; mandatory rollout from 2028-01-01; first-time applicants exempt).
 - Non-statutory MCHK & HKAM CME programme rules pinned separately (`facts/cap161_mchk_cme_programme.json`,
-  `hk_regulator_nonstatutory`):
+  `hk_regulator_nonstatutory`, Issue #142 `covered_until: "2027-12-31"` annual-review horizon guard):
   * MCHK non-specialist CME: 3-year cycle, 90 pts for 'CME-Certified', 30 pts/yr annual certificate
     benchmark, 20 pts/yr self-study cap, zero carry-forward.
   * HKAM Specialist CME/CPD (statutory hook Cap. 161 ss. 20K, 20L, 20N): 3-year cycle, 90 pts
-    mandatory, max 75 passive pts/cycle, zero carry-forward.
+    mandatory, max 75 passive pts/cycle, zero carry-forward; positive self-study points step down to
+    `tier1_official_vectors` because constituent College self-study sub-caps are not parameterized.
 - Cap. 161 s. 21 disciplinary powers (zero statutory monetary fine ceiling; no civil compensation
-  power; s. 21(1)(iv) suspended execution max 36 months) & s. 26 1-month Court of Appeal window.
+  power; s. 21(1)(iv) suspended execution max 36 months) & s. 26(3)/(3A) 1-month Court of Appeal
+  window anchored on the later of s. 25(1)/(1A) order service and s. 21(4B) review determination,
+  with High Court Registry Saturday/Sunday/general-holiday rollover (Cap. 4A O. 3 r. 4 & Cap. 1
+  s. 71(1)(b)) and pinned 1823 holiday coverage guard.
 - Cap. 161 s. 28 criminal offence ceilings (s. 28(1) title misuse Level 6 + 3y summary only;
   s. 28(2)(a) unlicensed practice Level 6 + 3y summary / 5y indictment; s. 28(2)(b) causing personal
   injury HK$200,000 + 3y summary / 7y indictment; s. 28(3) statutory exemptions).
@@ -35,6 +42,7 @@ import re
 from typing import Any
 
 from hk_rules_mcp.rules import (
+    apply_schedule_coverage_guard,
     fact_pin_for,
     load_fact_json,
     req_bool,
@@ -48,7 +56,10 @@ TOOL_NAME = "hk_cap161_medical_registration_eval"
 RULE_ID = "statutes.cap161.medical_registration_cpd_ethics"
 FACT_FILE = "facts/cap161_medical_registration_cpd_ethics.json"
 CME_FACT_FILE = "facts/cap161_mchk_cme_programme.json"
-VERIFICATION_TIER = "tier3_lean4_proved"
+HOLIDAY_FILE = "facts/hk_public_holidays.json"
+VERIFICATION_TIER_PROVED = "tier3_lean4_proved"
+VERIFICATION_TIER_STEP_DOWN = "tier1_official_vectors"
+CME_SCHEDULE_LABEL = "MCHK/HKAM CME programme point schedule"
 
 _FACTS = load_fact_json(FACT_FILE)
 _CME_FACTS = load_fact_json(CME_FACT_FILE)
@@ -77,6 +88,9 @@ MAX_SERVICE_MONTHS: int = int(_REG_LIMITS["max_service_months"])
 SPECIFIED_INSTITUTIONS_SCH1B: frozenset[str] = frozenset(
     str(x) for x in _FACTS["specified_institutions_sch1b"]
 )
+SPECIFIED_INSTITUTIONS_SCH1B_ADDED_2026: frozenset[str] = frozenset(
+    str(x) for x in _FACTS["specified_institutions_sch1b_added_2026"]
+)
 
 _DISC = _FACTS["disciplinary_s21_s26"]
 S21_MONETARY_FINE_CEILING_CENTS: int = int(_DISC["s21_monetary_fine_ceiling_cents"])
@@ -93,6 +107,8 @@ S28_2_B_INDICTMENT_MAX_IMPRISONMENT_MONTHS: int = int(_S28["s28_2_b_indictment_m
 MAX_FINE_CENTS: int = int(_S28["max_fine_cents"])
 MAX_IMPRISONMENT_MONTHS: int = int(_S28["max_imprisonment_months"])
 
+CME_COVERAGE_KIND: str = str(_CME_FACTS["coverage_kind"])
+CME_COVERED_UNTIL: str = str(_CME_FACTS["covered_until"])
 CME_CYCLE_YEARS: int = int(_CME_FACTS["cycle_years"])
 CME_CYCLE_MIN_POINTS: int = int(_CME_FACTS["cycle_min_points"])
 MCHK_ANNUAL_CERT_MIN_POINTS: int = int(_CME_FACTS["mchk_non_specialist"]["annual_certificate_min_points"])
@@ -104,6 +120,7 @@ MAX_CME_POINTS_PER_BUCKET: int = int(_CME_FACTS["max_points_per_bucket"])
 FIRST_DATE = "1900-01-01"
 LAST_DATE = "2100-12-31"
 _ISO_STRICT_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+_ROLLOVER_MAX_DAYS = 366
 
 MODES: tuple[str, ...] = (
     "special_registration_pathway",
@@ -124,6 +141,7 @@ EMPLOYING_INSTITUTIONS: tuple[str, ...] = (
     "department_of_health",
     "hku",
     "cuhk",
+    "hkust",
     "private_or_other_institution",
 )
 
@@ -141,6 +159,7 @@ PROPOSED_ORDER_KINDS: tuple[str, ...] = (
     "health_committee_referral",
     "practice_conditions_order",
     "immediate_suspension_order",
+    "no_s21_order_decision",
     "monetary_fine",
     "complainant_compensation",
 )
@@ -202,10 +221,12 @@ _ALLOWED_KEYS_BY_MODE: dict[str, frozenset[str]] = {
         {
             "mode",
             "order_date",
+            "review_determination_date",
             "proposed_order_kind",
             "proposed_fine_cents",
             "suspension_period_months",
             "appellant_role",
+            "council_considers_insufficient_for_public_protection",
             "appeal_filing_date",
         }
     ),
@@ -225,7 +246,9 @@ _SPECIAL_REG_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap161.MedicalRegistrationCpd.pre_2021_never_special_or_full_reg_eligible",
     "HKRules.Rules.Cap161.MedicalRegistrationCpd.limited_reg_validity_jumps_1y_to_3y_at_2018",
     "HKRules.Rules.Cap161.MedicalRegistrationCpd.non_specified_institution_never_special_reg_eligible",
+    "HKRules.Rules.Cap161.MedicalRegistrationCpd.hkust_specified_institution_only_from_2026_12_18",
     "HKRules.Rules.Cap161.MedicalRegistrationCpd.non_hkpr_non_specialist_rmq_blocked_under_2021_allowed_from_2026",
+    "HKRules.Rules.Cap161.MedicalRegistrationCpd.s14c_10_b_retains_hkpr_after_2026",
     "HKRules.Rules.Cap161.MedicalRegistrationCpd.limited_reg_bridge_requires_60_months_and_specialist_cme",
     "HKRules.Rules.Cap161.MedicalRegistrationCpd.full_reg_s8_1_ba_requires_60_post_specialist_months_independent_of_pre_months",
 )
@@ -236,14 +259,17 @@ _CME_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap161.MedicalRegistrationCpd.hkam_passive_capped_at_75_per_cycle",
     "HKRules.Rules.Cap161.MedicalRegistrationCpd.cme_shortfall_conservation_and_monotonicity",
     "HKRules.Rules.Cap161.MedicalRegistrationCpd.non_specialist_pc_renewal_mandatory_from_2028_unless_first_time",
+    "HKRules.Rules.Cap161.MedicalRegistrationCpd.hkam_positive_self_study_or_post_2027_steps_down_tier1",
 )
 
 _DISCIPLINARY_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap161.MedicalRegistrationCpd.s21_monetary_fine_always_ultra_vires",
     "HKRules.Rules.Cap161.MedicalRegistrationCpd.s21_suspended_order_capped_at_36_months",
     "HKRules.Rules.Cap161.MedicalRegistrationCpd.ord18_2026_orders_only_available_from_2026_12_18",
-    "HKRules.Rules.Cap161.MedicalRegistrationCpd.s26_secretary_for_health_standing_starts_2026_12_18",
+    "HKRules.Rules.Cap161.MedicalRegistrationCpd.s26_secretary_for_health_standing_requires_2026_and_council_finding",
     "HKRules.Rules.Cap161.MedicalRegistrationCpd.s26_appeal_deadline_monotone_after_order",
+    "HKRules.Rules.Cap161.MedicalRegistrationCpd.s26_registry_rollover_never_earlier_and_avoids_weekend",
+    "HKRules.Rules.Cap161.MedicalRegistrationCpd.s26_holiday_coverage_stepdown_honesty",
 )
 
 _OFFENCE_THEOREMS: tuple[str, ...] = (
@@ -254,9 +280,16 @@ _OFFENCE_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap161.MedicalRegistrationCpd.s28_summary_fine_never_exceeds_200k_ceiling",
 )
 
+_HKAM_SELF_STUDY_STEPDOWN_NOTE = (
+    "Constituent HKAM College self-study sub-caps vary by College and are not parameterized; "
+    "verification_tier stepped down to tier1_official_vectors."
+)
+
 _SCOPE_SPECIAL_REG = (
-    "Cap. 161 ss. 8(1)(ba), 14A, 14C-14F & Schedules 1A/1B across Ord. No. 15 of 2018 (eff. 2018-04-06), "
-    "Ord. No. 37 of 2021 (eff. 2021-10-29), and Ord. No. 18 of 2026 (eff. 2026-12-18). "
+    "Cap. 161 ss. 7A(1)(b)(ii), 8(1)(ba), 14A, 14C-14F & Schedules 1, 1A & 1B across Ord. No. 15 of 2018 "
+    "(eff. 2018-04-06), Ord. No. 37 of 2021 (eff. 2021-10-29), and Ord. No. 18 of 2026 (eff. 2026-12-18: "
+    "repeals non-HKPR bar on s. 14C(10)(a) RMQ direct only while retaining HKPR on s. 14C(10)(b) after "
+    "Committee Stage withdrawal of Bill Clause 11; adds HKUST to Schedule 1/1B). "
     "Full registration under s. 8(1)(ba) requires >=60 months full-time Special Registration service "
     "after obtaining recognized specialist status; prior Limited Registration and pre-specialist months do not count."
 )
@@ -265,14 +298,18 @@ _SCOPE_CME = (
     "Non-statutory MCHK non-specialist CME (3y cycle, 90 pts, 30/y annual cert, max 20/y self-study) and "
     "HKAM Specialist CME/CPD (3y cycle, 90 pts, max 75 passive pts/cycle; statutory hook Cap. 161 ss. 20K, 20L, 20N) "
     "plus Ord. No. 18 of 2026 s. 20A(2A)(d) Mandatory CME PC-renewal rollout from 2028-01-01. "
-    "Individual Academy Colleges may impose additional category or annual sub-caps beyond the 75-point passive cap."
+    "Pinned with covered_until 2027-12-31 (annual_review); positive HKAM specialist self-study points and "
+    "post-2027 dates step verification_tier down to tier1_official_vectors."
 )
 
 _SCOPE_DISCIPLINARY = (
     "Cap. 161 s. 21 disciplinary orders (zero statutory monetary fine ceiling; no complainant compensation power; "
-    "s. 21(1)(iv) suspended execution max 36 months) and s. 26 1-month Court of Appeal window across "
-    "Ord. No. 15 of 2018 (Inquiry Panel) and Ord. No. 18 of 2026 (eff. 2026-12-18: Medical Tribunal Panel, "
-    "s. 21(1)(iia)/(iib) practice conditions, immediate suspension, and Secretary for Health s. 26 appeal standing)."
+    "s. 21(1)(iv) suspended execution max 36 months) and s. 26(3)/(3A) 1-month Court of Appeal window anchored "
+    "on the later of s. 25(1)/(1A) order service and s. 21(4B) review determination, with High Court Registry "
+    "Saturday/Sunday/holiday rollover (Cap. 4A O. 3 r. 4 & Cap. 1 s. 71(1)(b)). Ord. No. 18 of 2026 (eff. 2026-12-18) "
+    "introduces Medical Tribunal Panels, s. 21(1)(iia)/(iib) practice conditions, immediate suspension, and "
+    "s. 26(1B) Secretary for Health appeal standing where the Council considers an order/decision insufficient "
+    "for public protection."
 )
 
 _SCOPE_OFFENCE = (
@@ -289,14 +326,16 @@ TOOLS: list[dict[str, Any]] = [
             "Evaluate Hong Kong Medical Registration Ordinance (Cap. 161) across 4 modes: "
             "(1) special_registration_pathway: Ord. No. 15 of 2018 (2018-04-06) s. 14A 3y Limited Registration, "
             "Ord. No. 37 of 2021 (2021-10-29) ss. 14C-14F Special Registration & s. 8(1)(ba) 5y post-specialist "
-            "Full Registration pathway (Schedules 1A & 1B), and Ord. No. 18 of 2026 (2026-12-18) repeal of s. 14C "
-            "non-HKPR disparity; "
+            "Full Registration pathway (Schedules 1, 1A & 1B), and Ord. No. 18 of 2026 (2026-12-18) repeal of "
+            "s. 14C(10)(a) non-HKPR disparity (retaining HKPR on s. 14C(10)(b) / s. 7A(1)(b)(ii)) & addition of HKUST; "
             "(2) cme_cycle_compliance: 3-year 90-point CME/CPD cycle for MCHK non-specialists (30/y cert, 20/y "
             "self-study cap, zero carry-forward, s. 20A(2A)(d) Mandatory CME PC-renewal rollout from 2028-01-01) "
-            "and HKAM specialists (Cap. 161 ss. 20K/20L/20N, 75-pt passive cap, zero carry-forward); "
+            "and HKAM specialists (Cap. 161 ss. 20K/20L/20N, 75-pt passive cap, zero carry-forward, covered_until "
+            "2027-12-31 guard & HKAM self-study Tier-1 step-down); "
             "(3) disciplinary_and_appeal: s. 21 disciplinary powers (zero statutory fine ceiling, max 36m suspended "
-            "order, 2026-12-18 Medical Tribunal Panel & conditions/immediate-suspension powers) and s. 26 1-month "
-            "Court of Appeal window (incl. 2026-12-18 Secretary for Health standing); "
+            "order, 2026-12-18 Medical Tribunal Panel & conditions/immediate-suspension powers) and s. 26(3)/(3A) "
+            "1-month Court of Appeal window (s. 25 service / s. 21(4B) review anchor, Cap. 4A O. 3 r. 4 Registry "
+            "rollover, and s. 26(1B) Secretary for Health standing precondition); "
             "(4) criminal_offence_s28: s. 28(1) title misuse, s. 28(2)(a) unlicensed practice, s. 28(2)(b) personal "
             "injury ceilings, and s. 28(3) exemptions. All monetary amounts in integer HK cents."
         ),
@@ -395,7 +434,16 @@ TOOLS: list[dict[str, Any]] = [
                     "maximum": MAX_CME_POINTS_PER_BUCKET,
                     "default": 0,
                 },
-                "order_date": {"type": "string", "format": "date"},
+                "order_date": {
+                    "type": "string",
+                    "format": "date",
+                    "description": "Service date of disciplinary order or decision under Cap. 161 s. 25(1)/(1A).",
+                },
+                "review_determination_date": {
+                    "type": "string",
+                    "format": "date",
+                    "description": "Optional s. 21(4B) review determination announcement date (>= order_date) anchoring s. 26(3A).",
+                },
                 "proposed_order_kind": {"type": "string", "enum": list(PROPOSED_ORDER_KINDS)},
                 "proposed_fine_cents": {
                     "type": "integer",
@@ -413,6 +461,11 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "string",
                     "enum": list(APPELLANT_ROLES),
                     "default": "registered_medical_practitioner",
+                },
+                "council_considers_insufficient_for_public_protection": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Cap. 161 s. 26(1B) precondition for Secretary for Health appeal on/after 2026-12-18.",
                 },
                 "appeal_filing_date": {"type": "string", "format": "date"},
                 "offence_kind": {"type": "string", "enum": list(OFFENCE_KINDS)},
@@ -450,6 +503,17 @@ def _add_months_clamped(d: dt.date, months: int) -> dt.date:
     return dt.date(y, m, day)
 
 
+def _rollover_registry_open_day(raw_date: dt.date, holidays: dict[str, str]) -> dt.date:
+    """Cap. 4A O. 3 r. 4 & Cap. 1 s. 71(1)(b): High Court Registry closed Sat/Sun/general holidays."""
+    cur = raw_date
+    for _ in range(_ROLLOVER_MAX_DAYS):
+        if cur.weekday() in (5, 6) or cur.isoformat() in holidays:
+            cur = cur + dt.timedelta(days=1)
+        else:
+            return cur
+    raise ValueError("Unable to resolve an open High Court Registry date within 366 days.")
+
+
 def eval_special_registration_pathway(
     *,
     evaluation_date: dt.date,
@@ -485,13 +549,15 @@ def eval_special_registration_pathway(
         lr_max_years = LIMITED_REG_POST_2018_MAX_YEARS
         sr_max_years = SPECIAL_REG_MAX_VALIDITY_YEARS
     else:
-        regime = "ord18_2026_special_reg_hkpr_removed"
+        regime = "ord18_2026_special_reg_hkpr_removed_s14c_10_a"
         sr_in_force = True
         hkpr_active = False
         lr_max_years = LIMITED_REG_POST_2018_MAX_YEARS
         sr_max_years = SPECIAL_REG_MAX_VALIDITY_YEARS
 
-    is_spec_inst = employing_institution in SPECIFIED_INSTITUTIONS_SCH1B
+    is_spec_inst = (employing_institution in SPECIFIED_INSTITUTIONS_SCH1B) or (
+        eval_iso >= CUTOFF_2026 and employing_institution in SPECIFIED_INSTITUTIONS_SCH1B_ADDED_2026
+    )
     bridge_shortfall = (
         max(0, LIMITED_REG_BRIDGE_MIN_MONTHS - limited_reg_full_time_months)
         if applicant_pathway == "limited_reg_bridge"
@@ -529,9 +595,10 @@ def eval_special_registration_pathway(
         if not holds_recognized_medical_qualification:
             pathway_ok = False
             reasons.append("missing_schedule_1a_recognized_medical_qualification")
-        if hkpr_active and not is_hk_permanent_resident:
+        # Ord. No. 18 of 2026 retained HKPR on s. 7A(1)(b)(ii) / s. 14C(10)(b) (Bill Clause 11 withdrawn).
+        if not is_hk_permanent_resident:
             pathway_ok = False
-            reasons.append("s14c_10_b_requires_hkpr_before_2026_12_18")
+            reasons.append("s14c_10_b_requires_hkpr")
     elif applicant_pathway == "limited_reg_bridge":
         pathway_ok = True
         if limited_reg_full_time_months < LIMITED_REG_BRIDGE_MIN_MONTHS:
@@ -575,20 +642,20 @@ def eval_special_registration_pathway(
         citation = "Cap. 161 s. 14A (Ord. No. 15 of 2018: limited registration up to 3 years, renewable)"
     elif eval_iso < CUTOFF_2026:
         citation = (
-            "Cap. 161 ss. 8(1)(ba), 14C, 14D, 14E, 14F, Schedules 1A & 1B "
+            "Cap. 161 ss. 7A(1)(b)(ii), 8(1)(ba), 14C, 14D, 14E, 14F, Schedules 1A & 1B "
             "(Ord. No. 37 of 2021, eff. 2021-10-29)"
         )
     else:
         citation = (
-            "Cap. 161 ss. 8(1)(ba), 14C, 14D, 14E, 14F, Schedules 1A & 1B "
-            "(Ord. No. 37 of 2021 as amended by Ord. No. 18 of 2026 Clause 15(b), eff. 2026-12-18)"
+            "Cap. 161 ss. 7A(1)(b)(ii), 8(1)(ba), 14C(10)(a)-(c), 14D-14F, Schedules 1, 1A & 1B "
+            "(as amended by Ord. No. 18 of 2026, eff. 2026-12-18)"
         )
 
     return {
         "ok": True,
         "rule_id": RULE_ID,
         "mode": "special_registration_pathway",
-        "verification_tier": VERIFICATION_TIER,
+        "verification_tier": VERIFICATION_TIER_PROVED,
         "evaluation_date": eval_iso,
         "registration_regime": regime,
         "special_registration_in_force": sr_in_force,
@@ -674,6 +741,7 @@ def eval_cme_cycle_compliance(
         passive_cap_applied = False
         ann_min_out: int | None = MCHK_ANNUAL_CERT_MIN_POINTS
         ann_certs_out: int | None = certs
+        hkam_ss_stepdown = False
 
         if eval_iso < CUTOFF_2026:
             legal_status = "voluntary_mchk_programme"
@@ -717,6 +785,7 @@ def eval_cme_cycle_compliance(
         all_3y_bench = None
         cme_title_elig = None
         spec_reg_sat = cycle_met
+        hkam_ss_stepdown = total_self_study > 0
         legal_status = "mandatory_specialist_register_s20l"
         pc_gate_ok = True if (eval_iso < CUTOFF_2028 or is_first_time_pc_applicant) else cycle_met
         citation = (
@@ -724,11 +793,15 @@ def eval_cme_cycle_compliance(
             "HKAM Principles and Guidelines on CME/CPD (90 pts/3y; max 75 passive pts)"
         )
 
-    return {
+    tier = VERIFICATION_TIER_STEP_DOWN if hkam_ss_stepdown else VERIFICATION_TIER_PROVED
+    theorems = [] if hkam_ss_stepdown else list(_CME_THEOREMS)
+    stepdown_note = _HKAM_SELF_STUDY_STEPDOWN_NOTE if hkam_ss_stepdown else None
+
+    res: dict[str, Any] = {
         "ok": True,
         "rule_id": RULE_ID,
         "mode": "cme_cycle_compliance",
-        "verification_tier": VERIFICATION_TIER,
+        "verification_tier": tier,
         "evaluation_date": eval_iso,
         "cme_track": cme_track,
         "cme_legal_status": legal_status,
@@ -757,25 +830,47 @@ def eval_cme_cycle_compliance(
         "cme_certified_title_eligible": cme_title_elig,
         "specialist_register_cme_satisfied": spec_reg_sat,
         "pc_renewal_cme_gate_satisfied": pc_gate_ok,
+        "hkam_college_self_study_stepdown_applied": hkam_ss_stepdown,
+        "tier_stepdown_note": stepdown_note,
         "statutory_citation": citation,
-        "lean_theorems": list(_CME_THEOREMS),
+        "lean_theorems": theorems,
         "scope_note": _SCOPE_CME,
-        "fact_provenance": [fact_pin_for(FACT_FILE), fact_pin_for(CME_FACT_FILE)],
+        "fact_provenance": [fact_pin_for(CME_FACT_FILE), fact_pin_for(FACT_FILE)],
     }
+    guarded = apply_schedule_coverage_guard(
+        res,
+        fact_file=CME_FACT_FILE,
+        governing_date=eval_iso,
+        schedule_label=CME_SCHEDULE_LABEL,
+        note=(
+            f"Pinned schedule ({CME_COVERAGE_KIND}, covered_until={CME_COVERED_UNTIL}) predates MCHK's "
+            "binding 2028 Mandatory CME point schedule under Cap. 161 s. 20A(2A)(d)."
+        ),
+    )
+    if not guarded["schedule_coverage_complete"]:
+        guarded["lean_theorems"] = []
+    return guarded
 
 
 def eval_disciplinary_and_appeal(
     *,
     order_date: dt.date,
+    review_determination_date: dt.date | None,
     proposed_order_kind: str,
     proposed_fine_cents: int,
     suspension_period_months: int,
     appellant_role: str,
+    council_considers_insufficient_for_public_protection: bool,
     appeal_filing_date: dt.date | None,
 ) -> dict[str, Any]:
+    from hk_rules_mcp import mcp_server
+
     order_iso = order_date.isoformat()
-    if appeal_filing_date is not None and appeal_filing_date < order_date:
-        raise ValueError("appeal_filing_date cannot precede order_date.")
+    if review_determination_date is not None and review_determination_date < order_date:
+        raise ValueError("review_determination_date cannot precede order_date.")
+    anchor_date = review_determination_date if review_determination_date is not None else order_date
+    if appeal_filing_date is not None and appeal_filing_date < anchor_date:
+        raise ValueError("appeal_filing_date cannot precede the s. 26(3)/(3A) appeal clock anchor date.")
 
     if order_iso < CUTOFF_2018:
         body = "medical_council_full"
@@ -809,19 +904,21 @@ def eval_disciplinary_and_appeal(
 
     order_valid = len(invalidity_reasons) == 0
 
-    deadline_date = _add_months_clamped(order_date, S26_APPEAL_WINDOW_MONTHS)
-    deadline_iso = deadline_date.isoformat()
+    holidays = mcp_server.load_holidays()
+    raw_deadline_date = _add_months_clamped(anchor_date, S26_APPEAL_WINDOW_MONTHS)
+    eff_deadline_date = _rollover_registry_open_day(raw_deadline_date, holidays)
+    rollover_applied = eff_deadline_date > raw_deadline_date
 
     if appellant_role == "registered_medical_practitioner":
         has_standing = True
     elif appellant_role == "secretary_for_health":
-        has_standing = ord18_active
+        has_standing = ord18_active and council_considers_insufficient_for_public_protection
     else:
         has_standing = False
 
     if appeal_filing_date is not None:
         filing_iso: str | None = appeal_filing_date.isoformat()
-        within_window: bool | None = appeal_filing_date <= deadline_date
+        within_window: bool | None = appeal_filing_date <= eff_deadline_date
         competent_timely: bool | None = has_standing and bool(within_window)
     else:
         filing_iso = None
@@ -830,26 +927,31 @@ def eval_disciplinary_and_appeal(
 
     if ord18_active:
         citation = (
-            "Cap. 161 ss. 21(1), 21(1)(iia)-(iib), 25, 26 as amended by Ord. No. 18 of 2026 "
-            "(eff. 2026-12-18: Medical Tribunal Panel, conditions/immediate suspension, Secretary for Health appeal)"
+            "Cap. 161 ss. 21(1), 21(1)(iia)-(iib), 21(4B), 25, 26(1B), 26(3)-(3A) as amended by Ord. No. 18 of 2026 "
+            "(eff. 2026-12-18: Medical Tribunal Panel, conditions/immediate suspension, s. 26(1B) Secretary for Health "
+            "appeal); Cap. 4A O. 3 r. 4 & Cap. 1 s. 71(1)(b)"
         )
     elif order_iso >= CUTOFF_2018:
         citation = (
-            "Cap. 161 ss. 21(1), 21(1A), 25, 26 as amended by Ord. No. 15 of 2018 "
-            "(eff. 2018-04-06: Inquiry Panel; no s. 21 monetary fine; 1-month s. 26 Court of Appeal window)"
+            "Cap. 161 ss. 21(1), 21(1A), 21(4B), 25, 26(3)-(3A) as amended by Ord. No. 15 of 2018 "
+            "(eff. 2018-04-06: Inquiry Panel; no s. 21 monetary fine; 1-month s. 26 Court of Appeal window); "
+            "Cap. 4A O. 3 r. 4 & Cap. 1 s. 71(1)(b)"
         )
     else:
         citation = (
             "Cap. 161 ss. 21(1), 25, 26 (pre-2018 Medical Council disciplinary powers; "
-            "no s. 21 monetary fine; 1-month s. 26 Court of Appeal window)"
+            "no s. 21 monetary fine; 1-month s. 26 Court of Appeal window); "
+            "Cap. 4A O. 3 r. 4 & Cap. 1 s. 71(1)(b)"
         )
 
-    return {
+    res: dict[str, Any] = {
         "ok": True,
         "rule_id": RULE_ID,
         "mode": "disciplinary_and_appeal",
-        "verification_tier": VERIFICATION_TIER,
+        "verification_tier": VERIFICATION_TIER_PROVED,
         "order_date": order_iso,
+        "review_determination_date": review_determination_date.isoformat() if review_determination_date else None,
+        "appeal_clock_anchor_date": anchor_date.isoformat(),
         "disciplinary_body": body,
         "ord18_2026_in_force": ord18_active,
         "proposed_order_kind": proposed_order_kind,
@@ -862,8 +964,11 @@ def eval_disciplinary_and_appeal(
         "order_within_s21_powers": order_valid,
         "invalidity_reasons": invalidity_reasons,
         "appeal_window_months": S26_APPEAL_WINDOW_MONTHS,
-        "appeal_deadline_date": deadline_iso,
+        "raw_appeal_deadline_date": raw_deadline_date.isoformat(),
+        "appeal_deadline_date": eff_deadline_date.isoformat(),
+        "appeal_deadline_rollover_applied": rollover_applied,
         "appellant_role": appellant_role,
+        "council_considers_insufficient_for_public_protection": council_considers_insufficient_for_public_protection,
         "appellant_has_s26_standing": has_standing,
         "appeal_filing_date": filing_iso,
         "appeal_within_1m_window": within_window,
@@ -871,8 +976,14 @@ def eval_disciplinary_and_appeal(
         "statutory_citation": citation,
         "lean_theorems": list(_DISCIPLINARY_THEOREMS),
         "scope_note": _SCOPE_DISCIPLINARY,
-        "fact_provenance": [fact_pin_for(FACT_FILE)],
+        "fact_provenance": [fact_pin_for(FACT_FILE), fact_pin_for(HOLIDAY_FILE)],
     }
+    checked_years = tuple(sorted({raw_deadline_date.year, eff_deadline_date.year}))
+    mcp_server._apply_holiday_coverage_guard(res, checked_years, mcp_server.load_holiday_coverage_years())
+    if res.get("holiday_coverage_complete") is False:
+        res["verification_tier"] = VERIFICATION_TIER_STEP_DOWN
+        res["lean_theorems"] = []
+    return res
 
 
 def eval_criminal_offence_s28(
@@ -965,7 +1076,7 @@ def eval_criminal_offence_s28(
         "ok": True,
         "rule_id": RULE_ID,
         "mode": "criminal_offence_s28",
-        "verification_tier": VERIFICATION_TIER,
+        "verification_tier": VERIFICATION_TIER_PROVED,
         "offence_kind": offence_kind,
         "conviction_mode": conviction_mode,
         "exempt_under_s28_3": exempt_under_s28_3,
@@ -993,6 +1104,9 @@ def eval_criminal_offence_s28(
 def handle_cap161_medical_registration(arguments: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(arguments, dict):
         raise ValueError("Arguments must be a JSON object.")
+    null_keys = sorted(k for k, v in arguments.items() if v is None)
+    if null_keys:
+        raise ValueError(f"Explicit null is not permitted for field(s): {', '.join(null_keys)}.")
     mode = req_enum(arguments, "mode", MODES)
     extra = sorted(set(arguments.keys()) - _ALLOWED_KEYS_BY_MODE[mode])
     if extra:
@@ -1064,11 +1178,15 @@ def handle_cap161_medical_registration(arguments: dict[str, Any]) -> dict[str, A
         )
 
     if mode == "disciplinary_and_appeal":
+        review_date: dt.date | None = None
+        if "review_determination_date" in arguments:
+            review_date = _req_strict_iso(arguments, "review_determination_date")
         filing_date: dt.date | None = None
-        if "appeal_filing_date" in arguments and arguments["appeal_filing_date"] is not None:
+        if "appeal_filing_date" in arguments:
             filing_date = _req_strict_iso(arguments, "appeal_filing_date")
         return eval_disciplinary_and_appeal(
             order_date=_req_strict_iso(arguments, "order_date"),
+            review_determination_date=review_date,
             proposed_order_kind=req_enum(arguments, "proposed_order_kind", PROPOSED_ORDER_KINDS),
             proposed_fine_cents=req_int(
                 arguments, "proposed_fine_cents", default=0, min_val=0, max_val=MAX_FINE_CENTS
@@ -1078,6 +1196,9 @@ def handle_cap161_medical_registration(arguments: dict[str, Any]) -> dict[str, A
             ),
             appellant_role=req_enum(
                 arguments, "appellant_role", APPELLANT_ROLES, default="registered_medical_practitioner"
+            ),
+            council_considers_insufficient_for_public_protection=req_bool(
+                arguments, "council_considers_insufficient_for_public_protection", default=False
             ),
             appeal_filing_date=filing_date,
         )
