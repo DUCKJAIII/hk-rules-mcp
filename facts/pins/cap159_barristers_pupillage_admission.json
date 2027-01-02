@@ -1,0 +1,9 @@
+{
+  "file": "facts/cap159_barristers_pupillage_admission.json",
+  "upstream_url": "https://www.elegislation.gov.hk/hk/cap159",
+  "authority_class": "hksar_statute",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2027-01-02",
+  "sha256": "0f91572dc57715e67858272b99f01928df24ea7fd6bdb0c011c58cbd8d25ce68",
+  "bytes": 3130
+}

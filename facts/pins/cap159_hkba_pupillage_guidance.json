@@ -1,0 +1,9 @@
+{
+  "file": "facts/cap159_hkba_pupillage_guidance.json",
+  "upstream_url": "https://www.hkba.org/content/code-conduct",
+  "authority_class": "hk_regulator_nonstatutory",
+  "content_kind": "clean_room_parameters",
+  "retrieved_date": "2027-01-02",
+  "sha256": "e114f3fd940ef5ce2eea7aaf9e07d401433057ea7706cf1a9406ef8fd2a151e4",
+  "bytes": 846
+}
