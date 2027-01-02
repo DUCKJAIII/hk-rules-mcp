@@ -682,27 +682,31 @@ private def evalOzpCli
   let dpaExt ← parseNatRange dpaExtStr 0 0 dpaMaxExtMonths "dpa_extension_months"
   if dpaExt > 0 && !isDpa then
     throw "dpa_extension_months requires is_dpa_plan=true"
+  let anchorExh := lastS7.getD firstExh
   let subPre ← parseBoolStr subPreStr false "submitted_before_2023_reform"
-  if subPre && firstExh.toKey ≥ reform2023Cutoff.toKey then
-    throw "submitted_before_2023_reform cannot be true when first_exhibition_date >= 2023-09-01"
+  if subPre && anchorExh.toKey ≥ reform2023Cutoff.toKey then
+    throw "submitted_before_2023_reform cannot be true when first_exhibition_date or last_s7_amendment_exhibition_date >= 2023-09-01"
   let sdevTr ← parseNatRange sdevStr 0 0 sdevMaxExtTranches "sdev_extension_tranches"
   let ceExt ← parseNatRange ceStr 0 0 pre2023CeMaxExtMonths "ce_extension_months"
   if subPre && sdevTr > 0 then
     throw "sdev_extension_tranches cannot be > 0 when submitted_before_2023_reform=true"
   if !subPre && ceExt > 0 then
     throw "ce_extension_months is only allowed when submitted_before_2023_reform=true"
-  let anchorExh := lastS7.getD firstExh
   let rawExhExp := addMonthsClamped anchorExh exhibitionMonths
   let s6cStart ← parseOptIso s6cStr "s6c_proposed_amendment_inspection_start_date"
   if let some sc := s6cStart then
     if sc.toKey < rawExhExp.toKey then
       throw "s6c_proposed_amendment_inspection_start_date must be >= raw exhibition expiry date"
+    if subPre && sc.toKey ≥ reform2023Cutoff.toKey then
+      throw "s6c_proposed_amendment_inspection_start_date must be < 2023-09-01 when submitted_before_2023_reform=true"
   let actualSub ← parseOptIso actualStr "actual_submission_date"
   if let some act := actualSub then
     if act.toKey < anchorExh.toKey then
       throw "actual_submission_date must be >= anchor exhibition date"
     if subPre && act.toKey ≥ reform2023Cutoff.toKey then
       throw "actual_submission_date must be < 2023-09-01 when submitted_before_2023_reform=true"
+    if !subPre && act.toKey < reform2023Cutoff.toKey then
+      throw "actual_submission_date < 2023-09-01 requires submitted_before_2023_reform=true under Cap. 131 s. 29(6)"
   let holDays ← parseDateCsv holCsv none "holidays"
   let weathDays ← parseDateCsv weathCsv (some maxWeatherDates) "severe_weather_dates"
   let covYears ← parseYearCsv covCsv
@@ -900,6 +904,9 @@ private def evalAppCli
   if let some fd := fiDate then
     if fd.toKey < anchor.toKey then
       throw "further_info_received_date must be >= anchor_date"
+    if let some act := action then
+      if fd.toKey > act.toKey then
+        throw "further_info_received_date must be <= action_date"
   let fiExempt ← parseBoolStr fiExemptStr false "further_info_exempted"
   let fiInPeriod ← parseBoolStr fiInPeriodStr true "further_info_within_specified_period"
 
@@ -1150,6 +1157,8 @@ private def evalEnfCli
         if let some srv := noticeServed then
           if ncd.toKey < srv.toKey then
             throw "notice_compliance_date must be >= notice_served_date"
+          if ccd.toKey < srv.toKey then
+            throw "compliance_or_charge_date must be >= notice_served_date"
         if ccd.toKey > ncd.toKey then
           let d := toDayNum ccd - toDayNum ncd
           if d > maxContinuingDays then
@@ -1166,9 +1175,19 @@ private def evalEnfCli
   let holDays ← parseDateCsv holCsv none "holidays"
   let weathDays ← parseDateCsv weathCsv (some maxWeatherDates) "severe_weather_dates"
   let covYears ← parseYearCsv covCsv
-  let regInForce := regulatedAreaEffective offDate
+  let earliestEnfDate : YMD :=
+    let d1 := match noticeServed with
+      | some s => if s.toKey < offDate.toKey then s else offDate
+      | none => offDate
+    let d2 := match noticeComp with
+      | some c => if c.toKey < d1.toKey then c else d1
+      | none => d1
+    match compOrCharge with
+    | some cc => if cc.toKey < d2.toKey then cc else d2
+    | none => d2
+  let regInForce := regulatedAreaEffective earliestEnfDate
 
-  if offDate.toKey < ord25_2004Cutoff.toKey then
+  if earliestEnfDate.toKey < ord25_2004Cutoff.toKey then
     return jObj [
       ("ok", jBool true),
       ("rule_id", jStr ruleId),

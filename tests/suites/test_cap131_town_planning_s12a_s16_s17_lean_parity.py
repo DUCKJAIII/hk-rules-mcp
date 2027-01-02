@@ -314,6 +314,61 @@ def test_lean_parity_boundary_sweeps_and_leap_years() -> None:
             "offence_date": "2026-06-01",
             "offence_kind": "s17c_appeal_board_contempt",
         },
+        # Earliest-date gating parity: pre-2023-09-01 regulated-area notice & pre-2005-06-10 notice/compliance dates
+        {
+            "mode": "enforcement_fines",
+            "offence_date": "2023-10-01",
+            "offence_kind": "s23_reinstatement_notice",
+            "area_kind": "regulated_area_nt",
+            "conviction_tier": "first",
+            "notice_served_date": "2023-04-01",
+            "notice_compliance_date": "2023-05-05",
+            "compliance_or_charge_date": "2023-06-05",
+        },
+        {
+            "mode": "enforcement_fines",
+            "offence_date": "2023-10-01",
+            "offence_kind": "s23_enforcement_notice",
+            "area_kind": "regulated_area_nt",
+            "conviction_tier": "subsequent",
+            "notice_compliance_date": "2023-08-31",
+            "compliance_or_charge_date": "2023-09-10",
+        },
+        {
+            "mode": "enforcement_fines",
+            "offence_date": "2005-07-01",
+            "offence_kind": "s23_reinstatement_notice",
+            "conviction_tier": "first",
+            "notice_served_date": "2004-12-01",
+            "notice_compliance_date": "2005-01-15",
+            "compliance_or_charge_date": "2005-06-20",
+        },
+        {
+            "mode": "enforcement_fines",
+            "offence_date": "2005-07-01",
+            "offence_kind": "s23_enforcement_notice",
+            "conviction_tier": "first",
+            "notice_compliance_date": "2005-06-09",
+            "compliance_or_charge_date": "2005-06-15",
+        },
+        # Equal boundary: fi_date == action_date allowed
+        {
+            "mode": "application_review_appeal",
+            "procedure": "s16_planning_permission",
+            "anchor_date": "2026-01-15",
+            "action_date": "2026-02-03",
+            "further_info_received_date": "2026-02-03",
+        },
+        # Equal boundary: compliance_or_charge_date == notice_served_date allowed (compliant)
+        {
+            "mode": "enforcement_fines",
+            "offence_date": "2026-06-01",
+            "offence_kind": "s23_reinstatement_notice",
+            "conviction_tier": "first",
+            "notice_served_date": "2026-04-01",
+            "notice_compliance_date": "2026-05-01",
+            "compliance_or_charge_date": "2026-04-01",
+        },
     ]
 
     RATE_LIMITER.configure(limit_rpm=None)
@@ -338,9 +393,20 @@ def test_lean_cli_strict_error_rejection_parity() -> None:
         ["cap131-town-planning", "ozp_plan_making", "2026-01-09", "", "", "", "", "", "", "4", "", "", "", HOLIDAYS_CSV, "", COVERED_YEARS_CSV],
         ["cap131-town-planning", "application_review_appeal", "s16_planning_permission", "2026-03-02", "", "public_officer", "", "", "", "", "", "", "", "", HOLIDAYS_CSV, "", COVERED_YEARS_CSV],
         ["cap131-town-planning", "enforcement_fines", "2026-06-01", "s22_8_info_notice_offence", "", "first", "", "", "", "", "", "", HOLIDAYS_CSV, "", COVERED_YEARS_CSV],
+        # Fix 1: pre-2023-09-01 actual_submission_date rejected when submitted_before_2023_reform is false/omitted
+        ["cap131-town-planning", "ozp_plan_making", "2022-06-01", "", "partial_plan", "", "", "", "false", "", "", "", "2023-05-01", HOLIDAYS_CSV, "", COVERED_YEARS_CSV],
+        # Fix 2: submitted_before_2023_reform=true rejected when last_s7 >= 2023-09-01 or s6c >= 2023-09-01
+        ["cap131-town-planning", "ozp_plan_making", "2023-06-01", "2023-09-01", "", "", "", "", "true", "", "", "", "", HOLIDAYS_CSV, "", COVERED_YEARS_CSV],
+        ["cap131-town-planning", "ozp_plan_making", "2023-06-01", "", "", "", "", "", "true", "", "", "2023-09-01", "", HOLIDAYS_CSV, "", COVERED_YEARS_CSV],
+        # Fix 3: further_info_received_date > action_date rejected
+        ["cap131-town-planning", "application_review_appeal", "s16_planning_permission", "2026-01-15", "2026-04-01", "", "", "2026-04-02", "", "", "", "", "", "", HOLIDAYS_CSV, "", COVERED_YEARS_CSV],
+        # Fix 4: compliance_or_charge_date < notice_served_date rejected
+        ["cap131-town-planning", "enforcement_fines", "2026-06-01", "s23_reinstatement_notice", "", "first", "", "2026-05-01", "2026-03-31", "2026-04-01", "", "", HOLIDAYS_CSV, "", COVERED_YEARS_CSV],
     ]
     for argv in bad_argvs:
         proc = _run_lean(binary, argv)
         assert proc.returncode == 1, f"Expected exit 1 for {argv!r}, got {proc.returncode}: {proc.stdout}"
         out = json.loads(proc.stdout)
         assert out["ok"] is False
+        if argv[1] != "bogus":
+            assert "Usage:" not in out["error"], f"Unexpected Usage error for {argv!r}: {out}"

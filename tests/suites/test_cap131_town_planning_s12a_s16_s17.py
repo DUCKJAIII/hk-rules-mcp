@@ -505,6 +505,70 @@ def test_enforcement_fines_boundary_sweeps_and_monotonicity() -> None:
     assert s21["max_total_fine_cents"] == 100_000_000
     assert s17c["max_total_fine_cents"] == 5_000_000
 
+    # 6. Earliest-date gating: pre-2023-09-01 regulated-area notice served & pre-2005-06-10 notice/compliance dates
+    reg_early_notice = _eval(
+        {
+            "mode": "enforcement_fines",
+            "offence_date": "2023-10-01",
+            "offence_kind": "s23_reinstatement_notice",
+            "area_kind": "regulated_area_nt",
+            "conviction_tier": "first",
+            "notice_served_date": "2023-04-01",
+            "notice_compliance_date": "2023-05-05",
+            "compliance_or_charge_date": "2023-06-05",
+        }
+    )
+    assert reg_early_notice["regulated_area_regime_in_force"] is False
+    assert reg_early_notice["enforcement_applicable"] is False
+    assert reg_early_notice["inapplicability_reason"] == "regulated_area_not_in_force_pre_2023_09_01"
+    assert reg_early_notice["max_total_fine_cents"] == 0
+
+    reg_early_comp = _eval(
+        {
+            "mode": "enforcement_fines",
+            "offence_date": "2023-10-01",
+            "offence_kind": "s23_enforcement_notice",
+            "area_kind": "regulated_area_nt",
+            "conviction_tier": "subsequent",
+            "notice_compliance_date": "2023-08-31",
+            "compliance_or_charge_date": "2023-09-10",
+        }
+    )
+    assert reg_early_comp["regulated_area_regime_in_force"] is False
+    assert reg_early_comp["enforcement_applicable"] is False
+    assert reg_early_comp["max_total_fine_cents"] == 0
+
+    pre2005_notice = _eval(
+        {
+            "mode": "enforcement_fines",
+            "offence_date": "2005-07-01",
+            "offence_kind": "s23_reinstatement_notice",
+            "conviction_tier": "first",
+            "notice_served_date": "2004-12-01",
+            "notice_compliance_date": "2005-01-15",
+            "compliance_or_charge_date": "2005-06-20",
+        }
+    )
+    assert pre2005_notice["in_scope"] is False
+    assert pre2005_notice["regime_applied"] == "pre_2005_ord25_2004_out_of_scope"
+    assert pre2005_notice["verification_tier"] == "tier1_official_vectors"
+    assert pre2005_notice["lean_theorems"] == []
+    assert pre2005_notice["max_total_fine_cents"] is None
+
+    pre2005_comp = _eval(
+        {
+            "mode": "enforcement_fines",
+            "offence_date": "2005-07-01",
+            "offence_kind": "s23_enforcement_notice",
+            "conviction_tier": "first",
+            "notice_compliance_date": "2005-06-09",
+            "compliance_or_charge_date": "2005-06-15",
+        }
+    )
+    assert pre2005_comp["in_scope"] is False
+    assert pre2005_comp["verification_tier"] == "tier1_official_vectors"
+    assert pre2005_comp["max_total_fine_cents"] is None
+
 
 @pytest.mark.parametrize(
     "bad_payload",
@@ -519,6 +583,32 @@ def test_enforcement_fines_boundary_sweeps_and_monotonicity() -> None:
         {"mode": "ozp_plan_making", "first_exhibition_date": "2026-02-30"},
         {"mode": "ozp_plan_making", "first_exhibition_date": "2026-01-09", "offence_kind": "s21_2_dpa_ud"},
         {"mode": "ozp_plan_making", "first_exhibition_date": "2026-01-09", "submitted_before_2023_reform": True},
+        # Pre-2023 actual_submission_date requires submitted_before_2023_reform=True (s. 29(6))
+        {
+            "mode": "ozp_plan_making",
+            "first_exhibition_date": "2022-06-01",
+            "submission_scope": "partial_plan",
+            "actual_submission_date": "2023-05-01",
+        },
+        {
+            "mode": "ozp_plan_making",
+            "first_exhibition_date": "2022-06-01",
+            "submitted_before_2023_reform": False,
+            "actual_submission_date": "2023-08-31",
+        },
+        # submitted_before_2023_reform=True incompatible with post-reform s. 7 amendment or s. 6C inspection
+        {
+            "mode": "ozp_plan_making",
+            "first_exhibition_date": "2023-06-01",
+            "last_s7_amendment_exhibition_date": "2023-09-01",
+            "submitted_before_2023_reform": True,
+        },
+        {
+            "mode": "ozp_plan_making",
+            "first_exhibition_date": "2023-06-01",
+            "s6c_proposed_amendment_inspection_start_date": "2023-09-01",
+            "submitted_before_2023_reform": True,
+        },
         {"mode": "ozp_plan_making", "first_exhibition_date": "2026-01-09", "ce_extension_months": 1},
         {
             "mode": "ozp_plan_making",
@@ -556,6 +646,29 @@ def test_enforcement_fines_boundary_sweeps_and_monotonicity() -> None:
             "procedure": "s17_review_hearing",
             "anchor_date": "2026-03-02",
             "hearing_notice_given_date": "2026-05-01",
+        },
+        # Post-decision further information (further_info_received_date > action_date) rejected
+        {
+            "mode": "application_review_appeal",
+            "procedure": "s16_planning_permission",
+            "anchor_date": "2026-01-15",
+            "action_date": "2026-04-01",
+            "further_info_received_date": "2026-04-02",
+        },
+        {
+            "mode": "application_review_appeal",
+            "procedure": "s12a_plan_amendment",
+            "anchor_date": "2026-01-15",
+            "applicant_category": "public_officer",
+            "action_date": "2026-03-10",
+            "further_info_received_date": "2026-03-11",
+        },
+        {
+            "mode": "application_review_appeal",
+            "procedure": "s17_review_hearing",
+            "anchor_date": "2026-01-15",
+            "action_date": "2026-04-10",
+            "further_info_received_date": "2026-04-11",
         },
         {
             "mode": "enforcement_fines",
@@ -597,6 +710,16 @@ def test_enforcement_fines_boundary_sweeps_and_monotonicity() -> None:
             "offence_kind": "s23_enforcement_notice",
             "conviction_tier": "first",
             "severe_weather_dates": ["2026-05-01"],
+        },
+        # compliance_or_charge_date < notice_served_date rejected
+        {
+            "mode": "enforcement_fines",
+            "offence_date": "2026-06-01",
+            "offence_kind": "s23_reinstatement_notice",
+            "conviction_tier": "first",
+            "notice_served_date": "2026-04-01",
+            "notice_compliance_date": "2026-05-01",
+            "compliance_or_charge_date": "2026-03-31",
         },
     ],
 )

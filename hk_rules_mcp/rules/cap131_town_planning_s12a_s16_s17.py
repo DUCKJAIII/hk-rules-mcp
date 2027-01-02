@@ -527,9 +527,13 @@ def _eval_ozp_plan_making(arguments: dict[str, Any], facts: dict[str, Any]) -> d
     if dpa_ext_m > 0 and not is_dpa:
         raise ValueError("dpa_extension_months requires is_dpa_plan=true.")
 
+    anchor_exh = last_s7 if last_s7 is not None else first_exh
     submitted_pre_2023 = req_bool(arguments, "submitted_before_2023_reform", default=False)
-    if submitted_pre_2023 and first_exh >= reform_2023:
-        raise ValueError("submitted_before_2023_reform cannot be true when first_exhibition_date >= 2023-09-01.")
+    if submitted_pre_2023 and anchor_exh >= reform_2023:
+        raise ValueError(
+            "submitted_before_2023_reform cannot be true when first_exhibition_date or "
+            "last_s7_amendment_exhibition_date >= 2023-09-01."
+        )
 
     sdev_tranches = req_int(arguments, "sdev_extension_tranches", default=0, min_val=0, max_val=sdev_max_tranches)
     ce_ext_m = req_int(arguments, "ce_extension_months", default=0, min_val=0, max_val=ce_max_m)
@@ -538,7 +542,6 @@ def _eval_ozp_plan_making(arguments: dict[str, Any], facts: dict[str, Any]) -> d
     if (not submitted_pre_2023) and ce_ext_m > 0:
         raise ValueError("ce_extension_months is only allowed when submitted_before_2023_reform=true.")
 
-    anchor_exh = last_s7 if last_s7 is not None else first_exh
     raw_exh_exp = _add_months_clamped(anchor_exh, exhibition_months)
 
     s6c_start: dt.date | None = None
@@ -553,6 +556,10 @@ def _eval_ozp_plan_making(arguments: dict[str, Any], facts: dict[str, Any]) -> d
             raise ValueError(
                 "s6c_proposed_amendment_inspection_start_date must be >= raw exhibition expiry date."
             )
+        if submitted_pre_2023 and s6c_start >= reform_2023:
+            raise ValueError(
+                "s6c_proposed_amendment_inspection_start_date must be < 2023-09-01 when submitted_before_2023_reform=true."
+            )
 
     actual_sub: dt.date | None = None
     if "actual_submission_date" in arguments:
@@ -563,6 +570,10 @@ def _eval_ozp_plan_making(arguments: dict[str, Any], facts: dict[str, Any]) -> d
             raise ValueError("actual_submission_date must be >= anchor exhibition date.")
         if submitted_pre_2023 and actual_sub >= reform_2023:
             raise ValueError("actual_submission_date must be < 2023-09-01 when submitted_before_2023_reform=true.")
+        if (not submitted_pre_2023) and actual_sub < reform_2023:
+            raise ValueError(
+                "actual_submission_date < 2023-09-01 requires submitted_before_2023_reform=true under Cap. 131 s. 29(6)."
+            )
 
     weather = _parse_weather_dates(arguments, max_weather, min_year, max_year)
 
@@ -822,6 +833,8 @@ def _eval_application_review_appeal(arguments: dict[str, Any], facts: dict[str, 
         )
         if fi_date < anchor:
             raise ValueError("further_info_received_date must be >= anchor_date.")
+        if action is not None and fi_date > action:
+            raise ValueError("further_info_received_date must be <= action_date.")
         fi_exempted = req_bool(arguments, "further_info_exempted", default=False)
         fi_in_period = req_bool(arguments, "further_info_within_specified_period", default=True)
 
@@ -1151,6 +1164,8 @@ def _eval_enforcement_fines(arguments: dict[str, Any], facts: dict[str, Any]) ->
             )
             if notice_served is not None and notice_comp < notice_served:
                 raise ValueError("notice_compliance_date must be >= notice_served_date.")
+            if notice_served is not None and comp_or_charge < notice_served:
+                raise ValueError("compliance_or_charge_date must be >= notice_served_date.")
             if comp_or_charge > notice_comp:
                 notice_breached = True
                 cont_days = (comp_or_charge - notice_comp).days
@@ -1164,9 +1179,14 @@ def _eval_enforcement_fines(arguments: dict[str, Any], facts: dict[str, Any]) ->
             notice_breached = True
 
     weather = _parse_weather_dates(arguments, max_weather, min_year, max_year)
-    reg_in_force = offence_date >= reform_2023
+    enf_dates = [offence_date]
+    for d_opt in (notice_served, notice_comp, comp_or_charge):
+        if d_opt is not None:
+            enf_dates.append(d_opt)
+    earliest_enf_date = min(enf_dates)
+    reg_in_force = earliest_enf_date >= reform_2023
 
-    if offence_date < ord25_2004:
+    if earliest_enf_date < ord25_2004:
         return {
             "ok": True,
             "rule_id": RULE_ID,
