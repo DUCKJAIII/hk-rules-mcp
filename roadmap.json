@@ -3694,6 +3694,29 @@
         "hk_cap26_sale_of_goods_eval"
       ],
       "mcp_tool": "hk_cap26_cap71_ceco_sogo_eval"
+    },
+    {
+      "id": "cap112_objection_appeal_s64_s66",
+      "pillar": "tax",
+      "cap": "Cap. 112",
+      "effective": "2016-04-01",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "title_en": "Cap. 112 s. 64 Objection, s. 66 BoR Appeal, s. 70A Error Claim, s. 71 Surcharges & s. 82A/82B Penalties",
+      "title_zh": "《稅務條例》（第 112 章）第 64 條反對、第 66 條稅務上訴委員會上訴、第 70A 條更正申索、第 71 條附加費及第 82A/82B 條補加稅罰款",
+      "summary_en": "Evaluates Cap. 112 s. 64(1) 1-month objection windows (with s. 59(3) estimated-assessment return gate and Cap. 1 s. 71(1)(b) holiday rollover), s. 66(1)-(2) 1-month Board of Review appeals (plus s. 67 21-day CFI transfer, s. 68(9)/Sch. 5 HK$5k-to-HK$25k costs cap and s. 69 leave-to-appeal reform effective 2016-04-01), s. 70A(1)-(2) error-or-omission claims (later of 6 years post-YoA or 6 months post-service, prevailing-practice proviso), s. 71(5)/(5A) 5% and further 10% late-tax surcharges with holdover deduction, and s. 82A/82B 3x/1x additional-tax ceilings, minimum 21-day representation notice, prosecution bar, and direct 1-month BoR appeal.",
+      "summary_zh": "評估《稅務條例》（第 112 章）第 64(1) 條 1 個月反對期限（含第 59(3) 條估計評稅報稅表要求及第 1 章第 71(1)(b) 條假日順延）、第 66(1)-(2) 條 1 個月稅務上訴委員會上訴（含第 67 條 21 日移交原訟法庭、第 68(9) 條附表 5 訟費上限由 HK$5,000 升至 HK$25,000 及第 69 條 2016-04-01 起上訴許可改革）、第 70A(1)-(2) 條錯誤或遺漏申索（課稅年度結束後 6 年或通知書送達後 6 個月，以較遲者為準）、第 71(5)/(5A) 條 5% 及額外 10% 逾期附加費，以及第 82A/82B 條三倍／一倍補加稅上限、最少 21 日書面申述期、起訴限制及直接 1 個月上訴。",
+      "trap_en": "LLMs cite 1 month instead of the statutory 21-day minimum for s. 82A(4) written representations, route s. 82A penalties through s. 64 instead of direct s. 82B appeal, use the shorter rather than later limb of s. 70A(1), forget the s. 59(3) return requirement on estimated assessments, or apply the HK$25,000 Sch. 5 costs cap before 2016-04-01.",
+      "trap_zh": "大模型常把第 82A(4) 條最少 21 日書面申述期誤記為 1 個月、誤將第 82A 條補加稅走第 64 條反對而非直接第 82B 條上訴、錯用第 70A(1) 條較早期限而非較遲者、遺漏第 59(3) 條估計評稅必須附連報稅表，或在 2016-04-01 前錯誤套用 HK$25,000 附表 5 訟費上限。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap112",
+      "mcp_tool": "hk_cap112_objection_appeal_eval"
     }
   ]
 }
