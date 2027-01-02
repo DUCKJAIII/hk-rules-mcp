@@ -46,7 +46,9 @@
         "s40_1ab_max_fine_cents": 0,
         "s58_procedural_offence_risk": false,
         "s58_max_fine_cents": 0,
-        "verification_tier": "tier3_lean4_proved"
+        "verification_tier": "tier3_lean4_proved",
+        "s40_1ab_contravention_count": 0,
+        "s58_contravention_count": 0
       }
     },
     {
@@ -79,7 +81,9 @@
         "s40_1ab_max_fine_cents": 10000000,
         "s58_procedural_offence_risk": true,
         "s58_max_fine_cents": 5000000,
-        "verification_tier": "tier3_lean4_proved"
+        "verification_tier": "tier3_lean4_proved",
+        "s40_1ab_contravention_count": 1,
+        "s58_contravention_count": 1
       }
     },
     {
@@ -121,7 +125,9 @@
         "completion_days_overdue": 0,
         "s58_procedural_offence_risk": false,
         "s58_max_fine_cents": 0,
-        "verification_tier": "tier3_lean4_proved"
+        "verification_tier": "tier3_lean4_proved",
+        "s40_1ab_contravention_count": 0,
+        "s58_contravention_count": 0
       }
     },
     {
@@ -158,7 +164,9 @@
         "completion_days_overdue": 2,
         "s58_procedural_offence_risk": true,
         "s58_max_fine_cents": 5000000,
-        "verification_tier": "tier3_lean4_proved"
+        "verification_tier": "tier3_lean4_proved",
+        "s40_1ab_contravention_count": 0,
+        "s58_contravention_count": 1
       }
     },
     {
@@ -184,7 +192,9 @@
         "completion_submission_required": false,
         "s40_1ab_max_fine_cents": 0,
         "s58_max_fine_cents": 0,
-        "verification_tier": "tier3_lean4_proved"
+        "verification_tier": "tier3_lean4_proved",
+        "s40_1ab_contravention_count": 0,
+        "s58_contravention_count": 0
       }
     },
     {
@@ -211,7 +221,9 @@
         "completion_rollover_applied": true,
         "holiday_coverage_complete": false,
         "verification_tier": "tier1_official_vectors",
-        "lean_theorems": []
+        "lean_theorems": [],
+        "s40_1ab_contravention_count": 0,
+        "s58_contravention_count": 0
       }
     },
     {
@@ -471,7 +483,9 @@
         "sop_days_remaining": 0,
         "sop_days_late": 0,
         "sop_dismissal_risk_s11": false,
-        "verification_tier": "tier3_lean4_proved"
+        "verification_tier": "tier3_lean4_proved",
+        "decision_requires_works": true,
+        "s44_3_emergency_notice_served": false
       }
     },
     {
@@ -500,7 +514,9 @@
         "effective_sop_deadline": null,
         "sop_timely": null,
         "sop_dismissal_risk_s11": false,
-        "verification_tier": "tier3_lean4_proved"
+        "verification_tier": "tier3_lean4_proved",
+        "decision_requires_works": true,
+        "s44_3_emergency_notice_served": false
       }
     },
     {
@@ -525,7 +541,9 @@
         "sop_days_remaining": 0,
         "sop_days_late": 1,
         "sop_dismissal_risk_s11": true,
-        "verification_tier": "tier3_lean4_proved"
+        "verification_tier": "tier3_lean4_proved",
+        "decision_requires_works": true,
+        "s44_3_emergency_notice_served": false
       }
     },
     {
@@ -555,7 +573,102 @@
         "sop_days_remaining": 0,
         "sop_days_late": 0,
         "sop_dismissal_risk_s11": false,
+        "verification_tier": "tier3_lean4_proved",
+        "decision_requires_works": true,
+        "s44_3_emergency_notice_served": false
+      }
+    },
+    {
+      "id": "cap123_mw_class1_dual_s40_1ab_and_dual_s58_breaches",
+      "tool": "hk_cap123_minor_works_penalties_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Class I missing BOTH PBP & PRC (2 counts under s. 40(1AB) = HK$200k) and filing BOTH commencement notice (6d lead) and completion certificate (day 16) late (2 counts under Cap. 123N s. 58 = HK$100k).",
+      "input": {
+        "mode": "minor_works_simplified",
+        "minor_works_class": "class_i",
+        "is_demolition": false,
+        "commencement_date": "2026-05-17",
+        "pbp_appointed": false,
+        "prc_appointed": false,
+        "commencement_notice_date": "2026-05-11",
+        "completion_date": "2026-06-01",
+        "completion_submission_date": "2026-06-17"
+      },
+      "expect": {
+        "ok": true,
+        "appointment_compliant": false,
+        "commencement_notice_timely": false,
+        "completion_submission_timely": false,
+        "s40_1ab_contravention_count": 2,
+        "s40_1ab_appointment_offence_risk": true,
+        "s40_1ab_max_fine_cents": 20000000,
+        "s58_contravention_count": 2,
+        "s58_procedural_offence_risk": true,
+        "s58_max_fine_cents": 10000000,
         "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap123_s47_non_works_decision_no_s44_2_stay",
+      "tool": "hk_cap123_minor_works_penalties_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Timely s. 47 appeal against a decision not requiring carrying out of works (decision_requires_works=false): Cap. 123 s. 44(2)(a) automatic stay does NOT suspend enforcement.",
+      "input": {
+        "mode": "appeal_window_s47",
+        "notification_sent_date": "2026-05-01",
+        "notice_of_appeal_received_date": "2026-05-15",
+        "decision_requires_works": false,
+        "s44_3_emergency_notice_served": false
+      },
+      "expect": {
+        "ok": true,
+        "appeal_timely": true,
+        "decision_requires_works": false,
+        "s44_3_emergency_notice_served": false,
+        "order_enforcement_suspended_pending_appeal": false,
+        "sop_required": true,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap123_s47_emergency_notice_s44_3_overrides_stay",
+      "tool": "hk_cap123_minor_works_penalties_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Timely s. 47 appeal on a works order where BA served a Cap. 123 s. 44(3) emergency notice: automatic stay is overridden (order_enforcement_suspended_pending_appeal=false).",
+      "input": {
+        "mode": "appeal_window_s47",
+        "notification_sent_date": "2026-05-01",
+        "notice_of_appeal_received_date": "2026-05-15",
+        "decision_requires_works": true,
+        "s44_3_emergency_notice_served": true
+      },
+      "expect": {
+        "ok": true,
+        "appeal_timely": true,
+        "decision_requires_works": true,
+        "s44_3_emergency_notice_served": true,
+        "order_enforcement_suspended_pending_appeal": false,
+        "sop_required": true,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap123_s47_future_2030_holiday_coverage_stepdown",
+      "tool": "hk_cap123_minor_works_penalties_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "s. 47 appeal in 2030 (outside pinned holiday years 2025-2027) honestly steps down to tier1_official_vectors with empty lean_theorems in both Python and Lean CLI.",
+      "input": {
+        "mode": "appeal_window_s47",
+        "notification_sent_date": "2030-05-01",
+        "notice_of_appeal_received_date": "2030-05-15"
+      },
+      "expect": {
+        "ok": true,
+        "appeal_timely": true,
+        "order_enforcement_suspended_pending_appeal": true,
+        "holiday_coverage_complete": false,
+        "verification_tier": "tier1_official_vectors",
+        "lean_theorems": []
       }
     }
   ]

@@ -3,19 +3,22 @@
   Clean-room formalization of Hong Kong Buildings Ordinance (Cap. 123),
   Building (Minor Works) Regulation (Cap. 123N), and Building (Appeal) Regulation (Cap. 123L):
   - Mode 1 (`minor_works_simplified`): Cap. 123 ss. 4A, 9AA, 14(1), 14AA & Cap. 123N ss. 27-36, 58
-    (commenced 2010-12-31, Ord. No. 20 of 2008 / L.N. 103 of 2010).
+    (L.N. 51 of 2009; commenced 2010-12-31 via Ord. No. 20 of 2008 / L.N. 118 of 2010 & L.N. 119 of 2010).
     Class I & Class II BOTH require >= 7 calendar days' prior commencement notice (MW01 s. 30;
     MW03 s. 33); Class III requires no prior notice; ALL three classes require 14-day post-completion
-    certification (MW02 ss. 31/32, MW04 ss. 34/35, MW05 s. 36) with Cap. 1 s. 71(1)(b) rollover.
-    PBP is mandatory for Class I only; PRC is mandatory for all three classes.
+    certification (MW02 ss. 31/32, MW04 ss. 34/35, MW05 s. 36) with Cap. 1 s. 71(1)(b) rollover
+    and holiday-coverage tier step-down. PBP is mandatory for Class I only; PRC is mandatory for all
+    three classes. Separate contravention counts tracked under s. 40(1AB) and Cap. 123N s. 58.
   - Mode 2 (`s40_penalty_ceiling`): Cap. 123 ss. 40(1AA), 40(1BA), 40(1B), 40(1BB), 40(1AB),
     40(2E), 40(2G) and Cap. 123N s. 58 maximum fines, imprisonment, and daily continuing fines,
-    with effective-date routing (2004-12-31 Ord. No. 15 of 2004; 2010-12-31 Cap. 123N) and
-    honest tier step-down for pre-2004-12-31 historical dates.
-  - Mode 3 (`appeal_window_s47`): Cap. 123 ss. 44 & 47 strict non-extendable 21-day Notice of
-    Appeal deadline after notification is sent, plus Cap. 123L ss. 4(1) & 11 Statement of Particulars
-    within 28 days beginning on the date Notice of Appeal is given (day 1 inclusive, extendable by
-    Chairman), with Cap. 1 s. 71(1)(b) Sunday/holiday/severe-weather rollover.
+    with effective-date routing (2004-12-31 Ord. No. 15 of 2004; 2010-12-31 L.N. 118/119 of 2010)
+    and honest tier step-down for pre-2004-12-31 historical dates.
+  - Mode 3 (`appeal_window_s47`): Cap. 123 ss. 44(1)-(4) & 47 strict non-extendable 21-day Notice
+    of Appeal deadline after notification is sent (stay applies only where the decision requires
+    works under s. 44(2)(a) and no s. 44(3) emergency notice is served), plus Cap. 123L ss. 4(1),
+    11 & 13 Statement of Particulars within 28 days beginning on the date Notice of Appeal is given
+    (day 1 inclusive, extendable by Chairman/Tribunal), with Cap. 1 s. 71(1)(b) rollover and
+    holiday-coverage tier step-down.
 
   Exact integer arithmetic; pure Lean 4.36.0 with zero external dependencies.
 -/
@@ -70,7 +73,8 @@ def mode1Theorems : List String := [
   "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.mwcs_class3_no_prior_notice_and_all_classes_14d_completion",
   "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.mwcs_class1_requires_pbp_and_all_classes_require_prc",
   "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.mwcs_commencement_notice_timely_iff_7d_lead",
-  "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.mwcs_completion_days_remaining_overdue_partition"
+  "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.mwcs_completion_days_remaining_overdue_partition",
+  "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.mwcs_contravention_count_fine_conservation"
 ]
 
 def mode2Theorems : List String := [
@@ -84,11 +88,13 @@ def mode2Theorems : List String := [
 
 def mode3Theorems : List String := [
   "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.s47_appeal_window_never_extendable",
+  "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.s44_2_3_suspension_requires_timely_works_and_no_emergency",
   "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.s47_appeal_timely_iff_le_effective_deadline",
   "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.s47_appeal_days_remaining_overdue_partition",
   "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.s47_late_appeal_bars_sop",
   "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.cap123l_s4_sop_inclusive_28d_and_extension_monotone",
-  "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.s47_non_holiday_saturday_does_not_roll"
+  "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.s47_non_holiday_saturday_does_not_roll",
+  "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.holiday_coverage_stepdown_honesty"
 ]
 
 /-! ## Domain Enums -/
@@ -255,14 +261,33 @@ def OffenceCategory.statutorySection : OffenceCategory → String
   | .s40_2gMwcsUnregisteredExecution => "Cap. 123 s. 40(2G); Cap. 221 Sch. 8"
   | .cap123nS58SubmissionDefault => "Cap. 123N ss. 30-36 & 58; Cap. 221 Sch. 8"
 
-/-! ## Cap. 1 s. 71(1)(b) Forward Rollover Helper -/
+/-! ## Cap. 1 s. 71(1)(b) Rollover & Holiday Coverage Helpers -/
 
 def rolloverDay (hol weath : List Nat) (rawDay : Nat) : Nat :=
   match rolloverDayNum hol weath rolloverFuel rawDay with
   | some (effDay, _) => effDay
   | none => rawDay
 
+def insertSortedUnique (x : Nat) : List Nat → List Nat
+  | [] => [x]
+  | y :: ys =>
+    if x < y then x :: y :: ys
+    else if x == y then y :: ys
+    else y :: insertSortedUnique x ys
+
+def distinctSortedNats (xs : List Nat) : List Nat :=
+  xs.foldl (fun acc x => insertSortedUnique x acc) []
+
+def yearsCovered (checked covYears : List Nat) : Bool :=
+  checked.all (fun y => covYears.contains y)
+
+def tierForHolidayCoverage (complete : Bool) : VerificationTier :=
+  if complete then .tier3Lean4Proved else .tier1OfficialVectors
+
 /-! ## Mode 1: Minor Works Simplified Requirements (`minor_works_simplified`) -/
+
+def boolToNat (b : Bool) : Nat :=
+  if b then 1 else 0
 
 structure MinorWorksResult where
   regimeApplied : String
@@ -293,10 +318,15 @@ structure MinorWorksResult where
   completionSubmissionTimely : Option Bool
   completionDaysRemaining : Nat
   completionDaysOverdue : Nat
+  s40_1abContraventionCount : Nat
   s40_1abAppointmentOffenceRisk : Bool
   s40_1abMaxFineCents : Nat
+  s58ContraventionCount : Nat
   s58ProceduralOffenceRisk : Bool
   s58MaxFineCents : Nat
+  holidayCoverageYears : Option (List Nat)
+  holidayCoverageComplete : Option Bool
+  verificationTier : VerificationTier
   deriving Repr, DecidableEq
 
 def evalMinorWorks
@@ -305,7 +335,7 @@ def evalMinorWorks
     (commDate : YMD)
     (pbpAppointed prcAppointed : Bool)
     (commNoticeDate? compDate? compSubDate? : Option YMD)
-    (holidays weather : List Nat) : MinorWorksResult :=
+    (holidays weather covYears : List Nat) : MinorWorksResult :=
   if commDate.toKey < mwcsCommencementDate.toKey then
     {
       regimeApplied := "pre_mwcs_before_2010_12_31"
@@ -336,16 +366,22 @@ def evalMinorWorks
       completionSubmissionTimely := none
       completionDaysRemaining := 0
       completionDaysOverdue := 0
+      s40_1abContraventionCount := 0
       s40_1abAppointmentOffenceRisk := false
       s40_1abMaxFineCents := 0
+      s58ContraventionCount := 0
       s58ProceduralOffenceRisk := false
       s58MaxFineCents := 0
+      holidayCoverageYears := none
+      holidayCoverageComplete := none
+      verificationTier := .tier3Lean4Proved
     }
   else
     let pbpReq := cls.pbpRequired
-    let apptOk := ((!pbpReq) || pbpAppointed) && prcAppointed
-    let s40_1abRisk := !apptOk
-    let s40_1abFine := if s40_1abRisk then level6FineCents else 0
+    let s40_1abCount := boolToNat (pbpReq && !pbpAppointed) + boolToNat (!prcAppointed)
+    let apptOk := s40_1abCount == 0
+    let s40_1abRisk := s40_1abCount > 0
+    let s40_1abFine := s40_1abCount * level6FineCents
     let commReq := cls.commencementNoticeRequired
     let priorMin := cls.priorNoticeMinDays
     let commDay := toDayNum commDate
@@ -363,7 +399,8 @@ def evalMinorWorks
         | none => (none, none, 0, 0)
       else
         (none, none, 0, 0)
-    let (rawComp?, effComp?, compRoll, compTimely?, compRem, compOver) :=
+    let covSorted := distinctSortedNats covYears
+    let (rawComp?, effComp?, compRoll, compTimely?, compRem, compOver, holCovYrs?, holCovOk?, tier) :=
       match compDate? with
       | some cDate =>
         let rawDay := toDayNum cDate + completionWindowDaysConst
@@ -371,19 +408,22 @@ def evalMinorWorks
         let rawYmd := fromDayNum rawDay
         let effYmd := fromDayNum effDay
         let rolled := decide (rawDay < effDay)
+        let covOk := yearsCovered [rawYmd.year, effYmd.year] covSorted
+        let vTier := tierForHolidayCoverage covOk
         match compSubDate? with
         | some sDate =>
           let sDay := toDayNum sDate
           let timely := decide (sDay ≤ effDay)
           let rem := if sDay ≤ effDay then effDay - sDay else 0
           let over := if effDay < sDay then sDay - effDay else 0
-          (some rawYmd, some effYmd, rolled, some timely, rem, over)
+          (some rawYmd, some effYmd, rolled, some timely, rem, over, some covSorted, some covOk, vTier)
         | none =>
-          (some rawYmd, some effYmd, rolled, none, 0, 0)
+          (some rawYmd, some effYmd, rolled, none, 0, 0, some covSorted, some covOk, vTier)
       | none =>
-        (none, none, false, none, 0, 0)
-    let s58Risk := (commTimely? == some false) || (compTimely? == some false)
-    let s58Fine := if s58Risk then level5FineCents else 0
+        (none, none, false, none, 0, 0, none, none, .tier3Lean4Proved)
+    let s58Count := boolToNat (commTimely? == some false) + boolToNat (compTimely? == some false)
+    let s58Risk := s58Count > 0
+    let s58Fine := s58Count * level5FineCents
     {
       regimeApplied := "mwcs_cap123n_in_force"
       mwcsInForce := true
@@ -413,32 +453,42 @@ def evalMinorWorks
       completionSubmissionTimely := compTimely?
       completionDaysRemaining := compRem
       completionDaysOverdue := compOver
+      s40_1abContraventionCount := s40_1abCount
       s40_1abAppointmentOffenceRisk := s40_1abRisk
       s40_1abMaxFineCents := s40_1abFine
+      s58ContraventionCount := s58Count
       s58ProceduralOffenceRisk := s58Risk
       s58MaxFineCents := s58Fine
+      holidayCoverageYears := holCovYrs?
+      holidayCoverageComplete := holCovOk?
+      verificationTier := tier
     }
 
 /-! ## Mode 1 Universal General-Property Theorems -/
 
+private theorem boolToNat_le_one (b : Bool) : boolToNat b ≤ 1 := by
+  cases b <;> decide
+
 theorem mwcs_pre_2010_requires_s14_approval
     (cls : MinorWorksClass) (isDem : Bool) (comm : YMD) (pbp prc : Bool)
-    (n? c? s? : Option YMD) (hol weath : List Nat)
+    (n? c? s? : Option YMD) (hol weath cov : List Nat)
     (hPre : comm.toKey < mwcsCommencementDate.toKey) :
-    let r := evalMinorWorks cls isDem comm pbp prc n? c? s? hol weath
+    let r := evalMinorWorks cls isDem comm pbp prc n? c? s? hol weath cov
     r.mwcsInForce = false ∧
       r.s14aaSimplifiedRouteAvailable = false ∧
       r.requiresS14_1PriorApproval = true ∧
+      r.s40_1abContraventionCount = 0 ∧
       r.s40_1abMaxFineCents = 0 ∧
+      r.s58ContraventionCount = 0 ∧
       r.s58MaxFineCents = 0 := by
   simp [evalMinorWorks, hPre]
 
 theorem mwcs_class1_and_class2_require_7d_prior_notice
     (cls : MinorWorksClass) (isDem : Bool) (comm : YMD) (pbp prc : Bool)
-    (n? c? s? : Option YMD) (hol weath : List Nat)
+    (n? c? s? : Option YMD) (hol weath cov : List Nat)
     (hInForce : ¬ comm.toKey < mwcsCommencementDate.toKey)
     (hCls : cls = .classI ∨ cls = .classII) :
-    let r := evalMinorWorks cls isDem comm pbp prc n? c? s? hol weath
+    let r := evalMinorWorks cls isDem comm pbp prc n? c? s? hol weath cov
     r.commencementNoticeRequired = true ∧ r.priorNoticeMinDays = 7 := by
   rcases hCls with rfl | rfl <;>
     simp [evalMinorWorks, hInForce, MinorWorksClass.commencementNoticeRequired,
@@ -446,10 +496,10 @@ theorem mwcs_class1_and_class2_require_7d_prior_notice
 
 theorem mwcs_class3_no_prior_notice_and_all_classes_14d_completion
     (cls : MinorWorksClass) (isDem : Bool) (comm : YMD) (pbp prc : Bool)
-    (n? c? s? : Option YMD) (hol weath : List Nat)
+    (n? c? s? : Option YMD) (hol weath cov : List Nat)
     (hInForce : ¬ comm.toKey < mwcsCommencementDate.toKey) :
-    let r3 := evalMinorWorks .classIII isDem comm pbp prc n? c? s? hol weath
-    let rAll := evalMinorWorks cls isDem comm pbp prc n? c? s? hol weath
+    let r3 := evalMinorWorks .classIII isDem comm pbp prc n? c? s? hol weath cov
+    let rAll := evalMinorWorks cls isDem comm pbp prc n? c? s? hol weath cov
     r3.commencementNoticeRequired = false ∧
       r3.priorNoticeMinDays = 0 ∧
       rAll.completionSubmissionRequired = true ∧
@@ -459,56 +509,123 @@ theorem mwcs_class3_no_prior_notice_and_all_classes_14d_completion
 
 theorem mwcs_class1_requires_pbp_and_all_classes_require_prc
     (cls : MinorWorksClass) (isDem : Bool) (comm : YMD) (pbp : Bool)
-    (n? c? s? : Option YMD) (hol weath : List Nat)
+    (n? c? s? : Option YMD) (hol weath cov : List Nat)
     (hInForce : ¬ comm.toKey < mwcsCommencementDate.toKey) :
-    let rNoPrc := evalMinorWorks cls isDem comm pbp false n? c? s? hol weath
-    let rCls := evalMinorWorks cls isDem comm pbp true n? c? s? hol weath
+    let rNoPrc := evalMinorWorks cls isDem comm pbp false n? c? s? hol weath cov
+    let rCls := evalMinorWorks cls isDem comm pbp true n? c? s? hol weath cov
+    let rDual := evalMinorWorks .classI isDem comm false false n? c? s? hol weath cov
     rNoPrc.prcRequired = true ∧
-      rNoPrc.s40_1abMaxFineCents = level6FineCents ∧
-      rCls.pbpRequired = decide (cls = .classI) := by
-  cases cls <;> simp [evalMinorWorks, hInForce, MinorWorksClass.pbpRequired]
+      rNoPrc.s40_1abContraventionCount ≥ 1 ∧
+      rCls.pbpRequired = decide (cls = .classI) ∧
+      rDual.s40_1abContraventionCount = 2 ∧
+      rDual.s40_1abMaxFineCents = 2 * level6FineCents := by
+  cases cls <;> cases pbp <;>
+    simp [evalMinorWorks, hInForce, MinorWorksClass.pbpRequired, boolToNat, level6FineCents]
 
 theorem mwcs_commencement_notice_timely_iff_7d_lead
     (cls : MinorWorksClass) (isDem : Bool) (comm nDate : YMD) (pbp prc : Bool)
-    (c? s? : Option YMD) (hol weath : List Nat)
+    (c? s? : Option YMD) (hol weath cov : List Nat)
     (hInForce : ¬ comm.toKey < mwcsCommencementDate.toKey)
     (hCls : cls = .classI ∨ cls = .classII) :
-    (evalMinorWorks cls isDem comm pbp prc (some nDate) c? s? hol weath).commencementNoticeTimely = some true ↔
+    (evalMinorWorks cls isDem comm pbp prc (some nDate) c? s? hol weath cov).commencementNoticeTimely = some true ↔
       toDayNum nDate + 7 ≤ toDayNum comm := by
   rcases hCls with rfl | rfl <;>
     (simp [evalMinorWorks, hInForce, MinorWorksClass.commencementNoticeRequired,
            MinorWorksClass.priorNoticeMinDays, priorNoticeMinDaysConst];
      exact decide_eq_true_iff)
 
-private theorem ite_bool_le_self (b : Bool) (n : Nat) : (if b then n else 0) ≤ n := by
-  cases b <;> simp
-
 theorem mwcs_completion_days_remaining_overdue_partition
     (cls : MinorWorksClass) (isDem : Bool) (comm : YMD) (pbp prc : Bool)
-    (n? c? s? : Option YMD) (hol weath : List Nat) :
-    let r := evalMinorWorks cls isDem comm pbp prc n? c? s? hol weath
-    (r.completionDaysRemaining = 0 ∨ r.completionDaysOverdue = 0) ∧
-      r.s58MaxFineCents ≤ level5FineCents := by
+    (n? c? s? : Option YMD) (hol weath cov : List Nat) :
+    let r := evalMinorWorks cls isDem comm pbp prc n? c? s? hol weath cov
+    r.completionDaysRemaining = 0 ∨ r.completionDaysOverdue = 0 := by
   dsimp [evalMinorWorks]
   by_cases hPre : comm.toKey < mwcsCommencementDate.toKey
   · simp [hPre]
   · simp only [hPre, ↓reduceIte]
-    constructor
-    · cases c? with
+    cases c? with
+    | none => left; rfl
+    | some cDate =>
+      cases s? with
       | none => left; rfl
-      | some cDate =>
-        cases s? with
-        | none => left; rfl
-        | some sDate =>
-          dsimp
-          by_cases hLe : toDayNum sDate ≤ rolloverDay hol weath (toDayNum cDate + completionWindowDaysConst)
-          · right
-            have hNotLt : ¬ (rolloverDay hol weath (toDayNum cDate + completionWindowDaysConst) < toDayNum sDate) :=
-              Nat.not_lt_of_ge hLe
-            simp [hNotLt]
-          · left
-            simp [hLe]
-    · exact ite_bool_le_self _ level5FineCents
+      | some sDate =>
+        dsimp
+        by_cases hLe : toDayNum sDate ≤ rolloverDay hol weath (toDayNum cDate + completionWindowDaysConst)
+        · right
+          have hNotLt : ¬ (rolloverDay hol weath (toDayNum cDate + completionWindowDaysConst) < toDayNum sDate) :=
+            Nat.not_lt_of_ge hLe
+          simp [hNotLt]
+        · left
+          simp [hLe]
+
+theorem mwcs_contravention_count_fine_conservation
+    (cls : MinorWorksClass) (isDem : Bool) (comm : YMD) (pbp prc : Bool)
+    (n? c? s? : Option YMD) (hol weath cov : List Nat) :
+    let r := evalMinorWorks cls isDem comm pbp prc n? c? s? hol weath cov
+    r.s40_1abContraventionCount ≤ 2 ∧
+      r.s40_1abMaxFineCents = r.s40_1abContraventionCount * level6FineCents ∧
+      r.s58ContraventionCount ≤ 2 ∧
+      r.s58MaxFineCents = r.s58ContraventionCount * level5FineCents := by
+  dsimp [evalMinorWorks]
+  by_cases hPre : comm.toKey < mwcsCommencementDate.toKey
+  · simp [hPre]
+  · simp only [hPre, ↓reduceIte]
+    have h1 := boolToNat_le_one (cls.pbpRequired && !pbp)
+    have h2 := boolToNat_le_one (!prc)
+    have h3 := boolToNat_le_one
+      ((if cls.commencementNoticeRequired = true then
+          match n? with
+          | some nDate =>
+            (some (fromDayNum (toDayNum nDate + cls.priorNoticeMinDays)),
+              some (decide (toDayNum nDate + cls.priorNoticeMinDays ≤ toDayNum comm)),
+              if toDayNum nDate < toDayNum comm then toDayNum comm - toDayNum nDate else 0,
+              if toDayNum comm < toDayNum nDate + cls.priorNoticeMinDays then
+                toDayNum nDate + cls.priorNoticeMinDays - toDayNum comm
+              else 0)
+          | none => (none, none, 0, 0)
+        else (none, none, 0, 0)).2.fst == some false)
+    have h4 := boolToNat_le_one
+      ((match c? with
+        | some cDate =>
+          match s? with
+          | some sDate =>
+            (some (fromDayNum (toDayNum cDate + completionWindowDaysConst)),
+              some (fromDayNum (rolloverDay hol weath (toDayNum cDate + completionWindowDaysConst))),
+              decide (toDayNum cDate + completionWindowDaysConst <
+                rolloverDay hol weath (toDayNum cDate + completionWindowDaysConst)),
+              some (decide (toDayNum sDate ≤ rolloverDay hol weath (toDayNum cDate + completionWindowDaysConst))),
+              if toDayNum sDate ≤ rolloverDay hol weath (toDayNum cDate + completionWindowDaysConst) then
+                rolloverDay hol weath (toDayNum cDate + completionWindowDaysConst) - toDayNum sDate
+              else 0,
+              if rolloverDay hol weath (toDayNum cDate + completionWindowDaysConst) < toDayNum sDate then
+                toDayNum sDate - rolloverDay hol weath (toDayNum cDate + completionWindowDaysConst)
+              else 0,
+              some (distinctSortedNats cov),
+              some (yearsCovered
+                [(fromDayNum (toDayNum cDate + completionWindowDaysConst)).year,
+                 (fromDayNum (rolloverDay hol weath (toDayNum cDate + completionWindowDaysConst))).year]
+                (distinctSortedNats cov)),
+              tierForHolidayCoverage (yearsCovered
+                [(fromDayNum (toDayNum cDate + completionWindowDaysConst)).year,
+                 (fromDayNum (rolloverDay hol weath (toDayNum cDate + completionWindowDaysConst))).year]
+                (distinctSortedNats cov)))
+          | none =>
+            (some (fromDayNum (toDayNum cDate + completionWindowDaysConst)),
+              some (fromDayNum (rolloverDay hol weath (toDayNum cDate + completionWindowDaysConst))),
+              decide (toDayNum cDate + completionWindowDaysConst <
+                rolloverDay hol weath (toDayNum cDate + completionWindowDaysConst)),
+              none, 0, 0,
+              some (distinctSortedNats cov),
+              some (yearsCovered
+                [(fromDayNum (toDayNum cDate + completionWindowDaysConst)).year,
+                 (fromDayNum (rolloverDay hol weath (toDayNum cDate + completionWindowDaysConst))).year]
+                (distinctSortedNats cov)),
+              tierForHolidayCoverage (yearsCovered
+                [(fromDayNum (toDayNum cDate + completionWindowDaysConst)).year,
+                 (fromDayNum (rolloverDay hol weath (toDayNum cDate + completionWindowDaysConst))).year]
+                (distinctSortedNats cov)))
+        | none => (none, none, false, none, 0, 0, none, none, VerificationTier.tier3Lean4Proved)).2.2.2.fst == some false)
+    exact ⟨Nat.add_le_add h1 h2, trivial, Nat.add_le_add h3 h4, trivial⟩
 
 /-! ## Mode 2: Section 40 & Cap. 123N s. 58 Penalty Ceilings (`s40_penalty_ceiling`) -/
 
@@ -722,6 +839,8 @@ def rawSopDayNum (noticeDate : YMD) (extDays : Nat) : Nat :=
   toDayNum noticeDate + (cap123lSopDaysInclusiveConst - 1) + extDays
 
 structure AppealWindowResult where
+  decisionRequiresWorks : Bool
+  s44_3EmergencyNoticeServed : Bool
   rawAppealDeadline : YMD
   effectiveAppealDeadline : YMD
   effectiveAppealDayNum : Nat
@@ -740,45 +859,59 @@ structure AppealWindowResult where
   sopDaysRemaining : Nat
   sopDaysLate : Nat
   sopDismissalRiskS11 : Bool
+  holidayCoverageYears : List Nat
+  holidayCoverageComplete : Bool
+  verificationTier : VerificationTier
   deriving Repr, DecidableEq
 
 def evalAppealWindow
     (sentDate appealDate : YMD)
+    (decisionRequiresWorks emergencyNoticeServed : Bool)
     (sopDate? : Option YMD)
     (extDays : Nat)
-    (holidays weather : List Nat) : AppealWindowResult :=
+    (holidays weather covYears : List Nat) : AppealWindowResult :=
   let rawAppDay := toDayNum sentDate + s47AppealDaysConst
   let effAppDay := rolloverDay holidays weather rawAppDay
+  let rawAppYmd := fromDayNum rawAppDay
+  let effAppYmd := fromDayNum effAppDay
   let appDay := toDayNum appealDate
   let appTimely := decide (appDay ≤ effAppDay)
   let appRem := if appDay ≤ effAppDay then effAppDay - appDay else 0
   let appLate := if effAppDay < appDay then appDay - effAppDay else 0
-  let (rawSop?, effSop?, sopRoll, sopTimely?, sopRem, sopLate, sopRisk) :=
+  let suspended := appTimely && decisionRequiresWorks && !emergencyNoticeServed
+  let (rawSop?, effSop?, sopRoll, sopTimely?, sopRem, sopLate, sopRisk, checkedYrs) :=
     if appTimely then
       let rawSDay := rawSopDayNum appealDate extDays
       let effSDay := rolloverDay holidays weather rawSDay
+      let rawSYmd := fromDayNum rawSDay
+      let effSYmd := fromDayNum effSDay
       let rolled := decide (rawSDay < effSDay)
+      let yrs := [rawAppYmd.year, effAppYmd.year, rawSYmd.year, effSYmd.year]
       match sopDate? with
       | some sd =>
         let sDay := toDayNum sd
         let timely := decide (sDay ≤ effSDay)
         let rem := if sDay ≤ effSDay then effSDay - sDay else 0
         let late := if effSDay < sDay then sDay - effSDay else 0
-        (some (fromDayNum rawSDay), some (fromDayNum effSDay), rolled, some timely, rem, late, !timely)
+        (some rawSYmd, some effSYmd, rolled, some timely, rem, late, !timely, yrs)
       | none =>
-        (some (fromDayNum rawSDay), some (fromDayNum effSDay), rolled, none, 0, 0, false)
+        (some rawSYmd, some effSYmd, rolled, none, 0, 0, false, yrs)
     else
-      (none, none, false, none, 0, 0, false)
+      (none, none, false, none, 0, 0, false, [rawAppYmd.year, effAppYmd.year])
+  let covSorted := distinctSortedNats covYears
+  let covOk := yearsCovered checkedYrs covSorted
   {
-    rawAppealDeadline := fromDayNum rawAppDay
-    effectiveAppealDeadline := fromDayNum effAppDay
+    decisionRequiresWorks := decisionRequiresWorks
+    s44_3EmergencyNoticeServed := emergencyNoticeServed
+    rawAppealDeadline := rawAppYmd
+    effectiveAppealDeadline := effAppYmd
     effectiveAppealDayNum := effAppDay
     appealRolloverApplied := decide (rawAppDay < effAppDay)
     appealTimely := appTimely
     appealDaysRemaining := appRem
     appealDaysLate := appLate
     tribunalCanExtendS47Window := false
-    orderEnforcementSuspended := appTimely
+    orderEnforcementSuspended := suspended
     sopRequired := appTimely
     rawSopDeadline := rawSop?
     effectiveSopDeadline := effSop?
@@ -788,26 +921,48 @@ def evalAppealWindow
     sopDaysRemaining := sopRem
     sopDaysLate := sopLate
     sopDismissalRiskS11 := sopRisk
+    holidayCoverageYears := covSorted
+    holidayCoverageComplete := covOk
+    verificationTier := tierForHolidayCoverage covOk
   }
 
 /-! ## Mode 3 Universal General-Property Theorems -/
 
 theorem s47_appeal_window_never_extendable
-    (sentDate appealDate : YMD) (sopDate? : Option YMD) (ext : Nat) (hol weath : List Nat) :
-    let r := evalAppealWindow sentDate appealDate sopDate? ext hol weath
+    (sentDate appealDate : YMD) (reqWorks emerg : Bool)
+    (sopDate? : Option YMD) (ext : Nat) (hol weath cov : List Nat) :
+    let r := evalAppealWindow sentDate appealDate reqWorks emerg sopDate? ext hol weath cov
     r.tribunalCanExtendS47Window = false ∧
-      r.orderEnforcementSuspended = r.appealTimely := by
-  simp [evalAppealWindow]
+      (r.orderEnforcementSuspended = true → r.appealTimely = true) := by
+  dsimp [evalAppealWindow]
+  constructor
+  · rfl
+  · intro h
+    cases hT : decide (toDayNum appealDate ≤ rolloverDay hol weath (toDayNum sentDate + s47AppealDaysConst)) <;>
+      simp [hT] at h ⊢
+
+theorem s44_2_3_suspension_requires_timely_works_and_no_emergency
+    (sentDate appealDate : YMD) (reqWorks emerg : Bool)
+    (sopDate? : Option YMD) (ext : Nat) (hol weath cov : List Nat) :
+    let r := evalAppealWindow sentDate appealDate reqWorks emerg sopDate? ext hol weath cov
+    r.orderEnforcementSuspended = true ↔
+      (r.appealTimely = true ∧ reqWorks = true ∧ emerg = false) := by
+  dsimp [evalAppealWindow]
+  cases reqWorks <;> cases emerg <;>
+    cases decide (toDayNum appealDate ≤ rolloverDay hol weath (toDayNum sentDate + s47AppealDaysConst)) <;>
+    simp
 
 theorem s47_appeal_timely_iff_le_effective_deadline
-    (sentDate appealDate : YMD) (sopDate? : Option YMD) (ext : Nat) (hol weath : List Nat) :
-    let r := evalAppealWindow sentDate appealDate sopDate? ext hol weath
+    (sentDate appealDate : YMD) (reqWorks emerg : Bool)
+    (sopDate? : Option YMD) (ext : Nat) (hol weath cov : List Nat) :
+    let r := evalAppealWindow sentDate appealDate reqWorks emerg sopDate? ext hol weath cov
     r.appealTimely = true ↔ toDayNum appealDate ≤ r.effectiveAppealDayNum := by
   simp [evalAppealWindow]
 
 theorem s47_appeal_days_remaining_overdue_partition
-    (sentDate appealDate : YMD) (sopDate? : Option YMD) (ext : Nat) (hol weath : List Nat) :
-    let r := evalAppealWindow sentDate appealDate sopDate? ext hol weath
+    (sentDate appealDate : YMD) (reqWorks emerg : Bool)
+    (sopDate? : Option YMD) (ext : Nat) (hol weath cov : List Nat) :
+    let r := evalAppealWindow sentDate appealDate reqWorks emerg sopDate? ext hol weath cov
     r.appealDaysRemaining = 0 ∨ r.appealDaysLate = 0 := by
   dsimp [evalAppealWindow]
   by_cases h : toDayNum appealDate ≤ rolloverDay hol weath (toDayNum sentDate + s47AppealDaysConst)
@@ -819,9 +974,10 @@ theorem s47_appeal_days_remaining_overdue_partition
     simp [h]
 
 theorem s47_late_appeal_bars_sop
-    (sentDate appealDate : YMD) (sopDate? : Option YMD) (ext : Nat) (hol weath : List Nat)
-    (hLate : (evalAppealWindow sentDate appealDate sopDate? ext hol weath).appealTimely = false) :
-    let r := evalAppealWindow sentDate appealDate sopDate? ext hol weath
+    (sentDate appealDate : YMD) (reqWorks emerg : Bool)
+    (sopDate? : Option YMD) (ext : Nat) (hol weath cov : List Nat)
+    (hLate : (evalAppealWindow sentDate appealDate reqWorks emerg sopDate? ext hol weath cov).appealTimely = false) :
+    let r := evalAppealWindow sentDate appealDate reqWorks emerg sopDate? ext hol weath cov
     r.sopRequired = false ∧
       r.effectiveSopDeadline = none ∧
       r.sopTimely = none ∧
@@ -845,6 +1001,16 @@ theorem s47_non_holiday_saturday_does_not_roll
   have hRoll := (HKRules.Rules.Cap117.StampingRollover.stamping_saturday_non_holiday_does_not_roll
     hol weath rolloverFuel z hSat hNotHol hNotWeath).2.1
   simp [rolloverDay, hRoll]
+
+theorem holiday_coverage_stepdown_honesty
+    (sentDate appealDate : YMD) (reqWorks emerg : Bool)
+    (sopDate? : Option YMD) (ext : Nat) (hol weath cov : List Nat)
+    (hGap : (evalAppealWindow sentDate appealDate reqWorks emerg sopDate? ext hol weath cov).holidayCoverageComplete = false) :
+    (evalAppealWindow sentDate appealDate reqWorks emerg sopDate? ext hol weath cov).verificationTier =
+      .tier1OfficialVectors := by
+  dsimp only [evalAppealWindow] at hGap ⊢
+  rw [hGap]
+  rfl
 
 /-! ## Strict CLI Parsers & JSON Formatting -/
 
@@ -910,6 +1076,18 @@ private def parseNatStrict (s : String) : Option Nat :=
   else if s.toList.all Char.isDigit then s.toNat?
   else none
 
+private def parseYearCsv (s label : String) : Except String (List Nat) :=
+  if s.isEmpty then .ok []
+  else
+    (s.splitOn ",").foldrM
+      (fun part acc =>
+        match parseNatStrict part with
+        | some y =>
+          if y ≥ minSupportedYear && y ≤ maxSupportedYear then .ok (y :: acc)
+          else .error s!"Year out of range in {label}: {part}"
+        | none => .error s!"Invalid year in {label}: {part}")
+      []
+
 private def parseNatBounded (s : String) (lo hi : Nat) (label : String) : Except String Nat :=
   match parseNatStrict s with
   | some n =>
@@ -925,7 +1103,12 @@ private def parseBoolStrict (s label : String) : Except String Bool :=
 
 private def mode1SectionRefs (cls : MinorWorksClass) (isDem : Bool) (inForce : Bool) (hasComp : Bool) : List String :=
   if !inForce then
-    ["Cap. 123 s. 14(1)", "Cap. 123N (commenced 2010-12-31)", "Ord. No. 20 of 2008", "L.N. 103 of 2010"]
+    [
+      "Cap. 123 s. 14(1)",
+      "Cap. 123N (L.N. 51 of 2009; commenced 2010-12-31)",
+      "Ord. No. 20 of 2008",
+      "L.N. 118 of 2010; L.N. 119 of 2010"
+    ]
   else
     let base := ["Cap. 123 s. 14AA"]
     let withPbp := if cls.pbpRequired then base ++ ["Cap. 123 s. 4A(2)", "Cap. 123N s. 27"] else base
@@ -939,7 +1122,7 @@ private def mode1SectionRefs (cls : MinorWorksClass) (isDem : Bool) (inForce : B
 
 private def evalMinorWorksCli (args : List String) : Except String String :=
   match args with
-  | [clsStr, demStr, commStr, pbpStr, prcStr, noticeStr, compStr, compSubStr, holCsv, weatherCsv] => do
+  | [clsStr, demStr, commStr, pbpStr, prcStr, noticeStr, compStr, compSubStr, holCsv, covCsv, weatherCsv] => do
     let cls ←
       match parseMinorWorksClass clsStr with
       | some c => .ok c
@@ -970,9 +1153,11 @@ private def evalMinorWorksCli (args : List String) : Except String String :=
     if weatherDays.length > maxWeatherDates then
       throw "severe_weather_dates cannot exceed 62 items."
     let holDays ← parseDateCsv holCsv "holidays"
-    let r := evalMinorWorks cls isDem commDate pbp prc noticeOpt compOpt compSubOpt holDays weatherDays
+    let covYears ← parseYearCsv covCsv "holiday_coverage_years"
+    let r := evalMinorWorks cls isDem commDate pbp prc noticeOpt compOpt compSubOpt holDays weatherDays covYears
     let refs := mode1SectionRefs cls isDem r.mwcsInForce compOpt.isSome
-    .ok (jObj [
+    let thms := if r.verificationTier == .tier3Lean4Proved then mode1Theorems else []
+    let baseFields : List (String × String) := [
       ("ok", jBool true),
       ("rule_id", jStr ruleId),
       ("mode", jStr "minor_works_simplified"),
@@ -1007,15 +1192,26 @@ private def evalMinorWorksCli (args : List String) : Except String String :=
       ("completion_submission_timely", jOptBool r.completionSubmissionTimely),
       ("completion_days_remaining", jNat r.completionDaysRemaining),
       ("completion_days_overdue", jNat r.completionDaysOverdue),
+      ("s40_1ab_contravention_count", jNat r.s40_1abContraventionCount),
       ("s40_1ab_appointment_offence_risk", jBool r.s40_1abAppointmentOffenceRisk),
       ("s40_1ab_max_fine_cents", jNat r.s40_1abMaxFineCents),
+      ("s58_contravention_count", jNat r.s58ContraventionCount),
       ("s58_procedural_offence_risk", jBool r.s58ProceduralOffenceRisk),
       ("s58_max_fine_cents", jNat r.s58MaxFineCents),
       ("section_references", jArr (refs.map jStr)),
-      ("verification_tier", jStr VerificationTier.tier3Lean4Proved.toSlug),
-      ("lean_theorems", jArr (mode1Theorems.map jStr))
-    ])
-  | _ => .error "Usage: hk-rules cap123-minor-works minor_works_simplified <cls> <is_dem> <comm> <pbp> <prc> <notice> <comp> <comp_sub> <hol_csv> <weather_csv>"
+      ("verification_tier", jStr r.verificationTier.toSlug),
+      ("lean_theorems", jArr (thms.map jStr))
+    ]
+    let allFields :=
+      match r.holidayCoverageYears, r.holidayCoverageComplete with
+      | some yrs, some ok =>
+        baseFields ++ [
+          ("holiday_coverage_years", jArr (yrs.map jNat)),
+          ("holiday_coverage_complete", jBool ok)
+        ]
+      | _, _ => baseFields
+    .ok (jObj allFields)
+  | _ => .error "Usage: hk-rules cap123-minor-works minor_works_simplified <cls> <is_dem> <comm> <pbp> <prc> <notice> <comp> <comp_sub> <hol_csv> <cov_csv> <weather_csv>"
 
 private def evalS40PenaltyCli (args : List String) : Except String String :=
   match args with
@@ -1030,11 +1226,11 @@ private def evalS40PenaltyCli (args : List String) : Except String String :=
     let r := evalS40Penalty cat offDate days hasExc
     let refs : List String :=
       if r.regimeApplied == "pre_mwcs_offence_not_in_force" then
-        [r.statutorySection, "Ord. No. 20 of 2008", "L.N. 103 of 2010 (commenced 2010-12-31)"]
+        [r.statutorySection, "Ord. No. 20 of 2008", "L.N. 118 of 2010; L.N. 119 of 2010 (commenced 2010-12-31)"]
       else if r.regimeApplied == "pre_2004_12_31_historical_out_of_scope" then
         [r.statutorySection, "Ord. No. 15 of 2004", "L.N. 172 of 2004 (commenced 2004-12-31)"]
       else if cat.isMwcs2010 then
-        [r.statutorySection, "Ord. No. 20 of 2008; L.N. 103 of 2010"]
+        [r.statutorySection, "Ord. No. 20 of 2008; L.N. 118 of 2010; L.N. 119 of 2010"]
       else
         [r.statutorySection, "Ord. No. 15 of 2004; L.N. 172 of 2004"]
     let thms := if r.verificationTier == .tier3Lean4Proved then mode2Theorems else []
@@ -1065,11 +1261,13 @@ private def evalS40PenaltyCli (args : List String) : Except String String :=
 
 private def evalAppealWindowCli (args : List String) : Except String String :=
   match args with
-  | [sentStr, appealStr, sopStr, extStr, holCsv, weatherCsv] => do
+  | [sentStr, appealStr, reqWorksStr, emergStr, sopStr, extStr, holCsv, covCsv, weatherCsv] => do
     let sentDate ← parseReqISOStrict sentStr "notification_sent_date"
     let appealDate ← parseReqISOStrict appealStr "notice_of_appeal_received_date"
     if appealDate.toKey < sentDate.toKey then
       throw "notice_of_appeal_received_date cannot precede notification_sent_date."
+    let reqWorks ← parseBoolStrict reqWorksStr "decision_requires_works"
+    let emerg ← parseBoolStrict emergStr "s44_3_emergency_notice_served"
     let sopOpt ← parseOptISOStrict sopStr "statement_of_particulars_date"
     match sopOpt with
     | some sd =>
@@ -1081,20 +1279,26 @@ private def evalAppealWindowCli (args : List String) : Except String String :=
     if weatherDays.length > maxWeatherDates then
       throw "severe_weather_dates cannot exceed 62 items."
     let holDays ← parseDateCsv holCsv "holidays"
-    let r := evalAppealWindow sentDate appealDate sopOpt extDays holDays weatherDays
+    let covYears ← parseYearCsv covCsv "holiday_coverage_years"
+    let r := evalAppealWindow sentDate appealDate reqWorks emerg sopOpt extDays holDays weatherDays covYears
     let refs : List String := [
       "Cap. 123 s. 44(1)",
+      "Cap. 123 s. 44(2)-(3)",
       "Cap. 123 s. 47",
       "Cap. 123L s. 4(1)",
       "Cap. 123L s. 11",
+      "Cap. 123L s. 13",
       "Cap. 1 s. 71(1)(a)-(b)"
     ]
+    let thms := if r.verificationTier == .tier3Lean4Proved then mode3Theorems else []
     .ok (jObj [
       ("ok", jBool true),
       ("rule_id", jStr ruleId),
       ("mode", jStr "appeal_window_s47"),
       ("notification_sent_date", jStr sentDate.toISO),
       ("notice_of_appeal_received_date", jStr appealDate.toISO),
+      ("decision_requires_works", jBool r.decisionRequiresWorks),
+      ("s44_3_emergency_notice_served", jBool r.s44_3EmergencyNoticeServed),
       ("s47_window_days", jNat s47AppealDaysConst),
       ("raw_appeal_deadline", jStr r.rawAppealDeadline.toISO),
       ("effective_appeal_deadline", jStr r.effectiveAppealDeadline.toISO),
@@ -1116,10 +1320,12 @@ private def evalAppealWindowCli (args : List String) : Except String String :=
       ("sop_days_late", jNat r.sopDaysLate),
       ("sop_dismissal_risk_s11", jBool r.sopDismissalRiskS11),
       ("section_references", jArr (refs.map jStr)),
-      ("verification_tier", jStr VerificationTier.tier3Lean4Proved.toSlug),
-      ("lean_theorems", jArr (mode3Theorems.map jStr))
+      ("verification_tier", jStr r.verificationTier.toSlug),
+      ("lean_theorems", jArr (thms.map jStr)),
+      ("holiday_coverage_years", jArr (r.holidayCoverageYears.map jNat)),
+      ("holiday_coverage_complete", jBool r.holidayCoverageComplete)
     ])
-  | _ => .error "Usage: hk-rules cap123-minor-works appeal_window_s47 <sent_date> <appeal_date> <sop_date> <ext_days> <hol_csv> <weather_csv>"
+  | _ => .error "Usage: hk-rules cap123-minor-works appeal_window_s47 <sent_date> <appeal_date> <req_works> <emerg> <sop_date> <ext_days> <hol_csv> <cov_csv> <weather_csv>"
 
 def evalCap123MinorWorksCli (args : List String) : Except String String :=
   match args with

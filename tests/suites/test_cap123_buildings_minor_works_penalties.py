@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
 
 from hk_rules_mcp.mcp_server import RATE_LIMITER, app, execute_tool
@@ -75,6 +74,7 @@ def test_minor_works_7d_prior_notice_and_14d_completion_boundaries() -> None:
             assert res["commencement_notice_timely"] is expected_timely
             assert res["commencement_notice_days_before"] == expected_before
             assert res["commencement_notice_days_short"] == expected_short
+            assert res["s58_contravention_count"] == (0 if expected_timely else 1)
             assert res["s58_procedural_offence_risk"] is (not expected_timely)
             assert res["s58_max_fine_cents"] == (0 if expected_timely else 5_000_000)
 
@@ -101,10 +101,11 @@ def test_minor_works_7d_prior_notice_and_14d_completion_boundaries() -> None:
             assert res["completion_submission_timely"] is expected_timely
             assert res["completion_days_remaining"] == expected_rem
             assert res["completion_days_overdue"] == expected_over
+            assert res["s58_contravention_count"] == (0 if expected_timely else 1)
             assert res["s58_procedural_offence_risk"] is (not expected_timely)
 
 
-def test_minor_works_cutoff_2010_12_31_and_appointment_matrix() -> None:
+def test_minor_works_cutoff_2010_12_31_and_separate_contravention_counts() -> None:
     pre = _eval(
         {
             "mode": "minor_works_simplified",
@@ -127,20 +128,29 @@ def test_minor_works_cutoff_2010_12_31_and_appointment_matrix() -> None:
     )
     assert pre["mwcs_in_force"] is False
     assert pre["requires_s14_1_prior_approval_and_consent"] is True
+    assert pre["s40_1ab_contravention_count"] == 0
     assert pre["s40_1ab_max_fine_cents"] == 0
+    assert "L.N. 118 of 2010; L.N. 119 of 2010" in pre["section_references"]
+    assert all("103 of 2010" not in ref for ref in pre["section_references"])
+
+    # Class I missing BOTH PBP & PRC = 2 separate s. 40(1AB) counts (HK$200,000 aggregate).
     assert on["mwcs_in_force"] is True
     assert on["s14aa_simplified_route_available"] is True
-    assert on["s40_1ab_max_fine_cents"] == 10_000_000
+    assert on["s40_1ab_contravention_count"] == 2
+    assert on["s40_1ab_max_fine_cents"] == 20_000_000
 
-    # Appointment matrix across classes
-    for mw_class, pbp, prc, expected_ok in (
-        ("class_i", True, True, True),
-        ("class_i", False, True, False),
-        ("class_i", True, False, False),
-        ("class_ii", False, True, True),
-        ("class_ii", True, False, False),
-        ("class_iii", False, True, True),
-        ("class_iii", True, False, False),
+    # Appointment contravention count matrix across classes
+    for mw_class, pbp, prc, expected_count in (
+        ("class_i", True, True, 0),
+        ("class_i", False, True, 1),
+        ("class_i", True, False, 1),
+        ("class_i", False, False, 2),
+        ("class_ii", False, True, 0),
+        ("class_ii", True, False, 1),
+        ("class_ii", False, False, 1),
+        ("class_iii", False, True, 0),
+        ("class_iii", True, False, 1),
+        ("class_iii", False, False, 1),
     ):
         res = _eval(
             {
@@ -152,9 +162,28 @@ def test_minor_works_cutoff_2010_12_31_and_appointment_matrix() -> None:
                 "prc_appointed": prc,
             }
         )
-        assert res["appointment_compliant"] is expected_ok
-        assert res["s40_1ab_appointment_offence_risk"] is (not expected_ok)
-        assert res["s40_1ab_max_fine_cents"] == (0 if expected_ok else 10_000_000)
+        assert res["s40_1ab_contravention_count"] == expected_count
+        assert res["appointment_compliant"] is (expected_count == 0)
+        assert res["s40_1ab_appointment_offence_risk"] is (expected_count > 0)
+        assert res["s40_1ab_max_fine_cents"] == expected_count * 10_000_000
+
+    # Dual Cap. 123N s. 58 breaches (late commencement notice + late completion submission = 2 counts = HK$100,000)
+    dual_s58 = _eval(
+        {
+            "mode": "minor_works_simplified",
+            "minor_works_class": "class_ii",
+            "is_demolition": True,
+            "commencement_date": "2026-05-17",
+            "pbp_appointed": False,
+            "prc_appointed": True,
+            "commencement_notice_date": "2026-05-12",  # 5d lead -> late s. 33
+            "completion_date": "2026-06-01",
+            "completion_submission_date": "2026-06-18",  # day 17 -> late s. 35
+        }
+    )
+    assert dual_s58["s58_contravention_count"] == 2
+    assert dual_s58["s58_procedural_offence_risk"] is True
+    assert dual_s58["s58_max_fine_cents"] == 10_000_000
 
 
 def test_s40_penalties_cutoffs_monotonicity_and_dominance() -> None:
@@ -169,7 +198,7 @@ def test_s40_penalties_cutoffs_monotonicity_and_dominance() -> None:
         assert on["offence_in_force"] is True
         assert on["max_total_fine_cents"] > 0
 
-    # Cutoff 2010-12-31 for MWCS offences
+    # Cutoff 2010-12-31 for MWCS offences + L.N. 118/119 of 2010 citation check
     for cat in (
         "s40_1bb_s24aa_minor_works_order",
         "s40_1ab_mwcs_failure_to_appoint",
@@ -181,8 +210,10 @@ def test_s40_penalties_cutoffs_monotonicity_and_dominance() -> None:
         on = _eval({"mode": "s40_penalty_ceiling", "offence_category": cat, "offence_date": "2010-12-31", "continuing_days": 5})
         assert pre["offence_in_force"] is False
         assert pre["max_total_fine_cents"] == 0
+        assert any("L.N. 118 of 2010; L.N. 119 of 2010" in ref for ref in pre["section_references"])
         assert on["offence_in_force"] is True
         assert on["max_total_fine_cents"] > 0
+        assert any("L.N. 118 of 2010; L.N. 119 of 2010" in ref for ref in on["section_references"])
 
     # Monotonicity in continuing_days & ordering dominance
     for cat in (
@@ -208,7 +239,7 @@ def test_s40_penalties_cutoffs_monotonicity_and_dominance() -> None:
         assert r1aa["max_total_fine_cents"] > r1ba["max_total_fine_cents"] > r1b["max_total_fine_cents"] == r1bb["max_total_fine_cents"]
 
 
-def test_s47_appeal_21d_and_cap123l_28d_inclusive_boundaries() -> None:
+def test_s47_appeal_21d_s44_2_3_stay_and_cap123l_citations() -> None:
     # Notification sent 2026-05-01 -> +21d = 2026-05-22 (Fri, working day).
     for rec, timely, rem, late in (
         ("2026-05-21", True, 1, 0),   # threshold - 1 (day 20)
@@ -227,8 +258,31 @@ def test_s47_appeal_21d_and_cap123l_28d_inclusive_boundaries() -> None:
         assert res["appeal_days_remaining"] == rem
         assert res["appeal_days_late"] == late
         assert res["tribunal_can_extend_s47_window"] is False
+        assert res["decision_requires_works"] is True
+        assert res["s44_3_emergency_notice_served"] is False
         assert res["order_enforcement_suspended_pending_appeal"] is timely
         assert res["sop_required"] is timely
+        assert "Cap. 123 s. 44(2)-(3)" in res["section_references"]
+        assert "Cap. 123L s. 13" in res["section_references"]
+
+    # Cap. 123 s. 44(2)(a) & s. 44(3) stay matrix on a timely appeal
+    for req_works, emerg, expected_stay in (
+        (True, False, True),
+        (False, False, False),
+        (True, True, False),
+        (False, True, False),
+    ):
+        res = _eval(
+            {
+                "mode": "appeal_window_s47",
+                "notification_sent_date": "2026-05-01",
+                "notice_of_appeal_received_date": "2026-05-15",
+                "decision_requires_works": req_works,
+                "s44_3_emergency_notice_served": emerg,
+            }
+        )
+        assert res["appeal_timely"] is True
+        assert res["order_enforcement_suspended_pending_appeal"] is expected_stay
 
     # Holiday coverage guard step-down outside pinned holiday years (e.g. 2030)
     future = _eval(
@@ -249,10 +303,9 @@ def test_http_422_bad_inputs_and_cross_mode_rejection() -> None:
     client = TestClient(app)
     try:
         bad_payloads: list[dict[str, Any]] = [
-            # Invalid / missing mode
             {},
             {"mode": "unknown_mode"},
-            # Explicit null rejection
+            # Explicit null rejection (including new Mode 3 optional bools)
             {
                 "mode": "minor_works_simplified",
                 "minor_works_class": "class_i",
@@ -262,6 +315,18 @@ def test_http_422_bad_inputs_and_cross_mode_rejection() -> None:
                 "prc_appointed": True,
                 "completion_date": None,
             },
+            {
+                "mode": "appeal_window_s47",
+                "notification_sent_date": "2026-05-01",
+                "notice_of_appeal_received_date": "2026-05-10",
+                "decision_requires_works": None,
+            },
+            {
+                "mode": "appeal_window_s47",
+                "notification_sent_date": "2026-05-01",
+                "notice_of_appeal_received_date": "2026-05-10",
+                "s44_3_emergency_notice_served": None,
+            },
             # Cross-mode field leak
             {
                 "mode": "minor_works_simplified",
@@ -270,7 +335,7 @@ def test_http_422_bad_inputs_and_cross_mode_rejection() -> None:
                 "commencement_date": "2026-05-17",
                 "pbp_appointed": True,
                 "prc_appointed": True,
-                "continuing_days": 5,
+                "decision_requires_works": True,
             },
             # Class III rejects commencement_notice_date
             {
@@ -388,6 +453,7 @@ def test_facts_clean_room_string_lengths_and_no_dead_keys() -> None:
     def _walk_strings(obj: Any) -> None:
         if isinstance(obj, str):
             assert len(obj) <= 300, f"String exceeds 300 chars: {obj!r}"
+            assert "103 of 2010" not in obj
         elif isinstance(obj, list):
             for item in obj:
                 _walk_strings(item)

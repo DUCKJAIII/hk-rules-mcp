@@ -1,7 +1,7 @@
 {
   "dataset_id": "hksar-cap123-buildings-minor-works-penalties",
   "module": "cap123_buildings_minor_works_penalties",
-  "ordinance": "Buildings Ordinance (Cap. 123) ss. 4A, 9AA, 14(1), 14AA, 24(1), 24AA(1), 26(1), 27A, 28, 40, 44, 47; Cap. 123N ss. 27-36, 58; Cap. 123L ss. 4, 11; Cap. 221 Sch. 8; Cap. 1 s. 71",
+  "ordinance": "Buildings Ordinance (Cap. 123) ss. 4A, 9AA, 14(1), 14AA, 24(1), 24AA(1), 26(1), 27A, 28, 40, 44(1)-(4), 47; Cap. 123N (L.N. 51 of 2009; L.N. 118/119 of 2010) ss. 27-36, 58; Cap. 123L ss. 4, 11, 13; Cap. 221 Sch. 8; Cap. 1 s. 71",
   "source_provider": "HKSAR Department of Justice (Hong Kong e-Legislation), Buildings Department & Appeal Tribunal Panel (Buildings)",
   "upstream_url": "https://www.elegislation.gov.hk/hk/cap123",
   "retrieved_date": "2027-01-02",

@@ -11,18 +11,17 @@ from typing import Any
 
 import pytest
 
-from hk_rules_mcp.mcp_server import RATE_LIMITER, execute_tool, load_holidays
+from hk_rules_mcp.mcp_server import RATE_LIMITER, execute_tool, load_holiday_coverage_years, load_holidays
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 VECTOR_FILE = REPO_ROOT / "vectors" / "suites" / "cap123_buildings_minor_works_penalties.json"
 TOOL_NAME = "hk_cap123_minor_works_penalties_eval"
 HOLIDAYS_CSV = ",".join(sorted(load_holidays().keys()))
+COVERAGE_YEARS_CSV = ",".join(str(y) for y in sorted(load_holiday_coverage_years()))
 
 PYTHON_ONLY_KEYS = {
     "fact_provenance",
     "lean_theorem_kinds",
-    "holiday_coverage_years",
-    "holiday_coverage_complete",
     "stale_weight_warning",
     "prior_notice_rollover_note",
     "historical_scope_note",
@@ -93,6 +92,7 @@ def _to_cli_args(payload: dict[str, Any]) -> list[str]:
             _s(payload.get("completion_date"), ""),
             _s(payload.get("completion_submission_date"), ""),
             HOLIDAYS_CSV,
+            COVERAGE_YEARS_CSV,
             weather_csv,
         ]
     if mode == "s40_penalty_ceiling":
@@ -109,9 +109,12 @@ def _to_cli_args(payload: dict[str, Any]) -> list[str]:
         mode,
         _s(payload.get("notification_sent_date")),
         _s(payload.get("notice_of_appeal_received_date")),
+        _b(payload.get("decision_requires_works"), default=True),
+        _b(payload.get("s44_3_emergency_notice_served"), default=False),
         _s(payload.get("statement_of_particulars_date"), ""),
         _s(payload.get("chairman_sop_extension_days"), "0"),
         HOLIDAYS_CSV,
+        COVERAGE_YEARS_CSV,
         weather_csv,
     ]
 
@@ -126,17 +129,14 @@ def _run_lean(binary: Path, args: list[str]) -> subprocess.CompletedProcess[str]
     )
 
 
-def _compare_case(binary: Path, label: str, payload: dict[str, Any]) -> None:
+def _compare_case(binary: Path, label: str, payload: dict[str, Any]) -> dict[str, Any]:
     raw_py = dict(execute_tool(TOOL_NAME, payload))
-    holiday_incomplete = raw_py.get("holiday_coverage_complete") is False
     py_res = {k: v for k, v in raw_py.items() if k not in PYTHON_ONLY_KEYS}
     proc = _run_lean(binary, _to_cli_args(payload))
     assert proc.returncode == 0, f"{label} lean failed: {proc.stdout} {proc.stderr}"
     lean_res = json.loads(proc.stdout)
-    if holiday_incomplete:
-        py_res["verification_tier"] = lean_res["verification_tier"]
-        py_res["lean_theorems"] = lean_res["lean_theorems"]
     assert lean_res == py_res, f"{label} mismatch:\nLEAN={lean_res}\nPY={py_res}"
+    return lean_res
 
 
 def test_lean_parity_all_vectors() -> None:
@@ -145,7 +145,14 @@ def test_lean_parity_all_vectors() -> None:
     try:
         doc = json.loads(VECTOR_FILE.read_text(encoding="utf-8"))
         for vec in doc["vectors"]:
-            _compare_case(binary, vec["id"], vec["input"])
+            res = _compare_case(binary, vec["id"], vec["input"])
+            if vec["id"] in (
+                "cap123_mw_on_2010_12_31_commencement_holiday_stepdown",
+                "cap123_s47_future_2030_holiday_coverage_stepdown",
+            ):
+                assert res["holiday_coverage_complete"] is False
+                assert res["verification_tier"] == "tier1_official_vectors"
+                assert res["lean_theorems"] == []
     finally:
         RATE_LIMITER.configure(limit_rpm=None)
 
@@ -154,7 +161,7 @@ def test_lean_parity_boundary_sweeps() -> None:
     binary = _require_binary()
     cases: list[dict[str, Any]] = []
 
-    # Mode 1: all 3 classes x demolition x 2010 cutoff x 7d/14d boundaries
+    # Mode 1: all 3 classes x demolition x 2010 cutoff x 7d/14d boundaries & dual contravention counts
     for mw_class in ("class_i", "class_ii", "class_iii"):
         for is_dem in (False, True):
             for comm in ("2010-12-30", "2010-12-31", "2026-05-17"):
@@ -170,21 +177,40 @@ def test_lean_parity_boundary_sweeps() -> None:
                     p["commencement_notice_date"] = "2026-05-10" if comm == "2026-05-17" else "2010-12-24"
                 cases.append(p)
 
-    for notice in ("2026-05-09", "2026-05-10", "2026-05-11", "2026-05-18"):
+    # Dual s. 40(1AB) + dual Cap. 123N s. 58 contravention counts + out-of-coverage 2011 / 2030 years
+    for pbp, prc, notice, comp, comp_sub in (
+        (False, False, "2026-05-11", "2026-06-01", "2026-06-17"),
+        (False, True, "2026-05-10", "2026-06-01", "2026-06-16"),
+        (True, False, "2026-05-11", "2026-06-01", "2026-06-15"),
+        (True, True, "2026-05-09", "2026-06-05", "2026-06-22"),
+    ):
         cases.append(
             {
                 "mode": "minor_works_simplified",
                 "minor_works_class": "class_i",
                 "is_demolition": False,
                 "commencement_date": "2026-05-17",
-                "pbp_appointed": True,
-                "prc_appointed": True,
+                "pbp_appointed": pbp,
+                "prc_appointed": prc,
                 "commencement_notice_date": notice,
-                "completion_date": "2026-06-05",
-                "completion_submission_date": "2026-06-22",
+                "completion_date": comp,
+                "completion_submission_date": comp_sub,
                 "severe_weather_dates": ["2026-06-20"],
             }
         )
+
+    cases.append(
+        {
+            "mode": "minor_works_simplified",
+            "minor_works_class": "class_ii",
+            "is_demolition": True,
+            "commencement_date": "2030-05-17",
+            "pbp_appointed": False,
+            "prc_appointed": True,
+            "commencement_notice_date": "2030-05-10",
+            "completion_date": "2030-06-01",
+        }
+    )
 
     # Mode 2: all 8 categories across 2004/2010 cutoffs, continuing days & reasonable excuse
     for cat in (
@@ -209,21 +235,26 @@ def test_lean_parity_boundary_sweeps() -> None:
                     }
                 )
 
-    # Mode 3: 21d appeal boundaries, Easter rollover, Saturday non-rollover, 28d inclusive SoP, Chairman ext
-    for sent, rec, sop, ext, weather in (
-        ("2026-03-13", "2026-04-08", "2026-05-05", 0, []),
-        ("2026-03-13", "2026-04-09", None, 0, []),
-        ("2026-05-16", "2026-06-06", "2026-07-03", 0, []),
-        ("2026-05-16", "2026-06-07", None, 0, []),
-        ("2026-05-01", "2026-05-10", "2026-06-06", 0, []),
-        ("2026-05-01", "2026-05-10", "2026-06-07", 0, []),
-        ("2026-05-01", "2026-05-10", "2026-06-22", 13, ["2026-06-20"]),
-        ("2024-02-08", "2024-02-29", "2024-03-27", 0, []),  # Leap year boundary
+    # Mode 3: 21d appeal boundaries, s. 44(2)-(3) stay/emergency matrix, Easter rollover, 28d SoP, 2024/2030
+    for sent, rec, req_works, emerg, sop, ext, weather in (
+        ("2026-03-13", "2026-04-08", True, False, "2026-05-05", 0, []),
+        ("2026-03-13", "2026-04-08", False, False, "2026-05-05", 0, []),
+        ("2026-03-13", "2026-04-08", True, True, "2026-05-05", 0, []),
+        ("2026-03-13", "2026-04-09", True, False, None, 0, []),
+        ("2026-05-16", "2026-06-06", True, False, "2026-07-03", 0, []),
+        ("2026-05-16", "2026-06-07", True, False, None, 0, []),
+        ("2026-05-01", "2026-05-10", True, False, "2026-06-06", 0, []),
+        ("2026-05-01", "2026-05-10", True, False, "2026-06-07", 0, []),
+        ("2026-05-01", "2026-05-10", True, False, "2026-06-22", 13, ["2026-06-20"]),
+        ("2024-02-08", "2024-02-29", True, False, "2024-03-27", 0, []),  # Leap year + out-of-coverage stepdown
+        ("2030-05-01", "2030-05-15", True, False, None, 0, []),          # Future out-of-coverage stepdown
     ):
         p3: dict[str, Any] = {
             "mode": "appeal_window_s47",
             "notification_sent_date": sent,
             "notice_of_appeal_received_date": rec,
+            "decision_requires_works": req_works,
+            "s44_3_emergency_notice_served": emerg,
             "chairman_sop_extension_days": ext,
         }
         if sop is not None:
@@ -244,21 +275,25 @@ def test_lean_cli_rejects_bad_inputs_with_json_error() -> None:
     binary = _require_binary()
     bad_arg_lists: list[list[str]] = [
         ["cap123-minor-works", "unknown_mode"],
-        ["cap123-minor-works", "minor_works_simplified", "class_iv", "false", "2026-05-17", "true", "true", "", "", "", "", ""],
-        ["cap123-minor-works", "minor_works_simplified", "class_iii", "false", "2026-05-17", "false", "true", "2026-05-10", "", "", "", ""],
-        ["cap123-minor-works", "minor_works_simplified", "class_i", "false", " 2026-05-17", "true", "true", "", "", "", "", ""],
-        ["cap123-minor-works", "minor_works_simplified", "class_i", "false", "2026-05-17", "true", "true", "", "2026-05-16", "", "", ""],
-        ["cap123-minor-works", "minor_works_simplified", "class_i", "false", "2026-05-17", "true", "true", "", "", "2026-05-20", "", ""],
-        ["cap123-minor-works", "minor_works_simplified", "class_i", "false", "2026-05-17", "true", "true", "", "", "", "", "2026-05-20"],
+        ["cap123-minor-works", "minor_works_simplified", "class_iv", "false", "2026-05-17", "true", "true", "", "", "", "", COVERAGE_YEARS_CSV, ""],
+        ["cap123-minor-works", "minor_works_simplified", "class_iii", "false", "2026-05-17", "false", "true", "2026-05-10", "", "", "", COVERAGE_YEARS_CSV, ""],
+        ["cap123-minor-works", "minor_works_simplified", "class_i", "false", " 2026-05-17", "true", "true", "", "", "", "", COVERAGE_YEARS_CSV, ""],
+        ["cap123-minor-works", "minor_works_simplified", "class_i", "false", "2026-05-17", "true", "true", "", "2026-05-16", "", "", COVERAGE_YEARS_CSV, ""],
+        ["cap123-minor-works", "minor_works_simplified", "class_i", "false", "2026-05-17", "true", "true", "", "", "2026-05-20", "", COVERAGE_YEARS_CSV, ""],
+        ["cap123-minor-works", "minor_works_simplified", "class_i", "false", "2026-05-17", "true", "true", "", "", "", "", COVERAGE_YEARS_CSV, "2026-05-20"],
+        ["cap123-minor-works", "minor_works_simplified", "class_i", "false", "2026-05-17", "true", "true", "", "2026-06-01", "", "", "bad_year", ""],
         ["cap123-minor-works", "s40_penalty_ceiling", "bad_offence", "2026-05-01", "0", "false"],
         ["cap123-minor-works", "s40_penalty_ceiling", "s40_1aa_ubw_no_approval", "2025-02-29", "0", "false"],
         ["cap123-minor-works", "s40_penalty_ceiling", "s40_1aa_ubw_no_approval", "2026-05-01 ", "0", "false"],
         ["cap123-minor-works", "s40_penalty_ceiling", "s40_1aa_ubw_no_approval", "2026-05-01", "-1", "false"],
         ["cap123-minor-works", "s40_penalty_ceiling", "s40_1aa_ubw_no_approval", "2026-05-01", "36501", "false"],
-        ["cap123-minor-works", "appeal_window_s47", "2026-05-10", "2026-05-09", "", "0", "", ""],
-        ["cap123-minor-works", "appeal_window_s47", "2026-05-01", "2026-05-10", "2026-05-09", "0", "", ""],
-        ["cap123-minor-works", "appeal_window_s47", "2026-05-01", "2026-05-10", "", "3651", "", ""],
-        ["cap123-minor-works", "appeal_window_s47", "2026-05-01", "2026-05-10", "", "0", "", ",".join(["2026-05-15"] * 63)],
+        ["cap123-minor-works", "appeal_window_s47", "2026-05-10", "2026-05-09", "true", "false", "", "0", "", COVERAGE_YEARS_CSV, ""],
+        ["cap123-minor-works", "appeal_window_s47", "2026-05-01", "2026-05-10", "not_bool", "false", "", "0", "", COVERAGE_YEARS_CSV, ""],
+        ["cap123-minor-works", "appeal_window_s47", "2026-05-01", "2026-05-10", "true", "not_bool", "", "0", "", COVERAGE_YEARS_CSV, ""],
+        ["cap123-minor-works", "appeal_window_s47", "2026-05-01", "2026-05-10", "true", "false", "2026-05-09", "0", "", COVERAGE_YEARS_CSV, ""],
+        ["cap123-minor-works", "appeal_window_s47", "2026-05-01", "2026-05-10", "true", "false", "", "3651", "", COVERAGE_YEARS_CSV, ""],
+        ["cap123-minor-works", "appeal_window_s47", "2026-05-01", "2026-05-10", "true", "false", "", "0", "", "bad_year", ""],
+        ["cap123-minor-works", "appeal_window_s47", "2026-05-01", "2026-05-10", "true", "false", "", "0", "", COVERAGE_YEARS_CSV, ",".join(["2026-05-15"] * 63)],
     ]
     for args in bad_arg_lists:
         proc = _run_lean(binary, args)

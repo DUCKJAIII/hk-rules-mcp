@@ -3,7 +3,8 @@
 Covers three disjoint statutory modes (distinct from Cap. 123 Part 2A MBIS/MWIS & Cap. 572 in
 `hk_building_safety_eval`):
 1. `minor_works_simplified` — Cap. 123 ss. 4A, 9AA, 14(1), 14AA & Cap. 123N Building (Minor Works)
-   Regulation ss. 27, 28, 30-36, 58 (commenced 2010-12-31, Ord. No. 20 of 2008 / L.N. 103 of 2010):
+   Regulation (L.N. 51 of 2009; commenced 2010-12-31 via Ord. No. 20 of 2008 / L.N. 118 of 2010 &
+   L.N. 119 of 2010) ss. 27, 28, 30-36, 58:
    - Class I & Class II BOTH require not less than 7 calendar days' prior commencement notice
      (Forms MW01 / s. 30 and MW03 / s. 33; backward window does not extend forward under Cap. 1 s. 71);
      Class III requires no pre-commencement notice.
@@ -11,9 +12,11 @@ Covers three disjoint statutory modes (distinct from Cap. 123 Part 2A MBIS/MWIS 
      (MW02 ss. 31/32, MW04 ss. 34/35, MW05 s. 36; Cap. 1 s. 71(1)(b) holiday/Sunday/weather rollover).
    - Prescribed Building Professional (PBP) required for Class I only (s. 4A(2) / Cap. 123N s. 27);
      Prescribed Registered Contractor (PRC) required for all three classes (s. 9AA(2) / Cap. 123N s. 28).
+   - Separate statutory contravention counts under Cap. 123 s. 40(1AB) (0, 1, or 2 counts x Level 6
+     HK$100,000) and Cap. 123N s. 58 (0, 1, or 2 counts x Level 5 HK$50,000).
 2. `s40_penalty_ceiling` — Cap. 123 s. 40 & Cap. 123N s. 58 statutory maximum fines, imprisonment,
    and continuing daily fines with effective-date routing (`2004-12-31` Ord. No. 15 of 2004;
-   `2010-12-31` Ord. No. 20 of 2008 / Cap. 123N):
+   `2010-12-31` Ord. No. 20 of 2008 / L.N. 118 of 2010 & L.N. 119 of 2010):
    - `s. 40(1AA)` (s. 14(1) UBW without approval): HK$400,000 + 24m + HK$20,000/day (`knowingly`)
    - `s. 40(1BA)` (s. 24(1) UBW removal order): HK$200,000 + 12m + HK$20,000/day (reasonable excuse)
    - `s. 40(1B)` (s. 26(1)/26A/27A/27C/28 orders): Level 5 HK$50,000 + 12m + HK$5,000/day (reasonable excuse)
@@ -23,10 +26,13 @@ Covers three disjoint statutory modes (distinct from Cap. 123 Part 2A MBIS/MWIS 
    - `s. 40(2G)` (unregistered minor works execution): Level 6 HK$100,000 + 6m + HK$5,000/day (reasonable excuse)
    - `Cap. 123N s. 58` (ss. 30-36 submission default): Level 5 HK$50,000, 0m, HK$0/day (reasonable excuse)
    Pre-2004-12-31 dates on Ord. No. 15 of 2004 offences honestly step down to `tier1_official_vectors`.
-3. `appeal_window_s47` — Cap. 123 ss. 44 & 47 strict non-extendable 21-day Notice of Appeal deadline
-   after notification is sent, plus Cap. 123L Building (Appeal) Regulation ss. 4(1) & 11 Statement of
-   Particulars within 28 days beginning on the date Notice of Appeal is given (inclusive of day 1,
-   extendable by Tribunal Chairman), both with Cap. 1 s. 71(1)(b) Sunday/holiday/severe-weather rollover.
+3. `appeal_window_s47` — Cap. 123 ss. 44(1)-(4) & 47 strict non-extendable 21-day Notice of Appeal
+   deadline after notification is sent (enforcement suspended pending appeal ONLY where the appealed
+   decision requires the carrying out of works under s. 44(2)(a) AND no s. 44(3) emergency notice is
+   served; s. 44(4) renders the emergency decision non-appealable), plus Cap. 123L Building (Appeal)
+   Regulation ss. 4(1), 11 & 13 Statement of Particulars within 28 days beginning on the date Notice of
+   Appeal is given (inclusive of day 1, extendable by Chairman/Tribunal), both with Cap. 1 s. 71(1)(b)
+   Sunday/holiday/severe-weather rollover.
 """
 
 from __future__ import annotations
@@ -109,6 +115,8 @@ _ALLOWED_KEYS_BY_MODE: dict[str, frozenset[str]] = {
             "mode",
             "notification_sent_date",
             "notice_of_appeal_received_date",
+            "decision_requires_works",
+            "s44_3_emergency_notice_served",
             "statement_of_particulars_date",
             "chairman_sop_extension_days",
             "severe_weather_dates",
@@ -142,6 +150,7 @@ MODE1_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.mwcs_class1_requires_pbp_and_all_classes_require_prc",
     "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.mwcs_commencement_notice_timely_iff_7d_lead",
     "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.mwcs_completion_days_remaining_overdue_partition",
+    "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.mwcs_contravention_count_fine_conservation",
 )
 
 MODE2_THEOREMS: tuple[str, ...] = (
@@ -155,11 +164,13 @@ MODE2_THEOREMS: tuple[str, ...] = (
 
 MODE3_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.s47_appeal_window_never_extendable",
+    "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.s44_2_3_suspension_requires_timely_works_and_no_emergency",
     "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.s47_appeal_timely_iff_le_effective_deadline",
     "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.s47_appeal_days_remaining_overdue_partition",
     "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.s47_late_appeal_bars_sop",
     "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.cap123l_s4_sop_inclusive_28d_and_extension_monotone",
     "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.s47_non_holiday_saturday_does_not_roll",
+    "HKRules.Rules.Cap123.BuildingsMinorWorksPenalties.holiday_coverage_stepdown_honesty",
 )
 
 _ISO_STRICT_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
@@ -171,11 +182,13 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Evaluate Hong Kong Buildings Ordinance (Cap. 123) Minor Works Control System Classes I-III "
             "(Cap. 123 s. 14AA & Cap. 123N ss. 27-36, 58: 7-day prior notice for both Class I and Class II, "
-            "14-day post-completion certification for Classes I-III, PBP/PRC appointments), s. 40 & Cap. 123N "
-            "s. 58 criminal penalty ceilings (s. 40(1AA) HK$400k/2y + HK$20k/d, s. 40(1BA) s. 24(1) HK$200k/1y "
-            "+ HK$20k/d, s. 40(1B) s. 26(1)/27A/28 Level 5/1y + HK$5k/d, s. 40(1BB) s. 24AA(1) Level 5/3m + "
-            "HK$5k/d, s. 40(1AB)/(2E)/(2G), Cap. 123N s. 58), and s. 47 strict 21-day appeal window plus "
-            "Cap. 123L s. 4 28-day Statement of Particulars with Cap. 1 s. 71(1)(b) rollover. Amounts in HK cents."
+            "14-day post-completion certification for Classes I-III, PBP/PRC appointments, separate contravention "
+            "counts under s. 40(1AB) and Cap. 123N s. 58), s. 40 & Cap. 123N s. 58 criminal penalty ceilings "
+            "(s. 40(1AA) HK$400k/2y + HK$20k/d, s. 40(1BA) s. 24(1) HK$200k/1y + HK$20k/d, s. 40(1B) "
+            "s. 26(1)/27A/28 Level 5/1y + HK$5k/d, s. 40(1BB) s. 24AA(1) Level 5/3m + HK$5k/d, "
+            "s. 40(1AB)/(2E)/(2G), Cap. 123N s. 58), and s. 47 strict 21-day appeal window with s. 44(2)-(3) "
+            "stay/emergency rules plus Cap. 123L ss. 4, 11 & 13 28-day Statement of Particulars with "
+            "Cap. 1 s. 71(1)(b) rollover. Amounts in HK cents."
         ),
         "inputSchema": {
             "type": "object",
@@ -188,7 +201,7 @@ TOOLS: list[dict[str, Any]] = [
                     "description": (
                         "Evaluation mode: minor_works_simplified (Cap. 123N Classes I-III appointments & deadlines), "
                         "s40_penalty_ceiling (Cap. 123 s. 40 & Cap. 123N s. 58 maximum fines/imprisonment), or "
-                        "appeal_window_s47 (Cap. 123 s. 47 21d appeal notice & Cap. 123L s. 4 28d Statement of Particulars). "
+                        "appeal_window_s47 (Cap. 123 ss. 44 & 47 21d appeal notice & Cap. 123L ss. 4/11/13 28d SoP). "
                         "Cross-mode fields are rejected."
                     ),
                 },
@@ -277,6 +290,21 @@ TOOLS: list[dict[str, Any]] = [
                         "Appeal Tribunal (>= notification_sent_date; appeal_window_s47)."
                     ),
                 },
+                "decision_requires_works": {
+                    "type": "boolean",
+                    "description": (
+                        "Optional boolean (default true): whether the appealed Building Authority decision requires "
+                        "the carrying out of works under Cap. 123 s. 44(2)(a) (stay applies only if true; appeal_window_s47)."
+                    ),
+                },
+                "s44_3_emergency_notice_served": {
+                    "type": "boolean",
+                    "description": (
+                        "Optional boolean (default false): whether the Building Authority served an emergency "
+                        "notice under Cap. 123 s. 44(3), overriding the s. 44(2) stay (non-appealable under s. 44(4); "
+                        "appeal_window_s47)."
+                    ),
+                },
                 "statement_of_particulars_date": {
                     "type": "string",
                     "pattern": r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
@@ -290,8 +318,8 @@ TOOLS: list[dict[str, Any]] = [
                     "minimum": 0,
                     "maximum": 3650,
                     "description": (
-                        "Optional integer (default 0, 0..3650): additional days granted by the Tribunal Chairman "
-                        "for furnishing Statement of Particulars under Cap. 123L s. 4(1) (appeal_window_s47)."
+                        "Optional integer (default 0, 0..3650): additional days granted by the Tribunal/Chairman "
+                        "for furnishing Statement of Particulars under Cap. 123L ss. 4(1) & 13 (appeal_window_s47)."
                     ),
                 },
                 "severe_weather_dates": {
@@ -450,15 +478,17 @@ def _eval_minor_works_mode(arguments: dict[str, Any], facts: dict[str, Any]) -> 
             "completion_submission_timely": None,
             "completion_days_remaining": 0,
             "completion_days_overdue": 0,
+            "s40_1ab_contravention_count": 0,
             "s40_1ab_appointment_offence_risk": False,
             "s40_1ab_max_fine_cents": 0,
+            "s58_contravention_count": 0,
             "s58_procedural_offence_risk": False,
             "s58_max_fine_cents": 0,
             "section_references": [
                 "Cap. 123 s. 14(1)",
-                "Cap. 123N (commenced 2010-12-31)",
+                "Cap. 123N (L.N. 51 of 2009; commenced 2010-12-31)",
                 "Ord. No. 20 of 2008",
-                "L.N. 103 of 2010",
+                "L.N. 118 of 2010; L.N. 119 of 2010",
             ],
             "verification_tier": VERIFICATION_TIER_PROVED,
             "lean_theorems": list(MODE1_THEOREMS),
@@ -467,12 +497,13 @@ def _eval_minor_works_mode(arguments: dict[str, Any], facts: dict[str, Any]) -> 
 
     pbp_required: bool = cls_spec["pbp_required"]
     prc_required: bool = cls_spec["prc_required"]
-    appointment_compliant = ((not pbp_required) or pbp_appointed) and prc_appointed
+    s40_1ab_count = (1 if (pbp_required and not pbp_appointed) else 0) + (1 if not prc_appointed else 0)
+    appointment_compliant = s40_1ab_count == 0
 
     s40_1ab_fine_base: int = facts["penalties"]["s40_1ab_mwcs_failure_to_appoint"]["max_principal_fine_cents"]
     s58_fine_base: int = facts["penalties"]["cap123n_s58_submission_default"]["max_principal_fine_cents"]
-    s40_1ab_risk = not appointment_compliant
-    s40_1ab_fine = s40_1ab_fine_base if s40_1ab_risk else 0
+    s40_1ab_risk = s40_1ab_count > 0
+    s40_1ab_fine = s40_1ab_count * s40_1ab_fine_base
 
     comm_notice_req: bool = cls_spec["commencement_notice_required"]
     prior_min_days: int = cls_spec["prior_notice_min_days"]
@@ -520,8 +551,9 @@ def _eval_minor_works_mode(arguments: dict[str, Any], facts: dict[str, Any]) -> 
             comp_rem = delta_comp if delta_comp >= 0 else 0
             comp_over = (-delta_comp) if delta_comp < 0 else 0
 
-    s58_risk = (comm_timely is False) or (comp_timely is False)
-    s58_fine = s58_fine_base if s58_risk else 0
+    s58_count = (1 if comm_timely is False else 0) + (1 if comp_timely is False else 0)
+    s58_risk = s58_count > 0
+    s58_fine = s58_count * s58_fine_base
 
     refs: list[str] = ["Cap. 123 s. 14AA"]
     if pbp_required:
@@ -573,8 +605,10 @@ def _eval_minor_works_mode(arguments: dict[str, Any], facts: dict[str, Any]) -> 
         "completion_submission_timely": comp_timely,
         "completion_days_remaining": comp_rem,
         "completion_days_overdue": comp_over,
+        "s40_1ab_contravention_count": s40_1ab_count,
         "s40_1ab_appointment_offence_risk": s40_1ab_risk,
         "s40_1ab_max_fine_cents": s40_1ab_fine,
+        "s58_contravention_count": s58_count,
         "s58_procedural_offence_risk": s58_risk,
         "s58_max_fine_cents": s58_fine,
         "section_references": refs,
@@ -640,7 +674,7 @@ def _eval_s40_penalty_mode(arguments: dict[str, Any], facts: dict[str, Any]) -> 
             "section_references": [
                 statutory_section,
                 "Ord. No. 20 of 2008",
-                "L.N. 103 of 2010 (commenced 2010-12-31)",
+                "L.N. 118 of 2010; L.N. 119 of 2010 (commenced 2010-12-31)",
             ],
             "verification_tier": VERIFICATION_TIER_PROVED,
             "lean_theorems": list(MODE2_THEOREMS),
@@ -701,7 +735,9 @@ def _eval_s40_penalty_mode(arguments: dict[str, Any], facts: dict[str, Any]) -> 
 
     regime_applied = "post_2010_12_31_mwcs_cap123n" if regime_kind == "mwcs_2010" else "post_2004_12_31_ord15_2004"
     amendment_ref = (
-        "Ord. No. 20 of 2008; L.N. 103 of 2010" if regime_kind == "mwcs_2010" else "Ord. No. 15 of 2004; L.N. 172 of 2004"
+        "Ord. No. 20 of 2008; L.N. 118 of 2010; L.N. 119 of 2010"
+        if regime_kind == "mwcs_2010"
+        else "Ord. No. 15 of 2004; L.N. 172 of 2004"
     )
 
     return {
@@ -754,6 +790,9 @@ def _eval_appeal_window_mode(arguments: dict[str, Any], facts: dict[str, Any]) -
     if appeal_date < sent_date:
         raise ValueError("notice_of_appeal_received_date cannot precede notification_sent_date.")
 
+    decision_requires_works = req_bool(arguments, "decision_requires_works", default=True)
+    emergency_notice_served = req_bool(arguments, "s44_3_emergency_notice_served", default=False)
+
     sop_date: dt.date | None = None
     if "statement_of_particulars_date" in arguments:
         sop_date = _req_canonical_iso_date(
@@ -773,6 +812,10 @@ def _eval_appeal_window_mode(arguments: dict[str, Any], facts: dict[str, Any]) -
     delta_appeal = (eff_appeal_dl - appeal_date).days
     appeal_rem = delta_appeal if delta_appeal >= 0 else 0
     appeal_late = (-delta_appeal) if delta_appeal < 0 else 0
+
+    # Cap. 123 s. 44(2)(a) & s. 44(3): stay applies only when appeal is timely, decision requires works,
+    # and the Building Authority has not served a s. 44(3) emergency notice (non-appealable under s. 44(4)).
+    enforcement_suspended = appeal_timely and decision_requires_works and (not emergency_notice_served)
 
     sop_required = appeal_timely
     raw_sop_dl: dt.date | None = None
@@ -804,6 +847,8 @@ def _eval_appeal_window_mode(arguments: dict[str, Any], facts: dict[str, Any]) -
         "mode": "appeal_window_s47",
         "notification_sent_date": sent_date.isoformat(),
         "notice_of_appeal_received_date": appeal_date.isoformat(),
+        "decision_requires_works": decision_requires_works,
+        "s44_3_emergency_notice_served": emergency_notice_served,
         "s47_window_days": s47_days,
         "raw_appeal_deadline": raw_appeal_dl.isoformat(),
         "effective_appeal_deadline": eff_appeal_dl.isoformat(),
@@ -812,7 +857,7 @@ def _eval_appeal_window_mode(arguments: dict[str, Any], facts: dict[str, Any]) -
         "appeal_days_remaining": appeal_rem,
         "appeal_days_late": appeal_late,
         "tribunal_can_extend_s47_window": False,
-        "order_enforcement_suspended_pending_appeal": appeal_timely,
+        "order_enforcement_suspended_pending_appeal": enforcement_suspended,
         "sop_required": sop_required,
         "sop_statutory_days_inclusive": sop_days_inclusive,
         "chairman_sop_extension_days": ext_days,
@@ -826,14 +871,19 @@ def _eval_appeal_window_mode(arguments: dict[str, Any], facts: dict[str, Any]) -
         "sop_dismissal_risk_s11": sop_dismissal_risk,
         "section_references": [
             "Cap. 123 s. 44(1)",
+            "Cap. 123 s. 44(2)-(3)",
             "Cap. 123 s. 47",
             "Cap. 123L s. 4(1)",
             "Cap. 123L s. 11",
+            "Cap. 123L s. 13",
             "Cap. 1 s. 71(1)(a)-(b)",
         ],
         "s47_strict_bar_note": (
             "Cap. 123 s. 47 counts 21 days from the date notification is sent (not received) and is mandatory; "
-            "neither the Appeal Tribunal nor the Building Authority has power to extend it."
+            "neither the Appeal Tribunal nor the Building Authority has power to extend it. Under s. 44(2)-(4), "
+            "a timely appeal suspends enforcement only if the decision requires works and no s. 44(3) emergency "
+            "notice is served (emergency notices are non-appealable under s. 44(4)). Cap. 123L s. 13 permits "
+            "extensions of procedural deadlines such as the s. 4(1) Statement of Particulars."
         ),
         "verification_tier": VERIFICATION_TIER_PROVED,
         "lean_theorems": list(MODE3_THEOREMS),
