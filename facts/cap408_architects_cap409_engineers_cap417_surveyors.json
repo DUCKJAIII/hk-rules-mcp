@@ -1,7 +1,7 @@
 {
   "dataset_id": "hksar-cap408-cap409-cap417-built-env-professions",
   "module": "cap408_architects_cap409_engineers_cap417_surveyors",
-  "ordinance": "Architects Registration Ordinance (Cap. 408), Engineers Registration Ordinance (Cap. 409), Surveyors Registration Ordinance (Cap. 417); Cap. 1 s. 71; Cap. 221 Sch. 8; Cap. 484 s. 24",
+  "ordinance": "Architects (Cap. 408), Engineers (Cap. 409) & Surveyors (Cap. 417) Registration Ordinances; Cap. 1 s. 71(1)(b)/(1A)/(2); Cap. 4A O. 3 r. 4; Cap. 221 Sch. 8; Cap. 484 s. 24",
   "source_provider": "HKSAR Department of Justice (Hong Kong e-Legislation)",
   "upstream_url": "https://www.elegislation.gov.hk/hk/cap408",
   "retrieved_date": "2027-01-02",
@@ -10,7 +10,8 @@
     "cap417_commencement": "1991-07-19",
     "ord33_1997_costs_appeal": "1997-05-02",
     "ord10_2005_cfa_finality": "2005-07-08",
-    "ord25_2008_costs_scale": "2008-07-11"
+    "ord25_2008_costs_scale": "2008-07-11",
+    "ord18_2016_judiciary_five_day_week": "2017-01-03"
   },
   "limits": {
     "min_year": 1900,

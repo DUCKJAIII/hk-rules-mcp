@@ -63,6 +63,12 @@ def ord10_2005Cutoff : YMD :=
 def ord25_2008Cutoff : YMD :=
   { year := 2008, month := 7, day := 11 }
 
+def ord18_2016JudiciaryCutoff : YMD :=
+  { year := 2017, month := 1, day := 3 }
+
+def ord18_2016JudiciaryCutoffDay : Nat :=
+  toDayNum ord18_2016JudiciaryCutoff
+
 def minSupportedYear : Nat := 1900
 def maxSupportedYear : Nat := 2100
 def maxExperienceMonths : Nat := 1200
@@ -102,6 +108,7 @@ def mode1Theorems : List String := [
 def mode2Theorems : List String := [
   "HKRules.Rules.Cap408.BuiltEnvProfessions.renewal_expiry_is_12m_and_latest_is_28d_before",
   "HKRules.Rules.Cap408.BuiltEnvProfessions.renewal_no_pre_expiry_application_deemed_off_register",
+  "HKRules.Rules.Cap408.BuiltEnvProfessions.renewal_late_pre_expiry_lapses_unless_extended_and_paid",
   "HKRules.Rules.Cap408.BuiltEnvProfessions.renewal_extension_never_cures_other_ordinance_offence",
   "HKRules.Rules.Cap408.BuiltEnvProfessions.leaving_hk_notice_strictly_over_6m_and_removal_bar_at_24m",
   "HKRules.Rules.Cap408.BuiltEnvProfessions.removal_remedy_always_blocks_and_no_fee_refund",
@@ -115,7 +122,7 @@ def mode3Theorems : List String := [
   "HKRules.Rules.Cap408.BuiltEnvProfessions.disciplinary_publication_excludes_oral_admonition_and_costs",
   "HKRules.Rules.Cap408.BuiltEnvProfessions.appeal_window_is_3_months_and_jurisdiction_bar_iff_timely",
   "HKRules.Rules.Cap408.BuiltEnvProfessions.cfa_further_appeal_available_iff_post_2005_and_28d_specified_period",
-  "HKRules.Rules.Cap408.BuiltEnvProfessions.appeal_non_holiday_saturday_does_not_roll_and_coverage_stepdown"
+  "HKRules.Rules.Cap408.BuiltEnvProfessions.appeal_post_2017_saturday_rolls_court_office_and_coverage_stepdown"
 ]
 
 def mode4Theorems : List String := [
@@ -123,6 +130,8 @@ def mode4Theorems : List String := [
   "HKRules.Rules.Cap408.BuiltEnvProfessions.offence_criminal_penalty_always_level5_and_12m",
   "HKRules.Rules.Cap408.BuiltEnvProfessions.cap408_bare_architect_protected_cap409_417_bare_generic_not_restricted",
   "HKRules.Rules.Cap408.BuiltEnvProfessions.cap408_non_building_and_overseas_exemptions_prevent_title_offence",
+  "HKRules.Rules.Cap408.BuiltEnvProfessions.cap408_carveouts_never_exempt_registered_titles_or_advertising",
+  "HKRules.Rules.Cap408.BuiltEnvProfessions.corporate_supervision_conjunctive_and_multidisciplinary_requires_full_time_control",
   "HKRules.Rules.Cap408.BuiltEnvProfessions.cap409_417_wrong_or_missing_branch_triggers_restraint_and_disciplinary_risk",
   "HKRules.Rules.Cap408.BuiltEnvProfessions.witness_reasonable_excuse_defeats_criminal_liability_only"
 ]
@@ -352,6 +361,29 @@ def rolloverDay (holDays weatherDays : List Nat) (rawDay : Nat) : Nat :=
   | some (eff, _) => eff
   | none => rawDay
 
+/-- Court Registry closure day: on/after 2017-01-03 (Ord. No. 18 of 2016; Cap. 4A O. 3 r. 4;
+    Cap. 1 s. 71(1A) & (2)), High Court & CFA Registries are closed on Saturdays in addition to
+    Sundays, general holidays, and gale/black-rainstorm warning days. -/
+def isCourtClosedDay (holDays weatherDays : List Nat) (z : Nat) : Bool :=
+  isBlockedDay holDays weatherDays z ||
+    (decide (z ≥ ord18_2016JudiciaryCutoffDay) && isSaturdayDay z)
+
+def rolloverCourtDayNum (holDays weatherDays : List Nat) : Nat → Nat → Option (Nat × Nat)
+  | 0, cur =>
+    if isCourtClosedDay holDays weatherDays cur then none else some (cur, 0)
+  | fuel + 1, cur =>
+    if isCourtClosedDay holDays weatherDays cur then
+      match rolloverCourtDayNum holDays weatherDays fuel (cur + 1) with
+      | some (finalDay, steps) => some (finalDay, steps + 1)
+      | none => none
+    else
+      some (cur, 0)
+
+def rolloverCourtDay (holDays weatherDays : List Nat) (rawDay : Nat) : Nat :=
+  match rolloverCourtDayNum holDays weatherDays rolloverFuel rawDay with
+  | some (eff, _) => eff
+  | none => rawDay
+
 def insertSortedUnique (x : Nat) : List Nat → List Nat
   | [] => [x]
   | h :: t =>
@@ -491,7 +523,7 @@ def evalRenewalLapseRemoval
     (regStartDate evalDate : YMD)
     (renewalAppDate? : Option YMD)
     (renewalFeePaid : Bool)
-    (_extensionGranted : Bool)
+    (extensionGranted : Bool)
     (absenceMonths : Nat)
     (particularsChangeDate? : Option YMD)
     (particularsNotifiedDate? : Option YMD)
@@ -551,7 +583,10 @@ def evalRenewalLapseRemoval
           else
             ("fee_unpaid_incomplete", some false, decide (evalDay ≥ expDay), decide (evalDay > latestDay))
         else if appDay < expDay then
-          ("late_before_expiry_needs_extension", some false, false, true)
+          if extensionGranted && renewalFeePaid then
+            ("late_before_expiry_extended_by_board", some false, false, true)
+          else
+            ("late_before_expiry_needs_extension", some false, decide (evalDay ≥ expDay), true)
         else
           ("post_expiry_lapsed", some false, decide (evalDay ≥ expDay), true)
       | none =>
@@ -752,7 +787,7 @@ def evalDisciplinaryAppeal
       | _, _ => (none, false, none, false)
     let rawAppYmd := addMonthsClamped noticeOrServiceDate appealWindowMonthsConst
     let rawAppDay := toDayNum rawAppYmd
-    let effAppDay := rolloverDay holDays weatherDays rawAppDay
+    let effAppDay := rolloverCourtDay holDays weatherDays rawAppDay
     let effAppYmd := fromDayNum effAppDay
     let appRoll := decide (effAppDay > rawAppDay)
     let (appTimely?, appRem, appLate) : Option Bool × Nat × Nat :=
@@ -765,7 +800,11 @@ def evalDisciplinaryAppeal
           (some false, 0, aDay - effAppDay)
       | none => (none, 0, 0)
     let remStay? := if isDisc then some effAppYmd else none
-    let cfaAvail := decide (noticeOrServiceDate.toKey ≥ ord10_2005Cutoff.toKey)
+    let cfaAnchorDate :=
+      match caJudgmentDate? with
+      | some jD => jD
+      | none => noticeOrServiceDate
+    let cfaAvail := decide (cfaAnchorDate.toKey ≥ ord10_2005Cutoff.toKey)
     let cfaPeriod? := if cfaAvail then some cfaLeaveSpecifiedPeriodDaysConst else none
     let (rawCfa?, effCfa?, cfaRoll, cfaTimely?, cfaRem, cfaLate, cfaYears) :
         Option YMD × Option YMD × Bool × Option Bool × Nat × Nat × List Nat :=
@@ -773,7 +812,7 @@ def evalDisciplinaryAppeal
       | true, some true, some jD =>
         let rawDay := toDayNum jD + cfaLeaveSpecifiedPeriodDaysConst + cfaLeaveExtDays
         let rawYmd := fromDayNum rawDay
-        let effDay := rolloverDay holDays weatherDays rawDay
+        let effDay := rolloverCourtDay holDays weatherDays rawDay
         let effYmd := fromDayNum effDay
         let roll := decide (effDay > rawDay)
         let (ct?, crem, clate) :=
@@ -855,8 +894,9 @@ def evalTitleCriminalOffence
     (qualifyingBranchIncluded : Bool)
     (relatedToBuildings : Bool)
     (overseasNonMisleading : Bool)
-    (_isMultidisciplinary : Bool)
-    (supervisedAtEachPlaceOrFullTime : Bool)
+    (isMultidisciplinary : Bool)
+    (supervisedAtEachPlace : Bool)
+    (fullTimeControlAndManagement : Bool)
     (supervisorActsConcurrentlyUnrelated : Bool)
     (hasReasonableOrLawfulExcuse : Bool) : TitleCriminalOffenceResult :=
   let inForce := decide (conductDate.toKey ≥ ord.commencementDate.toKey)
@@ -901,11 +941,8 @@ def evalTitleCriminalOffence
             (branchOk, !branchOk, !registeredInClaimedBranch, false, none, false, false)
           else
             (true, false, false, false, none, false, false)
-        else if ord == .cap408Arb && nonBldgEx then
-          (true, false, false, false, none, true, false)
-        else if ord == .cap408Arb && overseasEx then
-          (true, false, false, false, none, false, true)
         else
+          -- Cap. 408 s. 30(3)(a)-(b) & s. 31(2) never exempt "registered architect" or "R.A.".
           let p :=
             match ord with
             | .cap408Arb => "Cap. 408 s. 31(1)(h)(ii)-(iii)"
@@ -919,10 +956,6 @@ def evalTitleCriminalOffence
             (branchOk, !branchOk, !registeredInClaimedBranch, false, none, false, false)
           else
             (true, false, false, false, none, false, false)
-        else if ord == .cap408Arb && nonBldgEx then
-          (true, false, false, false, none, true, false)
-        else if ord == .cap408Arb && overseasEx then
-          (true, false, false, false, none, false, true)
         else
           let p :=
             match ord with
@@ -931,26 +964,23 @@ def evalTitleCriminalOffence
             | .cap417Srb => "Cap. 417 s. 30(h)(ii)-(iv)"
           (false, true, false, true, some p, false, false)
       | .firmOrCompanyTitleUse =>
-        if ord == .cap408Arb && nonBldgEx then
-          (true, false, false, false, none, true, false)
+        let branchOk := if ord.requiresBranch then registeredInClaimedBranch && qualifyingBranchIncluded else true
+        let multiOk := (!isMultidisciplinary) || fullTimeControlAndManagement
+        let supOk := supervisedAtEachPlace && multiOk && !supervisorActsConcurrentlyUnrelated && branchOk
+        if supOk then
+          (true, false, false, false, none, false, false)
         else
-          let branchOk := if ord.requiresBranch then registeredInClaimedBranch && qualifyingBranchIncluded else true
-          let supOk := supervisedAtEachPlaceOrFullTime && !supervisorActsConcurrentlyUnrelated && branchOk
-          if supOk then
-            (true, false, false, false, none, false, false)
-          else
-            let p :=
-              match ord with
-              | .cap408Arb => "Cap. 408 s. 31(1)(h)"
-              | .cap409Erb => "Cap. 409 s. 30(h)"
-              | .cap417Srb => "Cap. 417 s. 30(h)"
-            (false, true, false, true, some p, false, false)
+          let p :=
+            match ord with
+            | .cap408Arb => "Cap. 408 s. 31(1)(h)"
+            | .cap409Erb => "Cap. 409 s. 30(h)"
+            | .cap417Srb => "Cap. 417 s. 30(h)"
+          (false, true, false, true, some p, false, false)
       | .advertisingAsRegistered =>
         if currentlyOnRegister then
           (true, false, false, false, none, false, false)
-        else if ord == .cap408Arb && overseasEx then
-          (true, false, false, false, none, false, true)
         else
+          -- Cap. 408 s. 31(2) never exempts advertising or representing oneself as a registered architect.
           (false, true, false, true, some (offenceSub ord "i"), false, false)
       | .fraudulentOrFalseRegistration =>
         let p :=
@@ -1080,6 +1110,35 @@ theorem renewal_no_pre_expiry_application_deemed_off_register
       r.boardMayRequireReapplication = true ∧
       r.renewalStatus = "lapsed_not_on_register" := by
   simp [evalRenewalLapseRemoval, hIn, hExp, registrationValidityMonthsConst]
+
+theorem renewal_late_pre_expiry_lapses_unless_extended_and_paid
+    (ord : BuiltEnvOrdinance) (regStart evalDate appDate : YMD)
+    (feePaid ext : Bool) (absM : Nat)
+    (partChg? partNot? remPost? : Option YMD) (remedied : Bool)
+    (hol weath cov : List Nat)
+    (hIn : regStart.toKey ≥ ord.commencementDate.toKey)
+    (hNotEarly : ¬ (toDayNum appDate < toDayNum (subMonthsClamped (addMonthsClamped regStart 12) 3)))
+    (hAfterLatest : ¬ (toDayNum appDate ≤ toDayNum (addMonthsClamped regStart 12) - 28))
+    (hBeforeExp : toDayNum appDate < toDayNum (addMonthsClamped regStart 12)) :
+    let r := evalRenewalLapseRemoval ord regStart evalDate (some appDate) feePaid ext absM
+               partChg? partNot? remPost? remedied hol weath cov
+    (ext = true ∧ feePaid = true →
+      r.renewalStatus = "late_before_expiry_extended_by_board" ∧
+        r.deemedNotOnRegisterFromExpiry = false ∧
+        r.boardMayRequireReapplication = false) ∧
+      ((ext = false ∨ feePaid = false) ∧ toDayNum evalDate ≥ toDayNum (addMonthsClamped regStart 12) →
+        r.renewalStatus = "late_before_expiry_needs_extension" ∧
+          r.deemedNotOnRegisterFromExpiry = true ∧
+          r.boardMayRequireReapplication = true) := by
+  dsimp only [evalRenewalLapseRemoval]
+  simp only [hIn, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+    registrationValidityMonthsConst, renewalEarliestMonthsPriorConst, renewalLatestDaysPriorConst,
+    hNotEarly, hAfterLatest, hBeforeExp]
+  constructor
+  · rintro ⟨rfl, rfl⟩
+    simp
+  · rintro ⟨hFail, hExp⟩
+    rcases hFail with rfl | rfl <;> simp [hExp]
 
 theorem renewal_extension_never_cures_other_ordinance_offence
     (ord : BuiltEnvOrdinance) (regStart evalDate : YMD)
@@ -1240,7 +1299,7 @@ theorem appeal_window_is_3_months_and_jurisdiction_bar_iff_timely
     cases appD? with
     | none => simp
     | some aD =>
-      by_cases hTim : toDayNum aD ≤ rolloverDay hol weath (toDayNum (addMonthsClamped serviceDate 3))
+      by_cases hTim : toDayNum aD ≤ rolloverCourtDay hol weath (toDayNum (addMonthsClamped serviceDate 3))
       · simp [hTim]
       · simp [hTim]
   · simp [hIn, appealWindowMonthsConst]
@@ -1253,30 +1312,59 @@ theorem cfa_further_appeal_available_iff_post_2005_and_28d_specified_period
     (hIn : serviceDate.toKey ≥ ord.commencementDate.toKey) :
     let r := evalDisciplinaryAppeal ord actionKind ot? serviceDate hNot? hDate? inqSize revOv
                suspM unjust appD? caJ? cfaD? cfaExt hol weath cov
-    (r.cfaFurtherAppealAvailable = true ↔ serviceDate.toKey ≥ ord10_2005Cutoff.toKey) ∧
+    let anchor := match caJ? with | some jD => jD | none => serviceDate
+    (r.cfaFurtherAppealAvailable = true ↔ anchor.toKey ≥ ord10_2005Cutoff.toKey) ∧
       (r.cfaFurtherAppealAvailable = true → r.cfaLeaveSpecifiedPeriodDays = some 28) := by
   dsimp only [evalDisciplinaryAppeal]
   simp only [hIn, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
     cfaLeaveSpecifiedPeriodDaysConst, decide_eq_true_eq]
-  exact ⟨trivial, fun hPost => by simp [hPost]⟩
+  cases caJ? <;> exact ⟨trivial, fun hPost => by simp [hPost]⟩
 
-theorem appeal_non_holiday_saturday_does_not_roll_and_coverage_stepdown
+private theorem rolloverCourtDayNum_ge_start (hol weath : List Nat) :
+    ∀ (fuel cur eff steps : Nat), rolloverCourtDayNum hol weath fuel cur = some (eff, steps) → cur ≤ eff
+  | 0, cur, eff, steps, h => by
+    unfold rolloverCourtDayNum at h
+    split at h
+    · cases h
+    · cases h; omega
+  | fuel + 1, cur, eff, steps, h => by
+    unfold rolloverCourtDayNum at h
+    split at h
+    · cases hRec : rolloverCourtDayNum hol weath fuel (cur + 1) with
+      | none => simp [hRec] at h
+      | some p =>
+        simp [hRec] at h
+        rcases h with ⟨rfl, _⟩
+        have hSub := rolloverCourtDayNum_ge_start hol weath fuel (cur + 1) p.1 p.2 hRec
+        omega
+    · cases h; omega
+
+theorem appeal_post_2017_saturday_rolls_court_office_and_coverage_stepdown
     (ord : BuiltEnvOrdinance) (actionKind : ActionKind) (ot? : Option DisciplinaryOrderType)
     (serviceDate : YMD) (hNot? hDate? : Option YMD) (inqSize : Nat) (revOv : Bool)
     (suspM : Nat) (unjust : Bool) (appD? caJ? cfaD? : Option YMD) (cfaExt : Nat)
     (hol weath cov : List Nat) (z : Nat)
-    (hSat : isSaturdayDay z = true)
-    (hNotHol : hol.contains z = false)
-    (hNotWeath : weath.contains z = false) :
-    rolloverDay hol weath z = z ∧
+    (hPost2017 : z ≥ ord18_2016JudiciaryCutoffDay)
+    (hSat : isSaturdayDay z = true) :
+    isCourtClosedDay hol weath z = true ∧
+      (∀ eff steps, rolloverCourtDayNum hol weath rolloverFuel z = some (eff, steps) → z + 1 ≤ eff) ∧
       ((evalDisciplinaryAppeal ord actionKind ot? serviceDate hNot? hDate? inqSize revOv
         suspM unjust appD? caJ? cfaD? cfaExt hol weath cov).holidayCoverageComplete = some false →
         (evalDisciplinaryAppeal ord actionKind ot? serviceDate hNot? hDate? inqSize revOv
           suspM unjust appD? caJ? cfaD? cfaExt hol weath cov).verificationTier = .tier1OfficialVectors) := by
-  constructor
-  · have hRoll := (HKRules.Rules.Cap117.StampingRollover.stamping_saturday_non_holiday_does_not_roll
-      hol weath rolloverFuel z hSat hNotHol hNotWeath).2.1
-    simp [rolloverDay, hRoll]
+  have hClosed : isCourtClosedDay hol weath z = true := by
+    simp [isCourtClosedDay, hPost2017, hSat]
+  refine ⟨hClosed, ?_, ?_⟩
+  · intro eff steps hRoll
+    unfold rolloverFuel at hRoll
+    unfold rolloverCourtDayNum at hRoll
+    simp only [hClosed, ↓reduceIte] at hRoll
+    cases hRec : rolloverCourtDayNum hol weath 365 (z + 1) with
+    | none => simp [hRec] at hRoll
+    | some p =>
+      simp [hRec] at hRoll
+      rcases hRoll with ⟨rfl, _⟩
+      exact rolloverCourtDayNum_ge_start hol weath 365 (z + 1) p.1 p.2 hRec
   · intro hGap
     dsimp only [evalDisciplinaryAppeal] at hGap ⊢
     by_cases hIn : serviceDate.toKey ≥ ord.commencementDate.toKey
@@ -1286,13 +1374,13 @@ theorem appeal_non_holiday_saturday_does_not_roll_and_coverage_stepdown
     · simp only [hIn, decide_false, Bool.not_false, ↓reduceIte] at hGap
       cases hGap
 
--- Mode 4 Theorems (6)
+-- Mode 4 Theorems (8)
 
 theorem offence_pre_commencement_zero_penalty
     (ord : BuiltEnvOrdinance) (conductDate : YMD) (conduct : OffenceConduct)
-    (onReg regBranch incBranch bldg overseas multi sup conc exc : Bool)
+    (onReg regBranch incBranch bldg overseas multi sup fullCtrl conc exc : Bool)
     (hPre : conductDate.toKey < ord.commencementDate.toKey) :
-    let r := evalTitleCriminalOffence ord conductDate conduct onReg regBranch incBranch bldg overseas multi sup conc exc
+    let r := evalTitleCriminalOffence ord conductDate conduct onReg regBranch incBranch bldg overseas multi sup fullCtrl conc exc
     r.ordinanceInForce = false ∧
       r.criminalOffenceCommitted = false ∧
       r.maxFineCents = 0 ∧
@@ -1302,8 +1390,8 @@ theorem offence_pre_commencement_zero_penalty
 
 theorem offence_criminal_penalty_always_level5_and_12m
     (ord : BuiltEnvOrdinance) (conductDate : YMD) (conduct : OffenceConduct)
-    (onReg regBranch incBranch bldg overseas multi sup conc exc : Bool) :
-    let r := evalTitleCriminalOffence ord conductDate conduct onReg regBranch incBranch bldg overseas multi sup conc exc
+    (onReg regBranch incBranch bldg overseas multi sup fullCtrl conc exc : Bool) :
+    let r := evalTitleCriminalOffence ord conductDate conduct onReg regBranch incBranch bldg overseas multi sup fullCtrl conc exc
     (r.criminalOffenceCommitted = true → r.maxFineCents = 5000000 ∧ r.maxImprisonmentMonths = 12) ∧
       (r.criminalOffenceCommitted = false → r.maxFineCents = 0 ∧ r.maxImprisonmentMonths = 0) := by
   dsimp only [evalTitleCriminalOffence]
@@ -1316,47 +1404,73 @@ theorem offence_criminal_penalty_always_level5_and_12m
   · simp [hIn]
 
 theorem cap408_bare_architect_protected_cap409_417_bare_generic_not_restricted
-    (conductDate : YMD) (regBranch incBranch multi sup conc exc : Bool)
+    (conductDate : YMD) (regBranch incBranch multi sup fullCtrl conc exc : Bool)
     (h408In : conductDate.toKey ≥ cap408Cap409Commencement.toKey)
     (h417In : conductDate.toKey ≥ cap417Commencement.toKey) :
-    (evalTitleCriminalOffence .cap408Arb conductDate .useBareGenericTitle false regBranch incBranch true false multi sup conc exc).criminalOffenceCommitted = true ∧
-      (evalTitleCriminalOffence .cap409Erb conductDate .useBareGenericTitle false regBranch incBranch true false multi sup conc exc).criminalOffenceCommitted = false ∧
-      (evalTitleCriminalOffence .cap409Erb conductDate .useBareGenericTitle false regBranch incBranch true false multi sup conc exc).titleUseLawful = true ∧
-      (evalTitleCriminalOffence .cap417Srb conductDate .useBareGenericTitle false regBranch incBranch true false multi sup conc exc).criminalOffenceCommitted = false ∧
-      (evalTitleCriminalOffence .cap417Srb conductDate .useBareGenericTitle false regBranch incBranch true false multi sup conc exc).titleUseLawful = true := by
+    (evalTitleCriminalOffence .cap408Arb conductDate .useBareGenericTitle false regBranch incBranch true false multi sup fullCtrl conc exc).criminalOffenceCommitted = true ∧
+      (evalTitleCriminalOffence .cap409Erb conductDate .useBareGenericTitle false regBranch incBranch true false multi sup fullCtrl conc exc).criminalOffenceCommitted = false ∧
+      (evalTitleCriminalOffence .cap409Erb conductDate .useBareGenericTitle false regBranch incBranch true false multi sup fullCtrl conc exc).titleUseLawful = true ∧
+      (evalTitleCriminalOffence .cap417Srb conductDate .useBareGenericTitle false regBranch incBranch true false multi sup fullCtrl conc exc).criminalOffenceCommitted = false ∧
+      (evalTitleCriminalOffence .cap417Srb conductDate .useBareGenericTitle false regBranch incBranch true false multi sup fullCtrl conc exc).titleUseLawful = true := by
   simp [evalTitleCriminalOffence, BuiltEnvOrdinance.commencementDate, h408In, h417In]
 
 theorem cap408_non_building_and_overseas_exemptions_prevent_title_offence
-    (conductDate : YMD) (onReg regBranch incBranch overseas bldg multi sup conc exc : Bool)
+    (conductDate : YMD) (onReg regBranch incBranch overseas bldg multi sup fullCtrl conc exc : Bool)
     (hIn : conductDate.toKey ≥ cap408Cap409Commencement.toKey) :
-    (evalTitleCriminalOffence .cap408Arb conductDate .useBareGenericTitle onReg regBranch incBranch false overseas multi sup conc exc).criminalOffenceCommitted = false ∧
-      (evalTitleCriminalOffence .cap408Arb conductDate .useBareGenericTitle onReg regBranch incBranch false overseas multi sup conc exc).titleUseLawful = true ∧
-      (evalTitleCriminalOffence .cap408Arb conductDate .useBareGenericTitle onReg regBranch incBranch bldg true multi sup conc exc).criminalOffenceCommitted = false ∧
-      (evalTitleCriminalOffence .cap408Arb conductDate .useBareGenericTitle onReg regBranch incBranch bldg true multi sup conc exc).titleUseLawful = true := by
+    (evalTitleCriminalOffence .cap408Arb conductDate .useBareGenericTitle onReg regBranch incBranch false overseas multi sup fullCtrl conc exc).criminalOffenceCommitted = false ∧
+      (evalTitleCriminalOffence .cap408Arb conductDate .useBareGenericTitle onReg regBranch incBranch false overseas multi sup fullCtrl conc exc).titleUseLawful = true ∧
+      (evalTitleCriminalOffence .cap408Arb conductDate .useBareGenericTitle onReg regBranch incBranch bldg true multi sup fullCtrl conc exc).criminalOffenceCommitted = false ∧
+      (evalTitleCriminalOffence .cap408Arb conductDate .useBareGenericTitle onReg regBranch incBranch bldg true multi sup fullCtrl conc exc).titleUseLawful = true := by
   cases onReg <;> cases bldg <;> cases overseas <;>
     simp [evalTitleCriminalOffence, BuiltEnvOrdinance.commencementDate, hIn]
 
+theorem cap408_carveouts_never_exempt_registered_titles_or_advertising
+    (conductDate : YMD) (regBranch incBranch bldg overseas multi sup fullCtrl conc exc : Bool)
+    (hIn : conductDate.toKey ≥ cap408Cap409Commencement.toKey) :
+    let r1 := evalTitleCriminalOffence .cap408Arb conductDate .useRegisteredTitleOrInitials false regBranch incBranch bldg overseas multi sup fullCtrl conc exc
+    let r2 := evalTitleCriminalOffence .cap408Arb conductDate .useRegisteredTitleMissingOrWrongBranch false regBranch incBranch bldg overseas multi sup fullCtrl conc exc
+    let r3 := evalTitleCriminalOffence .cap408Arb conductDate .advertisingAsRegistered false regBranch incBranch bldg overseas multi sup fullCtrl conc exc
+    (r1.criminalOffenceCommitted = true ∧ r1.civilRestraintOrderAvailable = true ∧
+      r1.cap408OverseasMemberExemptionApplied = false ∧ r1.cap408NonBuildingExemptionApplied = false) ∧
+    (r2.criminalOffenceCommitted = true ∧ r2.civilRestraintOrderAvailable = true ∧
+      r2.cap408OverseasMemberExemptionApplied = false ∧ r2.cap408NonBuildingExemptionApplied = false) ∧
+    (r3.criminalOffenceCommitted = true ∧ r3.civilRestraintOrderAvailable = true ∧
+      r3.cap408OverseasMemberExemptionApplied = false ∧ r3.cap408NonBuildingExemptionApplied = false) := by
+  simp [evalTitleCriminalOffence, BuiltEnvOrdinance.commencementDate, hIn]
+
+theorem corporate_supervision_conjunctive_and_multidisciplinary_requires_full_time_control
+    (ord : BuiltEnvOrdinance) (conductDate : YMD)
+    (onReg regBranch incBranch bldg overseas multi sup fullCtrl conc exc : Bool)
+    (hIn : conductDate.toKey ≥ ord.commencementDate.toKey) :
+    (evalTitleCriminalOffence ord conductDate .firmOrCompanyTitleUse onReg regBranch incBranch bldg overseas true sup false conc exc).criminalOffenceCommitted = true ∧
+      (evalTitleCriminalOffence ord conductDate .firmOrCompanyTitleUse onReg regBranch incBranch bldg overseas true sup false conc exc).titleUseLawful = false ∧
+      (evalTitleCriminalOffence ord conductDate .firmOrCompanyTitleUse onReg regBranch incBranch bldg overseas multi false fullCtrl conc exc).criminalOffenceCommitted = true ∧
+      (evalTitleCriminalOffence ord conductDate .firmOrCompanyTitleUse onReg regBranch incBranch bldg overseas multi sup fullCtrl true exc).criminalOffenceCommitted = true := by
+  simp only [evalTitleCriminalOffence, hIn, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  cases ord <;> cases sup <;> cases fullCtrl <;> cases multi <;> cases conc <;> cases regBranch <;> cases incBranch <;>
+    simp [BuiltEnvOrdinance.requiresBranch]
+
 theorem cap409_417_wrong_or_missing_branch_triggers_restraint_and_disciplinary_risk
-    (conductDate : YMD) (incBranch regBranch bldg overseas multi sup conc exc : Bool)
+    (conductDate : YMD) (incBranch regBranch bldg overseas multi sup fullCtrl conc exc : Bool)
     (h409In : conductDate.toKey ≥ cap408Cap409Commencement.toKey)
     (h417In : conductDate.toKey ≥ cap417Commencement.toKey) :
-    (evalTitleCriminalOffence .cap409Erb conductDate .useRegisteredTitleMissingOrWrongBranch true false incBranch bldg overseas multi sup conc exc).civilRestraintOrderAvailable = true ∧
-      (evalTitleCriminalOffence .cap409Erb conductDate .useRegisteredTitleMissingOrWrongBranch true false incBranch bldg overseas multi sup conc exc).disciplinaryOffenceWrongBranchRisk = true ∧
-      (evalTitleCriminalOffence .cap409Erb conductDate .useRegisteredTitleMissingOrWrongBranch true regBranch false bldg overseas multi sup conc exc).titleUseLawful = false ∧
-      (evalTitleCriminalOffence .cap417Srb conductDate .useRegisteredTitleMissingOrWrongBranch true false incBranch bldg overseas multi sup conc exc).civilRestraintOrderAvailable = true ∧
-      (evalTitleCriminalOffence .cap417Srb conductDate .useRegisteredTitleMissingOrWrongBranch true false incBranch bldg overseas multi sup conc exc).disciplinaryOffenceWrongBranchRisk = true ∧
-      (evalTitleCriminalOffence .cap417Srb conductDate .useRegisteredTitleMissingOrWrongBranch true regBranch false bldg overseas multi sup conc exc).titleUseLawful = false := by
+    (evalTitleCriminalOffence .cap409Erb conductDate .useRegisteredTitleMissingOrWrongBranch true false incBranch bldg overseas multi sup fullCtrl conc exc).civilRestraintOrderAvailable = true ∧
+      (evalTitleCriminalOffence .cap409Erb conductDate .useRegisteredTitleMissingOrWrongBranch true false incBranch bldg overseas multi sup fullCtrl conc exc).disciplinaryOffenceWrongBranchRisk = true ∧
+      (evalTitleCriminalOffence .cap409Erb conductDate .useRegisteredTitleMissingOrWrongBranch true regBranch false bldg overseas multi sup fullCtrl conc exc).titleUseLawful = false ∧
+      (evalTitleCriminalOffence .cap417Srb conductDate .useRegisteredTitleMissingOrWrongBranch true false incBranch bldg overseas multi sup fullCtrl conc exc).civilRestraintOrderAvailable = true ∧
+      (evalTitleCriminalOffence .cap417Srb conductDate .useRegisteredTitleMissingOrWrongBranch true false incBranch bldg overseas multi sup fullCtrl conc exc).disciplinaryOffenceWrongBranchRisk = true ∧
+      (evalTitleCriminalOffence .cap417Srb conductDate .useRegisteredTitleMissingOrWrongBranch true regBranch false bldg overseas multi sup fullCtrl conc exc).titleUseLawful = false := by
   cases regBranch <;> cases incBranch <;>
     simp [evalTitleCriminalOffence, BuiltEnvOrdinance.commencementDate, BuiltEnvOrdinance.requiresBranch, h409In, h417In]
 
 theorem witness_reasonable_excuse_defeats_criminal_liability_only
     (ord : BuiltEnvOrdinance) (conductDate : YMD)
-    (onReg regBranch incBranch bldg overseas multi sup conc exc : Bool)
+    (onReg regBranch incBranch bldg overseas multi sup fullCtrl conc exc : Bool)
     (hIn : conductDate.toKey ≥ ord.commencementDate.toKey) :
-    (evalTitleCriminalOffence ord conductDate .inquiryWitnessDefaultOrRefusal onReg regBranch incBranch bldg overseas multi sup conc exc).criminalOffenceCommitted = !exc ∧
-      (evalTitleCriminalOffence ord conductDate .fraudulentOrFalseRegistration onReg regBranch incBranch bldg overseas multi sup conc exc).criminalOffenceCommitted = true ∧
-      (evalTitleCriminalOffence ord conductDate .falsificationOrImpersonation onReg regBranch incBranch bldg overseas multi sup conc exc).criminalOffenceCommitted = true ∧
-      (evalTitleCriminalOffence ord conductDate .falseHkOrdinaryResidenceClaim onReg regBranch incBranch bldg overseas multi sup conc exc).criminalOffenceCommitted = true := by
+    (evalTitleCriminalOffence ord conductDate .inquiryWitnessDefaultOrRefusal onReg regBranch incBranch bldg overseas multi sup fullCtrl conc exc).criminalOffenceCommitted = !exc ∧
+      (evalTitleCriminalOffence ord conductDate .fraudulentOrFalseRegistration onReg regBranch incBranch bldg overseas multi sup fullCtrl conc exc).criminalOffenceCommitted = true ∧
+      (evalTitleCriminalOffence ord conductDate .falsificationOrImpersonation onReg regBranch incBranch bldg overseas multi sup fullCtrl conc exc).criminalOffenceCommitted = true ∧
+      (evalTitleCriminalOffence ord conductDate .falseHkOrdinaryResidenceClaim onReg regBranch incBranch bldg overseas multi sup fullCtrl conc exc).criminalOffenceCommitted = true := by
   cases exc <;> simp [evalTitleCriminalOffence, hIn]
 
 /-! ## Strict CLI Parsers & JSON Formatting -/
@@ -1528,6 +1642,13 @@ private def evalMode2Cli (args : List String) : Except String String :=
     let extGranted ← parseBoolStrict extStr "extension_granted_by_board"
     let absM ← parseNatBounded absStr 0 maxAbsenceMonths "continuous_absence_from_hk_months"
     let pChgOpt ← parseOptISOStrict pChgStr "particulars_change_date"
+    match pChgOpt with
+    | some cD =>
+      if cD.toKey < regStart.toKey then
+        throw "particulars_change_date cannot precede registration_start_date."
+      if cD.toKey > evalDate.toKey then
+        throw "particulars_change_date cannot exceed evaluation_date."
+    | none => pure ()
     let pNotOpt ← parseOptISOStrict pNotStr "particulars_notified_date"
     match pChgOpt, pNotOpt with
     | none, some _ => throw "particulars_notified_date requires particulars_change_date."
@@ -1536,6 +1657,13 @@ private def evalMode2Cli (args : List String) : Except String String :=
         throw "particulars_notified_date cannot precede particulars_change_date."
     | _, _ => pure ()
     let remPostOpt ← parseOptISOStrict remPostStr "removal_notice_posted_date"
+    match remPostOpt with
+    | some pD =>
+      if pD.toKey < regStart.toKey then
+        throw "removal_notice_posted_date cannot precede registration_start_date."
+      if pD.toKey > evalDate.toKey then
+        throw "removal_notice_posted_date cannot exceed evaluation_date."
+    | none => pure ()
     let remMed ← parseBoolStrict remMedStr "defect_remedied_before_removal"
     let weathDays ← parseDateCsv weathCsv "severe_weather_dates"
     if weathDays.length > maxWeatherDates then
@@ -1677,8 +1805,10 @@ private def evalMode3Cli (args : List String) : Except String String :=
           "Ord. No. 33 of 1997",
           "Ord. No. 10 of 2005",
           "Ord. No. 25 of 2008",
+          "Ord. No. 18 of 2016",
           "Cap. 484 s. 24",
-          "Cap. 1 s. 71(1)(a)-(b)"
+          "Cap. 4A O. 3 r. 4",
+          "Cap. 1 s. 71(1A) & (2)"
         ]
       | .refusalOfRegistration =>
         [
@@ -1687,8 +1817,10 @@ private def evalMode3Cli (args : List String) : Except String String :=
           sectionRefFor ord .appeal,
           "Ord. No. 33 of 1997",
           "Ord. No. 10 of 2005",
+          "Ord. No. 18 of 2016",
           "Cap. 484 s. 24",
-          "Cap. 1 s. 71(1)(a)-(b)"
+          "Cap. 4A O. 3 r. 4",
+          "Cap. 1 s. 71(1A) & (2)"
         ]
       | .refusalOfRenewal =>
         [
@@ -1697,8 +1829,10 @@ private def evalMode3Cli (args : List String) : Except String String :=
           sectionRefFor ord .appeal,
           "Ord. No. 33 of 1997",
           "Ord. No. 10 of 2005",
+          "Ord. No. 18 of 2016",
           "Cap. 484 s. 24",
-          "Cap. 1 s. 71(1)(a)-(b)"
+          "Cap. 4A O. 3 r. 4",
+          "Cap. 1 s. 71(1A) & (2)"
         ]
     let thms := if r.verificationTier == .tier3Lean4Proved then mode3Theorems else []
     let baseFields : List (String × String) := [
@@ -1764,7 +1898,7 @@ private def evalMode3Cli (args : List String) : Except String String :=
 
 private def evalMode4Cli (args : List String) : Except String String :=
   match args with
-  | [ordStr, dateStr, condStr, onRegStr, regBrStr, incBrStr, bldgStr, ovStr, multiStr, supStr, concStr, excStr] => do
+  | [ordStr, dateStr, condStr, onRegStr, regBrStr, incBrStr, bldgStr, ovStr, multiStr, supStr, fullCtrlStr, concStr, excStr] => do
     let ord ← match parseOrdinance ordStr with | some o => .ok o | none => .error s!"Invalid ordinance: {ordStr}"
     let condDate ← parseReqISOStrict dateStr "conduct_date"
     let cond ← match parseOffenceConduct condStr with | some c => .ok c | none => .error s!"Invalid offence_conduct: {condStr}"
@@ -1774,10 +1908,11 @@ private def evalMode4Cli (args : List String) : Except String String :=
     let bldg ← parseBoolStrict bldgStr "related_to_buildings_design_construction_fitting_out"
     let ov ← parseBoolStrict ovStr "overseas_institute_member_non_misleading"
     let multi ← parseBoolStrict multiStr "is_multidisciplinary_practice"
-    let sup ← parseBoolStrict supStr "supervised_at_each_place_or_full_time_control"
+    let sup ← parseBoolStrict supStr "supervised_at_each_place_of_business"
+    let fullCtrl ← parseBoolStrict fullCtrlStr "full_time_control_and_management"
     let conc ← parseBoolStrict concStr "supervisor_acts_concurrently_unrelated_entity"
     let exc ← parseBoolStrict excStr "has_reasonable_or_lawful_excuse"
-    let r := evalTitleCriminalOffence ord condDate cond onReg regBr incBr bldg ov multi sup conc exc
+    let r := evalTitleCriminalOffence ord condDate cond onReg regBr incBr bldg ov multi sup fullCtrl conc exc
     let refs : List String :=
       match ord with
       | .cap408Arb => ["Cap. 408 s. 3", "Cap. 408 s. 30", "Cap. 408 s. 31", "Cap. 221 Sch. 8"]
@@ -1810,7 +1945,7 @@ private def evalMode4Cli (args : List String) : Except String String :=
       ("verification_tier", jStr r.verificationTier.toSlug),
       ("lean_theorems", jArr (mode4Theorems.map jStr))
     ])
-  | _ => .error "Usage: hk-rules cap408-builtenv title_and_criminal_offence <12 args>"
+  | _ => .error "Usage: hk-rules cap408-builtenv title_and_criminal_offence <13 args>"
 
 def evalCap408BuiltEnvCli (args : List String) : Except String String :=
   match args with

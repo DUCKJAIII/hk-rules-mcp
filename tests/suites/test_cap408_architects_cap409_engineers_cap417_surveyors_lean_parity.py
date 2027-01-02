@@ -146,7 +146,8 @@ def _to_cli_args(payload: dict[str, Any]) -> list[str]:
         _b(payload.get("related_to_buildings_design_construction_fitting_out"), True),
         _b(payload.get("overseas_institute_member_non_misleading"), False),
         _b(payload.get("is_multidisciplinary_practice"), False),
-        _b(payload.get("supervised_at_each_place_or_full_time_control"), False),
+        _b(payload.get("supervised_at_each_place_of_business"), False),
+        _b(payload.get("full_time_control_and_management"), False),
         _b(payload.get("supervisor_acts_concurrently_unrelated_entity"), False),
         _b(payload.get("has_reasonable_or_lawful_excuse"), False),
     ]
@@ -182,6 +183,7 @@ def test_lean_parity_all_vectors() -> None:
             if vec["id"] in (
                 "cap408_m2_future_2030_particulars_holiday_coverage_stepdown",
                 "cap408_m3_pre_1997_costs_unauthorized_and_pre_2005_no_cfa_stepdown",
+                "cap409_m3_ord10_2005_straddle_appeal_cfa_available_on_ca_judgment",
             ):
                 assert res["holiday_coverage_complete"] is False
                 assert res["verification_tier"] == "tier1_official_vectors"
@@ -227,6 +229,19 @@ def test_lean_parity_boundary_sweeps() -> None:
                     "continuous_absence_from_hk_months": 7 if app_d == "2026-05-19" else 6,
                 }
             )
+        for ext in (False, True):
+            for fee in (False, True):
+                cases.append(
+                    {
+                        "mode": "renewal_lapse_and_removal",
+                        "ordinance": ord_slug,
+                        "registration_start_date": "2025-06-15",
+                        "evaluation_date": "2026-06-20",
+                        "renewal_application_date": "2026-06-01",
+                        "renewal_fee_paid": fee,
+                        "extension_granted_by_board": ext,
+                    }
+                )
         cases.append(
             {
                 "mode": "renewal_lapse_and_removal",
@@ -301,8 +316,13 @@ def test_lean_parity_boundary_sweeps() -> None:
                         "registered_in_claimed_branch": False if cond == "use_registered_title_missing_or_wrong_branch" else True,
                         "qualifying_branch_included_in_title": on_reg,
                         "related_to_buildings_design_construction_fitting_out": not on_reg,
-                        "overseas_institute_member_non_misleading": cond == "advertising_as_registered",
-                        "supervised_at_each_place_or_full_time_control": on_reg,
+                        "overseas_institute_member_non_misleading": cond in (
+                            "advertising_as_registered",
+                            "use_registered_title_or_initials",
+                        ),
+                        "is_multidisciplinary_practice": cond == "firm_or_company_title_use",
+                        "supervised_at_each_place_of_business": on_reg,
+                        "full_time_control_and_management": False,
                         "supervisor_acts_concurrently_unrelated_entity": False,
                         "has_reasonable_or_lawful_excuse": on_reg,
                     }
@@ -326,7 +346,11 @@ def test_lean_cli_rejects_malformed_inputs_with_nonzero_exit() -> None:
         ["cap408-builtenv", "registration_eligibility", "cap408_arb", " 2026-06-01", "hk_institute_member", "12", "true", "0", "false", "true", "true", "false", "false", "false", "true"],
         ["cap408-builtenv", "registration_eligibility", "cap408_arb", "2026-02-29", "hk_institute_member", "12", "true", "0", "false", "true", "true", "false", "false", "false", "true"],
         ["cap408-builtenv", "disciplinary_inquiry_and_appeal", "cap408_arb", "disciplinary_order", "", "2026-01-10", "", "", "3", "false", "0", "false", "", "", "", "0", "", "", ""],
-        ["cap408-builtenv", "title_and_criminal_offence", "cap408_arb", "2026-06-01", "bogus_conduct", "false", "true", "true", "true", "false", "false", "false", "false", "false"],
+        ["cap408-builtenv", "renewal_lapse_and_removal", "cap408_arb", "2025-06-01", "2026-01-01", "", "true", "false", "0", "2025-05-31", "", "", "false", "", "", ""],
+        ["cap408-builtenv", "renewal_lapse_and_removal", "cap408_arb", "2025-06-01", "2026-01-01", "", "true", "false", "0", "2026-01-02", "", "", "false", "", "", ""],
+        ["cap408-builtenv", "renewal_lapse_and_removal", "cap408_arb", "2025-06-01", "2026-01-01", "", "true", "false", "0", "", "", "2025-05-31", "false", "", "", ""],
+        ["cap408-builtenv", "renewal_lapse_and_removal", "cap408_arb", "2025-06-01", "2026-01-01", "", "true", "false", "0", "", "", "2026-01-02", "false", "", "", ""],
+        ["cap408-builtenv", "title_and_criminal_offence", "cap408_arb", "2026-06-01", "bogus_conduct", "false", "true", "true", "true", "false", "false", "false", "false", "false", "false"],
     ]
     for args in bad_invocations:
         proc = _run_lean(binary, args)

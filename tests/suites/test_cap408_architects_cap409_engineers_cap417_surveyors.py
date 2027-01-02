@@ -197,6 +197,30 @@ def test_renewal_window_leaving_hk_6m_and_removal_notice_28d_sweeps() -> None:
         assert res["renewal_timely"] is exp_timely
         assert res["other_ordinance_offence_cured_by_extension"] is False
 
+    # Late pre-expiry renewal monotonicity: unextended or unpaid lapses once eval_date >= expiry_date;
+    # Board extension + paid fee prevents lapse while never curing offences under other Ordinances.
+    for ext, fee, exp_status, exp_deemed in (
+        (False, True, "late_before_expiry_needs_extension", True),
+        (True, False, "late_before_expiry_needs_extension", True),
+        (False, False, "late_before_expiry_needs_extension", True),
+        (True, True, "late_before_expiry_extended_by_board", False),
+    ):
+        res = _eval(
+            {
+                "mode": "renewal_lapse_and_removal",
+                "ordinance": "cap408_arb",
+                "registration_start_date": "2025-06-15",
+                "evaluation_date": "2026-06-20",
+                "renewal_application_date": "2026-06-01",
+                "renewal_fee_paid": fee,
+                "extension_granted_by_board": ext,
+            }
+        )
+        assert res["renewal_status"] == exp_status
+        assert res["deemed_not_on_register_from_expiry"] is exp_deemed
+        assert res["board_may_require_reapplication"] is exp_deemed
+        assert res["other_ordinance_offence_cured_by_extension"] is False
+
     # Leaving HK notice strict > 6 months (5/6/7) and removal bar >= 24 months (23/24/25)
     for abs_m, exp_leave, exp_bar in ((5, False, False), (6, False, False), (7, True, False), (23, True, False), (24, True, True), (25, True, True)):
         res = _eval(
@@ -287,11 +311,12 @@ def test_disciplinary_hearing_28d_suspension_24m_costs_cutoffs_and_3m_appeal_swe
         assert res["cfa_further_appeal_available"] is exp_cfa
         assert res["mandatory_newspaper_publication"] is False
 
-    # 3-month Court of Appeal boundary: service 2026-02-01 -> deadline 2026-05-01 (Labour Day) -> rolls to Sat 2026-05-02
+    # 3-month Court of Appeal boundary under Cap. 4A O. 3 r. 4 & Cap. 1 s. 71(1A) (Ord. No. 18 of 2016):
+    # service 2026-02-01 -> raw 2026-05-01 (Labour Day Fri) -> Sat 2026-05-02 -> Sun 2026-05-03 -> Mon 2026-05-04
     for app_d, exp_timely, exp_rem, exp_late in (
-        ("2026-05-01", True, 1, 0),
-        ("2026-05-02", True, 0, 0),
-        ("2026-05-03", False, 0, 1),
+        ("2026-05-03", True, 1, 0),
+        ("2026-05-04", True, 0, 0),
+        ("2026-05-05", False, 0, 1),
     ):
         res = _eval(
             {
@@ -304,12 +329,118 @@ def test_disciplinary_hearing_28d_suspension_24m_costs_cutoffs_and_3m_appeal_swe
             }
         )
         assert res["raw_appeal_deadline"] == "2026-05-01"
-        assert res["effective_appeal_deadline"] == "2026-05-02"
+        assert res["effective_appeal_deadline"] == "2026-05-04"
         assert res["appeal_timely"] is exp_timely
         assert res["court_of_appeal_has_power_to_hear"] is exp_timely
         assert res["appeal_days_remaining"] == exp_rem
         assert res["appeal_days_late"] == exp_late
         assert res["mandatory_newspaper_publication"] is False
+        assert "Cap. 4A O. 3 r. 4" in res["section_references"]
+        assert "Cap. 1 s. 71(1A) & (2)" in res["section_references"]
+        assert "Cap. 1 s. 71(1)(a)-(b)" not in res["section_references"]
+
+    # Pre-2017-01-03 court Saturday non-rollover (2016-12-31 Sat < 2017-01-03 -> stays 2016-12-31)
+    # vs post-2017-01-03 court Saturday rollover (2026-06-06 Sat -> 2026-06-08 Mon)
+    r_pre2017 = _eval(
+        {
+            "mode": "disciplinary_inquiry_and_appeal",
+            "ordinance": "cap408_arb",
+            "action_kind": "refusal_of_registration",
+            "notice_or_service_date": "2016-09-30",
+        }
+    )
+    assert r_pre2017["raw_appeal_deadline"] == "2016-12-30"
+    r_pre2017_sat = _eval(
+        {
+            "mode": "disciplinary_inquiry_and_appeal",
+            "ordinance": "cap408_arb",
+            "action_kind": "refusal_of_registration",
+            "notice_or_service_date": "2016-10-01",
+            "appeal_notice_date": "2016-12-31",
+            "ca_judgment_date": "2016-12-31",
+        }
+    )
+    # Raw appeal deadline is 2017-01-01 (Sun, < 2017-01-03) -> rolls to 2017-01-02 (Mon)
+    assert r_pre2017_sat["raw_appeal_deadline"] == "2017-01-01"
+    # Pre-2017 Saturday raw deadline: service 2016-09-10 -> raw 2016-12-10 (Sat) -> does NOT roll before 2017-01-03
+    r_2016_sat = _eval(
+        {
+            "mode": "disciplinary_inquiry_and_appeal",
+            "ordinance": "cap408_arb",
+            "action_kind": "refusal_of_registration",
+            "notice_or_service_date": "2016-09-10",
+        }
+    )
+    assert r_2016_sat["raw_appeal_deadline"] == "2016-12-10"
+    assert r_2016_sat["effective_appeal_deadline"] == "2016-12-10"
+    assert r_2016_sat["appeal_rollover_applied"] is False
+
+    # Ord. No. 10 of 2005 straddle boundary on ca_judgment_date: 2005-07-07 (false) vs 2005-07-08 (true)
+    for ca_j, exp_cfa in (("2005-07-07", False), ("2005-07-08", True)):
+        r_straddle = _eval(
+            {
+                "mode": "disciplinary_inquiry_and_appeal",
+                "ordinance": "cap409_erb",
+                "action_kind": "disciplinary_order",
+                "order_type": "written_reprimand",
+                "notice_or_service_date": "2005-04-20",
+                "appeal_notice_date": "2005-06-01",
+                "ca_judgment_date": ca_j,
+            }
+        )
+        assert r_straddle["cfa_further_appeal_available"] is exp_cfa
+        assert r_straddle["cfa_leave_specified_period_days"] == (28 if exp_cfa else None)
+
+
+def test_cap408_carveouts_and_conjunctive_corporate_supervision() -> None:
+    # Cap. 408 s. 30(3)(a)-(b) & s. 31(2) NEVER exempt registered titles or advertising as registered
+    for cond in (
+        "use_registered_title_or_initials",
+        "use_registered_title_missing_or_wrong_branch",
+        "advertising_as_registered",
+    ):
+        res = _eval(
+            {
+                "mode": "title_and_criminal_offence",
+                "ordinance": "cap408_arb",
+                "conduct_date": "2026-06-01",
+                "offence_conduct": cond,
+                "currently_on_register": False,
+                "related_to_buildings_design_construction_fitting_out": False,
+                "overseas_institute_member_non_misleading": True,
+            }
+        )
+        assert res["cap408_non_building_exemption_applied"] is False
+        assert res["cap408_overseas_member_exemption_applied"] is False
+        assert res["criminal_offence_committed"] is True
+        assert res["civil_restraint_order_available"] is True
+        assert res["max_fine_cents"] == 5_000_000
+        assert res["max_imprisonment_months"] == 12
+
+    # Conjunctive corporate supervision (4)(a) & (4)(b): multidisciplinary requires full_time_control_and_management
+    for is_multi, sup_place, full_ctrl, conc, exp_lawful in (
+        (False, True, False, False, True),
+        (False, False, True, False, False),
+        (True, True, False, False, False),
+        (True, False, True, False, False),
+        (True, True, True, False, True),
+        (True, True, True, True, False),
+    ):
+        res = _eval(
+            {
+                "mode": "title_and_criminal_offence",
+                "ordinance": "cap408_arb",
+                "conduct_date": "2026-06-01",
+                "offence_conduct": "firm_or_company_title_use",
+                "currently_on_register": False,
+                "is_multidisciplinary_practice": is_multi,
+                "supervised_at_each_place_of_business": sup_place,
+                "full_time_control_and_management": full_ctrl,
+                "supervisor_acts_concurrently_unrelated_entity": conc,
+            }
+        )
+        assert res["title_use_lawful"] is exp_lawful
+        assert res["criminal_offence_committed"] is (not exp_lawful)
 
 
 def test_http_422_bad_inputs_and_strict_validation() -> None:
@@ -335,6 +466,10 @@ def test_http_422_bad_inputs_and_strict_validation() -> None:
             # Mode 2 date ordering violations
             {"mode": "renewal_lapse_and_removal", "ordinance": "cap408_arb", "registration_start_date": "2026-06-01", "evaluation_date": "2026-05-31"},
             {"mode": "renewal_lapse_and_removal", "ordinance": "cap408_arb", "registration_start_date": "2025-06-01", "evaluation_date": "2026-01-01", "particulars_notified_date": "2026-01-02"},
+            {"mode": "renewal_lapse_and_removal", "ordinance": "cap408_arb", "registration_start_date": "2025-06-01", "evaluation_date": "2026-01-01", "particulars_change_date": "2025-05-31"},
+            {"mode": "renewal_lapse_and_removal", "ordinance": "cap408_arb", "registration_start_date": "2025-06-01", "evaluation_date": "2026-01-01", "particulars_change_date": "2026-01-02"},
+            {"mode": "renewal_lapse_and_removal", "ordinance": "cap408_arb", "registration_start_date": "2025-06-01", "evaluation_date": "2026-01-01", "removal_notice_posted_date": "2025-05-31"},
+            {"mode": "renewal_lapse_and_removal", "ordinance": "cap408_arb", "registration_start_date": "2025-06-01", "evaluation_date": "2026-01-01", "removal_notice_posted_date": "2026-01-02"},
             # Mode 3 missing/forbidden order_type & date ordering
             {"mode": "disciplinary_inquiry_and_appeal", "ordinance": "cap408_arb", "action_kind": "disciplinary_order", "notice_or_service_date": "2026-01-10"},
             {"mode": "disciplinary_inquiry_and_appeal", "ordinance": "cap408_arb", "action_kind": "refusal_of_registration", "order_type": "written_reprimand", "notice_or_service_date": "2026-01-10"},

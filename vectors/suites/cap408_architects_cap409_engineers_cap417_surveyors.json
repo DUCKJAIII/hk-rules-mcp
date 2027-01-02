@@ -335,7 +335,7 @@
       "id": "cap417_m3_suspended_order_24m_cap_and_oral_admonition_pub_rule",
       "tool": "hk_cap408_built_env_professions_eval",
       "source_type": "clean_room_synthetic",
-      "description": "Cap. 417 s. 23(1)(d) suspended order exceeding 24 months (25m) is statutorily unauthorized; 27d hearing notice fails s. 21(3) 28d rule; overlapping review committee fails s. 25(3).",
+      "description": "Cap. 417 s. 23(1)(d) suspended order exceeding 24m (25m) is unauthorized; 27d hearing notice fails s. 21(3); overlapping review committee fails s. 25(3); 3m appeal deadline 2026-02-28 (Sat) rolls under Cap. 4A O. 3 r. 4 / Cap. 1 s. 71(1A) to Monday 2026-03-02, so 2026-03-03 is 1 day late.",
       "input": {
         "mode": "disciplinary_inquiry_and_appeal",
         "ordinance": "cap417_srb",
@@ -347,7 +347,7 @@
         "inquiry_committee_size": 2,
         "review_committee_overlaps_inquiry": true,
         "suspension_period_months": 25,
-        "appeal_notice_date": "2026-03-01"
+        "appeal_notice_date": "2026-03-03"
       },
       "expect": {
         "ok": true,
@@ -358,8 +358,8 @@
         "order_statutorily_authorized": false,
         "mandatory_newspaper_publication": false,
         "raw_appeal_deadline": "2026-02-28",
-        "effective_appeal_deadline": "2026-02-28",
-        "appeal_rollover_applied": false,
+        "effective_appeal_deadline": "2026-03-02",
+        "appeal_rollover_applied": true,
         "appeal_timely": false,
         "appeal_days_remaining": 0,
         "appeal_days_late": 1,
@@ -539,7 +539,8 @@
         "registered_in_claimed_branch": true,
         "qualifying_branch_included_in_title": true,
         "is_multidisciplinary_practice": true,
-        "supervised_at_each_place_or_full_time_control": true,
+        "supervised_at_each_place_of_business": true,
+        "full_time_control_and_management": true,
         "supervisor_acts_concurrently_unrelated_entity": true
       },
       "expect": {
@@ -548,6 +549,170 @@
         "civil_restraint_order_available": true,
         "criminal_offence_committed": true,
         "criminal_offence_paragraph": "Cap. 417 s. 30(h)",
+        "fine_level": "level_5",
+        "max_fine_cents": 5000000,
+        "max_imprisonment_months": 12,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap408_m2_late_pre_expiry_extended_by_board_prevents_lapse",
+      "tool": "hk_cap408_built_env_professions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Cap. 408 s. 16(6)-(7): late pre-expiry renewal approved with Board extension and paid fee prevents deemed removal from register after expiry, while never curing other-Ordinance offences.",
+      "input": {
+        "mode": "renewal_lapse_and_removal",
+        "ordinance": "cap408_arb",
+        "registration_start_date": "2025-06-15",
+        "evaluation_date": "2026-06-20",
+        "renewal_application_date": "2026-06-01",
+        "renewal_fee_paid": true,
+        "extension_granted_by_board": true
+      },
+      "expect": {
+        "ok": true,
+        "renewal_status": "late_before_expiry_extended_by_board",
+        "renewal_timely": false,
+        "deemed_not_on_register_from_expiry": false,
+        "board_may_extend_time_with_fee": true,
+        "other_ordinance_offence_cured_by_extension": false,
+        "board_may_require_reapplication": false,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap408_m2_late_pre_expiry_unextended_lapses_post_expiry",
+      "tool": "hk_cap408_built_env_professions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Cap. 408 s. 16(4),(6),(8): late pre-expiry renewal without Board extension lapses on/after expiry (deemed off register, reapplication may be required).",
+      "input": {
+        "mode": "renewal_lapse_and_removal",
+        "ordinance": "cap408_arb",
+        "registration_start_date": "2025-06-15",
+        "evaluation_date": "2026-06-20",
+        "renewal_application_date": "2026-06-01",
+        "renewal_fee_paid": true,
+        "extension_granted_by_board": false
+      },
+      "expect": {
+        "ok": true,
+        "renewal_status": "late_before_expiry_needs_extension",
+        "renewal_timely": false,
+        "deemed_not_on_register_from_expiry": true,
+        "board_may_require_reapplication": true,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap408_m3_cfa_28d_saturday_court_rollover_2026_06_06_to_06_08",
+      "tool": "hk_cap408_built_env_professions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Post-2017-01-03 (Ord. No. 18 of 2016; Cap. 4A O. 3 r. 4; Cap. 1 s. 71(1A)): CA judgment 2026-05-09 gives 28d CFA leave raw deadline Saturday 2026-06-06, rolling past Saturday and Sunday to Monday 2026-06-08.",
+      "input": {
+        "mode": "disciplinary_inquiry_and_appeal",
+        "ordinance": "cap408_arb",
+        "action_kind": "disciplinary_order",
+        "order_type": "written_reprimand",
+        "notice_or_service_date": "2026-02-01",
+        "appeal_notice_date": "2026-05-04",
+        "ca_judgment_date": "2026-05-09",
+        "cfa_leave_application_date": "2026-06-08"
+      },
+      "expect": {
+        "ok": true,
+        "raw_appeal_deadline": "2026-05-01",
+        "effective_appeal_deadline": "2026-05-04",
+        "appeal_rollover_applied": true,
+        "appeal_timely": true,
+        "raw_cfa_leave_deadline": "2026-06-06",
+        "effective_cfa_leave_deadline": "2026-06-08",
+        "cfa_leave_rollover_applied": true,
+        "cfa_leave_timely": true,
+        "cfa_leave_days_remaining": 0,
+        "cfa_leave_days_late": 0,
+        "holiday_coverage_complete": true,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap409_m3_ord10_2005_straddle_appeal_cfa_available_on_ca_judgment",
+      "tool": "hk_cap408_built_env_professions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Ord. No. 10 of 2005 straddle appeal: order served 2005-04-20 (pre-2005-07-08) with CA judgment 2005-09-01 (post-2005-07-08) activates 28d CFA leave clock (raw/eff 2005-09-29; tier1 step-down outside pinned 1823 holiday years).",
+      "input": {
+        "mode": "disciplinary_inquiry_and_appeal",
+        "ordinance": "cap409_erb",
+        "action_kind": "disciplinary_order",
+        "order_type": "remove_permanent",
+        "notice_or_service_date": "2005-04-20",
+        "appeal_notice_date": "2005-07-10",
+        "ca_judgment_date": "2005-09-01",
+        "cfa_leave_application_date": "2005-09-29"
+      },
+      "expect": {
+        "ok": true,
+        "ordinance_in_force": true,
+        "appeal_timely": true,
+        "cfa_further_appeal_available": true,
+        "cfa_leave_specified_period_days": 28,
+        "raw_cfa_leave_deadline": "2005-09-29",
+        "effective_cfa_leave_deadline": "2005-09-29",
+        "cfa_leave_timely": true,
+        "holiday_coverage_complete": false,
+        "verification_tier": "tier1_official_vectors",
+        "lean_theorems": []
+      }
+    },
+    {
+      "id": "cap408_m4_overseas_member_using_ra_or_advertising_still_criminal",
+      "tool": "hk_cap408_built_env_professions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Cap. 408 s. 30(3)(b) & s. 31(2) never exempt an unregistered overseas institute member styling themselves 'registered architect' / 'R.A.' -> Level 5 HK$50,000 + 12m imprisonment.",
+      "input": {
+        "mode": "title_and_criminal_offence",
+        "ordinance": "cap408_arb",
+        "conduct_date": "2026-06-01",
+        "offence_conduct": "use_registered_title_or_initials",
+        "currently_on_register": false,
+        "overseas_institute_member_non_misleading": true,
+        "related_to_buildings_design_construction_fitting_out": false
+      },
+      "expect": {
+        "ok": true,
+        "cap408_non_building_exemption_applied": false,
+        "cap408_overseas_member_exemption_applied": false,
+        "title_use_lawful": false,
+        "civil_restraint_order_available": true,
+        "criminal_offence_committed": true,
+        "criminal_offence_paragraph": "Cap. 408 s. 31(1)(h)(ii)-(iii)",
+        "fine_level": "level_5",
+        "max_fine_cents": 5000000,
+        "max_imprisonment_months": 12,
+        "verification_tier": "tier3_lean4_proved"
+      }
+    },
+    {
+      "id": "cap408_m4_multidisciplinary_missing_full_time_control_unlawful",
+      "tool": "hk_cap408_built_env_professions_eval",
+      "source_type": "clean_room_synthetic",
+      "description": "Cap. 408 s. 30(4)(a)-(b): multidisciplinary practice supervised at each place but lacking full-time control and management fails conjunctive supervision gate -> Level 5 HK$50,000 + 12m.",
+      "input": {
+        "mode": "title_and_criminal_offence",
+        "ordinance": "cap408_arb",
+        "conduct_date": "2026-06-01",
+        "offence_conduct": "firm_or_company_title_use",
+        "currently_on_register": false,
+        "is_multidisciplinary_practice": true,
+        "supervised_at_each_place_of_business": true,
+        "full_time_control_and_management": false,
+        "supervisor_acts_concurrently_unrelated_entity": false
+      },
+      "expect": {
+        "ok": true,
+        "title_use_lawful": false,
+        "civil_restraint_order_available": true,
+        "criminal_offence_committed": true,
+        "criminal_offence_paragraph": "Cap. 408 s. 31(1)(h)",
         "fine_level": "level_5",
         "max_fine_cents": 5000000,
         "max_imprisonment_months": 12,

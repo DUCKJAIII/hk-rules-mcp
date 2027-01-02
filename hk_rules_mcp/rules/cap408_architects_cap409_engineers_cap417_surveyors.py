@@ -56,6 +56,7 @@ STATUTORY_CUTOFFS: dict[str, str] = {
     "cap408_409_417_ord33_1997_costs_appeal": "1997-05-02",
     "cap408_409_417_ord10_2005_cfa_finality": "2005-07-08",
     "cap408_409_417_ord25_2008_costs_scale": "2008-07-11",
+    "cap408_409_417_ord18_2016_judiciary_5day": "2017-01-03",
 }
 
 MODES: tuple[str, ...] = (
@@ -185,7 +186,8 @@ _ALLOWED_KEYS_BY_MODE: dict[str, frozenset[str]] = {
             "related_to_buildings_design_construction_fitting_out",
             "overseas_institute_member_non_misleading",
             "is_multidisciplinary_practice",
-            "supervised_at_each_place_or_full_time_control",
+            "supervised_at_each_place_of_business",
+            "full_time_control_and_management",
             "supervisor_acts_concurrently_unrelated_entity",
             "has_reasonable_or_lawful_excuse",
         }
@@ -232,6 +234,7 @@ MODE1_THEOREMS: tuple[str, ...] = (
 MODE2_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap408.BuiltEnvProfessions.renewal_expiry_is_12m_and_latest_is_28d_before",
     "HKRules.Rules.Cap408.BuiltEnvProfessions.renewal_no_pre_expiry_application_deemed_off_register",
+    "HKRules.Rules.Cap408.BuiltEnvProfessions.renewal_late_pre_expiry_lapses_unless_extended_and_paid",
     "HKRules.Rules.Cap408.BuiltEnvProfessions.renewal_extension_never_cures_other_ordinance_offence",
     "HKRules.Rules.Cap408.BuiltEnvProfessions.leaving_hk_notice_strictly_over_6m_and_removal_bar_at_24m",
     "HKRules.Rules.Cap408.BuiltEnvProfessions.removal_remedy_always_blocks_and_no_fee_refund",
@@ -245,7 +248,7 @@ MODE3_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap408.BuiltEnvProfessions.disciplinary_publication_excludes_oral_admonition_and_costs",
     "HKRules.Rules.Cap408.BuiltEnvProfessions.appeal_window_is_3_months_and_jurisdiction_bar_iff_timely",
     "HKRules.Rules.Cap408.BuiltEnvProfessions.cfa_further_appeal_available_iff_post_2005_and_28d_specified_period",
-    "HKRules.Rules.Cap408.BuiltEnvProfessions.appeal_non_holiday_saturday_does_not_roll_and_coverage_stepdown",
+    "HKRules.Rules.Cap408.BuiltEnvProfessions.appeal_post_2017_saturday_rolls_court_office_and_coverage_stepdown",
 )
 
 MODE4_THEOREMS: tuple[str, ...] = (
@@ -253,6 +256,8 @@ MODE4_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap408.BuiltEnvProfessions.offence_criminal_penalty_always_level5_and_12m",
     "HKRules.Rules.Cap408.BuiltEnvProfessions.cap408_bare_architect_protected_cap409_417_bare_generic_not_restricted",
     "HKRules.Rules.Cap408.BuiltEnvProfessions.cap408_non_building_and_overseas_exemptions_prevent_title_offence",
+    "HKRules.Rules.Cap408.BuiltEnvProfessions.cap408_carveouts_never_exempt_registered_titles_or_advertising",
+    "HKRules.Rules.Cap408.BuiltEnvProfessions.corporate_supervision_conjunctive_and_multidisciplinary_requires_full_time_control",
     "HKRules.Rules.Cap408.BuiltEnvProfessions.cap409_417_wrong_or_missing_branch_triggers_restraint_and_disciplinary_risk",
     "HKRules.Rules.Cap408.BuiltEnvProfessions.witness_reasonable_excuse_defeats_criminal_liability_only",
 )
@@ -428,11 +433,15 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "is_multidisciplinary_practice": {
                     "type": "boolean",
-                    "description": "Multidisciplinary practice under Cap. 408 s. 30(4)(b) / Cap. 409,417 s. 29(4)(b).",
+                    "description": "Multidisciplinary practice under Cap. 408 s. 30(4)(b) / Cap. 409,417 s. 29(4)(b) (requires full_time_control_and_management).",
                 },
-                "supervised_at_each_place_or_full_time_control": {
+                "supervised_at_each_place_of_business": {
                     "type": "boolean",
-                    "description": "Supervised at each place of business or under full-time control of registered professional.",
+                    "description": "Cap. 408 s. 30(4)(a) / Cap. 409,417 s. 29(4)(a): supervised at each place of business by a registered professional.",
+                },
+                "full_time_control_and_management": {
+                    "type": "boolean",
+                    "description": "Cap. 408 s. 30(4)(b) / Cap. 409,417 s. 29(4)(b): relevant practice under full-time control and management of a registered professional (required when is_multidisciplinary_practice is true).",
                 },
                 "supervisor_acts_concurrently_unrelated_entity": {
                     "type": "boolean",
@@ -506,6 +515,24 @@ def _rollover_open_day(raw_date: dt.date, holidays: dict[str, str], weather: set
     for _ in range(_ROLLOVER_FUEL):
         iso = cur.isoformat()
         if cur.weekday() == 6 or iso in holidays or iso in weather:
+            cur = cur + dt.timedelta(days=1)
+        else:
+            return cur
+    return raw_date
+
+
+def _rollover_court_open_day(
+    raw_date: dt.date,
+    holidays: dict[str, str],
+    weather: set[str],
+    judiciary_5day_cutoff: dt.date,
+) -> dt.date:
+    """High Court / CFA Registry rollover (Cap. 4A O. 3 r. 4; Cap. 1 s. 71(1A) & (2); Ord. No. 18 of 2016)."""
+    cur = raw_date
+    for _ in range(_ROLLOVER_FUEL):
+        iso = cur.isoformat()
+        sat_closed = (cur >= judiciary_5day_cutoff) and (cur.weekday() == 5)
+        if sat_closed or cur.weekday() == 6 or iso in holidays or iso in weather:
             cur = cur + dt.timedelta(days=1)
         else:
             return cur
@@ -645,12 +672,16 @@ def _eval_mode2(arguments: dict[str, Any], facts: dict[str, Any], ordinance: str
             raise ValueError("renewal_application_date cannot precede registration_start_date.")
 
     fee_paid = req_bool(arguments, "renewal_fee_paid", default=True)
-    _ext_granted = req_bool(arguments, "extension_granted_by_board", default=False)
+    ext_granted = req_bool(arguments, "extension_granted_by_board", default=False)
     abs_m = req_int(arguments, "continuous_absence_from_hk_months", default=0, min_val=0, max_val=limits["max_absence_months"])
 
     part_chg: dt.date | None = None
     if "particulars_change_date" in arguments:
         part_chg = _req_canonical_iso_date(arguments.get("particulars_change_date"), "particulars_change_date", min_year, max_year)
+        if part_chg < reg_start:
+            raise ValueError("particulars_change_date cannot precede registration_start_date.")
+        if part_chg > eval_date:
+            raise ValueError("particulars_change_date cannot exceed evaluation_date.")
 
     part_not: dt.date | None = None
     if "particulars_notified_date" in arguments:
@@ -663,6 +694,10 @@ def _eval_mode2(arguments: dict[str, Any], facts: dict[str, Any], ordinance: str
     rem_post: dt.date | None = None
     if "removal_notice_posted_date" in arguments:
         rem_post = _req_canonical_iso_date(arguments.get("removal_notice_posted_date"), "removal_notice_posted_date", min_year, max_year)
+        if rem_post < reg_start:
+            raise ValueError("removal_notice_posted_date cannot precede registration_start_date.")
+        if rem_post > eval_date:
+            raise ValueError("removal_notice_posted_date cannot exceed evaluation_date.")
 
     defect_remedied = req_bool(arguments, "defect_remedied_before_removal", default=False)
     weather = _parse_weather_dates(arguments, limits["max_weather_dates"], min_year, max_year)
@@ -746,10 +781,16 @@ def _eval_mode2(arguments: dict[str, Any], facts: dict[str, Any], ordinance: str
                 deemed_off = eval_date >= exp_date
                 may_extend = eval_date > latest_date
         elif app_date < exp_date:
-            status = "late_before_expiry_needs_extension"
-            timely = False
-            deemed_off = False
-            may_extend = True
+            if ext_granted and fee_paid:
+                status = "late_before_expiry_extended_by_board"
+                timely = False
+                deemed_off = False
+                may_extend = True
+            else:
+                status = "late_before_expiry_needs_extension"
+                timely = False
+                deemed_off = eval_date >= exp_date
+                may_extend = True
         else:
             status = "post_expiry_lapsed"
             timely = False
@@ -941,6 +982,7 @@ def _eval_mode3(arguments: dict[str, Any], facts: dict[str, Any], ordinance: str
     ord33_1997 = dt.date.fromisoformat(cutoffs["ord33_1997_costs_appeal"])
     ord10_2005 = dt.date.fromisoformat(cutoffs["ord10_2005_cfa_finality"])
     ord25_2008 = dt.date.fromisoformat(cutoffs["ord25_2008_costs_scale"])
+    ord18_2016 = dt.date.fromisoformat(cutoffs["ord18_2016_judiciary_five_day_week"])
 
     in_force = srv_date >= comm_date
     inq_min: int = thr["inquiry_committee_min_members"]
@@ -971,8 +1013,10 @@ def _eval_mode3(arguments: dict[str, Any], facts: dict[str, Any], ordinance: str
             "Ord. No. 33 of 1997",
             "Ord. No. 10 of 2005",
             "Ord. No. 25 of 2008",
+            "Ord. No. 18 of 2016",
             "Cap. 484 s. 24",
-            "Cap. 1 s. 71(1)(a)-(b)",
+            "Cap. 4A O. 3 r. 4",
+            "Cap. 1 s. 71(1A) & (2)",
         ]
     elif action_kind == "refusal_of_registration":
         refs = [
@@ -981,8 +1025,10 @@ def _eval_mode3(arguments: dict[str, Any], facts: dict[str, Any], ordinance: str
             secs["appeal"],
             "Ord. No. 33 of 1997",
             "Ord. No. 10 of 2005",
+            "Ord. No. 18 of 2016",
             "Cap. 484 s. 24",
-            "Cap. 1 s. 71(1)(a)-(b)",
+            "Cap. 4A O. 3 r. 4",
+            "Cap. 1 s. 71(1A) & (2)",
         ]
     else:
         refs = [
@@ -991,8 +1037,10 @@ def _eval_mode3(arguments: dict[str, Any], facts: dict[str, Any], ordinance: str
             secs["appeal"],
             "Ord. No. 33 of 1997",
             "Ord. No. 10 of 2005",
+            "Ord. No. 18 of 2016",
             "Cap. 484 s. 24",
-            "Cap. 1 s. 71(1)(a)-(b)",
+            "Cap. 4A O. 3 r. 4",
+            "Cap. 1 s. 71(1A) & (2)",
         ]
 
     if not in_force:
@@ -1072,7 +1120,7 @@ def _eval_mode3(arguments: dict[str, Any], facts: dict[str, Any], ordinance: str
 
     holidays = mcp_server.load_holidays()
     raw_app = _add_months_clamped(srv_date, app_months)
-    eff_app = _rollover_open_day(raw_app, holidays, weather)
+    eff_app = _rollover_court_open_day(raw_app, holidays, weather, ord18_2016)
     app_roll = eff_app > raw_app
     checked_years: set[int] = {raw_app.year, eff_app.year}
 
@@ -1086,7 +1134,8 @@ def _eval_mode3(arguments: dict[str, Any], facts: dict[str, Any], ordinance: str
         app_late = (-delta_a) if delta_a < 0 else 0
 
     rem_stay = eff_app.isoformat() if is_disc else None
-    cfa_avail = srv_date >= ord10_2005
+    cfa_anchor = ca_j_date if ca_j_date is not None else srv_date
+    cfa_avail = cfa_anchor >= ord10_2005
     cfa_period: int | None = cfa_days if cfa_avail else None
 
     raw_cfa: dt.date | None = None
@@ -1097,7 +1146,7 @@ def _eval_mode3(arguments: dict[str, Any], facts: dict[str, Any], ordinance: str
     cfa_late = 0
     if cfa_avail and app_timely is True and ca_j_date is not None:
         raw_cfa = ca_j_date + dt.timedelta(days=cfa_days + cfa_ext)
-        eff_cfa = _rollover_open_day(raw_cfa, holidays, weather)
+        eff_cfa = _rollover_court_open_day(raw_cfa, holidays, weather, ord18_2016)
         cfa_roll = eff_cfa > raw_cfa
         checked_years.update((raw_cfa.year, eff_cfa.year))
         if cfa_app_date is not None:
@@ -1181,8 +1230,9 @@ def _eval_mode4(arguments: dict[str, Any], facts: dict[str, Any], ordinance: str
     inc_branch = req_bool(arguments, "qualifying_branch_included_in_title", default=True)
     bldg = req_bool(arguments, "related_to_buildings_design_construction_fitting_out", default=True)
     overseas = req_bool(arguments, "overseas_institute_member_non_misleading", default=False)
-    _multi = req_bool(arguments, "is_multidisciplinary_practice", default=False)
-    sup_ok_raw = req_bool(arguments, "supervised_at_each_place_or_full_time_control", default=False)
+    is_multi = req_bool(arguments, "is_multidisciplinary_practice", default=False)
+    sup_each_place = req_bool(arguments, "supervised_at_each_place_of_business", default=False)
+    full_time_ctrl = req_bool(arguments, "full_time_control_and_management", default=False)
     conc_unrel = req_bool(arguments, "supervisor_acts_concurrently_unrelated_entity", default=False)
     has_excuse = req_bool(arguments, "has_reasonable_or_lawful_excuse", default=False)
 
@@ -1264,12 +1314,6 @@ def _eval_mode4(arguments: dict[str, Any], facts: dict[str, Any], ordinance: str
                 disc_wrong_branch = not reg_branch
             else:
                 lawful = True
-        elif non_bldg_ex:
-            lawful = True
-            used_non_bldg = True
-        elif overseas_ex:
-            lawful = True
-            used_overseas = True
         else:
             lawful = False
             restraint = True
@@ -1290,12 +1334,6 @@ def _eval_mode4(arguments: dict[str, Any], facts: dict[str, Any], ordinance: str
                 disc_wrong_branch = not reg_branch
             else:
                 lawful = True
-        elif non_bldg_ex:
-            lawful = True
-            used_non_bldg = True
-        elif overseas_ex:
-            lawful = True
-            used_overseas = True
         else:
             lawful = False
             restraint = True
@@ -1308,25 +1346,19 @@ def _eval_mode4(arguments: dict[str, Any], facts: dict[str, Any], ordinance: str
                 )
             )
     elif conduct == "firm_or_company_title_use":
-        if non_bldg_ex:
+        branch_ok = (reg_branch and inc_branch) if requires_branch else True
+        multi_ok = (not is_multi) or full_time_ctrl
+        sup_ok = sup_each_place and multi_ok and (not conc_unrel) and branch_ok
+        if sup_ok:
             lawful = True
-            used_non_bldg = True
         else:
-            branch_ok = (reg_branch and inc_branch) if requires_branch else True
-            sup_ok = sup_ok_raw and (not conc_unrel) and branch_ok
-            if sup_ok:
-                lawful = True
-            else:
-                lawful = False
-                restraint = True
-                crim = True
-                para = _offence_sub(ordinance, "h")
+            lawful = False
+            restraint = True
+            crim = True
+            para = _offence_sub(ordinance, "h")
     elif conduct == "advertising_as_registered":
         if on_reg:
             lawful = True
-        elif overseas_ex:
-            lawful = True
-            used_overseas = True
         else:
             lawful = False
             restraint = True
