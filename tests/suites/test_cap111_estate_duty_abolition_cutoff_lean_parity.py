@@ -21,23 +21,24 @@ TOOL_NAME = "hk_cap111_estate_duty_eval"
 def _is_runnable_binary(p: Path) -> bool:
     if not p.is_file():
         return False
+    try:
+        with p.open("rb") as fh:
+            magic = fh.read(4)
+    except OSError:
+        return False
     if sys.platform == "win32":
-        try:
-            with p.open("rb") as fh:
-                if fh.read(4) == b"\x7fELF":
-                    return False
-        except OSError:
-            return False
-    return True
+        return magic != b"\x7fELF"
+    return not magic.startswith(b"MZ") and os.access(p, os.X_OK)
 
 
 def _find_lean_binary() -> Path | None:
     override = os.environ.get("HK_RULES_BIN", "").strip()
     if override:
         p = Path(override)
-        if _is_runnable_binary(p):
-            return p
-    names = ("hk-rules.exe", "hk-rules") if sys.platform == "win32" else ("hk-rules", "hk-rules.exe")
+        if not _is_runnable_binary(p):
+            raise FileNotFoundError(f"HK_RULES_BIN={override!r} is missing or not runnable on {sys.platform}")
+        return p
+    names = ("hk-rules.exe", "hk-rules") if sys.platform == "win32" else ("hk-rules",)
     for name in names:
         candidate = REPO_ROOT / ".lake" / "build" / "bin" / name
         if _is_runnable_binary(candidate):
@@ -129,12 +130,34 @@ def test_lean_parity_all_vectors() -> None:
 def test_lean_parity_sweep_boundaries_and_leap_years() -> None:
     binary = _require_binary()
     cases: list[dict[str, Any]] = []
-    for dod in ("1996-03-31", "1996-04-01", "1997-04-01", "1998-04-01", "2005-07-14", "2005-07-15", "2006-02-10", "2006-02-11"):
+    for dod in ("1915-12-31", "1916-01-01", "1996-03-31", "1996-04-01", "1997-04-01", "1998-04-01", "2005-07-14", "2005-07-15", "2006-02-10", "2006-02-11"):
         for val in (0, 650_000_000, 750_000_000, 750_000_001, 750_009_999, 750_010_000, 800_000_000, 950_000_000, 1_111_764_705, 1_111_764_706):
             cases.append({"mode": "estate_duty_eval", "date_of_death": dod, "principal_value_cents": val})
 
-    # Leap-year & month-clamp interest parity
+    # Pre-1996 affidavit deadline parity & Part 25 s. 16(1) doubling parity
+    cases.append(
+        {
+            "mode": "estate_duty_eval",
+            "date_of_death": "1916-01-01",
+            "principal_value_cents": 800_000_000,
+            "affidavit_delivered_date": "1917-01-02",
+            "foreign_grant_obtained": False,
+        }
+    )
+    cases.append(
+        {
+            "mode": "estate_duty_eval",
+            "date_of_death": "2005-07-20",
+            "principal_value_cents": 2_000_000_000,
+            "affidavit_delivered_date": "2006-07-21",
+            "foreign_grant_obtained": False,
+        }
+    )
+
+    # Leap-year, pre-1916, pre-1996 & month-clamp interest parity
     for dod, pay in (
+        ("1915-12-31", "1916-06-01"),
+        ("1995-06-01", "1996-06-01"),
         ("1999-08-31", "2000-02-29"),
         ("1999-08-31", "2000-03-01"),
         ("2003-08-31", "2004-02-28"),
@@ -144,6 +167,17 @@ def test_lean_parity_sweep_boundaries_and_leap_years() -> None:
         ("2006-02-11", "2006-09-01"),
     ):
         cases.append({"mode": "interest_check", "date_of_death": dod, "payment_date": pay, "unpaid_duty_cents": 12_345_678})
+
+    # Pre-1916 first death QSR parity
+    cases.append(
+        {
+            "mode": "quick_succession_relief",
+            "first_death_date": "1915-12-31",
+            "second_death_date": "1916-06-01",
+            "property_kind": "leasehold_property",
+            "second_death_property_duty_cents": 9_876_543,
+        }
+    )
 
     # Quick succession relief exact year boundaries & leap year Feb 29
     for d2 in ("2001-02-28", "2001-03-01", "2002-02-28", "2003-02-28", "2004-02-29", "2005-02-28", "2005-03-01", "2006-02-11"):
@@ -195,3 +229,10 @@ def test_lean_cli_rejects_bad_inputs_with_json_error() -> None:
         err_doc = json.loads(proc.stdout)
         assert err_doc.get("ok") is False
         assert isinstance(err_doc.get("error"), str) and err_doc["error"]
+
+
+def test_explicit_missing_hk_rules_bin_raises(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    missing = tmp_path / "does-not-exist-hk-rules"
+    monkeypatch.setenv("HK_RULES_BIN", str(missing))
+    with pytest.raises(FileNotFoundError, match="HK_RULES_BIN"):
+        _find_lean_binary()

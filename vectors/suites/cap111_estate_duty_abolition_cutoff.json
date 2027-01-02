@@ -76,7 +76,7 @@
         "affidavit_required": true,
         "band_rate_pct": null,
         "raw_schedule_duty_cents": 10000,
-        "marginal_cap_cents": 4250000000,
+        "marginal_cap_cents": null,
         "s32_marginal_relief_applied": false,
         "s32_saving_cents": 0,
         "duty_before_s16_cents": 10000,
@@ -132,14 +132,14 @@
         "affidavit_required": true,
         "band_rate_pct": null,
         "raw_schedule_duty_cents": 10000,
-        "marginal_cap_cents": 5000,
-        "s32_marginal_relief_applied": true,
-        "s32_saving_cents": 5000,
-        "duty_before_s16_cents": 5000,
+        "marginal_cap_cents": null,
+        "s32_marginal_relief_applied": false,
+        "s32_saving_cents": 0,
+        "duty_before_s16_cents": 10000,
         "s16_limit_months": null,
         "s16_deadline_date": null,
         "s16_double_duty_applied": false,
-        "duty_cents": 5000
+        "duty_cents": 10000
       }
     },
     {
@@ -160,7 +160,7 @@
         "affidavit_required": true,
         "band_rate_pct": null,
         "raw_schedule_duty_cents": 10000,
-        "marginal_cap_cents": 10000,
+        "marginal_cap_cents": null,
         "s32_marginal_relief_applied": false,
         "s32_saving_cents": 0,
         "duty_before_s16_cents": 10000,
@@ -190,14 +190,14 @@
         "affidavit_required": true,
         "band_rate_pct": null,
         "raw_schedule_duty_cents": 10000,
-        "marginal_cap_cents": 1250000000,
+        "marginal_cap_cents": null,
         "s32_marginal_relief_applied": false,
         "s32_saving_cents": 0,
         "duty_before_s16_cents": 10000,
         "s16_limit_months": 12,
         "s16_deadline_date": "2006-07-20",
-        "s16_double_duty_applied": false,
-        "duty_cents": 10000
+        "s16_double_duty_applied": true,
+        "duty_cents": 20000
       }
     },
     {
@@ -447,12 +447,12 @@
         "band_rate_pct": null,
         "raw_schedule_duty_cents": null,
         "marginal_cap_cents": null,
-        "s32_marginal_relief_applied": false,
+        "s32_marginal_relief_applied": null,
         "s32_saving_cents": null,
         "duty_before_s16_cents": null,
         "s16_limit_months": null,
         "s16_deadline_date": null,
-        "s16_double_duty_applied": false,
+        "s16_double_duty_applied": null,
         "duty_cents": null
       }
     },
@@ -596,6 +596,137 @@
         "relief_cents": 1000000,
         "net_duty_cents": 9000000,
         "denial_reason": null
+      }
+    },
+    {
+      "id": "cap111-ed-23",
+      "tool": "hk_cap111_estate_duty_eval",
+      "source_type": "clean_room_synthetic",
+      "input": {
+        "mode": "estate_duty_eval",
+        "date_of_death": "1915-12-31",
+        "principal_value_cents": 800000000
+      },
+      "expect": {
+        "verification_tier": "tier3_lean4_proved",
+        "regime_applied": "pre_commencement_pre_1916_01_01",
+        "estate_duty_applies": false,
+        "schedule_in_scope": true,
+        "cap10_probate_route": false,
+        "affidavit_required": false,
+        "band_rate_pct": null,
+        "raw_schedule_duty_cents": 0,
+        "marginal_cap_cents": null,
+        "s32_marginal_relief_applied": false,
+        "s32_saving_cents": 0,
+        "duty_before_s16_cents": 0,
+        "s16_limit_months": null,
+        "s16_deadline_date": null,
+        "s16_double_duty_applied": false,
+        "duty_cents": 0
+      }
+    },
+    {
+      "id": "cap111-ed-24",
+      "tool": "hk_cap111_estate_duty_eval",
+      "source_type": "clean_room_synthetic",
+      "input": {
+        "mode": "interest_check",
+        "date_of_death": "1915-12-31",
+        "payment_date": "1916-06-01",
+        "unpaid_duty_cents": 10000000
+      },
+      "expect": {
+        "verification_tier": "tier3_lean4_proved",
+        "regime_applied": "pre_commencement_pre_1916_01_01",
+        "estate_duty_applies": false,
+        "cap10_probate_route": false,
+        "six_month_cutoff_date": null,
+        "total_days": 0,
+        "phase1_days_at_4pct": 0,
+        "phase2_days_at_8pct": 0,
+        "phase1_interest_cents": 0,
+        "phase2_interest_cents": 0,
+        "total_interest_cents": 0,
+        "total_payable_cents": 0
+      }
+    },
+    {
+      "id": "cap111-ed-25",
+      "tool": "hk_cap111_estate_duty_eval",
+      "source_type": "clean_room_synthetic",
+      "input": {
+        "mode": "interest_check",
+        "date_of_death": "1995-06-01",
+        "payment_date": "1996-06-01",
+        "unpaid_duty_cents": 10000000
+      },
+      "expect": {
+        "verification_tier": "tier1_official_vectors",
+        "regime_applied": "legacy_s12_6_interest",
+        "estate_duty_applies": true,
+        "cap10_probate_route": false,
+        "six_month_cutoff_date": "1995-12-01",
+        "total_days": 366,
+        "phase1_days_at_4pct": 183,
+        "phase2_days_at_8pct": 183,
+        "phase1_interest_cents": 200547,
+        "phase2_interest_cents": 401095,
+        "total_interest_cents": 601642,
+        "total_payable_cents": 10601642
+      }
+    },
+    {
+      "id": "cap111-ed-26",
+      "tool": "hk_cap111_estate_duty_eval",
+      "source_type": "clean_room_synthetic",
+      "input": {
+        "mode": "quick_succession_relief",
+        "first_death_date": "1915-12-31",
+        "second_death_date": "1916-06-01",
+        "property_kind": "leasehold_property",
+        "second_death_property_duty_cents": 10000000
+      },
+      "expect": {
+        "verification_tier": "tier3_lean4_proved",
+        "regime_applied": "legacy_s31_quick_succession",
+        "estate_duty_applies": true,
+        "cap10_probate_route": false,
+        "s31_eligible": false,
+        "relief_pct": 0,
+        "relief_cents": 0,
+        "net_duty_cents": 10000000,
+        "denial_reason": "first_death_pre_cap111_commencement_s2"
+      }
+    },
+    {
+      "id": "cap111-ed-27",
+      "tool": "hk_cap111_estate_duty_eval",
+      "source_type": "clean_room_synthetic",
+      "input": {
+        "mode": "estate_duty_eval",
+        "date_of_death": "1916-01-01",
+        "principal_value_cents": 800000000,
+        "affidavit_delivered_date": "1917-01-02",
+        "foreign_grant_obtained": false
+      },
+      "expect": {
+        "verification_tier": "tier1_official_vectors",
+        "regime_applied": "pre_1996_schedule_out_of_scope",
+        "estate_duty_applies": true,
+        "schedule_in_scope": false,
+        "cap10_probate_route": false,
+        "affidavit_required": true,
+        "band_rate_pct": null,
+        "raw_schedule_duty_cents": null,
+        "marginal_cap_cents": null,
+        "s32_marginal_relief_applied": null,
+        "s32_saving_cents": null,
+        "duty_before_s16_cents": null,
+        "s16_limit_months": 12,
+        "s16_deadline_date": "1917-01-01",
+        "s16_double_duty_applied": null,
+        "duty_cents": null
       }
     }
   ]

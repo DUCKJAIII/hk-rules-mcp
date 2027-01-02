@@ -42,11 +42,36 @@ def test_all_vectors_pass() -> None:
 
 
 def test_abolition_and_part_date_boundaries() -> None:
+    # Cap. 111 s. 2 lower boundary (1916-01-01)
+    pre_1916 = _eval({"mode": "estate_duty_eval", "date_of_death": "1915-12-31", "principal_value_cents": 800_000_000})
+    assert pre_1916["regime_applied"] == "pre_commencement_pre_1916_01_01"
+    assert pre_1916["estate_duty_applies"] is False
+    assert pre_1916["affidavit_required"] is False
+    assert pre_1916["duty_cents"] == 0
+
+    on_1916 = _eval(
+        {
+            "mode": "estate_duty_eval",
+            "date_of_death": "1916-01-01",
+            "principal_value_cents": 800_000_000,
+            "affidavit_delivered_date": "1917-01-02",
+            "foreign_grant_obtained": False,
+        }
+    )
+    assert on_1916["regime_applied"] == "pre_1996_schedule_out_of_scope"
+    assert on_1916["verification_tier"] == "tier1_official_vectors"
+    assert on_1916["s32_marginal_relief_applied"] is None
+    assert on_1916["s16_limit_months"] == 12
+    assert on_1916["s16_deadline_date"] == "1917-01-01"
+    assert on_1916["s16_double_duty_applied"] is None
+
     # Pre-1996 step-down vs Part 22 start
     pre = _eval({"mode": "estate_duty_eval", "date_of_death": "1996-03-31", "principal_value_cents": 800_000_000})
     assert pre["regime_applied"] == "pre_1996_schedule_out_of_scope"
     assert pre["verification_tier"] == "tier1_official_vectors"
     assert pre["schedule_in_scope"] is False
+    assert pre["s32_marginal_relief_applied"] is None
+    assert pre["s16_double_duty_applied"] is None
     assert pre["duty_cents"] is None
     assert pre["lean_theorems"] == []
 
@@ -70,13 +95,30 @@ def test_abolition_and_part_date_boundaries() -> None:
     assert p24_start["regime_applied"] == "legacy_part24_1998_2005"
     assert p24_start["duty_cents"] == 0
 
-    # Part 24 -> Part 25 boundary
+    # Part 24 -> Part 25 boundary (flat HK$100, no s. 32 marginal relief)
     p24_end = _eval({"mode": "estate_duty_eval", "date_of_death": "2005-07-14", "principal_value_cents": 1_200_000_000})
     p25_start = _eval({"mode": "estate_duty_eval", "date_of_death": "2005-07-15", "principal_value_cents": 1_200_000_000})
+    p25_narrow = _eval({"mode": "estate_duty_eval", "date_of_death": "2005-08-01", "principal_value_cents": 750_005_000})
     assert p24_end["regime_applied"] == "legacy_part24_1998_2005"
     assert p24_end["duty_cents"] == 180_000_000
     assert p25_start["regime_applied"] == "transitional_part25_2005_2006"
     assert p25_start["duty_cents"] == 10_000
+    assert p25_narrow["duty_cents"] == 10_000
+    assert p25_narrow["s32_marginal_relief_applied"] is False
+    assert p25_narrow["marginal_cap_cents"] is None
+
+    # Part 25 s. 16(1) doubling ("or amount", Ord. No. 21 of 2005 s. 9)
+    p25_late = _eval(
+        {
+            "mode": "estate_duty_eval",
+            "date_of_death": "2005-07-20",
+            "principal_value_cents": 2_000_000_000,
+            "affidavit_delivered_date": "2006-07-21",
+            "foreign_grant_obtained": False,
+        }
+    )
+    assert p25_late["s16_double_duty_applied"] is True
+    assert p25_late["duty_cents"] == 20_000
 
     # Part 25 -> Abolition boundary
     p25_end = _eval({"mode": "estate_duty_eval", "date_of_death": "2006-02-10", "principal_value_cents": 1_200_000_000})
@@ -88,6 +130,29 @@ def test_abolition_and_part_date_boundaries() -> None:
     assert abol["cap10_probate_route"] is True
     assert abol["affidavit_required"] is False
     assert abol["duty_cents"] == 0
+
+    # Pre-1916 / pre-1996 interest_check and quick_succession_relief
+    int_pre1916 = _eval({"mode": "interest_check", "date_of_death": "1915-12-31", "payment_date": "1916-06-01", "unpaid_duty_cents": 100_000})
+    assert int_pre1916["regime_applied"] == "pre_commencement_pre_1916_01_01"
+    assert int_pre1916["estate_duty_applies"] is False
+    assert int_pre1916["total_interest_cents"] == 0
+
+    int_pre1996 = _eval({"mode": "interest_check", "date_of_death": "1995-06-01", "payment_date": "1996-06-01", "unpaid_duty_cents": 100_000})
+    assert int_pre1996["verification_tier"] == "tier1_official_vectors"
+    assert int_pre1996["lean_theorems"] == []
+
+    qsr_pre1916 = _eval(
+        {
+            "mode": "quick_succession_relief",
+            "first_death_date": "1915-12-31",
+            "second_death_date": "1916-06-01",
+            "property_kind": "leasehold_property",
+            "second_death_property_duty_cents": 10_000_000,
+        }
+    )
+    assert qsr_pre1916["s31_eligible"] is False
+    assert qsr_pre1916["denial_reason"] == "first_death_pre_cap111_commencement_s2"
+    assert qsr_pre1916["net_duty_cents"] == 10_000_000
 
 
 @pytest.mark.parametrize(

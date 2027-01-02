@@ -1,22 +1,26 @@
 /-
   HKRules.Rules.IRD.EstateDutyAbolition
   Clean-room formalization of the Hong Kong Estate Duty Ordinance (Cap. 111)
-  abolition cutoff, transitional nominal duty, legacy Schedule 1 slab scales
-  with s. 32 marginal relief, s. 16 late-affidavit double duty, s. 12(6)
-  unpaid-duty interest, and s. 31 quick succession relief:
+  s. 2 commencement (1916-01-01) and abolition cutoff (2006-02-11),
+  transitional Schedule 1 Part 25 flat HK$100 nominal duty (no s. 32 relief;
+  s. 16(1) doubles to HK$200 per Ord. No. 21 of 2005 s. 9), legacy Schedule 1
+  Parts 22-24 slab scales with s. 32 marginal relief, s. 12(6) unpaid-duty
+  interest, and s. 31 quick succession relief:
+  - s. 2 window: 1916-01-01 <= date_of_death < 2006-02-11
   - Abolition cutoff: 2006-02-11 (Ord. No. 21 of 2005; L.N. 210 of 2005)
     * Post-abolition probate route: Cap. 10 Pt. VA (ss. 60B-60E)
   - Schedule 1 Part 25 (2005-07-15..2006-02-10): exempt <= HK$7.5M,
-    HK$100 nominal duty above HK$7.5M (s. 20A; s. 32 cap on narrow margin)
+    flat HK$100 nominal duty above HK$7.5M (s. 20A; s. 32 unamended and does
+    not apply; s. 16(1) "or amount" doubles HK$100 to HK$200 when delayed)
   - Schedule 1 Part 24 (1998-04-01..2005-07-14): 0/5/10/15% slab + s. 32
   - Schedule 1 Part 23 (1997-04-01..1998-03-31): 0/6/12/18% slab + s. 32
   - Schedule 1 Part 22 (1996-04-01..1997-03-31): 0/6/12/18% slab + s. 32
-  - Pre-1996-04-01 dates step down honestly to tier1_official_vectors
-  - s. 16 delayed affidavit doubling: 12 months standard, 18 months with
-    foreign grant (not applied post-abolition or to Part 25 nominal HK$100)
+  - 1916-01-01..1996-03-31 steps down honestly to tier1_official_vectors
+    (s. 16 deadline computed when affidavit supplied; out-of-scope booleans null)
   - s. 12(6) simple interest (actual/365): 4% p.a. first 6 months, 8% after
+    (zero pre-1916-01-01 and post-abolition; pre-1996-04-01 steps down)
   - s. 31 quick succession relief (leasehold or unincorporated business only):
-    50/40/30/20/10% within 1/2/3/4/5 years
+    50/40/30/20/10% within 1/2/3/4/5 years; denied if first death < 1916-01-01
 
   Pure Lean 4.36.0 formalization with zero external dependencies and exact Nat arithmetic.
 -/
@@ -38,6 +42,7 @@ def edTierProved : String :=
 def edTierStepDown : String :=
   "tier1_official_vectors"
 
+def commencementDate : YMD := { year := 1916, month := 1, day := 1 }
 def part22Start : YMD := { year := 1996, month := 4, day := 1 }
 def part23Start : YMD := { year := 1997, month := 4, day := 1 }
 def part24Start : YMD := { year := 1998, month := 4, day := 1 }
@@ -48,25 +53,29 @@ def nominalPart25Cents : Nat := 10000
 def part25ExemptFloorCents : Nat := 750000000
 
 def edDutyTheorems : List String := [
+  "HKRules.Rules.IRD.EstateDutyAbolition.pre_commencement_always_zero_duty",
   "HKRules.Rules.IRD.EstateDutyAbolition.post_abolition_always_zero_duty",
   "HKRules.Rules.IRD.EstateDutyAbolition.pre_abolition_exempt_at_or_below_floor",
   "HKRules.Rules.IRD.EstateDutyAbolition.s32_marginal_relief_never_exceeds_raw",
   "HKRules.Rules.IRD.EstateDutyAbolition.s32_marginal_relief_never_exceeds_cap",
   "HKRules.Rules.IRD.EstateDutyAbolition.part25_transitional_bounded_by_hk100",
-  "HKRules.Rules.IRD.EstateDutyAbolition.part25_transitional_exact_hk100_above_margin",
+  "HKRules.Rules.IRD.EstateDutyAbolition.part25_exact_hk100_above_floor",
   "HKRules.Rules.IRD.EstateDutyAbolition.estate_duty_monotone_within_part",
   "HKRules.Rules.IRD.EstateDutyAbolition.s16_double_duty_exact_two_times",
+  "HKRules.Rules.IRD.EstateDutyAbolition.s16_doubles_part25_nominal_when_delayed",
   "HKRules.Rules.IRD.EstateDutyAbolition.s16_foreign_grant_gives_longer_window",
   "HKRules.Rules.IRD.EstateDutyAbolition.s16_abolished_never_penalizes"
 ]
 
 def edInterestTheorems : List String := [
+  "HKRules.Rules.IRD.EstateDutyAbolition.s12_6_pre_commencement_always_zero_interest",
   "HKRules.Rules.IRD.EstateDutyAbolition.s12_6_abolished_always_zero_interest",
   "HKRules.Rules.IRD.EstateDutyAbolition.s12_6_interest_zero_when_unpaid_zero",
   "HKRules.Rules.IRD.EstateDutyAbolition.s12_6_phase_days_partition_total"
 ]
 
 def edQsrTheorems : List String := [
+  "HKRules.Rules.IRD.EstateDutyAbolition.s31_pre_commencement_first_death_never_relieved",
   "HKRules.Rules.IRD.EstateDutyAbolition.s31_abolished_second_death_zero_duty",
   "HKRules.Rules.IRD.EstateDutyAbolition.s31_company_shares_never_relieved",
   "HKRules.Rules.IRD.EstateDutyAbolition.s31_relief_bounded_by_50pct",
@@ -110,7 +119,7 @@ def SchedulePart.citation : SchedulePart → String
   | .part22 => "Cap. 111 Sch. 1 Pt. 22 & s. 32; Ord. No. 27 of 1996"
   | .part23 => "Cap. 111 Sch. 1 Pt. 23 & s. 32; Ord. No. 44 of 1997"
   | .part24 => "Cap. 111 Sch. 1 Pt. 24 & s. 32"
-  | .part25 => "Cap. 111 Sch. 1 Pt. 25, s. 20A & s. 32; Ord. No. 21 of 2005; L.N. 210 of 2005"
+  | .part25 => "Cap. 111 Sch. 1 Pt. 25, s. 20A & s. 16(1); Ord. No. 21 of 2005 s. 9; L.N. 210 of 2005"
 
 def SchedulePart.exemptFloorCents : SchedulePart → Nat
   | .part22 => 650000000
@@ -142,6 +151,10 @@ def PropertyKind.eligibleS31 : PropertyKind → Bool
   | .unincorporatedBusiness => true
   | .companySharesOrOther => false
 
+/-- Cap. 111 s. 2 lower boundary: Ordinance applies only on/after 1916-01-01. -/
+def isPreCommencement (d : YMD) : Bool :=
+  decide (d.toKey < commencementDate.toKey)
+
 /-- Strict abolition check: Cap. 111 does not apply to deaths on/after 2006-02-11. -/
 def isAbolished (d : YMD) : Bool :=
   decide (abolitionDate.toKey ≤ d.toKey)
@@ -156,7 +169,7 @@ def partOfDate (d : YMD) : Option SchedulePart :=
   else if k ≥ part22Start.toKey then some .part22
   else none
 
-/-- Exact slab parameters `(ratePct, lowerCents, lowerMaxDutyCents)` for a Part 22..24 value. -/
+/-- Exact slab parameters `(ratePct, lowerCents, lowerMaxDutyCents)` for a Part 22..25 value. -/
 structure SlabEval where
   bandRatePct : Nat
   rawDutyCents : Nat
@@ -202,7 +215,7 @@ private def evalThreeBand (v f b1 b2 r1 r2 r3 m1 m2 : Nat) : SlabEval :=
       { bandRatePct := r3, rawDutyCents := raw, marginalCapCents := cap,
         dutyCents := raw, s32Applied := false, s32SavingCents := 0 }
 
-/-- Evaluate Schedule 1 Part 22..25 estate duty with s. 32 marginal relief in exact cents. -/
+/-- Evaluate Schedule 1 Parts 22..24 (with s. 32 relief) and Part 25 (flat HK$100, no s. 32). -/
 def evalPartDuty (p : SchedulePart) (v : Nat) : SlabEval :=
   match p with
   | .part22 => evalThreeBand v 650000000 800000000 950000000 6 12 18 48000000 114000000
@@ -217,35 +230,33 @@ def evalPartDuty (p : SchedulePart) (v : Nat) : SlabEval :=
         s32Applied := false
         s32SavingCents := 0 }
     else
-      let raw := nominalPart25Cents
-      let cap := v - part25ExemptFloorCents
-      if cap < raw then
-        { bandRatePct := 0, rawDutyCents := raw, marginalCapCents := cap,
-          dutyCents := cap, s32Applied := true, s32SavingCents := raw - cap }
-      else
-        { bandRatePct := 0, rawDutyCents := raw, marginalCapCents := cap,
-          dutyCents := raw, s32Applied := false, s32SavingCents := 0 }
+      { bandRatePct := 0
+        rawDutyCents := nominalPart25Cents
+        marginalCapCents := nominalPart25Cents
+        dutyCents := nominalPart25Cents
+        s32Applied := false
+        s32SavingCents := 0 }
 
-/-- Core abolition-routed duty cents (returns 0 on/after 2006-02-11 or pre-1996 out-of-scope). -/
+/-- Core s. 2 / abolition-routed duty cents (0 pre-1916-01-01, post-2006-02-11, or out-of-scope). -/
 def evalCoreDutyCents (d : YMD) (v : Nat) : Nat :=
-  if isAbolished d then 0
+  if isPreCommencement d || isAbolished d then 0
   else
     match partOfDate d with
     | some p => (evalPartDuty p v).dutyCents
     | none => 0
 
-/-- Cap. 111 s. 16 statutory affidavit lodgment window in calendar months. -/
+/-- Cap. 111 s. 16(1) statutory affidavit lodgment window in calendar months. -/
 def s16LimitMonths (foreignGrantObtained : Bool) : Nat :=
   if foreignGrantObtained then 18 else 12
 
 def doubleDuty (dutyCents : Nat) : Nat :=
   2 * dutyCents
 
+/-- s. 16(1) doubling applies across Parts 22..25 (incl. Pt. 25 via Ord. No. 21 of 2005 s. 9). -/
 def s16Applies (d : YMD) (delayed : Bool) (baseDutyCents : Nat) : Bool :=
-  if isAbolished d then false
+  if isPreCommencement d || isAbolished d then false
   else
     match partOfDate d with
-    | some .part25 => false
     | some _ => delayed && (baseDutyCents > 0)
     | none => false
 
@@ -272,6 +283,7 @@ def addMonthsClamped (d : YMD) (months : Nat) : YMD :=
 
 /-- Result of Cap. 111 s. 12(6) interest evaluation (actual/365 simple interest). -/
 structure InterestResult where
+  preCommencement : Bool
   abolished : Bool
   totalDays : Nat
   phase1Days : Nat
@@ -283,8 +295,19 @@ structure InterestResult where
   deriving Repr, DecidableEq
 
 def evalInterest (dod pay : YMD) (unpaidCents : Nat) : InterestResult :=
-  if isAbolished dod then
-    { abolished := true
+  if isPreCommencement dod then
+    { preCommencement := true
+      abolished := false
+      totalDays := 0
+      phase1Days := 0
+      phase2Days := 0
+      phase1InterestCents := 0
+      phase2InterestCents := 0
+      totalInterestCents := 0
+      totalPayableCents := 0 }
+  else if isAbolished dod then
+    { preCommencement := false
+      abolished := true
       totalDays := 0
       phase1Days := 0
       phase2Days := 0
@@ -301,7 +324,8 @@ def evalInterest (dod pay : YMD) (unpaidCents : Nat) : InterestResult :=
     let p1Int := (unpaidCents * 4 * p1Days) / (100 * 365)
     let p2Int := (unpaidCents * 8 * p2Days) / (100 * 365)
     let totInt := p1Int + p2Int
-    { abolished := false
+    { preCommencement := false
+      abolished := false
       totalDays := total
       phase1Days := p1Days
       phase2Days := p2Days
@@ -331,6 +355,7 @@ def s31BandPct (band : Nat) : Nat :=
 
 structure QsrResult where
   abolished : Bool
+  estateDutyApplies : Bool
   eligible : Bool
   bandIndex : Nat
   reliefPct : Nat
@@ -342,14 +367,26 @@ structure QsrResult where
 def evalQsr (d1 d2 : YMD) (pk : PropertyKind) (dutyCents : Nat) : QsrResult :=
   if isAbolished d2 then
     { abolished := true
+      estateDutyApplies := false
       eligible := false
       bandIndex := 0
       reliefPct := 0
       reliefCents := 0
       netDutyCents := 0
       denialReason := none }
+  else if isPreCommencement d1 then
+    let d2Applies := !(isPreCommencement d2)
+    { abolished := false
+      estateDutyApplies := d2Applies
+      eligible := false
+      bandIndex := 0
+      reliefPct := 0
+      reliefCents := 0
+      netDutyCents := if d2Applies then dutyCents else 0
+      denialReason := some "first_death_pre_cap111_commencement_s2" }
   else if !pk.eligibleS31 then
     { abolished := false
+      estateDutyApplies := true
       eligible := false
       bandIndex := 0
       reliefPct := 0
@@ -361,6 +398,7 @@ def evalQsr (d1 d2 : YMD) (pk : PropertyKind) (dutyCents : Nat) : QsrResult :=
     let pct := s31BandPct band
     if pct == 0 then
       { abolished := false
+        estateDutyApplies := true
         eligible := false
         bandIndex := band
         reliefPct := 0
@@ -370,6 +408,7 @@ def evalQsr (d1 d2 : YMD) (pk : PropertyKind) (dutyCents : Nat) : QsrResult :=
     else
       let relief := (dutyCents * pct) / 100
       { abolished := false
+        estateDutyApplies := true
         eligible := true
         bandIndex := band
         reliefPct := pct
@@ -505,6 +544,11 @@ private theorem evalThreeBand_mono_aux
         have hmin2 := Nat.min_le_right (v1 * r3 / 100) (m2 + (v1 - b2))
         exact Nat.le_min.mpr ⟨Nat.le_trans hmin1 hm, Nat.le_trans hmin2 (by omega)⟩
 
+/-- Deaths strictly before Cap. 111 s. 2 commencement (1916-01-01) always incur zero duty. -/
+theorem pre_commencement_always_zero_duty (d : YMD) (v : Nat) (h : isPreCommencement d = true) :
+    evalCoreDutyCents d v = 0 := by
+  simp [evalCoreDutyCents, h]
+
 /-- Post-abolition deaths (on or after 2006-02-11) always incur zero estate duty. -/
 theorem post_abolition_always_zero_duty (d : YMD) (v : Nat) (h : isAbolished d = true) :
     evalCoreDutyCents d v = 0 := by
@@ -523,7 +567,7 @@ theorem pre_abolition_exempt_at_or_below_floor (p : SchedulePart) (v : Nat)
     unfold evalPartDuty part25ExemptFloorCents
     simp [h]
 
-/-- Cap. 111 s. 32 marginal relief never increases duty above the raw Schedule 1 amount. -/
+/-- Schedule 1 duty never exceeds raw Schedule 1 amount (s. 32 only reduces or preserves duty). -/
 theorem s32_marginal_relief_never_exceeds_raw (p : SchedulePart) (v : Nat) :
     (evalPartDuty p v).dutyCents ≤ (evalPartDuty p v).rawDutyCents := by
   cases p with
@@ -532,41 +576,31 @@ theorem s32_marginal_relief_never_exceeds_raw (p : SchedulePart) (v : Nat) :
   | part24 => exact evalThreeBand_le_raw _ _ _ _ _ _ _ _ _
   | part25 =>
     unfold evalPartDuty nominalPart25Cents part25ExemptFloorCents
-    by_cases hf : v ≤ 750000000
-    · simp [hf]
-    · simp only [hf, ↓reduceIte]
-      by_cases hc : v - 750000000 < 10000 <;> simp [hc] <;> omega
+    by_cases hf : v ≤ 750000000 <;> simp [hf]
 
-/-- Cap. 111 s. 32 marginal relief always caps duty at the lower-band max plus excess. -/
-theorem s32_marginal_relief_never_exceeds_cap (p : SchedulePart) (v : Nat) :
+/-- On Parts 22..24 (where s. 32 applies), duty never exceeds the lower-band max plus excess. -/
+theorem s32_marginal_relief_never_exceeds_cap (p : SchedulePart) (v : Nat)
+    (hp : p ≠ .part25) :
     (evalPartDuty p v).dutyCents ≤ (evalPartDuty p v).marginalCapCents := by
   cases p with
   | part22 => exact evalThreeBand_le_cap _ _ _ _ _ _ _ _ _
   | part23 => exact evalThreeBand_le_cap _ _ _ _ _ _ _ _ _
   | part24 => exact evalThreeBand_le_cap _ _ _ _ _ _ _ _ _
-  | part25 =>
-    unfold evalPartDuty nominalPart25Cents part25ExemptFloorCents
-    by_cases hf : v ≤ 750000000
-    · simp [hf]
-    · simp only [hf, ↓reduceIte]
-      by_cases hc : v - 750000000 < 10000 <;> simp [hc] <;> omega
+  | part25 => exact absurd rfl hp
 
-/-- Schedule 1 Part 25 transitional estate duty never exceeds HK$100 (10,000 cents). -/
+/-- Schedule 1 Part 25 transitional estate duty before s. 16 never exceeds HK$100 (10,000 cents). -/
 theorem part25_transitional_bounded_by_hk100 (v : Nat) :
     (evalPartDuty .part25 v).dutyCents ≤ 10000 := by
   unfold evalPartDuty nominalPart25Cents part25ExemptFloorCents
-  by_cases hf : v ≤ 750000000
-  · simp [hf]
-  · simp only [hf, ↓reduceIte]
-    by_cases hc : v - 750000000 < 10000 <;> simp [hc] <;> omega
+  by_cases hf : v ≤ 750000000 <;> simp [hf]
 
-/-- Above HK$7,500,100 (750,010,000 cents), Part 25 estate duty equals exactly HK$100. -/
-theorem part25_transitional_exact_hk100_above_margin (v : Nat) (h : v ≥ 750010000) :
-    (evalPartDuty .part25 v).dutyCents = 10000 := by
+/-- Above HK$7,500,000, Part 25 duty before s. 16 equals flat nominal HK$100 (no s. 32 relief). -/
+theorem part25_exact_hk100_above_floor (v : Nat) (h : v > 750000000) :
+    (evalPartDuty .part25 v).dutyCents = 10000 ∧
+      (evalPartDuty .part25 v).s32Applied = false := by
   unfold evalPartDuty nominalPart25Cents part25ExemptFloorCents
   have h1 : ¬(v ≤ 750000000) := by omega
-  have h2 : ¬(v - 750000000 < 10000) := by omega
-  simp [h1, h2]
+  simp [h1]
 
 /-- Within every Schedule 1 Part 22..25, duty is monotone non-decreasing in principal value. -/
 theorem estate_duty_monotone_within_part (p : SchedulePart) (v1 v2 : Nat) (h : v1 ≤ v2) :
@@ -582,60 +616,79 @@ theorem estate_duty_monotone_within_part (p : SchedulePart) (v1 v2 : Nat) (h : v
     exact evalThreeBand_mono_aux v1 v2 750000000 900000000 1050000000 5 10 15 45000000 105000000
       (by decide) (by decide) (by decide) (by decide) (by decide) h
   | part25 =>
-    have hp25 : ∀ v, (evalPartDuty .part25 v).dutyCents =
-        if v ≤ 750000000 then 0 else Nat.min 10000 (v - 750000000) := by
-      intro v
-      unfold evalPartDuty nominalPart25Cents part25ExemptFloorCents
-      by_cases hf : v ≤ 750000000
-      · simp [hf]
-      · simp only [hf, ↓reduceIte]
-        by_cases hc : v - 750000000 < 10000
-        · simp only [hc, ↓reduceIte]; exact (Nat.min_eq_right (Nat.le_of_lt hc)).symm
-        · simp only [hc, ↓reduceIte]; exact (Nat.min_eq_left (Nat.le_of_not_gt hc)).symm
-    rw [hp25 v1, hp25 v2]
+    unfold evalPartDuty nominalPart25Cents part25ExemptFloorCents
     by_cases h1 : v1 ≤ 750000000
     · simp [h1]
     · have h2 : ¬(v2 ≤ 750000000) := by omega
-      simp only [h1, h2, ↓reduceIte]
-      exact Nat.le_min.mpr ⟨Nat.min_le_left _ _, Nat.le_trans (Nat.min_le_right _ _) (by omega)⟩
+      simp [h1, h2]
 
-/-- Cap. 111 s. 16 late-affidavit penalty exactly doubles base estate duty. -/
+/-- Cap. 111 s. 16(1) late-affidavit penalty exactly doubles base estate duty or nominal amount. -/
 theorem s16_double_duty_exact_two_times (dutyCents : Nat) :
     doubleDuty dutyCents = dutyCents + dutyCents := by
   unfold doubleDuty
   omega
+
+/-- Under Ord. No. 21 of 2005 s. 9 ("or amount"), late Part 25 affidavits double HK$100 to HK$200. -/
+theorem s16_doubles_part25_nominal_when_delayed (d : YMD) (v : Nat)
+    (hp : partOfDate d = some .part25)
+    (hpre : isPreCommencement d = false)
+    (habol : isAbolished d = false)
+    (hv : v > 750000000) :
+    s16Applies d true (evalPartDuty .part25 v).dutyCents = true ∧
+      doubleDuty (evalPartDuty .part25 v).dutyCents = 20000 := by
+  have hd := (part25_exact_hk100_above_floor v hv).1
+  simp [s16Applies, hpre, habol, hp, hd, doubleDuty]
 
 /-- Obtaining a foreign grant strictly extends the Cap. 111 s. 16 lodgment window (12m -> 18m). -/
 theorem s16_foreign_grant_gives_longer_window :
     s16LimitMonths false < s16LimitMonths true := by
   decide
 
-/-- Post-abolition deaths never trigger Cap. 111 s. 16 double-duty penalty. -/
+/-- Post-abolition deaths never trigger Cap. 111 s. 16(1) double-duty penalty. -/
 theorem s16_abolished_never_penalizes (d : YMD) (delayed : Bool) (baseDutyCents : Nat)
     (h : isAbolished d = true) :
     s16Applies d delayed baseDutyCents = false := by
   simp [s16Applies, h]
 
+/-- Pre-1916-01-01 deaths always incur zero Cap. 111 s. 12(6) interest. -/
+theorem s12_6_pre_commencement_always_zero_interest (dod pay : YMD) (unpaidCents : Nat)
+    (h : isPreCommencement dod = true) :
+    (evalInterest dod pay unpaidCents).totalInterestCents = 0 := by
+  simp [evalInterest, h]
+
 /-- Post-abolition deaths always incur zero Cap. 111 s. 12(6) interest. -/
 theorem s12_6_abolished_always_zero_interest (dod pay : YMD) (unpaidCents : Nat)
     (h : isAbolished dod = true) :
     (evalInterest dod pay unpaidCents).totalInterestCents = 0 := by
-  simp [evalInterest, h]
+  unfold evalInterest
+  by_cases hp : isPreCommencement dod = true <;> simp [hp, h]
 
 /-- Zero unpaid estate duty always accrues zero Cap. 111 s. 12(6) interest. -/
 theorem s12_6_interest_zero_when_unpaid_zero (dod pay : YMD) :
     (evalInterest dod pay 0).totalInterestCents = 0 := by
   unfold evalInterest
-  by_cases ha : isAbolished dod = true <;> simp [ha]
+  by_cases hp : isPreCommencement dod = true
+  · simp [hp]
+  · by_cases ha : isAbolished dod = true <;> simp [hp, ha]
 
-/-- For pre-abolition deaths, s. 12(6) phase 1 (4%) and phase 2 (8%) days sum to total days. -/
+/-- Within the Cap. 111 s. 2 window, s. 12(6) phase 1 (4%) and phase 2 (8%) days sum to total days. -/
 theorem s12_6_phase_days_partition_total (dod pay : YMD) (unpaidCents : Nat)
+    (hPre : isPreCommencement dod = false)
     (hAbol : isAbolished dod = false) :
     (evalInterest dod pay unpaidCents).phase1Days +
       (evalInterest dod pay unpaidCents).phase2Days =
       (evalInterest dod pay unpaidCents).totalDays := by
-  simp only [evalInterest, hAbol, Bool.false_eq_true, ↓reduceIte]
+  simp only [evalInterest, hPre, hAbol, Bool.false_eq_true, ↓reduceIte]
   exact Nat.add_sub_of_le (Nat.min_le_left _ _)
+
+/-- If the first death predates Cap. 111 s. 2 (1916-01-01), no s. 31 relief is granted. -/
+theorem s31_pre_commencement_first_death_never_relieved
+    (d1 d2 : YMD) (pk : PropertyKind) (dutyCents : Nat)
+    (h : isPreCommencement d1 = true) :
+    (evalQsr d1 d2 pk dutyCents).reliefPct = 0 ∧
+      (evalQsr d1 d2 pk dutyCents).eligible = false := by
+  unfold evalQsr
+  by_cases ha : isAbolished d2 = true <;> simp [ha, h]
 
 /-- Post-abolition second deaths owe zero estate duty regardless of first death date. -/
 theorem s31_abolished_second_death_zero_duty
@@ -648,7 +701,9 @@ theorem s31_abolished_second_death_zero_duty
 theorem s31_company_shares_never_relieved (d1 d2 : YMD) (dutyCents : Nat) :
     (evalQsr d1 d2 .companySharesOrOther dutyCents).reliefPct = 0 := by
   unfold evalQsr PropertyKind.eligibleS31
-  by_cases ha : isAbolished d2 = true <;> simp [ha]
+  by_cases ha : isAbolished d2 = true
+  · simp [ha]
+  · by_cases hp : isPreCommencement d1 = true <;> simp [ha, hp]
 
 /-- Cap. 111 s. 31 quick succession relief never exceeds 50% or the property duty itself. -/
 theorem s31_relief_bounded_by_50pct (d1 d2 : YMD) (pk : PropertyKind) (dutyCents : Nat) :
@@ -677,13 +732,16 @@ theorem s31_relief_bounded_by_50pct (d1 d2 : YMD) (pk : PropertyKind) (dutyCents
   unfold evalQsr
   by_cases ha : isAbolished d2 = true
   · simp [ha]
-  · by_cases he : pk.eligibleS31 = true
-    · simp only [ha, Bool.false_eq_true, ↓reduceIte, he, Bool.not_true]
-      by_cases hp0 : (s31BandPct (s31BandIndex d1 d2) == 0) = true
-      · simp [hp0]
-      · simp only [hp0, Bool.false_eq_true, ↓reduceIte]
-        exact ⟨hband _, Nat.sub_le _ _⟩
-    · simp [ha, he]
+  · by_cases hpre : isPreCommencement d1 = true
+    · simp only [ha, hpre, Bool.false_eq_true, ↓reduceIte]
+      split <;> simp
+    · by_cases he : pk.eligibleS31 = true
+      · simp only [ha, hpre, Bool.false_eq_true, ↓reduceIte, he, Bool.not_true]
+        by_cases hp0 : (s31BandPct (s31BandIndex d1 d2) == 0) = true
+        · simp [hp0]
+        · simp only [hp0, Bool.false_eq_true, ↓reduceIte]
+          exact ⟨hband _, Nat.sub_le _ _⟩
+      · simp [ha, hpre, he]
 
 /-- Later quick-succession year bands (1..6) never grant a higher Cap. 111 s. 31 relief rate. -/
 theorem s31_relief_pct_antitone_in_window (b1 b2 : Nat) (hb1 : 1 ≤ b1) (h : b1 ≤ b2) :
@@ -812,9 +870,6 @@ private def formatDate (d : YMD) : String :=
 /--
   CLI contract:
   `hk-rules cap111-estate-duty <mode> <date1> <date2_or_empty> <principal_or_amount> <foreign_grant_or_empty> <property_kind_or_empty>`
-  - `estate_duty_eval`: date1=date_of_death, date2=affidavit_delivered_date (or ""), amount=principal_value_cents, foreign_grant="true"/"false" (or ""), property_kind=""
-  - `interest_check`: date1=date_of_death, date2=payment_date, amount=unpaid_duty_cents, foreign_grant="", property_kind=""
-  - `quick_succession_relief`: date1=first_death_date, date2=second_death_date, amount=second_death_property_duty_cents, foreign_grant="", property_kind=<enum>
 -/
 def runEstateDutyCli (args : List String) : IO UInt32 := do
   match args with
@@ -845,7 +900,33 @@ def runEstateDutyCli (args : List String) : IO UInt32 := do
           .ok (some (ad, fg))
         else
           .ok none
-        if isAbolished d1 then
+        if isPreCommencement d1 then
+          .ok (jObj [
+            ("ok", jBool true),
+            ("rule_id", jStr edRuleId),
+            ("mode", jStr mode.toSlug),
+            ("verification_tier", jStr edTierProved),
+            ("date_of_death", jStr (formatDate d1)),
+            ("principal_value_cents", jNat amount),
+            ("regime_applied", jStr "pre_commencement_pre_1916_01_01"),
+            ("estate_duty_applies", jBool false),
+            ("schedule_in_scope", jBool true),
+            ("cap10_probate_route", jBool false),
+            ("affidavit_required", jBool false),
+            ("band_rate_pct", jOptNat none),
+            ("raw_schedule_duty_cents", jNat 0),
+            ("marginal_cap_cents", jOptNat none),
+            ("s32_marginal_relief_applied", jBool false),
+            ("s32_saving_cents", jNat 0),
+            ("duty_before_s16_cents", jNat 0),
+            ("s16_limit_months", jOptNat none),
+            ("s16_deadline_date", jOptStr none),
+            ("s16_double_duty_applied", jBool false),
+            ("duty_cents", jNat 0),
+            ("statutory_citation", jStr "Cap. 111 s. 2 (applies only to deaths on/after 1916-01-01 and before 2006-02-11)"),
+            ("lean_theorems", jStrList edDutyTheorems)
+          ])
+        else if isAbolished d1 then
           .ok (jObj [
             ("ok", jBool true),
             ("rule_id", jStr edRuleId),
@@ -874,6 +955,12 @@ def runEstateDutyCli (args : List String) : IO UInt32 := do
         else
           match partOfDate d1 with
           | none =>
+            let (limOpt, ddlOpt) :=
+              match affOpt with
+              | none => (none, none)
+              | some (_, fg) =>
+                let lim := s16LimitMonths fg
+                (some lim, some (formatDate (addMonthsClamped d1 lim)))
             .ok (jObj [
               ("ok", jBool true),
               ("rule_id", jStr edRuleId),
@@ -889,12 +976,12 @@ def runEstateDutyCli (args : List String) : IO UInt32 := do
               ("band_rate_pct", jOptNat none),
               ("raw_schedule_duty_cents", jOptNat none),
               ("marginal_cap_cents", jOptNat none),
-              ("s32_marginal_relief_applied", jBool false),
+              ("s32_marginal_relief_applied", jOptBool none),
               ("s32_saving_cents", jOptNat none),
               ("duty_before_s16_cents", jOptNat none),
-              ("s16_limit_months", jOptNat none),
-              ("s16_deadline_date", jOptStr none),
-              ("s16_double_duty_applied", jBool false),
+              ("s16_limit_months", jOptNat limOpt),
+              ("s16_deadline_date", jOptStr ddlOpt),
+              ("s16_double_duty_applied", jOptBool none),
               ("duty_cents", jOptNat none),
               ("statutory_citation", jStr "Cap. 111 Sch. 1 (pre-Part 22 schedules outside scope)"),
               ("lean_theorems", jStrList [])
@@ -910,8 +997,9 @@ def runEstateDutyCli (args : List String) : IO UInt32 := do
                 let delayed := ad.toKey > ddl.toKey
                 let pen := s16Applies d1 delayed ev.dutyCents
                 let tot := if pen then doubleDuty ev.dutyCents else ev.dutyCents
-                let c := if pen then p.citation ++ "; Cap. 111 ss. 16 & 27" else p.citation
+                let c := if pen then p.citation ++ "; Cap. 111 ss. 16(1) & 27; Ord. No. 21 of 2005 s. 9" else p.citation
                 (some lim, some (formatDate ddl), pen, tot, c)
+            let margCapOpt := if p == .part25 || amount ≤ p.exemptFloorCents then none else some ev.marginalCapCents
             .ok (jObj [
               ("ok", jBool true),
               ("rule_id", jStr edRuleId),
@@ -926,7 +1014,7 @@ def runEstateDutyCli (args : List String) : IO UInt32 := do
               ("affidavit_required", jBool true),
               ("band_rate_pct", jOptNat (if p == .part25 then none else some ev.bandRatePct)),
               ("raw_schedule_duty_cents", jNat ev.rawDutyCents),
-              ("marginal_cap_cents", jOptNat (if amount ≤ p.exemptFloorCents then none else some ev.marginalCapCents)),
+              ("marginal_cap_cents", jOptNat margCapOpt),
               ("s32_marginal_relief_applied", jBool ev.s32Applied),
               ("s32_saving_cents", jNat ev.s32SavingCents),
               ("duty_before_s16_cents", jNat ev.dutyCents),
@@ -947,22 +1035,38 @@ def runEstateDutyCli (args : List String) : IO UInt32 := do
           throw "payment_date must be >= date_of_death"
         let ir := evalInterest d1 d2 amount
         let sixM := addMonthsClamped d1 6
-        let cite := if ir.abolished then
+        let inHorizon := d1.toKey ≥ part22Start.toKey
+        let regime :=
+          if ir.preCommencement then "pre_commencement_pre_1916_01_01"
+          else if ir.abolished then "abolished_post_2006_02_11"
+          else "legacy_s12_6_interest"
+        let tier :=
+          if ir.preCommencement || ir.abolished || inHorizon then edTierProved
+          else edTierStepDown
+        let theorems :=
+          if ir.preCommencement || ir.abolished || inHorizon then edInterestTheorems
+          else []
+        let cite :=
+          if ir.preCommencement then
+            "Cap. 111 s. 2 (applies only to deaths on/after 1916-01-01 and before 2006-02-11)"
+          else if ir.abolished then
             "Ord. No. 21 of 2005; L.N. 210 of 2005; Cap. 10 Pt. VA (ss. 60B-60E)"
-          else
+          else if inHorizon then
             "Cap. 111 s. 12(6)"
+          else
+            "Cap. 111 s. 12(6) (pre-1996-04-01 historical rate outside verification horizon)"
         .ok (jObj [
           ("ok", jBool true),
           ("rule_id", jStr edRuleId),
           ("mode", jStr mode.toSlug),
-          ("verification_tier", jStr edTierProved),
+          ("verification_tier", jStr tier),
           ("date_of_death", jStr (formatDate d1)),
           ("payment_date", jStr (formatDate d2)),
           ("unpaid_duty_cents", jNat amount),
-          ("regime_applied", jStr (if ir.abolished then "abolished_post_2006_02_11" else "legacy_s12_6_interest")),
-          ("estate_duty_applies", jBool (!ir.abolished)),
+          ("regime_applied", jStr regime),
+          ("estate_duty_applies", jBool (!(ir.preCommencement || ir.abolished))),
           ("cap10_probate_route", jBool ir.abolished),
-          ("six_month_cutoff_date", jOptStr (if ir.abolished then none else some (formatDate sixM))),
+          ("six_month_cutoff_date", jOptStr (if ir.preCommencement || ir.abolished then none else some (formatDate sixM))),
           ("total_days", jNat ir.totalDays),
           ("phase1_days_at_4pct", jNat ir.phase1Days),
           ("phase2_days_at_8pct", jNat ir.phase2Days),
@@ -972,7 +1076,7 @@ def runEstateDutyCli (args : List String) : IO UInt32 := do
           ("total_payable_cents", jNat ir.totalPayableCents),
           ("day_count_basis_days", jNat 365),
           ("statutory_citation", jStr cite),
-          ("lean_theorems", jStrList edInterestTheorems)
+          ("lean_theorems", jStrList theorems)
         ])
       | .quickSuccessionRelief =>
         if !fgStr.isEmpty then
@@ -986,8 +1090,11 @@ def runEstateDutyCli (args : List String) : IO UInt32 := do
           | some k => .ok k
           | none => .error s!"Invalid property_kind: {pkStr}"
         let qr := evalQsr d1 d2 pk amount
-        let cite := if qr.abolished then
+        let cite :=
+          if qr.abolished then
             "Ord. No. 21 of 2005; L.N. 210 of 2005; Cap. 10 Pt. VA (ss. 60B-60E)"
+          else if isPreCommencement d1 then
+            "Cap. 111 s. 2 (applies only to deaths on/after 1916-01-01 and before 2006-02-11)"
           else
             "Cap. 111 s. 31"
         .ok (jObj [
@@ -1000,7 +1107,7 @@ def runEstateDutyCli (args : List String) : IO UInt32 := do
           ("property_kind", jStr pk.toSlug),
           ("second_death_property_duty_cents", jNat amount),
           ("regime_applied", jStr (if qr.abolished then "abolished_post_2006_02_11" else "legacy_s31_quick_succession")),
-          ("estate_duty_applies", jBool (!qr.abolished)),
+          ("estate_duty_applies", jBool qr.estateDutyApplies),
           ("cap10_probate_route", jBool qr.abolished),
           ("s31_eligible", jBool qr.eligible),
           ("relief_pct", jNat qr.reliefPct),
