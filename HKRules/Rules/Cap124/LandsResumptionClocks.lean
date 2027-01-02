@@ -85,6 +85,7 @@ def maxRateBps : Nat := 100000
 def bpsDenominator : Nat := 10000
 def dayCountBasisDays : Nat := 365
 def maxWeatherDates : Nat := 62
+def maxNonPubCarryforwardDays : Nat := 4
 
 def mode1Theorems : List String := [
   "HKRules.Rules.Cap124.LandsResumptionClocks.pre_2023_09_01_no_statutory_objection_regime",
@@ -94,7 +95,9 @@ def mode1Theorems : List String := [
   "HKRules.Rules.Cap124.LandsResumptionClocks.s2g_secretary_extensions_bounded_by_6_months",
   "HKRules.Rules.Cap124.LandsResumptionClocks.s2g_amendment_submission_never_earlier_than_proposal_5m",
   "HKRules.Rules.Cap124.LandsResumptionClocks.s5f_no_objection_routes_to_secretary",
-  "HKRules.Rules.Cap124.LandsResumptionClocks.s2e_mere_unwithdrawn_notice_not_reply"
+  "HKRules.Rules.Cap124.LandsResumptionClocks.s2e_mere_unwithdrawn_notice_not_reply",
+  "HKRules.Rules.Cap124.LandsResumptionClocks.no_delivered_objection_never_valid",
+  "HKRules.Rules.Cap124.LandsResumptionClocks.invalid_or_absent_objection_never_triggers_14d_reply"
 ]
 
 def mode2Theorems : List String := [
@@ -102,7 +105,8 @@ def mode2Theorems : List String := [
   "HKRules.Rules.Cap124.LandsResumptionClocks.s5_undivided_share_vests_in_fsi",
   "HKRules.Rules.Cap124.LandsResumptionClocks.s4a_purchase_by_agreement_prevents_reversion",
   "HKRules.Rules.Cap124.LandsResumptionClocks.s6_3a_unaccepted_offer_opens_tribunal",
-  "HKRules.Rules.Cap124.LandsResumptionClocks.s18a_not_in_force_before_2023_09_01"
+  "HKRules.Rules.Cap124.LandsResumptionClocks.s18a_not_in_force_before_2023_09_01",
+  "HKRules.Rules.Cap124.LandsResumptionClocks.s18a_ce_extension_never_shortens_deadline"
 ]
 
 def mode3Theorems : List String := [
@@ -124,7 +128,9 @@ def mode4Theorems : List String := [
   "HKRules.Rules.Cap124.LandsResumptionClocks.s16a_principal_and_overpayment_conservation",
   "HKRules.Rules.Cap124.LandsResumptionClocks.s16a_overpayment_zero_segment2_interest",
   "HKRules.Rules.Cap124.LandsResumptionClocks.daily_simple_interest_monotone_principal",
-  "HKRules.Rules.Cap124.LandsResumptionClocks.daily_simple_interest_zero_when_zero"
+  "HKRules.Rules.Cap124.LandsResumptionClocks.daily_simple_interest_zero_when_zero",
+  "HKRules.Rules.Cap124.LandsResumptionClocks.post_2023_multiday_scalar_rate_steps_down_to_tier1",
+  "HKRules.Rules.Cap124.LandsResumptionClocks.mode4_pre_1984_order_excludes_professional_costs"
 ]
 
 /-! ## Domain Enumerations -/
@@ -292,8 +298,8 @@ def proposalObjectionInvalidityReason
   else
     none
 
-def evalReplyTriggers14d (hasReply : Bool) (replyIsMereUnwithdrawn : Bool) : Bool :=
-  hasReply && !replyIsMereUnwithdrawn
+def evalReplyTriggers14d (hasReply : Bool) (replyIsMereUnwithdrawn : Bool) (objValidOpt : Option Bool) : Bool :=
+  hasReply && !replyIsMereUnwithdrawn && (objValidOpt == some true)
 
 def evalPart4Routing (noticeKind : NoticeKind) (hasValidUnwithdrawn : Bool) : String × Bool :=
   match noticeKind with
@@ -332,6 +338,21 @@ def evalProposalObjectionValid
   if !proposalProcedureApplies noticeKind pubDate legacyS23 s5bBarred then false
   else (proposalObjectionInvalidityReason standing identifies groundKind withdrawn timelyOpt).isNone
 
+def evalProposalObjectionValidOpt
+    (noticeKind : NoticeKind)
+    (pubDate : YMD)
+    (legacyS23 : Bool)
+    (s5bBarred : Bool)
+    (hasDeliveredObj : Bool)
+    (standing : ObjectorStanding)
+    (identifies : Bool)
+    (groundKind : ObjectionGroundKind)
+    (withdrawn : Bool)
+    (timelyOpt : Option Bool) : Option Bool :=
+  if !proposalProcedureApplies noticeKind pubDate legacyS23 s5bBarred then some false
+  else if !hasDeliveredObj then none
+  else some (proposalObjectionInvalidityReason standing identifies groundKind withdrawn timelyOpt).isNone
+
 /-! ## Mode 2 Core Logic: Reversion & Claim Clocks -/
 
 def ceLongerPeriodAuthorized (noticeMonths : Nat) : Bool :=
@@ -348,8 +369,13 @@ def evalReversionVesting (purchasedS4a : Bool) (interestKind : LandInterestKind)
 def evalS6OfferTribunalOpen (acceptedInTime : Bool) : Bool :=
   !acceptedInTime
 
-def evalS18aTimely (appDate eff1yDeadline : YMD) : Bool :=
-  isReform2023InForce appDate && decide (appDate.toKey ≤ eff1yDeadline.toKey)
+def s18aGoverningDeadline (eff1y : YMD) (ceExtEffOpt : Option YMD) : YMD :=
+  match ceExtEffOpt with
+  | none => eff1y
+  | some ce => ymdMax eff1y ce
+
+def evalS18aTimely (appDate effDeadline : YMD) : Bool :=
+  isReform2023InForce appDate && decide (appDate.toKey ≤ effDeadline.toKey)
 
 /-! ## Mode 3 Core Logic: Valuation & Statutory Exclusions -/
 
@@ -455,6 +481,18 @@ def effectiveLegacyRateBps (awardedBps floorBps : Nat) : Nat :=
 
 def interestRegimeIsReformed (reversionDate : YMD) : Bool :=
   decide (ord25_2023Cutoff.toKey ≤ reversionDate.toKey)
+
+def mode4EffectiveTier (reversionDate : YMD) (totalDays : Nat) : String :=
+  if interestRegimeIsReformed reversionDate && decide (1 < totalDays) then
+    cap124TierStepDown
+  else
+    cap124TierProved
+
+def recoverableProfCostsMode4 (effectiveOrderDate : YMD) (profCostsCents : Nat) : Nat :=
+  if decide (ord5_1984Cutoff.toKey ≤ effectiveOrderDate.toKey) then
+    profCostsCents
+  else
+    0
 
 structure InterestEvalResult where
   segment1Days : Nat
@@ -593,10 +631,29 @@ theorem s5f_no_objection_routes_to_secretary :
   subst h
   rfl
 
-theorem s2e_mere_unwithdrawn_notice_not_reply (hasReply : Bool) :
-    evalReplyTriggers14d hasReply true = false := by
+theorem s2e_mere_unwithdrawn_notice_not_reply (hasReply : Bool) (objValidOpt : Option Bool) :
+    evalReplyTriggers14d hasReply true objValidOpt = false := by
   unfold evalReplyTriggers14d
   cases hasReply <;> rfl
+
+theorem no_delivered_objection_never_valid
+    (nk : NoticeKind) (d : YMD) (legacyS23 s5bBarred identifies withdrawn : Bool)
+    (st : ObjectorStanding) (gk : ObjectionGroundKind) (timely : Option Bool)
+    (hActive : proposalProcedureApplies nk d legacyS23 s5bBarred = true) :
+    evalProposalObjectionValidOpt nk d legacyS23 s5bBarred false st identifies gk withdrawn timely = none := by
+  simp [evalProposalObjectionValidOpt, hActive]
+
+theorem invalid_or_absent_objection_never_triggers_14d_reply
+    (hasReply replyMere : Bool) (objValidOpt : Option Bool)
+    (hNotTrue : objValidOpt ≠ some true) :
+    evalReplyTriggers14d hasReply replyMere objValidOpt = false := by
+  unfold evalReplyTriggers14d
+  cases objValidOpt with
+  | none => cases hasReply <;> cases replyMere <;> rfl
+  | some b =>
+    cases b
+    · cases hasReply <;> cases replyMere <;> rfl
+    · exact absurd rfl hNotTrue
 
 -- Mode 2 Theorems
 
@@ -632,6 +689,17 @@ theorem s18a_not_in_force_before_2023_09_01 (appDate ddl : YMD)
     simp only [decide_eq_false_iff_not]
     omega
   simp [evalS18aTimely, hNot]
+
+theorem s18a_ce_extension_never_shortens_deadline (eff1y : YMD) (ceExtEffOpt : Option YMD) :
+    eff1y.toKey ≤ (s18aGoverningDeadline eff1y ceExtEffOpt).toKey := by
+  unfold s18aGoverningDeadline ymdMax
+  cases ceExtEffOpt with
+  | none => exact Nat.le_refl _
+  | some ce =>
+    dsimp only
+    split
+    · exact Nat.le_refl _
+    · next h => omega
 
 -- Mode 3 Theorems
 
@@ -779,6 +847,22 @@ theorem daily_simple_interest_zero_when_zero (p r d : Nat) :
       dailySimpleInterest p 0 d = 0 := by
   unfold dailySimpleInterest
   simp
+
+theorem post_2023_multiday_scalar_rate_steps_down_to_tier1
+    (revDate : YMD) (totalDays : Nat)
+    (hPost : ord25_2023Cutoff.toKey ≤ revDate.toKey)
+    (hMulti : 1 < totalDays) :
+    mode4EffectiveTier revDate totalDays = cap124TierStepDown := by
+  unfold mode4EffectiveTier interestRegimeIsReformed
+  simp [hPost, hMulti]
+
+theorem mode4_pre_1984_order_excludes_professional_costs
+    (orderDate : YMD) (profCosts : Nat)
+    (hPre : orderDate.toKey < ord5_1984Cutoff.toKey) :
+    recoverableProfCostsMode4 orderDate profCosts = 0 := by
+  unfold recoverableProfCostsMode4
+  have hNot : ¬ (ord5_1984Cutoff.toKey ≤ orderDate.toKey) := by omega
+  simp [hNot]
 
 /-! ## JSON Encoding & CLI Helpers -/
 
@@ -1054,28 +1138,36 @@ private def runMode1Cli (args : List String) : Except String String :=
         ("statutory_citation", jStr "Cap. 124 s. 5B(2) (adjustment barred on s. 4 notified or s. 5 reverted land)"),
         ("lean_theorems", jStrList mode1Theorems)
       ])
-    else
+    else do
       let rawObj := addDaysYmd pubDate objectionWindowDays
       let effObj := rolloverOpenDay holDays weatherDays rawObj
       let checked0 : List Nat := [rawObj.year, effObj.year]
-      let objTimelyOpt := delivOpt.map (fun d => decide (d.toKey ≤ effObj.toKey))
-      let compSevered :=
-        groundKind == .compensationOrAssistanceOnly || groundKind == .mixedMeritsAndCompensation
-      let invReason := proposalObjectionInvalidityReason standing identifies groundKind withdrawn objTimelyOpt
-      let objValid := invReason.isNone
-      let replyTriggers := evalReplyTriggers14d replyOpt.isSome replyMere
-      let (rawRespOpt, effRespOpt, respGivenOpt, checked1) :=
-        match replyOpt with
-        | some rd =>
-          if !replyMere then
-            let rr := addDaysYmd rd replyResponseWindowDays
-            let er := rolloverOpenDay holDays weatherDays rr
-            let rg := respOpt.map (fun (d : YMD) => decide (d.toKey ≤ er.toKey))
-            (some rr, some er, rg, checked0 ++ [rr.year, er.year])
-          else
-            let rg := respOpt.map (fun _ => false)
-            (none, none, rg, checked0)
-        | none => (none, none, none, checked0)
+      let (objTimelyOpt, objValidOpt, compSevered, invReason, replyTriggers, rawRespOpt, effRespOpt, respGivenOpt, checked1) ←
+        match delivOpt with
+        | none =>
+          .ok (none, none, false, none, false, none, none, none, checked0)
+        | some dv => do
+          let ot := decide (dv.toKey ≤ effObj.toKey)
+          let cs :=
+            groundKind == .compensationOrAssistanceOnly || groundKind == .mixedMeritsAndCompensation
+          let ir := proposalObjectionInvalidityReason standing identifies groundKind withdrawn (some ot)
+          let ov := ir.isNone
+          if nk == .boundaryAdjustmentS5b && ov && !hasValidUnwithdrawn then
+            .error "Contradictory inputs: delivered s. 5C objection is timely, valid, and unwithdrawn, so has_valid_unwithdrawn_objections cannot be false."
+          let rt := evalReplyTriggers14d replyOpt.isSome replyMere (some ov)
+          let (rrOpt, erOpt, rgOpt, chk1) :=
+            if rt then
+              match replyOpt with
+              | some rd =>
+                let rr := addDaysYmd rd replyResponseWindowDays
+                let er := rolloverOpenDay holDays weatherDays rr
+                let rg := respOpt.map (fun (d : YMD) => decide (d.toKey ≤ er.toKey))
+                (some rr, some er, rg, checked0 ++ [rr.year, er.year])
+              | none => (none, none, none, checked0)
+            else
+              let rg := respOpt.map (fun _ => false)
+              (none, none, rg, checked0)
+          .ok (some ot, some ov, cs, ir, rt, rrOpt, erOpt, rgOpt, chk1)
       let extMonths := extensionMonthsFor extGranted
       let (authAuthority, ceSubReq) := evalPart4Routing nk hasValidUnwithdrawn
       let (regimeSlug, cite, baseSubMOpt, rawSubOpt, checked2) :=
@@ -1137,7 +1229,7 @@ private def runMode1Cli (args : List String) : Except String String :=
         ("effective_objection_deadline", jStr (formatYmd effObj)),
         ("objection_rollover_applied", jBool (decide (effObj.toKey > rawObj.toKey))),
         ("objection_timely", jOptBool objTimelyOpt),
-        ("objection_valid", jBool objValid),
+        ("objection_valid", jOptBool objValidOpt),
         ("compensation_ground_severed_invalid", jBool compSevered),
         ("invalidity_reason", jOptStr invReason),
         ("reply_triggers_14d_window", jBool replyTriggers),
@@ -1163,7 +1255,7 @@ private def runMode1Cli (args : List String) : Except String String :=
 private def runMode2Cli (args : List String) : Except String String :=
   match args with
   | [affixedStr, monthsStr, ikStr, s4aStr, s6KindStr, s6DateStr, s6AccStr, s6RespStr,
-     s6StipStr, s6ClaimStr, s6AgrStr, s8SubStr, ceExtStr, s18aStr, s17_2Str, detStr,
+     s6StipStr, s6ClaimStr, s6AgrStr, s8SubStr, ceExtStr, s18aStr, ceExtS18aStr, s17_2Str, detStr,
      holCsv, weatherCsv, covCsv] => do
     let holDays ← parseDateListCsv holCsv "holidays" none
     let weatherDays ← parseDateListCsv weatherCsv "severe_weather_dates" (some maxWeatherDates)
@@ -1187,7 +1279,7 @@ private def runMode2Cli (args : List String) : Except String String :=
         .error "s6_action_kind must not be offer/claim_notice when purchased_by_agreement_s4a=true."
       else if !s6DateStr.isEmpty || !s6AccStr.isEmpty || !s6RespStr.isEmpty || !s6StipStr.isEmpty ||
               !s6ClaimStr.isEmpty || !s6AgrStr.isEmpty || !s8SubStr.isEmpty || !ceExtStr.isEmpty ||
-              !s18aStr.isEmpty || !s17_2Str.isEmpty || !detStr.isEmpty then
+              !s18aStr.isEmpty || !ceExtS18aStr.isEmpty || !s17_2Str.isEmpty || !detStr.isEmpty then
         .error "Post-reversion fields are not allowed when purchased_by_agreement_s4a=true."
       else
         .ok (jObj [
@@ -1221,9 +1313,11 @@ private def runMode2Cli (args : List String) : Except String String :=
           ("s18a_regime_in_force", jBool false),
           ("s18a_1y_raw_deadline", "null"),
           ("s18a_1y_effective_deadline", "null"),
+          ("s18a_effective_deadline_date", "null"),
           ("s18a_application_timely", "null"),
           ("s17_5_treasury_5y_raw_deadline", "null"),
           ("s17_5_treasury_5y_effective_deadline", "null"),
+          ("s18_absent_owner_6m_raw_date", "null"),
           ("s18_absent_owner_6m_date", "null"),
           ("statutory_citation", jStr cite),
           ("lean_theorems", jStrList mode2Theorems)
@@ -1322,30 +1416,44 @@ private def runMode2Cli (args : List String) : Except String String :=
             | _, _ => none
           let agreed ← (parseOptBool s6AgrStr).map (fun o => o.getD false)
           .ok (some actTimely, none, none, none, claimEffOpt, claimInTime, none, none, !agreed, chkA)
+      let (s18aEffDeadline, checked2) ←
+        if ceExtS18aStr.isEmpty then
+          .ok (s18aEff1y, checked1)
+        else match parseIsoStrict ceExtS18aStr with
+          | some d =>
+            if d.toKey < s18aRaw1y.toKey then
+              .error "ce_extended_s18a_deadline_date must be >= s18a_1y_raw_deadline."
+            else
+              let ceEff := rolloverOpenDay holDays weatherDays d
+              .ok (s18aGoverningDeadline s18aEff1y (some ceEff), checked1 ++ [d.year, ceEff.year])
+          | none => .error s!"Invalid ce_extended_s18a_deadline_date: {ceExtS18aStr}"
       let (s18aInForce, s18aTimelyOpt) ←
         if s18aStr.isEmpty then
-          .ok (isReform2023InForce s18aEff1y, none)
+          .ok (isReform2023InForce s18aEffDeadline, none)
         else match parseIsoStrict s18aStr with
           | some d =>
             if d.toKey < revDate.toKey then .error "s18a_application_date must be >= reversion_date."
-            else .ok (isReform2023InForce d, some (evalS18aTimely d s18aEff1y))
+            else .ok (isReform2023InForce d, some (evalS18aTimely d s18aEffDeadline))
           | none => .error s!"Invalid s18a_application_date: {s18aStr}"
-      let (s17_5RawOpt, s17_5EffOpt, checkedFinal) ←
-        if s17_2Str.isEmpty then .ok (none, none, checked1)
+      let (s17_5RawOpt, s17_5EffOpt, checked3) ←
+        if s17_2Str.isEmpty then .ok (none, none, checked2)
         else match parseIsoStrict s17_2Str with
           | some d =>
             if d.toKey < revDate.toKey then .error "s17_2_collection_notice_expiry_date must be >= reversion_date."
             else
               let r5 := addMonthsClamped d s17_5TreasuryMonths
               let e5 := rolloverOpenDay holDays weatherDays r5
-              .ok (some r5, some e5, checked1 ++ [r5.year, e5.year])
+              .ok (some r5, some e5, checked2 ++ [r5.year, e5.year])
           | none => .error s!"Invalid s17_2_collection_notice_expiry_date: {s17_2Str}"
-      let s18_6mOpt : Option YMD ←
-        if detStr.isEmpty then .ok none
+      let (s18_6mRawOpt, s18_6mEffOpt, checkedFinal) ←
+        if detStr.isEmpty then .ok (none, none, checked3)
         else match parseIsoStrict detStr with
           | some d =>
             if d.toKey < revDate.toKey then .error "determination_date must be >= reversion_date."
-            else .ok (some (addMonthsClamped d s18AbsentOwnerMonths))
+            else
+              let r6 := addMonthsClamped d s18AbsentOwnerMonths
+              let e6 := rolloverOpenDay holDays weatherDays r6
+              .ok (some r6, some e6, checked3 ++ [r6.year, e6.year])
           | none => .error s!"Invalid determination_date: {detStr}"
       let covOk := allYearsCovered checkedFinal covYears
       let tier := if covOk then cap124TierProved else cap124TierStepDown
@@ -1381,10 +1489,12 @@ private def runMode2Cli (args : List String) : Except String String :=
         ("s18a_regime_in_force", jBool s18aInForce),
         ("s18a_1y_raw_deadline", jStr (formatYmd s18aRaw1y)),
         ("s18a_1y_effective_deadline", jStr (formatYmd s18aEff1y)),
+        ("s18a_effective_deadline_date", jStr (formatYmd s18aEffDeadline)),
         ("s18a_application_timely", jOptBool s18aTimelyOpt),
         ("s17_5_treasury_5y_raw_deadline", jOptStr (s17_5RawOpt.map formatYmd)),
         ("s17_5_treasury_5y_effective_deadline", jOptStr (s17_5EffOpt.map formatYmd)),
-        ("s18_absent_owner_6m_date", jOptStr (s18_6mOpt.map formatYmd)),
+        ("s18_absent_owner_6m_raw_date", jOptStr (s18_6mRawOpt.map formatYmd)),
+        ("s18_absent_owner_6m_date", jOptStr (s18_6mEffOpt.map formatYmd)),
         ("statutory_citation", jStr cite),
         ("lean_theorems", jStrList thms)
       ])
@@ -1480,7 +1590,7 @@ private def runMode3Cli (args : List String) : Except String String :=
 
 private def runMode4Cli (args : List String) : Except String String :=
   match args with
-  | [revStr, endStr, prinStr, profStr, hiborStr, seg2HiborStr, carryStr,
+  | [orderStr, revStr, endStr, prinStr, profStr, hiborStr, seg2HiborStr, carryStr,
      legFloorStr, legAwardStr, provDateStr, provCentsStr] => do
     let revDate ← match parseIsoStrict revStr with
       | some d => .ok d
@@ -1490,16 +1600,27 @@ private def runMode4Cli (args : List String) : Except String String :=
       | none => .error s!"Invalid accrual_end_date: {endStr}"
     if endDate.toKey < revDate.toKey then
       .error "accrual_end_date must be >= reversion_date."
+    let orderOpt : Option YMD ←
+      if orderStr.isEmpty then .ok none
+      else match parseIsoStrict orderStr with
+        | some d =>
+          if d.toKey > revDate.toKey then .error "resumption_order_date must be <= reversion_date."
+          else .ok (some d)
+        | none => .error s!"Invalid resumption_order_date: {orderStr}"
+    let effOrderDate := orderOpt.getD revDate
+    let ord5InForce := decide (ord5_1984Cutoff.toKey ≤ effOrderDate.toKey)
     let principal ← parseBoundedNat prinStr 0 maxAmountCents "compensation_principal_cents"
     let profCosts ← parseBoundedNat (if profStr.isEmpty then "0" else profStr) 0 maxAmountCents "professional_costs_cents"
+    let recoverableProfCosts := recoverableProfCostsMode4 effOrderDate profCosts
+    let s10_2ePre1984Excl := !ord5InForce
     let hasProvDate := !provDateStr.isEmpty
     let hasProvCents := !provCentsStr.isEmpty
     if hasProvDate != hasProvCents then
       .error "provisional_payment_date and provisional_payment_cents must be supplied together."
     let (provDateOpt, provDayOpt, provCents) ←
       if hasProvDate then do
-        if revDate.toKey < ord5_1984Cutoff.toKey then
-          .error "s. 16A provisional payment is not available before 1984-01-13."
+        if !ord5InForce then
+          .error "s. 16A provisional payment is not available for resumptions ordered before 1984-01-13."
         let pd ← match parseIsoStrict provDateStr with
           | some d => .ok d
           | none => .error s!"Invalid provisional_payment_date: {provDateStr}"
@@ -1509,6 +1630,7 @@ private def runMode4Cli (args : List String) : Except String String :=
         .ok (some pd, some (toDayNum pd), pc)
       else
         .ok (none, none, 0)
+    let totalDays := toDayNum endDate - toDayNum revDate
     let post2023 := interestRegimeIsReformed revDate
     let (rate1Bps, rate2Bps, carryforward, floorEnforced, regimeSlug, cite) ←
       if post2023 then do
@@ -1522,6 +1644,8 @@ private def runMode4Cli (args : List String) : Except String String :=
           else if !hasProvDate then .error "Field 'segment2_hkab_1m_hibor_bps' requires provisional_payment_date."
           else parseBoundedNat seg2HiborStr 0 maxRateBps "segment2_hkab_1m_hibor_bps"
         let cf ← (parseOptBool carryStr).map (fun o => o.getD false)
+        if cf && totalDays > maxNonPubCarryforwardDays then
+          .error s!"is_non_publication_day_carryforward=true cannot apply over a {totalDays}-day span (max {maxNonPubCarryforwardDays} days)."
         .ok (r1, r2, cf, false, "reformed_hkab_1m_hibor_daily",
              "Cap. 124 ss. 2(1), 16A(1)-(4), 17(3)-(3A) & 23(3) (Ord. No. 25 of 2023 ss. 17-18)")
       else do
@@ -1537,16 +1661,23 @@ private def runMode4Cli (args : List String) : Except String String :=
         let eff := effectiveLegacyRateBps aw fl
         .ok (eff, eff, false, enforced, "legacy_note_issuing_24h_call_floor",
              "Cap. 124 ss. 16A, 17(3)-(3B) & 23(3) (Ord. No. 6 of 2001 saved pre-2023-09-01)")
+    let constRateApprox := post2023 && decide (1 < totalDays)
+    let tier := mode4EffectiveTier revDate totalDays
+    let thms := if constRateApprox then [] else mode4Theorems
     let res := evalStatutoryInterestCore
-      principal profCosts rate1Bps rate2Bps (toDayNum revDate) (toDayNum endDate) provDayOpt provCents
+      principal recoverableProfCosts rate1Bps rate2Bps (toDayNum revDate) (toDayNum endDate) provDayOpt provCents
     .ok (jObj [
       ("ok", jBool true),
       ("rule_id", jStr cap124RuleId),
       ("mode", jStr "statutory_interest"),
-      ("verification_tier", jStr cap124TierProved),
+      ("verification_tier", jStr tier),
+      ("resumption_order_date", jOptStr (orderOpt.map formatYmd)),
+      ("ord5_1984_in_force", jBool ord5InForce),
+      ("s10_2e_pre_1984_excluded", jBool s10_2ePre1984Excl),
       ("reversion_date", jStr (formatYmd revDate)),
       ("accrual_end_date", jStr (formatYmd endDate)),
       ("regime_applied", jStr regimeSlug),
+      ("constant_rate_approximation_applied", jBool constRateApprox),
       ("is_non_publication_day_carryforward", jBool carryforward),
       ("legacy_statutory_floor_enforced", jBool floorEnforced),
       ("effective_segment1_rate_bps", jNat rate1Bps),
@@ -1557,6 +1688,7 @@ private def runMode4Cli (args : List String) : Except String String :=
       ("segment2_days", jNat res.segment2Days),
       ("compensation_principal_cents", jNat principal),
       ("professional_costs_cents", jNat profCosts),
+      ("recoverable_professional_costs_cents", jNat recoverableProfCosts),
       ("interest_on_professional_costs_cents", jNat res.interestOnCostsCents),
       ("provisional_payment_date", jOptStr (provDateOpt.map formatYmd)),
       ("provisional_payment_cents", jNat provCents),
@@ -1568,7 +1700,7 @@ private def runMode4Cli (args : List String) : Except String String :=
       ("total_interest_on_compensation_cents", jNat res.totalInterestCents),
       ("net_final_settlement_payable_cents", jNat res.netFinalSettlementCents),
       ("statutory_citation", jStr cite),
-      ("lean_theorems", jStrList mode4Theorems)
+      ("lean_theorems", jStrList thms)
     ])
   | _ => .error "Invalid argument count for mode='statutory_interest'."
 

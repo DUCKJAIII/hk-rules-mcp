@@ -41,7 +41,8 @@
     "max_rate_bps": 100000,
     "bps_denominator": 10000,
     "day_count_basis_days": 365,
-    "max_weather_dates": 62
+    "max_weather_dates": 62,
+    "max_non_publication_carryforward_days": 4
   },
   "citations": {
     "pre_2023_no_part2": "Cap. 124 s. 3 (pre-2023-09-01; no Part 2/Part 4 statutory objection regime)",

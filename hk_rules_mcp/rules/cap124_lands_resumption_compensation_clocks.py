@@ -163,6 +163,7 @@ _ALLOWED_KEYS_BY_MODE: dict[str, frozenset[str]] = {
             "s8_claim_submitted_date",
             "ce_extended_s8_deadline_date",
             "s18a_application_date",
+            "ce_extended_s18a_deadline_date",
             "s17_2_collection_notice_expiry_date",
             "determination_date",
             "severe_weather_dates",
@@ -194,6 +195,7 @@ _ALLOWED_KEYS_BY_MODE: dict[str, frozenset[str]] = {
     "statutory_interest": frozenset(
         {
             "mode",
+            "resumption_order_date",
             "reversion_date",
             "accrual_end_date",
             "compensation_principal_cents",
@@ -220,6 +222,8 @@ _MODE1_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap124.LandsResumptionClocks.s2g_amendment_submission_never_earlier_than_proposal_5m",
     "HKRules.Rules.Cap124.LandsResumptionClocks.s5f_no_objection_routes_to_secretary",
     "HKRules.Rules.Cap124.LandsResumptionClocks.s2e_mere_unwithdrawn_notice_not_reply",
+    "HKRules.Rules.Cap124.LandsResumptionClocks.no_delivered_objection_never_valid",
+    "HKRules.Rules.Cap124.LandsResumptionClocks.invalid_or_absent_objection_never_triggers_14d_reply",
 )
 
 _MODE2_THEOREMS: tuple[str, ...] = (
@@ -228,6 +232,7 @@ _MODE2_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap124.LandsResumptionClocks.s4a_purchase_by_agreement_prevents_reversion",
     "HKRules.Rules.Cap124.LandsResumptionClocks.s6_3a_unaccepted_offer_opens_tribunal",
     "HKRules.Rules.Cap124.LandsResumptionClocks.s18a_not_in_force_before_2023_09_01",
+    "HKRules.Rules.Cap124.LandsResumptionClocks.s18a_ce_extension_never_shortens_deadline",
 )
 
 _MODE3_THEOREMS: tuple[str, ...] = (
@@ -250,6 +255,8 @@ _MODE4_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap124.LandsResumptionClocks.s16a_overpayment_zero_segment2_interest",
     "HKRules.Rules.Cap124.LandsResumptionClocks.daily_simple_interest_monotone_principal",
     "HKRules.Rules.Cap124.LandsResumptionClocks.daily_simple_interest_zero_when_zero",
+    "HKRules.Rules.Cap124.LandsResumptionClocks.post_2023_multiday_scalar_rate_steps_down_to_tier1",
+    "HKRules.Rules.Cap124.LandsResumptionClocks.mode4_pre_1984_order_excludes_professional_costs",
 )
 
 _MAX_CENTS_SCHEMA = 1_000_000_000_000_000
@@ -434,6 +441,11 @@ TOOLS: list[dict[str, Any]] = [
                     "pattern": r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
                     "description": "Mode 2: Optional strict YYYY-MM-DD date owner/mortgagee applied under s. 18A for contiguous/adjacent land resumption.",
                 },
+                "ce_extended_s18a_deadline_date": {
+                    "type": "string",
+                    "pattern": r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                    "description": "Mode 2: Optional strict YYYY-MM-DD further deadline allowed by Chief Executive under s. 18A(2)(b) (>= s18a_1y_raw_deadline).",
+                },
                 "s17_2_collection_notice_expiry_date": {
                     "type": "string",
                     "pattern": r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
@@ -454,7 +466,7 @@ TOOLS: list[dict[str, Any]] = [
                 "resumption_order_date": {
                     "type": "string",
                     "pattern": r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-                    "description": "Mode 3: Strict YYYY-MM-DD date of s. 3 resumption order (governs 1984-01-13 Ord. No. 5 of 1984 cutoff for s. 10(2)(e)).",
+                    "description": "Modes 3-4: Strict YYYY-MM-DD date of s. 3 resumption order (required in Mode 3; optional in Mode 4, <= reversion_date; governs 1984-01-13 Ord. No. 5 of 1984 cutoff for s. 10(2)(e) & s. 16A).",
                 },
                 "open_market_value_cents": {
                     "type": "integer",
@@ -931,37 +943,62 @@ def _eval_proposal_objection_mode(arguments: dict[str, Any], facts: dict[str, An
     eff_obj_ddl = _rollover_open_day(raw_obj_ddl, holidays, weather)
     checked_years.update((raw_obj_ddl.year, eff_obj_ddl.year))
 
-    obj_timely: bool | None = (obj_delivery <= eff_obj_ddl) if obj_delivery is not None else None
-    has_standing = standing != "general_public_no_interest"
-    comp_severed = ground_kind in ("compensation_or_assistance_only", "mixed_merits_and_compensation")
-
-    invalidity_reason: str | None = None
-    if not has_standing:
-        invalidity_reason = "no_statutory_standing_must_be_owner_occupier_or_right_holder"
-    elif not identifies:
-        invalidity_reason = "missing_standing_or_alleged_effect_particulars"
-    elif ground_kind == "compensation_or_assistance_only":
-        invalidity_reason = "compensation_or_assistance_ground_invalid_s2e_2_s5c_4"
-    elif withdrawn:
-        invalidity_reason = "objection_withdrawn_treated_as_not_made"
-    elif obj_timely is False:
-        invalidity_reason = "delivered_after_60_day_objection_deadline"
-
-    obj_valid = invalidity_reason is None
-
-    # 14-day reply-response clock (ss. 2E(4)-(6), 5D(1)-(3))
-    reply_triggers = reply_date is not None and not reply_mere
+    obj_timely: bool | None
+    obj_valid: bool | None
+    comp_severed: bool
+    invalidity_reason: str | None
+    reply_triggers: bool
     raw_resp_ddl: dt.date | None = None
     eff_resp_ddl: dt.date | None = None
     resp_given: bool | None = None
-    if reply_triggers and reply_date is not None:
-        raw_resp_ddl = reply_date + dt.timedelta(days=reply_days)
-        eff_resp_ddl = _rollover_open_day(raw_resp_ddl, holidays, weather)
-        checked_years.update((raw_resp_ddl.year, eff_resp_ddl.year))
-        if resp_date is not None:
-            resp_given = resp_date <= eff_resp_ddl
-    elif reply_date is not None and reply_mere and resp_date is not None:
-        resp_given = False
+
+    if obj_delivery is None:
+        # No individual objection delivered/evaluated
+        obj_timely = None
+        obj_valid = None
+        comp_severed = False
+        invalidity_reason = None
+        reply_triggers = False
+        resp_given = None
+    else:
+        obj_timely = obj_delivery <= eff_obj_ddl
+        has_standing = standing != "general_public_no_interest"
+        comp_severed = ground_kind in ("compensation_or_assistance_only", "mixed_merits_and_compensation")
+
+        invalidity_reason = None
+        if not has_standing:
+            invalidity_reason = "no_statutory_standing_must_be_owner_occupier_or_right_holder"
+        elif not identifies:
+            invalidity_reason = "missing_standing_or_alleged_effect_particulars"
+        elif ground_kind == "compensation_or_assistance_only":
+            invalidity_reason = "compensation_or_assistance_ground_invalid_s2e_2_s5c_4"
+        elif withdrawn:
+            invalidity_reason = "objection_withdrawn_treated_as_not_made"
+        elif not obj_timely:
+            invalidity_reason = "delivered_after_60_day_objection_deadline"
+
+        obj_valid = invalidity_reason is None
+
+        if (
+            notice_kind == "boundary_adjustment_s5b"
+            and obj_valid is True
+            and not has_valid_unwithdrawn
+        ):
+            raise ValueError(
+                "Contradictory inputs: delivered s. 5C objection is timely, valid, and unwithdrawn, "
+                "so has_valid_unwithdrawn_objections cannot be false (Cap. 124 ss. 5F(1) & 5G(1))."
+            )
+
+        # 14-day reply-response clock (ss. 2E(4)-(6), 5D(1)-(3)): only valid unwithdrawn objections trigger it
+        reply_triggers = (reply_date is not None) and (not reply_mere) and (obj_valid is True)
+        if reply_triggers and reply_date is not None:
+            raw_resp_ddl = reply_date + dt.timedelta(days=reply_days)
+            eff_resp_ddl = _rollover_open_day(raw_resp_ddl, holidays, weather)
+            checked_years.update((raw_resp_ddl.year, eff_resp_ddl.year))
+            if resp_date is not None:
+                resp_given = resp_date <= eff_resp_ddl
+        elif resp_date is not None:
+            resp_given = False
 
     # CE in Council submission vs Secretary s. 5F routing
     ext_months = ext_step_m * ext_granted
@@ -1114,6 +1151,7 @@ def _eval_reversion_and_claims_mode(arguments: dict[str, Any], facts: dict[str, 
         "s8_claim_submitted_date",
         "ce_extended_s8_deadline_date",
         "s18a_application_date",
+        "ce_extended_s18a_deadline_date",
         "s17_2_collection_notice_expiry_date",
         "determination_date",
     )
@@ -1155,9 +1193,11 @@ def _eval_reversion_and_claims_mode(arguments: dict[str, Any], facts: dict[str, 
             "s18a_regime_in_force": False,
             "s18a_1y_raw_deadline": None,
             "s18a_1y_effective_deadline": None,
+            "s18a_effective_deadline_date": None,
             "s18a_application_timely": None,
             "s17_5_treasury_5y_raw_deadline": None,
             "s17_5_treasury_5y_effective_deadline": None,
+            "s18_absent_owner_6m_raw_date": None,
             "s18_absent_owner_6m_date": None,
             "statutory_citation": citations["reversion_and_claims"],
             "lean_theorems": list(_MODE2_THEOREMS),
@@ -1286,14 +1326,24 @@ def _eval_reversion_and_claims_mode(arguments: dict[str, Any], facts: dict[str, 
             tribunal_open = False
 
     # s. 18A contiguous/adjacent land application (eff. 2023-09-01; s. 23(4)(a) covers prior s. 3 orders)
+    ce_ext_s18a = _parse_optional_iso(arguments, "ce_extended_s18a_deadline_date", min_year, max_year)
+    if ce_ext_s18a is not None:
+        if ce_ext_s18a < s18a_raw_1y:
+            raise ValueError("ce_extended_s18a_deadline_date must be >= s18a_1y_raw_deadline.")
+        ce_ext_s18a_eff = _rollover_open_day(ce_ext_s18a, holidays, weather)
+        checked_years.update((ce_ext_s18a.year, ce_ext_s18a_eff.year))
+        s18a_eff_deadline = ce_ext_s18a_eff if ce_ext_s18a_eff >= s18a_eff_1y else s18a_eff_1y
+    else:
+        s18a_eff_deadline = s18a_eff_1y
+
     s18a_app = _parse_optional_iso(arguments, "s18a_application_date", min_year, max_year)
     if s18a_app is not None:
         if s18a_app < reversion_date:
             raise ValueError("s18a_application_date must be >= reversion_date.")
         s18a_in_force = s18a_app >= reform_cutoff
-        s18a_timely: bool | None = s18a_in_force and (s18a_app <= s18a_eff_1y)
+        s18a_timely: bool | None = s18a_in_force and (s18a_app <= s18a_eff_deadline)
     else:
-        s18a_in_force = s18a_eff_1y >= reform_cutoff
+        s18a_in_force = s18a_eff_deadline >= reform_cutoff
         s18a_timely = None
 
     # s. 17(5) 5-year Treasury unclaimed clock (optional)
@@ -1307,13 +1357,16 @@ def _eval_reversion_and_claims_mode(arguments: dict[str, Any], facts: dict[str, 
         s17_5_eff = _rollover_open_day(s17_5_raw, holidays, weather)
         checked_years.update((s17_5_raw.year, s17_5_eff.year))
 
-    # s. 18 6-month absent/unclaimed owner clock (optional)
+    # s. 18 6-month absent/unclaimed owner clock (optional, with Cap. 1 s. 71(1)(b) rollover)
     det_date = _parse_optional_iso(arguments, "determination_date", min_year, max_year)
-    s18_6m: dt.date | None = None
+    s18_6m_raw: dt.date | None = None
+    s18_6m_eff: dt.date | None = None
     if det_date is not None:
         if det_date < reversion_date:
             raise ValueError("determination_date must be >= reversion_date.")
-        s18_6m = _add_months_clamped(det_date, s18_months)
+        s18_6m_raw = _add_months_clamped(det_date, s18_months)
+        s18_6m_eff = _rollover_open_day(s18_6m_raw, holidays, weather)
+        checked_years.update((s18_6m_raw.year, s18_6m_eff.year))
 
     receipt: dict[str, Any] = {
         "ok": True,
@@ -1348,10 +1401,12 @@ def _eval_reversion_and_claims_mode(arguments: dict[str, Any], facts: dict[str, 
         "s18a_regime_in_force": s18a_in_force,
         "s18a_1y_raw_deadline": s18a_raw_1y.isoformat(),
         "s18a_1y_effective_deadline": s18a_eff_1y.isoformat(),
+        "s18a_effective_deadline_date": s18a_eff_deadline.isoformat(),
         "s18a_application_timely": s18a_timely,
         "s17_5_treasury_5y_raw_deadline": s17_5_raw.isoformat() if s17_5_raw is not None else None,
         "s17_5_treasury_5y_effective_deadline": s17_5_eff.isoformat() if s17_5_eff is not None else None,
-        "s18_absent_owner_6m_date": s18_6m.isoformat() if s18_6m is not None else None,
+        "s18_absent_owner_6m_raw_date": s18_6m_raw.isoformat() if s18_6m_raw is not None else None,
+        "s18_absent_owner_6m_date": s18_6m_eff.isoformat() if s18_6m_eff is not None else None,
         "statutory_citation": citations["reversion_and_claims"],
         "lean_theorems": list(_MODE2_THEOREMS),
         "fact_provenance": [fact_pin_for(FACT_FILE), fact_pin_for(HOLIDAY_FILE)],
@@ -1515,6 +1570,7 @@ def _eval_statutory_interest_mode(arguments: dict[str, Any], facts: dict[str, An
     max_rate_bps: int = limits["max_rate_bps"]
     bps_denom: int = limits["bps_denominator"]
     day_basis: int = limits["day_count_basis_days"]
+    max_carry_days: int = limits["max_non_publication_carryforward_days"]
 
     ord5_1984_cutoff = dt.date.fromisoformat(cutoffs["ord5_1984_commencement"])
     reform_cutoff = dt.date.fromisoformat(cutoffs["ord25_2023_commencement"])
@@ -1524,8 +1580,16 @@ def _eval_statutory_interest_mode(arguments: dict[str, Any], facts: dict[str, An
     if end_date < rev_date:
         raise ValueError("accrual_end_date must be >= reversion_date.")
 
+    order_date = _parse_optional_iso(arguments, "resumption_order_date", min_year, max_year)
+    if order_date is not None and order_date > rev_date:
+        raise ValueError("resumption_order_date must be <= reversion_date.")
+    effective_order_date = order_date if order_date is not None else rev_date
+    ord5_in_force = effective_order_date >= ord5_1984_cutoff
+
     principal = _req_strict_int(arguments, "compensation_principal_cents", min_val=0, max_val=max_cents)
     prof_costs = _req_strict_int(arguments, "professional_costs_cents", min_val=0, max_val=max_cents, default=0)
+    recoverable_prof_costs = prof_costs if ord5_in_force else 0
+    s10_2e_pre_1984_excluded = not ord5_in_force
 
     has_prov_date = "provisional_payment_date" in arguments
     has_prov_cents = "provisional_payment_cents" in arguments
@@ -1535,8 +1599,10 @@ def _eval_statutory_interest_mode(arguments: dict[str, Any], facts: dict[str, An
     prov_date: dt.date | None = None
     prov_cents = 0
     if has_prov_date:
-        if rev_date < ord5_1984_cutoff:
-            raise ValueError("s. 16A provisional payment is not available for resumptions reverting before 1984-01-13.")
+        if not ord5_in_force:
+            raise ValueError(
+                "s. 16A provisional payment is not available for resumptions ordered before 1984-01-13 (Ord. No. 5 of 1984)."
+            )
         prov_date = _parse_strict_iso(
             arguments.get("provisional_payment_date"), "provisional_payment_date", min_year, max_year
         )
@@ -1544,6 +1610,7 @@ def _eval_statutory_interest_mode(arguments: dict[str, Any], facts: dict[str, An
             raise ValueError("provisional_payment_date must satisfy reversion_date <= provisional_payment_date <= accrual_end_date.")
         prov_cents = _req_strict_int(arguments, "provisional_payment_cents", min_val=0, max_val=max_cents)
 
+    total_days = (end_date - rev_date).days
     post_2023 = rev_date >= reform_cutoff
     if post_2023:
         for k in ("legacy_note_issuing_24h_call_floor_bps", "legacy_awarded_rate_bps"):
@@ -1559,6 +1626,11 @@ def _eval_statutory_interest_mode(arguments: dict[str, Any], facts: dict[str, An
         else:
             rate2_bps = rate1_bps
         carryforward = _req_strict_bool(arguments, "is_non_publication_day_carryforward", default=False)
+        if carryforward and total_days > max_carry_days:
+            raise ValueError(
+                f"is_non_publication_day_carryforward=true cannot apply over a {total_days}-day span "
+                f"(max {max_carry_days} days; Cap. 124 ss. 16A(1A) & 17(3A) carryforward applies only to non-publication days)."
+            )
         floor_enforced = False
         regime_slug = "reformed_hkab_1m_hibor_daily"
         cite = citations["interest_reformed_2023"]
@@ -1581,7 +1653,10 @@ def _eval_statutory_interest_mode(arguments: dict[str, Any], facts: dict[str, An
         regime_slug = "legacy_note_issuing_24h_call_floor"
         cite = citations["interest_legacy_2001"]
 
-    total_days = (end_date - rev_date).days
+    const_rate_approx = post_2023 and (total_days > 1)
+    verif_tier = VERIFICATION_TIER_STEP_DOWN if const_rate_approx else VERIFICATION_TIER_PROVED
+    theorems_out = [] if const_rate_approx else list(_MODE4_THEOREMS)
+
     if prov_date is None:
         seg1_days = total_days
         seg2_days = 0
@@ -1591,7 +1666,7 @@ def _eval_statutory_interest_mode(arguments: dict[str, Any], facts: dict[str, An
         bal_int_seg1 = _daily_simple_interest_cents(principal, rate1_bps, seg1_days, bps_denom, day_basis)
         bal_int_seg2 = 0
         total_interest = bal_int_seg1
-        net_final_payable = principal + bal_int_seg1 + prof_costs
+        net_final_payable = principal + bal_int_seg1 + recoverable_prof_costs
     else:
         seg1_days = (prov_date - rev_date).days
         seg2_days = (end_date - prov_date).days
@@ -1602,23 +1677,27 @@ def _eval_statutory_interest_mode(arguments: dict[str, Any], facts: dict[str, An
             bal_int_seg1 = _daily_simple_interest_cents(reduced_principal, rate1_bps, seg1_days, bps_denom, day_basis)
             bal_int_seg2 = _daily_simple_interest_cents(reduced_principal, rate2_bps, seg2_days, bps_denom, day_basis)
             total_interest = prov_interest + bal_int_seg1 + bal_int_seg2
-            net_final_payable = reduced_principal + bal_int_seg1 + bal_int_seg2 + prof_costs
+            net_final_payable = reduced_principal + bal_int_seg1 + bal_int_seg2 + recoverable_prof_costs
         else:
             reduced_principal = 0
             overpay_recoverable = prov_cents - principal
             bal_int_seg1 = 0
             bal_int_seg2 = 0
             total_interest = _daily_simple_interest_cents(principal, rate1_bps, seg1_days, bps_denom, day_basis)
-            net_final_payable = prof_costs
+            net_final_payable = recoverable_prof_costs
 
     return {
         "ok": True,
         "rule_id": RULE_ID,
         "mode": "statutory_interest",
-        "verification_tier": VERIFICATION_TIER_PROVED,
+        "verification_tier": verif_tier,
+        "resumption_order_date": order_date.isoformat() if order_date is not None else None,
+        "ord5_1984_in_force": ord5_in_force,
+        "s10_2e_pre_1984_excluded": s10_2e_pre_1984_excluded,
         "reversion_date": rev_date.isoformat(),
         "accrual_end_date": end_date.isoformat(),
         "regime_applied": regime_slug,
+        "constant_rate_approximation_applied": const_rate_approx,
         "is_non_publication_day_carryforward": carryforward,
         "legacy_statutory_floor_enforced": floor_enforced,
         "effective_segment1_rate_bps": rate1_bps,
@@ -1629,6 +1708,7 @@ def _eval_statutory_interest_mode(arguments: dict[str, Any], facts: dict[str, An
         "segment2_days": seg2_days,
         "compensation_principal_cents": principal,
         "professional_costs_cents": prof_costs,
+        "recoverable_professional_costs_cents": recoverable_prof_costs,
         "interest_on_professional_costs_cents": 0,
         "provisional_payment_date": prov_date.isoformat() if prov_date is not None else None,
         "provisional_payment_cents": prov_cents,
@@ -1640,7 +1720,7 @@ def _eval_statutory_interest_mode(arguments: dict[str, Any], facts: dict[str, An
         "total_interest_on_compensation_cents": total_interest,
         "net_final_settlement_payable_cents": net_final_payable,
         "statutory_citation": cite,
-        "lean_theorems": list(_MODE4_THEOREMS),
+        "lean_theorems": theorems_out,
         "fact_provenance": [fact_pin_for(FACT_FILE)],
     }
 

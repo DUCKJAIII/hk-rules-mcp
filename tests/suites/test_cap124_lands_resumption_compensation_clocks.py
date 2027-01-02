@@ -88,7 +88,7 @@ def test_mode1_cutoff_and_60d_14d_submission_boundaries() -> None:
         assert res["objection_valid"] is expected_valid
         assert res["verification_tier"] == "tier3_lean4_proved"
 
-    # 14d reply-response cliff (13 / 14 / 15 days) + severe weather rollover on day 14
+    # 14d reply-response cliff (13 / 14 / 15 days) + severe weather rollover on day 14 (with timely valid objection)
     for resp_date, weather, expected_given in (
         ("2025-07-15", [], True),
         ("2025-07-16", [], True),
@@ -101,41 +101,54 @@ def test_mode1_cutoff_and_60d_14d_submission_boundaries() -> None:
                 "mode": "proposal_objection_clock",
                 "notice_kind": "proposal_s2a",
                 "notice_publication_date": "2025-05-03",
+                "objection_delivery_date": "2025-06-01",
                 "authority_reply_date": "2025-07-02",
                 "objector_response_date": resp_date,
                 "severe_weather_dates": weather,
             }
         )
+        assert res["reply_triggers_14d_window"] is True
         assert res["response_treated_as_given"] is expected_given
 
-    # Standing, formal particulars, withdrawal, and compensation-ground invalidity
-    no_stand = _eval(
+    # Omitted objection_delivery_date -> objection_valid is None and reply_triggers_14d_window is False
+    no_deliv = _eval(
         {
             "mode": "proposal_objection_clock",
             "notice_kind": "proposal_s2a",
             "notice_publication_date": "2025-05-03",
-            "objector_standing": "general_public_no_interest",
+            "authority_reply_date": "2025-07-02",
+            "objector_response_date": "2025-07-10",
         }
     )
-    assert no_stand["objection_valid"] is False
-    no_ident = _eval(
-        {
-            "mode": "proposal_objection_clock",
-            "notice_kind": "proposal_s2a",
-            "notice_publication_date": "2025-05-03",
-            "identifies_standing_and_effect": False,
-        }
-    )
-    assert no_ident["objection_valid"] is False
-    withdrawn = _eval(
-        {
-            "mode": "proposal_objection_clock",
-            "notice_kind": "proposal_s2a",
-            "notice_publication_date": "2025-05-03",
-            "objection_withdrawn": True,
-        }
-    )
-    assert withdrawn["objection_valid"] is False
+    assert no_deliv["objection_timely"] is None
+    assert no_deliv["objection_valid"] is None
+    assert no_deliv["reply_triggers_14d_window"] is False
+    assert no_deliv["raw_reply_response_deadline"] is None
+    assert no_deliv["response_treated_as_given"] is None
+
+    # Standing, formal particulars, withdrawal, compensation-only, and untimely objections cannot trigger 14d reply window
+    for bad_obj_kwargs in (
+        {"objector_standing": "general_public_no_interest", "objection_delivery_date": "2025-06-01"},
+        {"identifies_standing_and_effect": False, "objection_delivery_date": "2025-06-01"},
+        {"objection_withdrawn": True, "objection_delivery_date": "2025-06-01"},
+        {"objection_ground_kind": "compensation_or_assistance_only", "objection_delivery_date": "2025-06-01"},
+        {"objection_delivery_date": "2025-07-03"},  # untimely (day 61)
+    ):
+        res_inv = _eval(
+            {
+                "mode": "proposal_objection_clock",
+                "notice_kind": "proposal_s2a",
+                "notice_publication_date": "2025-05-03",
+                "authority_reply_date": "2025-07-05",
+                "objector_response_date": "2025-07-10",
+                **bad_obj_kwargs,
+            }
+        )
+        assert res_inv["objection_valid"] is False
+        assert res_inv["reply_triggers_14d_window"] is False
+        assert res_inv["raw_reply_response_deadline"] is None
+        assert res_inv["effective_reply_response_deadline"] is None
+        assert res_inv["response_treated_as_given"] is False
 
     # Secretary extension sweep 0..3 (0, 2, 4, 6 months) and Part 4 s. 5F vs s. 5G
     prev_sub = ""
@@ -285,6 +298,57 @@ def test_mode2_reversion_offer_claim_and_s18a_boundaries() -> None:
     assert r_treasury["holiday_coverage_complete"] is False
     assert r_treasury["verification_tier"] == "tier1_official_vectors"
 
+    # s. 18 6m absent-owner clock rolling into 2028 triggers holiday coverage step-down
+    r_s18_2028 = _eval(
+        {
+            "mode": "reversion_and_claim_clocks",
+            "notice_affixed_date": "2025-04-01",
+            "authorized_notice_months": 3,
+            "determination_date": "2027-09-01",
+        }
+    )
+    assert r_s18_2028["s18_absent_owner_6m_raw_date"] == "2028-03-01"
+    assert r_s18_2028["s18_absent_owner_6m_date"] == "2028-03-01"
+    assert r_s18_2028["holiday_coverage_complete"] is False
+    assert r_s18_2028["verification_tier"] == "tier1_official_vectors"
+    assert r_s18_2028["lean_theorems"] == []
+
+    # s. 18A(2)(b) CE extension with Sunday rollover and 2028 holiday step-down
+    r_s18a_ext = _eval(
+        {
+            "mode": "reversion_and_claim_clocks",
+            "notice_affixed_date": "2025-04-01",
+            "authorized_notice_months": 3,
+            "ce_extended_s18a_deadline_date": "2026-10-04",  # Sunday -> rolls to 2026-10-05
+            "s18a_application_date": "2026-10-05",
+        }
+    )
+    assert r_s18a_ext["s18a_effective_deadline_date"] == "2026-10-05"
+    assert r_s18a_ext["s18a_application_timely"] is True
+    assert r_s18a_ext["verification_tier"] == "tier3_lean4_proved"
+
+    r_s18a_ext_late = _eval(
+        {
+            "mode": "reversion_and_claim_clocks",
+            "notice_affixed_date": "2025-04-01",
+            "authorized_notice_months": 3,
+            "ce_extended_s18a_deadline_date": "2026-10-04",
+            "s18a_application_date": "2026-10-06",
+        }
+    )
+    assert r_s18a_ext_late["s18a_application_timely"] is False
+
+    r_s18a_ext_2028 = _eval(
+        {
+            "mode": "reversion_and_claim_clocks",
+            "notice_affixed_date": "2025-04-01",
+            "authorized_notice_months": 3,
+            "ce_extended_s18a_deadline_date": "2028-01-15",
+        }
+    )
+    assert r_s18a_ext_2028["holiday_coverage_complete"] is False
+    assert r_s18a_ext_2028["verification_tier"] == "tier1_official_vectors"
+
 
 def test_mode3_valuation_cutoffs_conservation_and_monotonicity() -> None:
     # 1984-01-12 vs 1984-01-13 Ord. No. 5 of 1984 cutoff
@@ -358,8 +422,71 @@ def test_mode4_interest_cutoff_monotonicity_and_provisional_boundaries() -> None
     assert pre["regime_applied"] == "legacy_note_issuing_24h_call_floor"
     assert pre["legacy_statutory_floor_enforced"] is True
     assert pre["effective_segment1_rate_bps"] == 100
+    assert pre["constant_rate_approximation_applied"] is False
+    assert pre["verification_tier"] == "tier3_lean4_proved"
     assert post["regime_applied"] == "reformed_hkab_1m_hibor_daily"
     assert post["legacy_statutory_floor_enforced"] is False
+    assert post["constant_rate_approximation_applied"] is True
+    assert post["verification_tier"] == "tier1_official_vectors"
+    assert post["lean_theorems"] == []
+
+    # Post-2023 1-day vs 2-day constant-rate step-down boundary
+    post_1d = _eval(
+        {
+            "mode": "statutory_interest",
+            "reversion_date": "2025-01-01",
+            "accrual_end_date": "2025-01-02",
+            "compensation_principal_cents": 365_000_000,
+            "hkab_1m_hibor_bps": 400,
+            "is_non_publication_day_carryforward": True,
+        }
+    )
+    post_2d = _eval(
+        {
+            "mode": "statutory_interest",
+            "reversion_date": "2025-01-01",
+            "accrual_end_date": "2025-01-03",
+            "compensation_principal_cents": 365_000_000,
+            "hkab_1m_hibor_bps": 400,
+        }
+    )
+    assert post_1d["constant_rate_approximation_applied"] is False
+    assert post_1d["verification_tier"] == "tier3_lean4_proved"
+    assert post_2d["constant_rate_approximation_applied"] is True
+    assert post_2d["verification_tier"] == "tier1_official_vectors"
+    assert post_2d["lean_theorems"] == []
+
+    # 1983-order / 1984-reversion straddle excludes professional costs while on-1984-01-13 order includes them
+    straddle_pre = _eval(
+        {
+            "mode": "statutory_interest",
+            "resumption_order_date": "1984-01-12",
+            "reversion_date": "1984-04-12",
+            "accrual_end_date": "1985-04-12",
+            "compensation_principal_cents": 100_000_000,
+            "professional_costs_cents": 5_000_000,
+            "legacy_note_issuing_24h_call_floor_bps": 200,
+        }
+    )
+    straddle_on = _eval(
+        {
+            "mode": "statutory_interest",
+            "resumption_order_date": "1984-01-13",
+            "reversion_date": "1984-04-13",
+            "accrual_end_date": "1985-04-13",
+            "compensation_principal_cents": 100_000_000,
+            "professional_costs_cents": 5_000_000,
+            "legacy_note_issuing_24h_call_floor_bps": 200,
+        }
+    )
+    assert straddle_pre["ord5_1984_in_force"] is False
+    assert straddle_pre["s10_2e_pre_1984_excluded"] is True
+    assert straddle_pre["recoverable_professional_costs_cents"] == 0
+    assert straddle_pre["net_final_settlement_payable_cents"] == 102_000_000
+    assert straddle_on["ord5_1984_in_force"] is True
+    assert straddle_on["s10_2e_pre_1984_excluded"] is False
+    assert straddle_on["recoverable_professional_costs_cents"] == 5_000_000
+    assert straddle_on["net_final_settlement_payable_cents"] == 107_000_000
 
     # Provisional payment threshold sweep (P - 1, P, P + 1)
     p = 100_000_000
@@ -436,6 +563,15 @@ def test_http_422_validation_strictness() -> None:
             "notice_publication_date": "2025-05-01",
             "legacy_s23_specified_project": True,
         },
+        # Contradictory s. 5C valid unwithdrawn objection with has_valid_unwithdrawn_objections=False
+        {
+            "mode": "proposal_objection_clock",
+            "notice_kind": "boundary_adjustment_s5b",
+            "notice_publication_date": "2025-05-01",
+            "objector_standing": "owner",
+            "objection_delivery_date": "2025-06-01",
+            "has_valid_unwithdrawn_objections": False,
+        },
         {
             "mode": "proposal_objection_clock",
             "notice_kind": "proposal_s2a",
@@ -463,6 +599,13 @@ def test_http_422_validation_strictness() -> None:
             "s6_action_kind": "offer_s6_1_a",
             "s6_action_date": "2025-05-10",
             "s6_offer_accepted": True,
+        },
+        # s. 18A(2)(b) CE extension earlier than raw 1y deadline
+        {
+            "mode": "reversion_and_claim_clocks",
+            "notice_affixed_date": "2025-04-01",
+            "authorized_notice_months": 3,
+            "ce_extended_s18a_deadline_date": "2026-06-30",
         },
         # Mode 3: unfit_for_habitation pairing & abatement exclusivity
         {
@@ -529,6 +672,35 @@ def test_http_422_validation_strictness() -> None:
             "legacy_note_issuing_24h_call_floor_bps": 50,
             "provisional_payment_date": "1983-12-01",
             "provisional_payment_cents": 500,
+        },
+        # 1983-order / 1984-reversion straddle rejects s. 16A provisional payment
+        {
+            "mode": "statutory_interest",
+            "resumption_order_date": "1983-12-15",
+            "reversion_date": "1984-03-15",
+            "accrual_end_date": "1985-03-15",
+            "compensation_principal_cents": 1000,
+            "legacy_note_issuing_24h_call_floor_bps": 50,
+            "provisional_payment_date": "1984-09-01",
+            "provisional_payment_cents": 500,
+        },
+        # resumption_order_date > reversion_date
+        {
+            "mode": "statutory_interest",
+            "resumption_order_date": "2025-06-01",
+            "reversion_date": "2025-05-01",
+            "accrual_end_date": "2025-06-01",
+            "compensation_principal_cents": 1000,
+            "hkab_1m_hibor_bps": 400,
+        },
+        # is_non_publication_day_carryforward=True over > 4 days rejected
+        {
+            "mode": "statutory_interest",
+            "reversion_date": "2025-01-01",
+            "accrual_end_date": "2025-01-06",
+            "compensation_principal_cents": 1000,
+            "hkab_1m_hibor_bps": 400,
+            "is_non_publication_day_carryforward": True,
         },
     ]
 
