@@ -1,17 +1,15 @@
 /-
   HKRules.Rules.IRD.ObjectionAppealS64S66
-  Clean-room formalization of Hong Kong Inland Revenue Ordinance (Cap. 112):
+  Clean-room formalization of Hong Kong Inland Revenue Ordinance (Cap. 112) dispute procedure:
   - s. 64(1): 1-month assessment objection window with Cap. 1 s. 71(1)(b) rollover
-  - s. 66(1)-(2), 67, 68(9), 69 & Sch. 5 Pt. 1: 1-month Board of Review appeal,
-    21-day CFI transfer notice, 2016-04-01 HK$5,000 -> HK$25,000 costs cap and
-    leave-to-appeal reform
-  - s. 70A(1)-(2): error-or-omission / arithmetical error claim (later of 6 years
-    after YoA end or 6 months after notice served), prevailing-practice proviso
-  - s. 71(1), (2), (5), (5A): 5% and further 10% late-tax surcharges after 6 months
-    with formal holdover deduction and exact cent conservation
-  - s. 82A(1)-(7) & s. 82B(1)-(3): treble-tax (3x) vs 1x additional-tax ceiling,
-    commencement dates, minimum 21-day representation notice, and 1-month direct
-    Board of Review appeal
+  - s. 66(1)-(2), 67, 68(9), 69, Sch. 5 Pt. 1 & Sch. 35 ss. 2-3: 1-month Board of Review
+    appeal, 21-day CFI transfer notice, 1994 HK$5k floor, and 2016-04-01 Ord. No. 17 of 2015
+    HK$25k costs cap & leave-to-appeal transition
+  - s. 70A(1)-(2): error-or-omission / arithmetical error claim (later of 6 years after YoA end
+    or 6 months after notice served); prevailing-practice proviso inapplicable to arithmetical error
+  - s. 82A(4)-(4A) & s. 82B(1)-(3): 21-calendar-day notice check (separate from Cap. 1 s. 71(1)(b)
+    taxpayer rollover), imminent-departure carve-out, mandatory assessment copy, and direct
+    1-month Board of Review appeal
 
   Pure Lean 4.36.0 using exact integer arithmetic only.
 -/
@@ -32,12 +30,8 @@ open HKRules.Rules.Cap117.StampingRollover (toDayNum fromDayNum isBlockedDay rol
 
 /-! ## Statutory Constants -/
 
+def costsCap5kFloorDate : YMD := { year := 1994, month := 1, day := 1 }
 def borReformCutoff : YMD := { year := 2016, month := 4, day := 1 }
-def surchargeFromDate : YMD := { year := 2012, month := 2, day := 9 }
-def s82aBaselineDate : YMD := { year := 2010, month := 3, day := 12 }
-def s82aTpDate : YMD := { year := 2018, month := 7, day := 13 }
-def s82aFsieDate : YMD := { year := 2023, month := 1, day := 1 }
-def s82aTopUpDate : YMD := { year := 2025, month := 6, day := 6 }
 def lastAllowedDate : YMD := { year := 2099, month := 12, day := 31 }
 
 def s64WindowMonths : Nat := 1
@@ -49,12 +43,8 @@ def s69CaRefusalWindowDays : Nat := 14
 def s70aAfterYoaYears : Nat := 6
 def s70aAfterNoticeMonths : Nat := 6
 def s70aRefusalObjMonths : Nat := 1
-def s71FirstMaxPercent : Nat := 5
-def s71FurtherMaxPercent : Nat := 10
-def s71FurtherAfterMonths : Nat := 6
 def s82aMinRepDays : Nat := 21
 def s82bAppealMonths : Nat := 1
-def maxCents : Cents := 1000000000000000
 def maxWeatherDates : Nat := 60
 def rolloverFuel : Nat := 366
 
@@ -64,39 +54,30 @@ def s64LeanTheorems : List String := [
   "HKRules.Rules.IRD.ObjectionAppealS64S66.s64_rollover_ge_raw_and_unblocked",
   "HKRules.Rules.IRD.ObjectionAppealS64S66.s64_valid_without_extension_iff",
   "HKRules.Rules.IRD.ObjectionAppealS64S66.s64_estimated_without_return_never_valid",
-  "HKRules.Rules.IRD.ObjectionAppealS64S66.s64_holiday_coverage_stepdown_honesty"
+  "HKRules.Rules.IRD.ObjectionAppealS64S66.s64_missing_year_steps_down_tier1"
 ]
 
 def s66LeanTheorems : List String := [
-  "HKRules.Rules.IRD.ObjectionAppealS64S66.s66_costs_cap_cutoff_exact",
+  "HKRules.Rules.IRD.ObjectionAppealS64S66.s66_appeal_on_or_after_2016_reform_gets_25k_leave",
+  "HKRules.Rules.IRD.ObjectionAppealS64S66.s66_pre_2016_missing_decision_date_fails_closed",
   "HKRules.Rules.IRD.ObjectionAppealS64S66.s66_valid_in_time_iff",
-  "HKRules.Rules.IRD.ObjectionAppealS64S66.s66_missing_enclosure_or_service_invalid",
-  "HKRules.Rules.IRD.ObjectionAppealS64S66.s66_holiday_coverage_stepdown_honesty"
+  "HKRules.Rules.IRD.ObjectionAppealS64S66.s66_missing_enclosure_or_service_invalid"
 ]
 
 def s70aLeanTheorems : List String := [
   "HKRules.Rules.IRD.ObjectionAppealS64S66.s70a_raw_deadline_is_max_of_limbs",
   "HKRules.Rules.IRD.ObjectionAppealS64S66.s70a_eligible_iff_all_gates",
-  "HKRules.Rules.IRD.ObjectionAppealS64S66.s70a_prevailing_practice_bars_correction",
-  "HKRules.Rules.IRD.ObjectionAppealS64S66.s70a_holiday_coverage_stepdown_honesty"
+  "HKRules.Rules.IRD.ObjectionAppealS64S66.s70a_arithmetical_error_ignores_prevailing_practice"
 ]
 
-def s71LeanTheorems : List String := [
-  "HKRules.Rules.IRD.ObjectionAppealS64S66.s71_first_surcharge_cap_exact",
-  "HKRules.Rules.IRD.ObjectionAppealS64S66.s71_further_surcharge_cap_exact",
-  "HKRules.Rules.IRD.ObjectionAppealS64S66.s71_balance_overpaid_conservation",
-  "HKRules.Rules.IRD.ObjectionAppealS64S66.s71_full_holdover_eliminates_surcharge"
+def s82bLeanTheorems : List String := [
+  "HKRules.Rules.IRD.ObjectionAppealS64S66.s82b_under_21d_notice_defective_while_21d_valid",
+  "HKRules.Rules.IRD.ObjectionAppealS64S66.s82b_missing_assessment_copy_or_enclosure_invalid",
+  "HKRules.Rules.IRD.ObjectionAppealS64S66.s82b_imminent_departure_bypasses_s82a_4_notice",
+  "HKRules.Rules.IRD.ObjectionAppealS64S66.s82b_valid_in_time_iff"
 ]
 
-def s82aLeanTheorems : List String := [
-  "HKRules.Rules.IRD.ObjectionAppealS64S66.s82a_multiple_is_zero_one_or_three",
-  "HKRules.Rules.IRD.ObjectionAppealS64S66.s82a_ceiling_bounds_and_bar_zero",
-  "HKRules.Rules.IRD.ObjectionAppealS64S66.s82a_under_21d_representation_defective",
-  "HKRules.Rules.IRD.ObjectionAppealS64S66.s82a_costs_cap_cutoff_exact",
-  "HKRules.Rules.IRD.ObjectionAppealS64S66.s82a_holiday_coverage_stepdown_honesty"
-]
-
-/-! ## Shared Calendar & Coverage Helpers -/
+/-! ## Shared Calendar, Coverage & Sch. 35 Reform Helpers -/
 
 def addMonths (d : YMD) (months : Nat) : YMD :=
   let idx := d.year * 12 + (d.month - 1) + months
@@ -104,26 +85,79 @@ def addMonths (d : YMD) (months : Nat) : YMD :=
   let m := idx % 12 + 1
   { year := y, month := m, day := min d.day (daysInMonth y m) }
 
-def tierForHolidayCoverage (complete : Bool) : VerificationTier :=
-  if complete then .tier3Lean4Proved else .tier1OfficialVectors
+def tierForFlags (holidayComplete stepDown : Bool) : VerificationTier :=
+  if holidayComplete && !stepDown then .tier3Lean4Proved else .tier1OfficialVectors
 
 def spanYears (lo hi : Nat) : List Nat :=
   if hi < lo then [] else (List.range (hi - lo + 1)).map (fun k => lo + k)
 
-private def distinctSortedNats (xs : List Nat) : List Nat :=
+def distinctSortedNats (xs : List Nat) : List Nat :=
   let dedup := xs.foldl (fun acc x => if acc.contains x then acc else x :: acc) []
   dedup.mergeSort (fun a b => decide (a ≤ b))
 
 def nextOpenDay (holDays weatherDays : List Nat) (d : YMD) : Except String (YMD × Nat) :=
-  let raw := toDayNum d
-  match rolloverDayNum holDays weatherDays rolloverFuel raw with
+  match rolloverDayNum holDays weatherDays rolloverFuel (toDayNum d) with
   | some (eff, steps) => .ok (fromDayNum eff, steps)
   | none => .error "Rollover fuel exhausted."
 
-def borCostsCapCents (postReform : Bool) : Cents :=
-  if postReform then costsCapPost2016Cents else costsCapPre2016Cents
+structure BorReformInfo where
+  post2016 : Option Bool
+  costsCapCents? : Option Cents
+  s69Regime : String
+  caRefusalDays? : Option Nat
+  stepDown : Bool
+  deriving Repr, DecidableEq
+
+/-- Resolve Cap. 112 Ord. No. 17 of 2015 / L.N. 6 of 2016 / Sch. 35 ss. 2-3 & 1994 HK$5k costs floor. -/
+def borReformInfo (appealDt : YMD) (decDt? : Option YMD) (csPre2016 : Bool) : BorReformInfo :=
+  let decPost := match decDt? with
+    | some d => decide (borReformCutoff.toKey ≤ d.toKey)
+    | none => false
+  if decide (borReformCutoff.toKey ≤ appealDt.toKey) || decPost then
+    {
+      post2016 := some true
+      costsCapCents? := some costsCapPost2016Cents
+      s69Regime := "leave_to_appeal_cfi_1m_ca_14d"
+      caRefusalDays? := some s69CaRefusalWindowDays
+      stepDown := false
+    }
+  else
+    match decDt? with
+    | none =>
+      {
+        post2016 := none
+        costsCapCents? := none
+        s69Regime := "indeterminate_missing_bor_decision_date"
+        caRefusalDays? := none
+        stepDown := true
+      }
+    | some decDt =>
+      let regime := if csPre2016 then "case_stated_pre_2016" else "leave_to_appeal_sch35_transitional"
+      let caWin := if csPre2016 then none else some s69CaRefusalWindowDays
+      if decide (costsCap5kFloorDate.toKey ≤ decDt.toKey) then
+        {
+          post2016 := some false
+          costsCapCents? := some costsCapPre2016Cents
+          s69Regime := regime
+          caRefusalDays? := caWin
+          stepDown := false
+        }
+      else
+        {
+          post2016 := some false
+          costsCapCents? := none
+          s69Regime := regime
+          caRefusalDays? := caWin
+          stepDown := true
+        }
 
 /-! ## Mode 1: Cap. 112 s. 64(1) Objection -/
+
+def s64EstOk (isEst retEnc : Bool) : Bool :=
+  (!isEst) || retEnc
+
+def s64ValidWithoutExt (grounds isEst retEnc inTime : Bool) : Bool :=
+  grounds && s64EstOk isEst retEnc && inTime
 
 def s64Outcome (grounds estOk inTime reason : Bool) : String :=
   if !grounds then "invalid_missing_precise_grounds"
@@ -131,12 +165,6 @@ def s64Outcome (grounds estOk inTime reason : Bool) : String :=
   else if inTime then "valid_in_time"
   else if reason then "late_extension_discretionary"
   else "out_of_time_final_s70"
-
-def s64EstOk (isEst retEnc : Bool) : Bool :=
-  (!isEst) || retEnc
-
-def s64ValidWithoutExt (grounds isEst retEnc inTime : Bool) : Bool :=
-  grounds && s64EstOk isEst retEnc && inTime
 
 structure S64Result where
   noticeDate : YMD
@@ -179,7 +207,7 @@ def evalS64Core
     s70Final := out == "out_of_time_final_s70"
     holidayCoverageYears := covSorted
     holidayCoverageComplete := complete
-    verificationTier := tierForHolidayCoverage complete
+    verificationTier := tierForFlags complete false
   }
 
 /-! ## Mode 2: Cap. 112 s. 66 Board of Review Appeal -/
@@ -200,8 +228,7 @@ structure S66Result where
   inTime : Bool
   enclosuresComplete : Bool
   outcome : String
-  post2016Reform : Bool
-  borCostsCapCentsVal : Cents
+  reform : BorReformInfo
   holidayCoverageYears : List Nat
   holidayCoverageComplete : Bool
   verificationTier : VerificationTier
@@ -210,13 +237,14 @@ structure S66Result where
 def evalS66Core
     (det app : YMD)
     (hasDet hasRf hasGr served reason : Bool)
+    (decDt? : Option YMD) (csPre2016 : Bool)
     (holDays weatherDays covYears : List Nat) : Except String S66Result := do
   let rawDue := addMonths det s66WindowMonths
   let (effDue, steps) ← nextOpenDay holDays weatherDays rawDue
   let inTime := decide (toDayNum app ≤ toDayNum effDue)
   let encl := hasDet && hasRf && hasGr
   let out := s66Outcome encl served inTime reason
-  let post := decide (borReformCutoff.toKey ≤ det.toKey)
+  let ref := borReformInfo app decDt? csPre2016
   let checked := spanYears rawDue.year effDue.year
   let covSorted := distinctSortedNats covYears
   let complete := checked.all (fun y => covSorted.contains y)
@@ -229,11 +257,10 @@ def evalS66Core
     inTime := inTime
     enclosuresComplete := encl
     outcome := out
-    post2016Reform := post
-    borCostsCapCentsVal := borCostsCapCents post
+    reform := ref
     holidayCoverageYears := covSorted
     holidayCoverageComplete := complete
-    verificationTier := tierForHolidayCoverage complete
+    verificationTier := tierForFlags complete ref.stepDown
   }
 
 /-! ## Mode 3: Cap. 112 s. 70A Error-or-Omission Claim -/
@@ -261,10 +288,13 @@ def s70aRawDeadline (sixYearRaw sixMonthRaw : YMD) : YMD × String :=
   else
     (sixMonthRaw, "six_months_after_notice_served")
 
-def s70aOutcome (inTime eligibleKind prevailing : Bool) : String :=
+def s70aPrevailingBars (k : ErrorKind) (matchesPrevailing : Bool) : Bool :=
+  (k == .returnErrorOrOmission) && matchesPrevailing
+
+def s70aEffectiveOutcome (inTime : Bool) (k : ErrorKind) (matchesPrevailing : Bool) : String :=
   if !inTime then "out_of_time_s70a_barred"
-  else if !eligibleKind then "ineligible_not_error_or_omission"
-  else if prevailing then "barred_prevailing_practice_proviso"
+  else if k == .legalInterpretationOnly then "ineligible_not_error_or_omission"
+  else if s70aPrevailingBars k matchesPrevailing then "barred_prevailing_practice_proviso"
   else "eligible_s70a_correction"
 
 structure S70aResult where
@@ -279,6 +309,7 @@ structure S70aResult where
   inTime : Bool
   errorKind : ErrorKind
   eligibleErrorKind : Bool
+  prevailingPracticeBars : Bool
   outcome : String
   holidayCoverageYears : List Nat
   holidayCoverageComplete : Bool
@@ -296,7 +327,8 @@ def evalS70aCore
   let (effDue, steps) ← nextOpenDay holDays weatherDays rawDue
   let inTime := decide (toDayNum claim ≤ toDayNum effDue)
   let elig := errKind != .legalInterpretationOnly
-  let out := s70aOutcome inTime elig prevailing
+  let pBars := s70aPrevailingBars errKind prevailing
+  let out := s70aEffectiveOutcome inTime errKind prevailing
   let checked := spanYears rawDue.year effDue.year
   let covSorted := distinctSortedNats covYears
   let complete := checked.all (fun y => covSorted.contains y)
@@ -312,204 +344,91 @@ def evalS70aCore
     inTime := inTime
     errorKind := errKind
     eligibleErrorKind := elig
+    prevailingPracticeBars := pBars
     outcome := out
     holidayCoverageYears := covSorted
     holidayCoverageComplete := complete
-    verificationTier := tierForHolidayCoverage complete
+    verificationTier := tierForFlags complete false
   }
 
-/-! ## Mode 4: Cap. 112 s. 71(5)/(5A) Late-Tax Surcharges -/
+/-! ## Mode 4: Cap. 112 s. 82A(4)/(4A) Notice & s. 82B Direct BoR Penalty Appeal -/
 
-structure S71Input where
-  dueDate : YMD
-  asOfDate : YMD
-  taxDueCents : Cents
-  heldOverCents : Cents
-  paidOnTimeCents : Cents
-  paidAfter6mCents : Cents
-  deriving Repr, DecidableEq
+def s82aNoticeWindowValid (imminent : Bool) (repWindowDays : Nat) : Bool :=
+  imminent || decide (s82aMinRepDays ≤ repWindowDays)
 
-structure S71Result where
-  dueDate : YMD
-  asOfDate : YMD
-  sixMonthsEnd : YMD
-  netPayableCents : Cents
-  inDefault : Bool
-  over6Months : Bool
-  taxInDefaultCents : Cents
-  firstSurchargeMaxCents : Cents
-  unpaidAfter6mCents : Cents
-  furtherSurchargeMaxCents : Cents
-  totalSurchargeMaxCents : Cents
-  totalPaidCents : Cents
-  balanceMaxCents : Cents
-  overpaidCents : Cents
-  status : String
-  deriving Repr, DecidableEq
+def s82bEnclosuresComplete (hasAssessCopy hasGrounds imminent hasNoiCopy submittedReps hasRepsCopy : Bool) : Bool :=
+  hasAssessCopy && hasGrounds && (imminent || hasNoiCopy) && ((!submittedReps) || hasRepsCopy)
 
-def evalS71Core (inp : S71Input) : S71Result :=
-  let netPayable := inp.taxDueCents - inp.heldOverCents
-  let inDef := decide (toDayNum inp.dueDate < toDayNum inp.asOfDate) && decide (inp.paidOnTimeCents < netPayable)
-  let taxInDef := if inDef then netPayable - inp.paidOnTimeCents else 0
-  let first := (taxInDef * s71FirstMaxPercent) / 100
-  let sixEnd := addMonths inp.dueDate s71FurtherAfterMonths
-  let over6 := inDef && decide (toDayNum sixEnd < toDayNum inp.asOfDate)
-  let unpaid6 := if over6 then (taxInDef + first) - inp.paidAfter6mCents else 0
-  let further := (unpaid6 * s71FurtherMaxPercent) / 100
-  let totalSur := first + further
-  let totalPaid := inp.paidOnTimeCents + inp.paidAfter6mCents
-  let owed := netPayable + totalSur
-  let balance := owed - totalPaid
-  let overpaid := totalPaid - owed
-  let st :=
-    if over6 then "in_default_over_6m_10pct"
-    else if inDef then "in_default_5pct"
-    else if decide (toDayNum inp.asOfDate ≤ toDayNum inp.dueDate) && decide (0 < balance) then "up_to_date"
-    else "paid_in_time"
-  {
-    dueDate := inp.dueDate
-    asOfDate := inp.asOfDate
-    sixMonthsEnd := sixEnd
-    netPayableCents := netPayable
-    inDefault := inDef
-    over6Months := over6
-    taxInDefaultCents := taxInDef
-    firstSurchargeMaxCents := first
-    unpaidAfter6mCents := unpaid6
-    furtherSurchargeMaxCents := further
-    totalSurchargeMaxCents := totalSur
-    totalPaidCents := totalPaid
-    balanceMaxCents := balance
-    overpaidCents := overpaid
-    status := st
-  }
-
-/-! ## Mode 5: Cap. 112 s. 82A & s. 82B Additional Tax & Direct BoR Appeal -/
-
-inductive BreachKind where
-  | incorrectReturnOrOmission
-  | lateReturnOrNonNotification
-  | foreignTaxOrTpAdjustment
-  | fsieOrPatentBoxS15j
-  | topUpTaxReturnS82a1l
-  deriving Repr, DecidableEq
-
-def BreachKind.toSlug : BreachKind → String
-  | .incorrectReturnOrOmission => "incorrect_return_or_omission"
-  | .lateReturnOrNonNotification => "late_return_or_non_notification"
-  | .foreignTaxOrTpAdjustment => "foreign_tax_or_tp_adjustment"
-  | .fsieOrPatentBoxS15j => "fsie_or_patent_box_s15j"
-  | .topUpTaxReturnS82a1l => "top_up_tax_return_s82a_1l"
-
-def BreachKind.sectionStr : BreachKind → String
-  | .incorrectReturnOrOmission => "82A(1)(a)-(c)"
-  | .lateReturnOrNonNotification => "82A(1)(d)-(e)"
-  | .foreignTaxOrTpAdjustment => "82A(1A), (1D), (1F) and (1H)"
-  | .fsieOrPatentBoxS15j => "82A(1I)-(1K)"
-  | .topUpTaxReturnS82a1l => "82A(1L)"
-
-def BreachKind.inForceFrom : BreachKind → YMD
-  | .incorrectReturnOrOmission => s82aBaselineDate
-  | .lateReturnOrNonNotification => s82aBaselineDate
-  | .foreignTaxOrTpAdjustment => s82aTpDate
-  | .fsieOrPatentBoxS15j => s82aFsieDate
-  | .topUpTaxReturnS82a1l => s82aTopUpDate
-
-def BreachKind.baseMultiple : BreachKind → Nat
-  | .foreignTaxOrTpAdjustment => 1
-  | _ => 3
-
-def parseBreachKind : String → Option BreachKind
-  | "incorrect_return_or_omission" => some .incorrectReturnOrOmission
-  | "late_return_or_non_notification" => some .lateReturnOrNonNotification
-  | "foreign_tax_or_tp_adjustment" => some .foreignTaxOrTpAdjustment
-  | "fsie_or_patent_box_s15j" => some .fsieOrPatentBoxS15j
-  | "top_up_tax_return_s82a_1l" => some .topUpTaxReturnS82a1l
-  | _ => none
-
-def s82aMaxMultiple (b : BreachKind) (inForce excuse prosecuted : Bool) : Nat :=
-  if (!inForce) || excuse || prosecuted then 0 else b.baseMultiple
-
-def s82aOutcome (inForce prosecuted excuse repValid enclosuresOk served appInTime : Bool) : String :=
-  if !inForce then "penalty_not_in_force_at_breach_date"
-  else if prosecuted then "penalty_barred_s82a_7_prosecuted"
-  else if excuse then "penalty_barred_reasonable_excuse"
-  else if !repValid then "procedural_defect_s82a_4_under_21d"
+def s82bOutcome (repValid hasAssessCopy enclosuresOk served appInTime reason : Bool) : String :=
+  if !repValid then "procedural_defect_s82a_4_under_21d"
+  else if !hasAssessCopy then "appeal_invalid_missing_assessment_copy_s82b_1a"
   else if !enclosuresOk then "appeal_invalid_missing_enclosures_s82b_1"
   else if !served then "appeal_invalid_not_served_s82b_2"
   else if appInTime then "appeal_valid_direct_bor_s82b"
-  else "appeal_out_of_time_s82b_1a_extension_needed"
+  else if reason then "late_extension_discretionary_s82b_1a"
+  else "appeal_out_of_time_s82b_barred"
 
-structure S82aResult where
-  breachKind : BreachKind
-  breachDate : YMD
-  breachInForce : Bool
-  underchargedTaxCents : Cents
-  maxMultiple : Nat
-  additionalTaxMaxCents : Cents
-  taxAndPenaltyMaxCents : Cents
-  minRepRawDate : YMD
-  minRepEffDate : YMD
-  repWindowDays : Nat
+structure S82bResult where
+  imminentDeparture : Bool
+  minRepRawDate? : Option YMD
+  taxpayerEffRepDeadline? : Option YMD
+  repWindowDays? : Option Nat
   repNoticeValid : Bool
   appealRawDeadline : YMD
   appealEffDeadline : YMD
   appealRolloverDays : Nat
   appealInTime : Bool
   enclosuresComplete : Bool
-  borCostsCapCentsVal : Cents
-  post2016Reform : Bool
   outcome : String
+  reform : BorReformInfo
   holidayCoverageYears : List Nat
   holidayCoverageComplete : Bool
   verificationTier : VerificationTier
   deriving Repr, DecidableEq
 
-def evalS82aCore
-    (b : BreachKind) (breachDt : YMD) (undercharged : Cents)
-    (excuse prosecuted : Bool)
-    (noiDt repDue atDt appDt : YMD)
-    (hasNoiReps hasGrounds served : Bool)
-    (holDays weatherDays covYears : List Nat) : Except String S82aResult := do
-  let inForce := decide (b.inForceFrom.toKey ≤ breachDt.toKey)
-  let mult := s82aMaxMultiple b inForce excuse prosecuted
-  let ceiling := undercharged * mult
-  let repRaw := fromDayNum (toDayNum noiDt + s82aMinRepDays)
-  let (repEff, _) ← nextOpenDay holDays weatherDays repRaw
-  let repWindowDays := toDayNum repDue - toDayNum noiDt
-  let repValid := decide (toDayNum repEff ≤ toDayNum repDue)
+def evalS82bCore
+    (imminent : Bool) (noiDt? repDue? : Option YMD) (hasNoiCopy : Bool)
+    (submittedReps hasRepsCopy : Bool)
+    (atDt appDt : YMD) (hasAssessCopy hasGrounds served reason : Bool)
+    (decDt? : Option YMD) (csPre2016 : Bool)
+    (holDays weatherDays covYears : List Nat) : Except String S82bResult := do
+  let (minRep?, effRep?, repDays?, repValid, effectiveNoiCopy, repYears) ←
+    if imminent then
+      .ok (none, none, none, true, true, [])
+    else
+      match noiDt?, repDue? with
+      | some noiDt, some repDue => do
+        let rawMin := fromDayNum (toDayNum noiDt + s82aMinRepDays)
+        let (effRep, _) ← nextOpenDay holDays weatherDays repDue
+        let days := toDayNum repDue - toDayNum noiDt
+        .ok (some rawMin, some effRep, some days, s82aNoticeWindowValid false days, hasNoiCopy, spanYears repDue.year effRep.year)
+      | _, _ => .error "Missing s. 82A(4) notice dates."
+  let effectiveRepsCopy := if submittedReps then hasRepsCopy else true
   let appRaw := addMonths atDt s82bAppealMonths
   let (appEff, appSteps) ← nextOpenDay holDays weatherDays appRaw
   let appInTime := decide (toDayNum appDt ≤ toDayNum appEff)
-  let encl := hasNoiReps && hasGrounds
-  let out := s82aOutcome inForce prosecuted excuse repValid encl served appInTime
-  let post := decide (borReformCutoff.toKey ≤ atDt.toKey)
-  let checked := spanYears repRaw.year repEff.year ++ spanYears appRaw.year appEff.year
+  let encl := s82bEnclosuresComplete hasAssessCopy hasGrounds imminent effectiveNoiCopy submittedReps effectiveRepsCopy
+  let out := s82bOutcome repValid hasAssessCopy encl served appInTime reason
+  let ref := borReformInfo appDt decDt? csPre2016
+  let checked := repYears ++ spanYears appRaw.year appEff.year
   let covSorted := distinctSortedNats covYears
   let complete := checked.all (fun y => covSorted.contains y)
   .ok {
-    breachKind := b
-    breachDate := breachDt
-    breachInForce := inForce
-    underchargedTaxCents := undercharged
-    maxMultiple := mult
-    additionalTaxMaxCents := ceiling
-    taxAndPenaltyMaxCents := undercharged + ceiling
-    minRepRawDate := repRaw
-    minRepEffDate := repEff
-    repWindowDays := repWindowDays
+    imminentDeparture := imminent
+    minRepRawDate? := minRep?
+    taxpayerEffRepDeadline? := effRep?
+    repWindowDays? := repDays?
     repNoticeValid := repValid
     appealRawDeadline := appRaw
     appealEffDeadline := appEff
     appealRolloverDays := appSteps
     appealInTime := appInTime
     enclosuresComplete := encl
-    borCostsCapCentsVal := borCostsCapCents post
-    post2016Reform := post
     outcome := out
+    reform := ref
     holidayCoverageYears := covSorted
     holidayCoverageComplete := complete
-    verificationTier := tierForHolidayCoverage complete
+    verificationTier := tierForFlags complete ref.stepDown
   }
 
 /-! ## Universal Kernel-Proved Theorems -/
@@ -528,27 +447,56 @@ theorem s64_valid_without_extension_iff (grounds isEst retEnc inTime : Bool) :
       grounds = true ∧ (isEst = false ∨ retEnc = true) ∧ inTime = true := by
   cases grounds <;> cases isEst <;> cases retEnc <;> cases inTime <;> simp [s64ValidWithoutExt, s64EstOk]
 
-theorem s64_estimated_without_return_never_valid (grounds inTime : Bool) :
-    s64ValidWithoutExt grounds true false inTime = false := by
-  cases grounds <;> cases inTime <;> simp [s64ValidWithoutExt, s64EstOk]
+theorem s64_estimated_without_return_never_valid (grounds inTime reason : Bool) :
+    s64Outcome grounds (s64EstOk true false) inTime reason ≠ "valid_in_time" := by
+  cases grounds <;> cases inTime <;> cases reason <;> simp [s64Outcome, s64EstOk]
 
-theorem s64_holiday_coverage_stepdown_honesty (complete : Bool) :
-    (tierForHolidayCoverage complete = .tier1OfficialVectors ↔ complete = false) ∧
-      (tierForHolidayCoverage complete = .tier3Lean4Proved ↔ complete = true) := by
-  cases complete <;> simp [tierForHolidayCoverage]
-
-theorem s66_costs_cap_cutoff_exact (d : YMD) :
-    (d.toKey < borReformCutoff.toKey → borCostsCapCents (decide (borReformCutoff.toKey ≤ d.toKey)) = 500000) ∧
-      (borReformCutoff.toKey ≤ d.toKey → borCostsCapCents (decide (borReformCutoff.toKey ≤ d.toKey)) = 2500000) := by
+theorem s64_missing_year_steps_down_tier1
+    (notice filing : YMD) (isEst retEnc grounds reason : Bool)
+    (holDays weatherDays covYears : List Nat)
+    (effDay steps : Nat) (res : S64Result) (yMissing : Nat)
+    (hRoll : rolloverDayNum holDays weatherDays rolloverFuel (toDayNum (addMonths notice s64WindowMonths)) = some (effDay, steps))
+    (hEval : evalS64Core notice filing isEst retEnc grounds reason holDays weatherDays covYears = .ok res)
+    (hIn : yMissing ∈ spanYears (addMonths notice s64WindowMonths).year (fromDayNum effDay).year)
+    (hNotCov : (distinctSortedNats covYears).contains yMissing = false) :
+    res.holidayCoverageComplete = false ∧ res.verificationTier = .tier1OfficialVectors := by
+  unfold evalS64Core nextOpenDay at hEval
+  simp only [hRoll, bind, Except.bind, Except.ok.injEq] at hEval
+  subst hEval
+  have hAllFalse :
+      (spanYears (addMonths notice s64WindowMonths).year (fromDayNum effDay).year).all
+        (fun y => (distinctSortedNats covYears).contains y) = false := by
+    rw [List.all_eq_false]
+    exact ⟨yMissing, hIn, by simp only [hNotCov, Bool.false_eq_true, not_false_eq_true]⟩
   constructor
-  · intro hLt
-    have hF : decide (borReformCutoff.toKey ≤ d.toKey) = false := by
-      exact decide_eq_false (by omega)
-    simp [hF, borCostsCapCents, costsCapPre2016Cents]
-  · intro hGe
-    have hT : decide (borReformCutoff.toKey ≤ d.toKey) = true := by
-      exact decide_eq_true hGe
-    simp [hT, borCostsCapCents, costsCapPost2016Cents]
+  · exact hAllFalse
+  · dsimp only [tierForFlags]
+    rw [hAllFalse]
+    rfl
+
+theorem s66_appeal_on_or_after_2016_reform_gets_25k_leave
+    (appealDt : YMD) (decDt? : Option YMD) (csPre2016 : Bool)
+    (hGe : borReformCutoff.toKey ≤ appealDt.toKey) :
+    let info := borReformInfo appealDt decDt? csPre2016
+    info.post2016 = some true ∧
+      info.costsCapCents? = some costsCapPost2016Cents ∧
+      info.s69Regime = "leave_to_appeal_cfi_1m_ca_14d" ∧
+      info.caRefusalDays? = some s69CaRefusalWindowDays := by
+  unfold borReformInfo
+  have hT : decide (borReformCutoff.toKey ≤ appealDt.toKey) = true := decide_eq_true hGe
+  simp [hT]
+
+theorem s66_pre_2016_missing_decision_date_fails_closed
+    (appealDt : YMD) (csPre2016 : Bool)
+    (hLt : appealDt.toKey < borReformCutoff.toKey) :
+    let info := borReformInfo appealDt none csPre2016
+    info.post2016 = none ∧
+      info.costsCapCents? = none ∧
+      info.s69Regime = "indeterminate_missing_bor_decision_date" ∧
+      info.stepDown = true := by
+  unfold borReformInfo
+  have hF : decide (borReformCutoff.toKey ≤ appealDt.toKey) = false := decide_eq_false (by omega)
+  simp [hF]
 
 theorem s66_valid_in_time_iff (enclosuresOk served inTime reason : Bool) :
     s66Outcome enclosuresOk served inTime reason = "valid_in_time" ↔
@@ -560,11 +508,6 @@ theorem s66_missing_enclosure_or_service_invalid (inTime reason : Bool) :
       s66Outcome true false inTime reason = "invalid_not_served_s66_2" := by
   cases inTime <;> cases reason <;> simp [s66Outcome]
 
-theorem s66_holiday_coverage_stepdown_honesty (complete : Bool) :
-    (tierForHolidayCoverage complete = .tier1OfficialVectors ↔ complete = false) ∧
-      (tierForHolidayCoverage complete = .tier3Lean4Proved ↔ complete = true) := by
-  cases complete <;> simp [tierForHolidayCoverage]
-
 theorem s70a_raw_deadline_is_max_of_limbs (sixYearRaw sixMonthRaw : YMD) :
     let res := s70aRawDeadline sixYearRaw sixMonthRaw
     sixYearRaw.toKey ≤ res.1.toKey ∧ sixMonthRaw.toKey ≤ res.1.toKey ∧
@@ -574,82 +517,42 @@ theorem s70a_raw_deadline_is_max_of_limbs (sixYearRaw sixMonthRaw : YMD) :
   · simp [h]
   · simp [h]; omega
 
-theorem s70a_eligible_iff_all_gates (inTime eligibleKind prevailing : Bool) :
-    s70aOutcome inTime eligibleKind prevailing = "eligible_s70a_correction" ↔
-      inTime = true ∧ eligibleKind = true ∧ prevailing = false := by
-  cases inTime <;> cases eligibleKind <;> cases prevailing <;> simp [s70aOutcome]
+theorem s70a_eligible_iff_all_gates (inTime : Bool) (k : ErrorKind) (prevailing : Bool) :
+    s70aEffectiveOutcome inTime k prevailing = "eligible_s70a_correction" ↔
+      inTime = true ∧ k ≠ .legalInterpretationOnly ∧ (k = .returnErrorOrOmission → prevailing = false) := by
+  cases inTime <;> cases k <;> cases prevailing <;> simp [s70aEffectiveOutcome, s70aPrevailingBars]
 
-theorem s70a_prevailing_practice_bars_correction (inTime eligibleKind : Bool) :
-    s70aOutcome inTime eligibleKind true ≠ "eligible_s70a_correction" := by
-  cases inTime <;> cases eligibleKind <;> simp [s70aOutcome]
+theorem s70a_arithmetical_error_ignores_prevailing_practice (inTime prevailing : Bool) :
+    s70aPrevailingBars .arithmeticalError prevailing = false ∧
+      s70aEffectiveOutcome inTime .arithmeticalError prevailing = s70aEffectiveOutcome inTime .arithmeticalError false := by
+  cases inTime <;> cases prevailing <;> simp [s70aPrevailingBars, s70aEffectiveOutcome]
 
-theorem s70a_holiday_coverage_stepdown_honesty (complete : Bool) :
-    (tierForHolidayCoverage complete = .tier1OfficialVectors ↔ complete = false) ∧
-      (tierForHolidayCoverage complete = .tier3Lean4Proved ↔ complete = true) := by
-  cases complete <;> simp [tierForHolidayCoverage]
-
-theorem s71_first_surcharge_cap_exact (inp : S71Input) :
-    let r := evalS71Core inp
-    r.firstSurchargeMaxCents = (r.taxInDefaultCents * s71FirstMaxPercent) / 100 ∧
-      r.firstSurchargeMaxCents * 100 ≤ r.taxInDefaultCents * s71FirstMaxPercent := by
-  dsimp [evalS71Core]
-  refine ⟨rfl, ?_⟩
-  exact Nat.div_mul_le_self _ 100
-
-theorem s71_further_surcharge_cap_exact (inp : S71Input) :
-    let r := evalS71Core inp
-    r.furtherSurchargeMaxCents = (r.unpaidAfter6mCents * s71FurtherMaxPercent) / 100 ∧
-      r.furtherSurchargeMaxCents * 100 ≤ r.unpaidAfter6mCents * s71FurtherMaxPercent := by
-  dsimp [evalS71Core]
-  refine ⟨rfl, ?_⟩
-  exact Nat.div_mul_le_self _ 100
-
-private theorem nat_sub_conservation (a b : Nat) : (a - b) + b = a + (b - a) := by
-  omega
-
-theorem s71_balance_overpaid_conservation (inp : S71Input) :
-    let r := evalS71Core inp
-    r.balanceMaxCents + r.totalPaidCents = r.netPayableCents + r.totalSurchargeMaxCents + r.overpaidCents := by
-  dsimp [evalS71Core]
-  exact nat_sub_conservation _ _
-
-theorem s71_full_holdover_eliminates_surcharge (inp : S71Input) (hFull : inp.heldOverCents = inp.taxDueCents) :
-    let r := evalS71Core inp
-    r.netPayableCents = 0 ∧ r.inDefault = false ∧ r.firstSurchargeMaxCents = 0 ∧ r.furtherSurchargeMaxCents = 0 := by
-  dsimp [evalS71Core]
-  simp [hFull]
-
-theorem s82a_multiple_is_zero_one_or_three (b : BreachKind) (inForce excuse prosecuted : Bool) :
-    let m := s82aMaxMultiple b inForce excuse prosecuted
-    m = 0 ∨ m = 1 ∨ m = 3 := by
-  cases b <;> cases inForce <;> cases excuse <;> cases prosecuted <;> simp [s82aMaxMultiple, BreachKind.baseMultiple]
-
-theorem s82a_ceiling_bounds_and_bar_zero (b : BreachKind) (tax : Cents) (inForce excuse prosecuted : Bool) :
-    let m := s82aMaxMultiple b inForce excuse prosecuted
-    tax * m ≤ tax * 3 ∧ ((inForce = false ∨ excuse = true ∨ prosecuted = true) → tax * m = 0) := by
+theorem s82b_under_21d_notice_defective_while_21d_valid (days : Nat) :
+    (days < s82aMinRepDays → s82aNoticeWindowValid false days = false) ∧
+      (s82aMinRepDays ≤ days → s82aNoticeWindowValid false days = true) := by
   constructor
-  · have hLe : s82aMaxMultiple b inForce excuse prosecuted ≤ 3 := by
-      cases b <;> cases inForce <;> cases excuse <;> cases prosecuted <;> simp [s82aMaxMultiple, BreachKind.baseMultiple]
-    exact Nat.mul_le_mul_left tax hLe
-  · intro hBar
-    rcases hBar with hF | hE | hP
-    · simp [s82aMaxMultiple, hF]
-    · simp [s82aMaxMultiple, hE]
-    · simp [s82aMaxMultiple, hP]
+  · intro hLt; simp [s82aNoticeWindowValid, show ¬ s82aMinRepDays ≤ days by omega]
+  · intro hGe; simp [s82aNoticeWindowValid, hGe]
 
-theorem s82a_under_21d_representation_defective (enclosuresOk served appInTime : Bool) :
-    s82aOutcome true false false false enclosuresOk served appInTime = "procedural_defect_s82a_4_under_21d" := by
-  rfl
+theorem s82b_missing_assessment_copy_or_enclosure_invalid
+    (hasGrounds imminent hasNoiCopy submittedReps hasRepsCopy served appInTime reason : Bool) :
+    s82bOutcome true false (s82bEnclosuresComplete false hasGrounds imminent hasNoiCopy submittedReps hasRepsCopy) served appInTime reason =
+        "appeal_invalid_missing_assessment_copy_s82b_1a" ∧
+      s82bOutcome true true false served appInTime reason = "appeal_invalid_missing_enclosures_s82b_1" ∧
+      s82bOutcome true true true false appInTime reason = "appeal_invalid_not_served_s82b_2" := by
+  cases served <;> cases appInTime <;> cases reason <;> simp [s82bOutcome]
 
-theorem s82a_costs_cap_cutoff_exact (d : YMD) :
-    (d.toKey < borReformCutoff.toKey → borCostsCapCents (decide (borReformCutoff.toKey ≤ d.toKey)) = 500000) ∧
-      (borReformCutoff.toKey ≤ d.toKey → borCostsCapCents (decide (borReformCutoff.toKey ≤ d.toKey)) = 2500000) := by
-  exact s66_costs_cap_cutoff_exact d
+theorem s82b_imminent_departure_bypasses_s82a_4_notice
+    (hasAssessCopy hasGrounds hasNoiCopy submittedReps hasRepsCopy : Bool) (days : Nat) :
+    s82aNoticeWindowValid true days = true ∧
+      s82bEnclosuresComplete hasAssessCopy hasGrounds true hasNoiCopy submittedReps hasRepsCopy =
+        s82bEnclosuresComplete hasAssessCopy hasGrounds true true submittedReps hasRepsCopy := by
+  simp [s82aNoticeWindowValid, s82bEnclosuresComplete]
 
-theorem s82a_holiday_coverage_stepdown_honesty (complete : Bool) :
-    (tierForHolidayCoverage complete = .tier1OfficialVectors ↔ complete = false) ∧
-      (tierForHolidayCoverage complete = .tier3Lean4Proved ↔ complete = true) := by
-  cases complete <;> simp [tierForHolidayCoverage]
+theorem s82b_valid_in_time_iff (repValid hasAssessCopy enclosuresOk served appInTime reason : Bool) :
+    s82bOutcome repValid hasAssessCopy enclosuresOk served appInTime reason = "appeal_valid_direct_bor_s82b" ↔
+      repValid = true ∧ hasAssessCopy = true ∧ enclosuresOk = true ∧ served = true ∧ appInTime = true := by
+  cases repValid <;> cases hasAssessCopy <;> cases enclosuresOk <;> cases served <;> cases appInTime <;> cases reason <;> simp [s82bOutcome]
 
 /-! ## Strict CLI Parsers & JSON Encoders -/
 
@@ -675,7 +578,13 @@ private def parseBoolStrict (field s : String) : Except String Bool :=
   | "false" => .ok false
   | _ => .error s!"Invalid boolean for {field}: {s}"
 
-private def parseIsoStrict (field s : String) (earliest? : Option YMD := none) : Except String YMD :=
+private def parseOptBoolStrict (field s : String) : Except String (Option Bool) :=
+  if s == "-" then .ok none
+  else do
+    let b ← parseBoolStrict field s
+    .ok (some b)
+
+private def parseIsoStrict (field s : String) : Except String YMD :=
   if s.isEmpty || !s.all (fun c => c.isDigit || c == '-') then
     .error s!"Invalid ISO date for {field}: {s}"
   else
@@ -686,13 +595,13 @@ private def parseIsoStrict (field s : String) (earliest? : Option YMD := none) :
         .error s!"{field} must use canonical YYYY-MM-DD: {s}"
       else if d.toKey > lastAllowedDate.toKey then
         .error s!"{field} must be no later than {lastAllowedDate.toISO}."
-      else
-        match earliest? with
-        | some lo =>
-          if d.toKey < lo.toKey then
-            .error s!"{field} must be on or after {lo.toISO}."
-          else .ok d
-        | none => .ok d
+      else .ok d
+
+private def parseOptIsoStrict (field s : String) : Except String (Option YMD) :=
+  if s == "-" then .ok none
+  else do
+    let d ← parseIsoStrict field s
+    .ok (some d)
 
 private def parseYoaStrict (s : String) : Except String (Nat × String) :=
   if s.length != 7 then
@@ -725,6 +634,13 @@ private def parseWeatherArgs (countStr : String) (rest : List String) : Except S
     throw s!"Expected {cnt} severe_weather_dates, got {rest.length}."
   rest.mapM (fun d => parseIsoStrict "severe_weather_dates" d)
 
+private def borReformFields (ref : BorReformInfo) : List (String × String) := [
+  ("post_2016_bor_reform", jOpt jBool ref.post2016),
+  ("bor_costs_cap_cents", jOpt jNat ref.costsCapCents?),
+  ("s69_appeal_regime", jStr ref.s69Regime),
+  ("s69_ca_refusal_window_days", jOpt jNat ref.caRefusalDays?)
+]
+
 private def encodeS64 (r : S64Result) : String :=
   let thms := if r.verificationTier == .tier3Lean4Proved then s64LeanTheorems else []
   jObj [
@@ -744,22 +660,22 @@ private def encodeS64 (r : S64Result) : String :=
     ("valid_without_extension", jBool r.validWithoutExtension),
     ("outcome", jStr r.outcome),
     ("tax_payable_despite_objection", jBool true),
+    ("holdover_requires_s71_2_order", jBool true),
     ("s70_final_if_unaccepted", jBool r.s70Final),
+    ("related_tool", jStr "hk_provisional_tax_holdover_eval"),
     ("holiday_coverage_years", jArr (r.holidayCoverageYears.map jNat)),
     ("holiday_coverage_complete", jBool r.holidayCoverageComplete)
   ]
 
 private def encodeS66 (r : S66Result) : String :=
   let thms := if r.verificationTier == .tier3Lean4Proved then s66LeanTheorems else []
-  let regime := if r.post2016Reform then "leave_to_appeal_cfi_1m_ca_14d" else "case_stated_pre_2016"
-  let caWin := if r.post2016Reform then jNat s69CaRefusalWindowDays else jNull
-  jObj [
+  jObj ([
     ("ok", jBool true),
     ("mode", jStr "s66_bor_appeal"),
     ("verification_tier", jStr r.verificationTier.toSlug),
     ("lean_theorems", jArr (thms.map jStr)),
     ("rule_id", jStr "cap112.s66_bor_appeal"),
-    ("section", jStr "Cap. 112 ss. 66(1)-(2), 67, 68(9), 69 & Sch. 5 Pt. 1"),
+    ("section", jStr "Cap. 112 ss. 66(1)-(2), 67, 68(9), 69, Sch. 5 Pt. 1 & Sch. 35 ss. 2-3"),
     ("determination_date", jStr r.determinationDate.toISO),
     ("appeal_date", jStr r.appealDate.toISO),
     ("raw_deadline", jStr r.rawDeadline.toISO),
@@ -768,14 +684,11 @@ private def encodeS66 (r : S66Result) : String :=
     ("in_time", jBool r.inTime),
     ("enclosures_complete", jBool r.enclosuresComplete),
     ("outcome", jStr r.outcome),
-    ("s67_transfer_notice_days", jNat s67TransferNoticeDays),
-    ("post_2016_bor_reform", jBool r.post2016Reform),
-    ("bor_costs_cap_cents", jNat r.borCostsCapCentsVal),
-    ("s69_appeal_regime", jStr regime),
-    ("s69_ca_refusal_window_days", caWin),
+    ("s67_transfer_notice_days", jNat s67TransferNoticeDays)
+  ] ++ borReformFields r.reform ++ [
     ("holiday_coverage_years", jArr (r.holidayCoverageYears.map jNat)),
     ("holiday_coverage_complete", jBool r.holidayCoverageComplete)
-  ]
+  ])
 
 private def encodeS70a (r : S70aResult) : String :=
   let thms := if r.verificationTier == .tier3Lean4Proved then s70aLeanTheorems else []
@@ -797,69 +710,38 @@ private def encodeS70a (r : S70aResult) : String :=
     ("in_time", jBool r.inTime),
     ("error_kind", jStr r.errorKind.toSlug),
     ("eligible_error_kind", jBool r.eligibleErrorKind),
+    ("prevailing_practice_bars", jBool r.prevailingPracticeBars),
     ("outcome", jStr r.outcome),
     ("refusal_objection_window_months", jNat s70aRefusalObjMonths),
     ("holiday_coverage_years", jArr (r.holidayCoverageYears.map jNat)),
     ("holiday_coverage_complete", jBool r.holidayCoverageComplete)
   ]
 
-private def encodeS71 (r : S71Result) : String :=
-  jObj [
+private def encodeS82b (r : S82bResult) : String :=
+  let thms := if r.verificationTier == .tier3Lean4Proved then s82bLeanTheorems else []
+  jObj ([
     ("ok", jBool true),
-    ("mode", jStr "s71_surcharge"),
-    ("verification_tier", jStr VerificationTier.tier3Lean4Proved.toSlug),
-    ("lean_theorems", jArr (s71LeanTheorems.map jStr)),
-    ("rule_id", jStr "cap112.s71_surcharge"),
-    ("section", jStr "Cap. 112 s. 71(1), (2), (5) and (5A)"),
-    ("due_date", jStr r.dueDate.toISO),
-    ("as_of_date", jStr r.asOfDate.toISO),
-    ("six_months_end", jStr r.sixMonthsEnd.toISO),
-    ("net_payable_cents", jNat r.netPayableCents),
-    ("in_default", jBool r.inDefault),
-    ("over_6_months", jBool r.over6Months),
-    ("tax_in_default_cents", jNat r.taxInDefaultCents),
-    ("first_surcharge_max_cents", jNat r.firstSurchargeMaxCents),
-    ("unpaid_after_6m_cents", jNat r.unpaidAfter6mCents),
-    ("further_surcharge_max_cents", jNat r.furtherSurchargeMaxCents),
-    ("total_surcharge_max_cents", jNat r.totalSurchargeMaxCents),
-    ("total_paid_cents", jNat r.totalPaidCents),
-    ("balance_max_cents", jNat r.balanceMaxCents),
-    ("overpaid_cents", jNat r.overpaidCents),
-    ("status", jStr r.status)
-  ]
-
-private def encodeS82a (r : S82aResult) : String :=
-  let thms := if r.verificationTier == .tier3Lean4Proved then s82aLeanTheorems else []
-  let sec := s!"Cap. 112 ss. {r.breachKind.sectionStr}, 82A(4), 82A(7), 82B(1)-(3) & 68(9)"
-  jObj [
-    ("ok", jBool true),
-    ("mode", jStr "s82a_penalty_appeal"),
+    ("mode", jStr "s82b_penalty_appeal"),
     ("verification_tier", jStr r.verificationTier.toSlug),
     ("lean_theorems", jArr (thms.map jStr)),
-    ("rule_id", jStr "cap112.s82a_penalty_appeal"),
-    ("section", jStr sec),
-    ("breach_kind", jStr r.breachKind.toSlug),
-    ("breach_date", jStr r.breachDate.toISO),
-    ("breach_in_force", jBool r.breachInForce),
-    ("undercharged_tax_cents", jNat r.underchargedTaxCents),
-    ("max_multiple", jNat r.maxMultiple),
-    ("additional_tax_max_cents", jNat r.additionalTaxMaxCents),
-    ("tax_and_penalty_max_cents", jNat r.taxAndPenaltyMaxCents),
-    ("min_representation_raw_date", jStr r.minRepRawDate.toISO),
-    ("min_representation_effective_date", jStr r.minRepEffDate.toISO),
-    ("representation_window_days", jNat r.repWindowDays),
+    ("rule_id", jStr "cap112.s82b_penalty_appeal"),
+    ("section", jStr "Cap. 112 ss. 82A(4)-(4A), 82B(1)-(3), 68(9), 69, Sch. 5 Pt. 1 & Sch. 35 ss. 2-3"),
+    ("imminent_departure_s82a_4a", jBool r.imminentDeparture),
+    ("min_representation_raw_date", jOpt (fun d => jStr d.toISO) r.minRepRawDate?),
+    ("taxpayer_effective_rep_deadline", jOpt (fun d => jStr d.toISO) r.taxpayerEffRepDeadline?),
+    ("representation_window_days", jOpt jNat r.repWindowDays?),
     ("representation_notice_valid", jBool r.repNoticeValid),
     ("appeal_raw_deadline", jStr r.appealRawDeadline.toISO),
     ("appeal_effective_deadline", jStr r.appealEffDeadline.toISO),
     ("appeal_rollover_days", jNat r.appealRolloverDays),
     ("appeal_in_time", jBool r.appealInTime),
     ("enclosures_complete", jBool r.enclosuresComplete),
-    ("bor_costs_cap_cents", jNat r.borCostsCapCentsVal),
-    ("post_2016_bor_reform", jBool r.post2016Reform),
     ("outcome", jStr r.outcome),
+    ("related_tool", jStr "hk_provisional_tax_holdover_eval")
+  ] ++ borReformFields r.reform ++ [
     ("holiday_coverage_years", jArr (r.holidayCoverageYears.map jNat)),
     ("holiday_coverage_complete", jBool r.holidayCoverageComplete)
-  ]
+  ])
 
 private def evalS64Cli : List String → Except String String
   | noticeStr :: filingStr :: isEstStr :: retEncStr :: groundsStr :: reasonStr ::
@@ -880,7 +762,7 @@ private def evalS64Cli : List String → Except String String
 
 private def evalS66Cli : List String → Except String String
   | detStr :: appStr :: hasDetStr :: hasRfStr :: hasGrStr :: servedStr :: reasonStr ::
-    holsStr :: covStr :: wCountStr :: wRest => do
+    decStr :: csPreStr :: holsStr :: covStr :: wCountStr :: wRest => do
     let det ← parseIsoStrict "determination_date" detStr
     let app ← parseIsoStrict "appeal_date" appStr
     if app.toKey < det.toKey then throw "appeal_date must be on or after determination_date."
@@ -889,10 +771,20 @@ private def evalS66Cli : List String → Except String String
     let hasGr ← parseBoolStrict "has_grounds_statement" hasGrStr
     let served ← parseBoolStrict "served_on_commissioner" servedStr
     let reason ← parseBoolStrict "reasonable_cause" reasonStr
+    let decDt? ← parseOptIsoStrict "bor_decision_date" decStr
+    match decDt? with
+    | some d => if d.toKey < app.toKey then throw "bor_decision_date must be on or after appeal_date."
+    | none => pure ()
+    let csPre? ← parseOptBoolStrict "case_stated_applied_before_2016_04_01" csPreStr
+    if csPre?.isSome then
+      match decDt? with
+      | some d => if borReformCutoff.toKey ≤ d.toKey then throw "case_stated_applied_before_2016_04_01 only valid before 2016-04-01."
+      | none => throw "case_stated_applied_before_2016_04_01 requires bor_decision_date."
     let holDates ← parseDateCsvStrict "holidays" holsStr
     let covYears ← parseYearCsvStrict "holiday_coverage_years" covStr
     let weather ← parseWeatherArgs wCountStr wRest
-    let res ← evalS66Core det app hasDet hasRf hasGr served reason (holDates.map toDayNum) (weather.map toDayNum) covYears
+    let res ← evalS66Core det app hasDet hasRf hasGr served reason decDt? (csPre?.getD false)
+      (holDates.map toDayNum) (weather.map toDayNum) covYears
     .ok (encodeS66 res)
   | _ => .error "Invalid s66_bor_appeal argument count."
 
@@ -901,6 +793,8 @@ private def evalS70aCli : List String → Except String String
     holsStr :: covStr :: wCountStr :: wRest => do
     let (sy, yoa) ← parseYoaStrict yoaStr
     let served ← parseIsoStrict "notice_served_date" servedStr
+    let yoaStart : YMD := { year := sy, month := 4, day := 1 }
+    if served.toKey < yoaStart.toKey then throw "notice_served_date must be on or after YoA start (YYYY-04-01)."
     let claim ← parseIsoStrict "claim_date" claimStr
     if claim.toKey < served.toKey then throw "claim_date must be on or after notice_served_date."
     let errKind ← match parseErrorKind errStr with
@@ -914,66 +808,58 @@ private def evalS70aCli : List String → Except String String
     .ok (encodeS70a res)
   | _ => .error "Invalid s70a_error_claim argument count."
 
-private def evalS71Cli : List String → Except String String
-  | [dueStr, asOfStr, taxStr, heldStr, paidOnStr, paid6mStr] => do
-    let due ← parseIsoStrict "due_date" dueStr (some surchargeFromDate)
-    let asOf ← parseIsoStrict "as_of_date" asOfStr
-    let tax ← parseNatBounded "tax_due_cents" taxStr 1 maxCents
-    let held ← parseNatBounded "held_over_cents" heldStr 0 maxCents
-    if held > tax then throw "held_over_cents must not exceed tax_due_cents."
-    let paidOn ← parseNatBounded "paid_on_time_cents" paidOnStr 0 maxCents
-    let paid6m ← parseNatBounded "paid_after_due_within_6m_cents" paid6mStr 0 maxCents
-    if asOf.toKey ≤ due.toKey && paid6m > 0 then
-      throw "paid_after_due_within_6m_cents must be 0 on or before due_date."
-    .ok (encodeS71 (evalS71Core {
-      dueDate := due
-      asOfDate := asOf
-      taxDueCents := tax
-      heldOverCents := held
-      paidOnTimeCents := paidOn
-      paidAfter6mCents := paid6m
-    }))
-  | _ => .error "Invalid s71_surcharge argument count."
-
-private def evalS82aCli : List String → Except String String
-  | breachStr :: breachDtStr :: taxStr :: excuseStr :: prosStr ::
-    noiStr :: repDueStr :: atStr :: appStr :: hasNoiStr :: hasGrStr :: servedStr ::
-    holsStr :: covStr :: wCountStr :: wRest => do
-    let b ← match parseBreachKind breachStr with
-      | some k => .ok k
-      | none => .error s!"Invalid breach_kind: {breachStr}"
-    let breachDt ← parseIsoStrict "breach_date" breachDtStr (some s82aBaselineDate)
-    let tax ← parseNatBounded "undercharged_tax_cents" taxStr 0 maxCents
-    let excuse ← parseBoolStrict "reasonable_excuse" excuseStr
-    let pros ← parseBoolStrict "prosecuted_same_facts" prosStr
-    let noiDt ← parseIsoStrict "notice_of_intention_date" noiStr
-    let repDue ← parseIsoStrict "representation_due_date" repDueStr
-    if repDue.toKey < noiDt.toKey then
-      throw "representation_due_date must be on or after notice_of_intention_date."
+private def evalS82bCli : List String → Except String String
+  | immStr :: noiStr :: repStr :: hasNoiStr :: subRepsStr :: hasRepsStr ::
+    atStr :: appStr :: hasAssessStr :: hasGrStr :: servedStr :: reasonStr ::
+    decStr :: csPreStr :: holsStr :: covStr :: wCountStr :: wRest => do
+    let imminent ← parseBoolStrict "imminent_departure_s82a_4a" immStr
+    let noiDt? ← parseOptIsoStrict "notice_of_intention_date" noiStr
+    let repDue? ← parseOptIsoStrict "representation_due_date" repStr
+    let hasNoi? ← parseOptBoolStrict "has_intention_notice_copy" hasNoiStr
+    let subReps ← parseBoolStrict "submitted_representations" subRepsStr
+    let hasReps? ← parseOptBoolStrict "has_written_reps_copy" hasRepsStr
     let atDt ← parseIsoStrict "additional_tax_notice_date" atStr
-    if atDt.toKey < noiDt.toKey then
-      throw "additional_tax_notice_date must be on or after notice_of_intention_date."
     let appDt ← parseIsoStrict "appeal_date" appStr
-    if appDt.toKey < atDt.toKey then
-      throw "appeal_date must be on or after additional_tax_notice_date."
-    let hasNoi ← parseBoolStrict "has_intention_and_reps_copy" hasNoiStr
+    if appDt.toKey < atDt.toKey then throw "appeal_date must be on or after additional_tax_notice_date."
+    if imminent then
+      if noiDt?.isSome || repDue?.isSome || hasNoi?.isSome then
+        throw "Omit s. 82A(4) notice fields when imminent_departure_s82a_4a is true."
+    else
+      match noiDt?, repDue?, hasNoi? with
+      | some n, some r, some _ =>
+        if r.toKey < n.toKey then throw "representation_due_date must be on or after notice_of_intention_date."
+        if atDt.toKey < n.toKey then throw "additional_tax_notice_date must be on or after notice_of_intention_date."
+      | _, _, _ => throw "Missing s. 82A(4) notice fields."
+    if subReps && hasReps?.isNone then throw "Missing has_written_reps_copy when submitted_representations is true."
+    if !subReps && hasReps?.isSome then throw "Omit has_written_reps_copy when submitted_representations is false."
+    let hasAssess ← parseBoolStrict "has_assessment_notice_copy" hasAssessStr
     let hasGr ← parseBoolStrict "has_grounds_statement" hasGrStr
     let served ← parseBoolStrict "served_on_commissioner" servedStr
+    let reason ← parseBoolStrict "reasonable_cause" reasonStr
+    let decDt? ← parseOptIsoStrict "bor_decision_date" decStr
+    match decDt? with
+    | some d => if d.toKey < appDt.toKey then throw "bor_decision_date must be on or after appeal_date."
+    | none => pure ()
+    let csPre? ← parseOptBoolStrict "case_stated_applied_before_2016_04_01" csPreStr
+    if csPre?.isSome then
+      match decDt? with
+      | some d => if borReformCutoff.toKey ≤ d.toKey then throw "case_stated_applied_before_2016_04_01 only valid before 2016-04-01."
+      | none => throw "case_stated_applied_before_2016_04_01 requires bor_decision_date."
     let holDates ← parseDateCsvStrict "holidays" holsStr
     let covYears ← parseYearCsvStrict "holiday_coverage_years" covStr
     let weather ← parseWeatherArgs wCountStr wRest
-    let res ← evalS82aCore b breachDt tax excuse pros noiDt repDue atDt appDt hasNoi hasGr served
+    let res ← evalS82bCore imminent noiDt? repDue? (hasNoi?.getD false) subReps (hasReps?.getD false)
+      atDt appDt hasAssess hasGr served reason decDt? (csPre?.getD false)
       (holDates.map toDayNum) (weather.map toDayNum) covYears
-    .ok (encodeS82a res)
-  | _ => .error "Invalid s82a_penalty_appeal argument count."
+    .ok (encodeS82b res)
+  | _ => .error "Invalid s82b_penalty_appeal argument count."
 
 def evalObjectionAppealCli : List String → Except String String
   | "s64_objection" :: rest => evalS64Cli rest
   | "s66_bor_appeal" :: rest => evalS66Cli rest
   | "s70a_error_claim" :: rest => evalS70aCli rest
-  | "s71_surcharge" :: rest => evalS71Cli rest
-  | "s82a_penalty_appeal" :: rest => evalS82aCli rest
-  | _ => .error "Usage: hk-rules cap112-objection-appeal <s64_objection|s66_bor_appeal|s70a_error_claim|s71_surcharge|s82a_penalty_appeal> ..."
+  | "s82b_penalty_appeal" :: rest => evalS82bCli rest
+  | _ => .error "Usage: hk-rules cap112-objection-appeal <s64_objection|s66_bor_appeal|s70a_error_claim|s82b_penalty_appeal> ..."
 
 private def runCli (res : Except String String) : IO UInt32 := do
   match res with

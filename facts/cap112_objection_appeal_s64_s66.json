@@ -6,12 +6,11 @@
     "https://www.elegislation.gov.hk/hk/cap1",
     "https://www.ird.gov.hk/eng/tax/ind_oa.htm",
     "https://www.ird.gov.hk/eng/tax/bor.htm",
-    "https://www.ird.gov.hk/eng/pol/ppo.htm",
     "https://www.gov.hk/en/residents/taxes/taxfiling/object/object.htm"
   ],
   "references": [
-    "Cap. 112 ss. 59(3), 64(1), 64(4), 66(1)-(2), 67, 68(9), 69, 70, 70A(1)-(2), 71(1)-(2), 71(5), 71(5A), 82A(1)-(7), 82B(1)-(3) and Sch. 5 Pt. 1",
-    "Inland Revenue (Amendment) (No. 3) Ordinance 2015 (commenced 2016-04-01)",
+    "Cap. 112 ss. 59(3), 64(1), 64(4), 66(1)-(2), 67, 68(9), 69, 70, 70A(1)-(2), 71(2), 82A(4)-(4A), 82B(1)-(3), Sch. 5 Pt. 1 & Sch. 35 ss. 2-3",
+    "Inland Revenue (Amendment) (No. 3) Ordinance 2015 (Ord. No. 17 of 2015, L.N. 6 of 2016, commenced 2016-04-01)",
     "Cap. 1 s. 71(1)-(2)"
   ],
   "retrieved_date": "2027-01-02",
@@ -21,6 +20,7 @@
   "s66_bor_appeal": {
     "window_months": 1,
     "s67_transfer_notice_days": 21,
+    "costs_cap_5k_floor_date": "1994-01-01",
     "bor_reform_cutoff": "2016-04-01",
     "costs_cap_pre_2016_cents": 500000,
     "costs_cap_post_2016_cents": 2500000,
@@ -31,45 +31,13 @@
     "after_notice_months": 6,
     "refusal_objection_months": 1
   },
-  "s71_surcharge": {
-    "text_in_force_from": "2012-02-09",
-    "first_max_percent": 5,
-    "further_max_percent": 10,
-    "further_after_months": 6
-  },
-  "s82a_penalty_appeal": {
-    "baseline_in_force_from": "2010-03-12",
+  "s82b_penalty_appeal": {
     "min_representation_days": 21,
     "appeal_window_months": 1,
+    "costs_cap_5k_floor_date": "1994-01-01",
     "bor_reform_cutoff": "2016-04-01",
     "costs_cap_pre_2016_cents": 500000,
     "costs_cap_post_2016_cents": 2500000,
-    "breaches": {
-      "incorrect_return_or_omission": {
-        "section": "82A(1)(a)-(c)",
-        "max_multiple": 3,
-        "in_force_from": "2010-03-12"
-      },
-      "late_return_or_non_notification": {
-        "section": "82A(1)(d)-(e)",
-        "max_multiple": 3,
-        "in_force_from": "2010-03-12"
-      },
-      "foreign_tax_or_tp_adjustment": {
-        "section": "82A(1A), (1D), (1F) and (1H)",
-        "max_multiple": 1,
-        "in_force_from": "2018-07-13"
-      },
-      "fsie_or_patent_box_s15j": {
-        "section": "82A(1I)-(1K)",
-        "max_multiple": 3,
-        "in_force_from": "2023-01-01"
-      },
-      "top_up_tax_return_s82a_1l": {
-        "section": "82A(1L)",
-        "max_multiple": 3,
-        "in_force_from": "2025-06-06"
-      }
-    }
+    "s69_ca_refusal_window_days": 14
   }
 }
