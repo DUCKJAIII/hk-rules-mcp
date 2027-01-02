@@ -3913,6 +3913,78 @@
       "mcp_tool": "hk_cap585_land_titles_eval"
     },
     {
+      "id": "cap29_trustee_ordinance_2013_powers",
+      "pillar": "corporate",
+      "cap": "Cap. 29 ss. 3A, 4(1), 41R, 41W, 41X, 41Y & Schs. 2-4; Cap. 257 ss. 3(1A)-(2A), 3A-3C, 6, 8, 17",
+      "effective": "2013-12-01 (s. 41W pre-2013 grace 2014-12-01; s. 41Y(1)(b)(iia) 2025-05-23)",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "title_en": "Cap. 29 Trustee Ordinance (2013-12-01 Reform), s. 41W Control & Cap. 257 Perpetuities",
+      "title_zh": "《受託人條例》（第 29 章）2013-12-01 改革、第 41W 條免責條款管制及第 257 章永續及收益累積規則",
+      "summary_en": "Evaluates Hong Kong Cap. 29 & Cap. 257 as amended by Trust Law (Amendment) Ordinance 2013 (Ord. No. 13 of 2013, eff. 2013-12-01) and Ord. No. 14 of 2025 s. 99 (eff. 2025-05-23): Cap. 29 s. 41W(1)-(7) statutory control voiding exemption/indemnity clauses of remunerated professional trustees (s. 41R(1)) for fraud, wilful misconduct, or gross negligence (with MPF Cap. 485 s. 26(a)-(b) carve-out & recklessness tier step-down under s. 41W(2), ordinary-negligence exclusion, common-law fraud irreducible core, and exact 1-year grace period until 2014-12-01 for pre-2013-12-01 trusts under s. 41W(6)); s. 3A & Schedule 3 statutory duty of care (retrospective to pre-2013 trusts, s. 3A(3) instrument opt-out, s. 3A(4) pre-2013 deed opt-out) plus Schedule 2 listed-equity thresholds (HK$10B & 5/5 cash pre-2013 vs HK$5B, 3/5 cash/in-kind & para. 7A Cap. 571 structured-product exclusion post-2013); Part 4D s. 41X reserved investment/asset-management powers (s. 41X(3) non-revival bar) & s. 41Y anti-forced heirship firewall (incl. s. 41Y(1)(b)(iia) re-domiciled companies from 2025-05-23); and Cap. 257 Part 2 abolition (ss. 3A-3C) vs Part 3 legacy 80-year s. 6(1)-(2) / s. 8 wait-and-see / s. 17 rules vs pre-1970 Thellusson Act inter vivos rules, charitable perpetual-duration exemption across all eras, pre-2013 will & special-power carve-outs (s. 3(1A)/(2A)), s. 3C non-charitable purpose trust limits, and s. 3B charitable 21-year accumulation cap.",
+      "summary_zh": "評估香港《受託人條例》（第 29 章）及《財產恆繼及收益累積條例》（第 257 章）經《2013 年信託法律（修訂）條例》（2013 年第 13 號條例，2013-12-01 生效）及 2025 年第 14 號條例第 99 條（2025-05-23 生效）修訂後之規則：第 29 章第 41W(1) 至 (7) 條受薪專業受託人（第 41R(1) 條）就欺詐、故意不當行為或嚴重疏忽免責／彌償條款無效管制（含第 41W(2) 條強積金註冊計劃轉由第 485 章第 26(a)-(b) 條規管及罔顧後果降階處理、普通疏忽不屬管制、普通法欺詐不可豁免核心，以及第 41W(6) 條 2013-12-01 前設立信託 1 年過渡期至 2014-12-01）；第 3A 條及附表 3 法定謹慎責任（追溯適用舊信託、第 3A(3) 條文書排除、第 3A(4) 條舊信託契據排除）與附表 2 上市股票核准投資門檻（2013 前 100 億港元及 5/5 現金股息對比 2013 後 50 億港元、3/5 現金或實物股息及第 7A 段排除第 571 章結構性產品）；第 4D 部第 41X 條設立人保留投資／資產管理權（含第 41X(3) 條不復活規則）及第 41Y 條防強制繼承權防火牆（含 2025-05-23 起第 41Y(1)(b)(iia) 條經遷冊公司）；以及第 257 章第 2 部廢除永續及過度累積規則（第 3A 至 3C 條）對比第 3 部 80 年上限（第 6(1)-(2) 條）、第 8 條靜觀其變與第 17 條舊制及 1970 前生前信託規則、跨時代慈善信託永續豁免、2013 前簽立遺囑及特別指定權例外（第 3(1A)/(2A) 條）、第 3C 條非慈善目的信託保留限制及第 3B 條慈善信託 21 年累積上限。",
+      "trap_en": "LLMs apply s. 41W to pre-2013 trusts on 2013-12-01 instead of observing the 1-year grace period until 2014-12-01 (s. 41W(6)), treat MPF registered-scheme wilful-misconduct exemptions as valid despite Cap. 485 s. 26(b), cite Schedule 2 instead of Schedule 3 for the s. 3A duty of care, treat s. 3A(4) opt-out deeds as valid for post-2013 trusts, miss the 2025-05-23 s. 41Y(1)(b)(iia) re-domiciled company cutoff, deny perpetual duration to pre-2013 charitable trusts, treat wills executed pre-2013 or appointments under pre-2013 special powers as governed by Cap. 257 Part 2 abolition, allow settlor-death accumulation exemptions on testamentary wills, assume pre-1970 inter vivos settlements had a 21-year accumulation period in gross, cite s. 7 instead of s. 6 for the 80-year fixed period, ignore s. 3C non-charitable purpose trust limits, or omit the s. 3B 21-year charitable accumulation cap.",
+      "trap_zh": "大模型常忽略第 41W(6) 條對 2013-12-01 前信託之 1 年過渡期（至 2014-12-01）、誤將第 41W 條套用於非受薪／非專業受託人或強積金核准受託人（第 41W(1)-(2) 條）、誤以附表 2 而非附表 3 規範第 3A 條法定謹慎責任、誤認第 3A(4) 條排除契據適用於 2013 後新設信託、遺漏 2025-05-23 第 41Y(1)(b)(iia) 條經遷冊公司截點、誤把 2013 前簽立遺囑或行使 2013 前特別指定權之文書歸入第 257 章第 2 部廢除規則、將第 6 條 80 年固定期限誤引為第 7 條、忽略第 3C 條非慈善目的信託限制，或遺漏第 3B 條慈善信託 21 年累積上限與設立人身故／法院命令例外。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap29",
+      "candidate_slugs": [],
+      "mcp_tool": "hk_cap29_trustee_ordinance_eval"
+    },
+    {
+      "id": "cap159_barristers_pupillage_admission",
+      "pillar": "public_gates",
+      "cap": "Cap. 159, 159AC, 159AA, 159AB & 159K",
+      "effective": "2003-03-28 / 2005-12-09 / 2018-11-15 / 2019-09-01 / 2021-09-03 / 2023-05-12",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "title_en": "Cap. 159 & Cap. 159AC Barristers Pupillage, Admission, Practising Certificate & Senior Counsel Gates",
+      "title_zh": "《法律執業者條例》（第 159 章）及第 159AC 章大律師實習、認許、執業證書及資深大律師門檻",
+      "summary_en": "Evaluates Cap. 159 ss. 27, 27AA, 27B-27D (Ord. No. 7 of 2023 eff. 2023-05-12 national security ad hoc gate; old s. 27A repealed by 42 of 2000), Cap. 159AA s. 2(2)(a) (30d general notice pre-2005-12-09 vs 14d per L.N. 168 of 2005), Cap. 159AC ss. 4-18 (PCLL, HK solicitor transfer >= 3y active practice/Cap. 87 legal officer within <= 12m gap, overseas lawyer >= 3y + 5-paper BQE with common-law Paper I exemption, s. 4(4) full exemption & s. 7 <= 2-fail / 3-year resit window, s. 4(3) 6m pre-admission pupillage & s. 16 Chief Judge reduction subject to 3m floor; 12m private chambers under >= 5y standing barrister vs DoJ combined >= 9m DoJ+approved marshal [<= 1m, LAD <= 3m] + >= 3m chambers, >= 21d Form 5 notice, pre-certificate zero-credit bar), separated non-statutory HKBA Code Ch. 11 guidelines (para. 11.1(d) intake dates eff. 2018-11-15 & para. 11.9A HK$6,000/m honorarium eff. 2019-09-01 excluding DoJ), Cap. 159 ss. 30/31/31C & Cap. 159AB 14 ALE points (6m limited practice, full practice, ad hoc & employed barrister certificates), and s. 31A Senior Counsel >= 10y aggregate standing with 2021-09-03 Ord. No. 24 of 2021 Cap. 87 legal officer eligibility, s. 31A(3A) office-bound title restriction, and s. 31A(4)-(5) barrister-only Honorary SC.",
+      "summary_zh": "評估第 159 章第 27、27AA、27B 至 27D 條（2023 年第 7 號條例 2023-05-12 生效之國安案件專案認許門檻；舊第 27A 條已由 2000 年第 42 號條例廢除）、第 159AA 章第 2(2)(a) 條（2005-12-09 前一般認許須 30 日通知，2005 年第 168 號法律公告起減至 14 日）、第 159AC 章第 4 至 18 條（PCLL、香港事務律師轉職須實際執業或任第 87 章律政人員滿 3 年且間隔不逾 12 個月、海外律師滿 3 年及 5 卷大律師資格考試，含普通法豁免卷一、第 4(4) 條全卷豁免及第 7 條最多 2 卷補考／3 年期限、第 4(3) 條認許前 6 個月實習及第 16 條高等法院首席法官減免 3 個月下限；5 年資歷大律師 12 個月實習對律政司合併路線〔律政司連核准法官見習生不少於 9 個月，見習生上限 1 個月、法援署借調上限 3 個月，加私人執業不少於 3 個月〕、第 11 條 21 日申請期及無資格證明書零計分）、獨立分列的非屬法例香港大律師公會行為守則第 11 章指引（2018-11-15 起標準開展日及第 11.9A 段 2019-09-01 起每月最低 HK$6,000 津貼，豁免律政司師父）、第 30／31／31C 條及第 159AB 章 14 分 ALE，以及第 31A 條資深大律師滿 10 年累計資歷、2021 年第 24 號條例 2021-09-03 起容許非大律師第 87 章律政人員獲委任並受第 31A(3A) 條在任期間限制，及第 31A(4)-(5) 條僅限大律師之名譽資深大律師。",
+      "trap_en": "LLMs cite repealed Cap. 159 s. 27A instead of s. 27(4), apply 14d Cap. 159AA s. 2(2)(a) notice to pre-2005-12-09 filings (actually 30d pre-L.N. 168 of 2005), treat 36m since solicitor admission with a 12m gap as meeting s. 4(1)(b) 3y active practice, reject DoJ Legal Trainee 8m DoJ + 1m approved Marshal + 3m chambers under s. 10(1)(b)/(2), claim s. 16 Chief Judge reduction can go below 3m, require 14 ALE points before month-6 limited practice, conflate non-statutory HKBA para. 11.9A HK$6,000 honorarium with Cap. 159AC or apply it to DoJ masters, claim private solicitors became eligible for Senior Counsel in 2021, omit s. 31A(3A) office-bound title restriction, or allow non-barristers into s. 31A(4) Honorary SC.",
+      "trap_zh": "大模型常誤引已廢除之第 27A 條而非第 27(4) 條、對 2005-12-09 前一般認許錯套 14 日而非第 159AA 章原定 30 日通知期、將認許滿 36 個月但中斷 12 個月的事務律師誤判符合第 4(1)(b) 條 3 年實際執業要求、否定律政司見習律政人員「8 個月律政司＋1 個月核准法官見習生＋3 個月私人執業」安排、誤稱第 16 條可減免實習至低於 3 個月、於第 6 個月有限度執業前錯要求完成 14 分 ALE、混淆非屬法例的大律師公會第 11.9A 段 HK$6,000 津貼與第 159AC 章法例或套用於律政司師父、誤稱私人事務律師於 2021 年獲資深大律師資格、漏計第 31A(3A) 條在任期間稱銜限制，或誤讓非大律師申請第 31A(4) 條名譽資深大律師。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap159",
+      "candidate_slugs": [],
+      "mcp_tool": "hk_cap159_barristers_pupillage_eval"
+    },
+    {
+      "id": "cap161_medical_registration_cpd_ethics",
+      "pillar": "public_gates",
+      "cap": "Cap. 161 ss. 7A(1)(b)(ii), 8(1)(ba), 14A, 14C-14F, 20A(2A)(d), 20K-20O, 21, 25, 26, 28, Sch. 1, 1A & 1B; MCHK/HKAM CME",
+      "effective": "2018-04-06 / 2021-10-29 / 2026-12-18 / 2028-01-01",
+      "status": "live",
+      "tier": "Tier 3 · Lean 4",
+      "stages": {
+        "vectors": "done",
+        "fact_pin": "done",
+        "python": "done",
+        "lean4": "done"
+      },
+      "needs_roles": [],
+      "title_en": "Cap. 161 Medical Registration, 2021/2026 Special Registration, 90-Point CME Cycle & s. 21/26/28 Discipline",
+      "title_zh": "《醫生註冊條例》（第 161 章）2021／2026 特別註冊、90 分延續醫學教育週期及第 21／26／28 條紀律與罪行",
+      "summary_en": "Evaluates Hong Kong Medical Registration Ordinance (Cap. 161) across Ord. No. 15 of 2018 (eff. 2018-04-06: s. 14A Limited Registration extended 1y to 3y; Inquiry Panels), Ord. No. 37 of 2021 (eff. 2021-10-29: ss. 14C-14F Special Registration in Schedule 1B specified institutions HA/DH/HKU/CUHK, s. 14C(10)(c) 5y Limited Registration bridge, and s. 8(1)(ba) 5y post-specialist Full Registration without Licensing Examination), and Ord. No. 18 of 2026 (eff. 2026-12-18: repeals s. 14C(10)(a) non-HKPR disparity while retaining HKPR on s. 7A(1)(b)(ii) / s. 14C(10)(b) after withdrawal of Bill Clause 11; adds HKUST to Schedule 1/1B; Medical Tribunal Panel, s. 21(1)(iia)/(iib) practice conditions & immediate suspension, s. 26(1B) Secretary for Health appeal standing subject to Council insufficiency finding, and s. 20A(2A)(d) Mandatory CME PC-renewal rollout from 2028-01-01); non-statutory MCHK non-specialist CME (3y/90 pts, 30/y cert, max 20/y self-study, zero carry-forward) and HKAM Specialist CME/CPD (Cap. 161 ss. 20K/20L/20N, 3y/90 pts, max 75 passive pts, zero carry-forward; positive self-study steps down to Tier 1) in a separate hk_regulator_nonstatutory pin with covered_until 2027-12-31 guard; s. 21 disciplinary powers (zero monetary fine ceiling, no civil compensation power, max 36m suspended order under s. 21(1)(iv)) and s. 26(3)/(3A) 1-month Court of Appeal deadline anchored on s. 25 service / s. 21(4B) review with Cap. 4A O. 3 r. 4 High Court Registry rollover; and s. 28 criminal offence ceilings (s. 28(1) Level 6 + 3y summary only, s. 28(2)(a) Level 6 + 3y / 5y indictment, s. 28(2)(b) personal injury HK$200k + 3y / 7y indictment, s. 28(3) exemptions).",
+      "summary_zh": "評估香港《醫生註冊條例》（第 161 章）涵蓋 2018 年第 15 號條例（2018-04-06 生效：第 14A 條有限度註冊由 1 年延至 3 年及研訊小組）、2021 年第 37 號條例（2021-10-29 生效：第 14C–14F 條附表 1B 指明機構特別註冊、第 14C(10)(c) 條 5 年有限度註冊銜接及第 8(1)(ba) 條取得專科後 5 年免試正式註冊）及 2026 年第 18 號條例（2026-12-18 生效：撤銷第 14C(10)(a) 條非永久居民限制但保留第 7A(1)(b)(ii)／14C(10)(b) 條永久居民規定、新增香港科技大學入附表 1／1B、醫務審裁小組、第 21(1)(iia)/(iib) 條執業條件及即時暫停註冊、醫務衞生局局長第 26(1B) 條上訴權及第 20A(2A)(d) 條自 2028-01-01 起強制延續醫學教育續領執業證明書）；獨立非屬法例監管機構釘選的醫委會非專科延續醫學教育（3 年 90 分、每年 30 分證書、自學上限每年 20 分、不可結轉）及醫專專科延續醫學教育（第 20K/20L/20N 條、3 年 90 分、被動上限 75 分、不可結轉、正數自學學分降級至 Tier 1），並設 2027-12-31 覆蓋期護欄；第 21 條紀律處分權限（無罰款權及無民事賠償權、第 21(1)(iv) 條暫緩執行上限 36 個月）及第 26(3)/(3A) 條以送達或覆核日計 1 個月上訴法庭上訴期（適用第 4A 章第 3 號命令第 4 條高等法院登記處順延）；以及第 28 條刑事罪行最高罰則（第 28(1) 條第 6 級罰款及監禁 3 年、第 28(2)(a) 條簡易第 6 級／3 年或公訴 5 年、第 28(2)(b) 條引致人身傷害簡易 HK$20 萬／3 年或公訴 7 年、第 28(3) 條豁免）。",
+      "trap_en": "LLMs invent statutory monetary fines under Cap. 161 s. 21 (MCHK/MTP has zero fine or compensation power), count pre-specialist or Limited Registration years toward the 5-year post-specialist Special Registration clock under s. 8(1)(ba), falsely drop the HKPR requirement from s. 14C(10)(b) / s. 7A(1)(b)(ii) after Ord. No. 18 of 2026 withdrew Bill Clause 11 or omit HKUST from Schedule 1B from 2026-12-18, ignore the s. 26(1B) Council insufficiency precondition or Cap. 4A O. 3 r. 4 High Court Registry rollover on s. 26 deadlines, allow prior-cycle CME excess carry-forward or ignore MCHK's 20/yr self-study cap and HKAM's 75-pt passive cap, conflate s. 28(2)(b) HK$200,000 summary fine / 7y indictment ceiling with Level 6 (HK$100,000) / 5y, or apply s. 28(3) practice exemptions to s. 28(1) fraudulent title misuse.",
+      "trap_zh": "大模型常捏造第 161 章第 21 條紀律罰款上限（醫委會及審裁小組並無法定罰款或賠償權）、將有限度註冊或未獲專科資格前之服務年期計入第 8(1)(ba) 條取得專科後 5 年特別註冊時限、誤以為 2026 年第 18 號條例撤銷第 14C(10)(b)／7A(1)(b)(ii) 條永久居民要求或遺漏自 2026-12-18 起新增香港科技大學入附表 1B、忽略第 26(1B) 條委員會不足保障公眾前提或高等法院登記處週末假日順延、容許延續醫學教育超額學分結轉或忽略醫委會每年 20 分自學上限與醫專 75 分被動上限、混淆第 28(2)(b) 條人身傷害簡易 HK$20 萬罰款／公訴 7 年與第 6 級（HK$10 萬）／5 年上限，或誤將第 28(3) 條執業豁免套用於第 28(1) 條冒用名銜罪。",
+      "source_hint": "https://www.elegislation.gov.hk/hk/cap161",
+      "candidate_slugs": [],
+      "mcp_tool": "hk_cap161_medical_registration_eval"
+    },
+    {
       "id": "cap485_mpfa_intermediary_registration",
       "pillar": "employment",
       "cap": "Cap. 485 Part IVA (ss. 34E-34ZZ); Cap. 485A s. 204; Cap. 485C Sch. 1; MPFA Guidelines VI.4",
