@@ -2,10 +2,12 @@
   HKRules.Rules.Cap159.BarristersPupillageAdmission
   Clean-room formalization of the Legal Practitioners Ordinance (Cap. 159 ss. 27, 27AA, 27B-27F,
   29(2B), 30, 31, 31A, 31C), Barristers (Qualification for Admission and Pupillage) Rules
-  (Cap. 159AC ss. 4-18, eff. 2003-03-28), Barristers (Admission) Rules (Cap. 159AA s. 2),
+  (Cap. 159AC ss. 4-18, eff. 2003-03-28), Barristers (Admission) Rules (Cap. 159AA s. 2, with
+  L.N. 168 of 2005 eff. 2005-12-09 cutting s. 2(2)(a) general notice from 30d to 14d),
   Barristers (Advanced Legal Education Requirement) Rules (Cap. 159AB ss. 4, 7-8),
   Practising Certificate (Barristers) Rules (Cap. 159K rr. 2-3), and non-statutory HKBA Code
-  of Conduct Chapter 11 guidelines (incl. para. 11.9A HK$6,000/month honorarium eff. 2019-09-01).
+  of Conduct Chapter 11 guidelines (intake dates eff. 2018-11-15; para. 11.9A HK$6,000/month
+  honorarium eff. 2019-09-01).
 
   Pure Lean 4.36.0 using exact integer arithmetic only (no Mathlib, integer-only).
 -/
@@ -28,12 +30,15 @@ def ruleId : String := "professions.cap159.barristers_pupillage_admission"
 
 def s31aBaselineFrom : YMD := { year := 1997, month := 7, day := 1 }
 def cap159acEffectiveCutoff : YMD := { year := 2003, month := 3, day := 28 }
+def cap159aaLn168Cutoff : YMD := { year := 2005, month := 12, day := 9 }
+def hkbaIntakeRuleCutoff : YMD := { year := 2018, month := 11, day := 15 }
 def hkbaHonorariumCutoff : YMD := { year := 2019, month := 9, day := 1 }
 def s31aOrd24Cutoff : YMD := { year := 2021, month := 9, day := 3 }
 def s27bOrd7Cutoff : YMD := { year := 2023, month := 5, day := 12 }
 def lastAllowedDate : YMD := { year := 2099, month := 12, day := 31 }
 
 def solicitorTransferMinMonths : Nat := 36
+def solicitorTransferMinActiveMonths : Nat := 36
 def solicitorTransferMaxGapMonths : Nat := 12
 def overseasMinPracticeMonths : Nat := 36
 def bqeTotalPapers : Nat := 5
@@ -46,6 +51,7 @@ def hkPresenceMinYearsIn10 : Nat := 7
 def hkPresenceMinDaysPerYear : Nat := 180
 def certQualValidityMonths : Nat := 12
 def certQualExtLeadMonths : Nat := 2
+def motionNoticePre2005Days : Nat := 30
 def motionMinNoticeDays : Nat := 14
 
 def standardPupillageMonths : Nat := 12
@@ -83,18 +89,21 @@ def admissionTheorems : List String := [
   "HKRules.Rules.Cap159.BarristersPupillageAdmission.s27_2a_active_solicitor_blocks_all_admission_routes",
   "HKRules.Rules.Cap159.BarristersPupillageAdmission.s27_2b_hk_connection_three_branches_iff",
   "HKRules.Rules.Cap159.BarristersPupillageAdmission.s27b_ns_ad_hoc_cutoff_and_dual_ce_gate",
-  "HKRules.Rules.Cap159.BarristersPupillageAdmission.s7_bqe_resit_afresh_on_gt2_fail_or_gt36m"
+  "HKRules.Rules.Cap159.BarristersPupillageAdmission.s2_2a_motion_notice_ln168_2005_cutoff",
+  "HKRules.Rules.Cap159.BarristersPupillageAdmission.s4_1b_solicitor_transfer_requires_36m_active_and_le12m_gap",
+  "HKRules.Rules.Cap159.BarristersPupillageAdmission.s7_bqe_resit_afresh_and_full_exemption"
 ]
 
 def pupillageTheorems : List String := [
   "HKRules.Rules.Cap159.BarristersPupillageAdmission.s16_reduced_pupillage_floor_3m",
   "HKRules.Rules.Cap159.BarristersPupillageAdmission.s10_5_pre_certificate_work_zero_credit",
   "HKRules.Rules.Cap159.BarristersPupillageAdmission.s10_1b_lad_secondment_capped_at_3m",
+  "HKRules.Rules.Cap159.BarristersPupillageAdmission.s10_1b_2_doj_marshall_combined_iff",
   "HKRules.Rules.Cap159.BarristersPupillageAdmission.s10_2_judges_marshall_capped_at_1m",
   "HKRules.Rules.Cap159.BarristersPupillageAdmission.s11_1_three_week_lead_time_iff",
   "HKRules.Rules.Cap159.BarristersPupillageAdmission.s10_1a_pupil_master_5y_standing_required",
   "HKRules.Rules.Cap159.BarristersPupillageAdmission.hkba_11_9a_honorarium_cutoff_and_doj_carveout",
-  "HKRules.Rules.Cap159.BarristersPupillageAdmission.doj_cj_reduction_steps_down_tier"
+  "HKRules.Rules.Cap159.BarristersPupillageAdmission.pupillage_discretionary_exception_steps_down_tier"
 ]
 
 def pcTheorems : List String := [
@@ -181,18 +190,40 @@ def requiredTotalPupillageMonths (requestedReduction : Nat) : Nat :=
 def requiredPreAdmissionMonths (requestedReduction : Nat) : Nat :=
   min preAdmissionPupillageMinMonths (requiredTotalPupillageMonths requestedReduction)
 
+def motionNoticeDays (route : AdmissionRoute) (appDate : YMD) : Nat :=
+  match route with
+  | .adHocOverseas => motionMinNoticeDays
+  | _ =>
+    if cap159aaLn168Cutoff.toKey ≤ appDate.toKey then
+      motionMinNoticeDays
+    else
+      motionNoticePre2005Days
+
 def satisfiesHkConnection (consecM ordY presY minDays : Nat) : Bool :=
   decide (consecM ≥ hkConsecResidenceMinMonths) ||
     decide (ordY ≥ hkOrdinaryResidenceMinYears) ||
     (decide (presY ≥ hkPresenceMinYearsIn10) && decide (minDays ≥ hkPresenceMinDaysPerYear))
 
+def solicitorTransferQualified (admittedMonths activePracticeMonths gapMonths : Nat) : Bool :=
+  decide (admittedMonths ≥ solicitorTransferMinMonths) &&
+    decide (activePracticeMonths ≥ solicitorTransferMinActiveMonths) &&
+    decide (gapMonths ≤ solicitorTransferMaxGapMonths)
+
 def bqePapersRequired (exempt : Nat) : Nat :=
   bqeTotalPapers - min exempt bqeTotalPapers
 
+def bqeResitAfreshRequired (exempt failedSitting elapsedM : Nat) : Bool :=
+  if bqePapersRequired exempt == 0 then
+    false
+  else
+    decide (failedSitting > bqeMaxPartialResitFails) || decide (elapsedM > bqeWindowMonths)
+
 def bqeSatisfied (exempt passed failedSitting elapsedM : Nat) : Bool :=
-  decide (passed = bqePapersRequired exempt) &&
-    decide (failedSitting ≤ bqeMaxPartialResitFails) &&
-    decide (elapsedM ≤ bqeWindowMonths)
+  let req := bqePapersRequired exempt
+  if req == 0 then
+    true
+  else
+    decide (passed = req) && !(bqeResitAfreshRequired exempt failedSitting elapsedM)
 
 def nsAdHocRegimeInForce (appDate : YMD) : Bool :=
   decide (s27bOrd7Cutoff.toKey ≤ appDate.toKey)
@@ -240,11 +271,29 @@ def creditedStatutoryMonths
     | .privateChambers => qCh + qMar
     | .dojCombined => qCh + creditedDojMonths dojMonths ladMonths + qMar
 
-def pupillageVerificationTier (track : PupillageTrack) (requestedReduction : Nat) : VerificationTier :=
-  match track with
-  | .dojCombined =>
-    if effectiveCjReduction requestedReduction > 0 then .tier1OfficialVectors else .tier3Lean4Proved
-  | .privateChambers => .tier3Lean4Proved
+def dojCombinedStructureMet (qualChambers creditedDoj creditedMarshall : Nat) : Bool :=
+  decide (creditedDoj + creditedMarshall ≥ dojMinMonths) &&
+    decide (qualChambers ≥ dojMinChambersMonths) &&
+    decide (qualChambers + creditedDoj + creditedMarshall ≥ standardPupillageMonths)
+
+def isStandardHkbaIntake (d : YMD) : Bool :=
+  (d.month == 4 && d.day == 1) ||
+    (d.month == 7 && d.day == 2) ||
+    (d.month == 9 && d.day == 1) ||
+    (d.month == 12 && d.day == 1)
+
+def hkbaIntakeRuleApplies (startDate : YMD) : Bool :=
+  decide (hkbaIntakeRuleCutoff.toKey ≤ startDate.toKey)
+
+def pupillageDiscretionaryStepdown (requestedReduction : Nat) (startDate : YMD) (intakeExemption : Bool) : Bool :=
+  decide (effectiveCjReduction requestedReduction > 0) ||
+    (hkbaIntakeRuleApplies startDate && !(isStandardHkbaIntake startDate) && intakeExemption)
+
+def pupillageVerificationTier (requestedReduction : Nat) (startDate : YMD) (intakeExemption : Bool) : VerificationTier :=
+  if pupillageDiscretionaryStepdown requestedReduction startDate intakeExemption then
+    .tier1OfficialVectors
+  else
+    .tier3Lean4Proved
 
 def hkbaHonorariumApplies (track : PupillageTrack) (startDate : YMD) : Bool :=
   decide (hkbaHonorariumCutoff.toKey ≤ startDate.toKey) && decide (track = .privateChambers)
@@ -317,7 +366,7 @@ def honoraryScEligible
 
 def honoraryScConfersPrecedence : Bool := false
 
-/-! ## Formal Proofs (23 universal general_property theorems) -/
+/-! ## Formal Proofs (26 universal general_property theorems) -/
 
 theorem s16_reduced_pupillage_floor_3m (r : Nat) :
     3 ≤ requiredTotalPupillageMonths r ∧
@@ -366,18 +415,55 @@ theorem s27b_ns_ad_hoc_cutoff_and_dual_ce_gate
   · intro hge
     simp [hge, Bool.and_assoc]
 
-theorem s7_bqe_resit_afresh_on_gt2_fail_or_gt36m (exempt passed failedSitting elapsedM : Nat) :
-    (failedSitting > 2 ∨ elapsedM > 36) →
-      bqeSatisfied exempt passed failedSitting elapsedM = false := by
-  intro h
-  unfold bqeSatisfied bqeMaxPartialResitFails bqeWindowMonths
-  cases h with
-  | inl hf =>
-    have : ¬(failedSitting ≤ 2) := by omega
-    simp [this]
-  | inr he =>
-    have : ¬(elapsedM ≤ 36) := by omega
-    simp [this]
+theorem s2_2a_motion_notice_ln168_2005_cutoff (route : AdmissionRoute) (appDate : YMD) :
+    (route = .adHocOverseas → motionNoticeDays route appDate = 14) ∧
+    (route ≠ .adHocOverseas → appDate.toKey < cap159aaLn168Cutoff.toKey → motionNoticeDays route appDate = 30) ∧
+    (route ≠ .adHocOverseas → cap159aaLn168Cutoff.toKey ≤ appDate.toKey → motionNoticeDays route appDate = 14) := by
+  unfold motionNoticeDays motionMinNoticeDays motionNoticePre2005Days
+  refine ⟨?_, ?_, ?_⟩
+  · intro h; subst h; rfl
+  · intro hne hlt
+    have hnot : ¬(cap159aaLn168Cutoff.toKey ≤ appDate.toKey) := by omega
+    cases route with
+    | adHocOverseas => exact absurd rfl hne
+    | pcll | hkSolicitorTransfer | overseasLawyer => simp [hnot]
+  · intro hne hge
+    cases route with
+    | adHocOverseas => exact absurd rfl hne
+    | pcll | hkSolicitorTransfer | overseasLawyer => simp [hge]
+
+theorem s4_1b_solicitor_transfer_requires_36m_active_and_le12m_gap
+    (admittedMonths activePracticeMonths gapMonths : Nat) :
+    solicitorTransferQualified admittedMonths activePracticeMonths gapMonths = true ↔
+      (admittedMonths ≥ 36 ∧ activePracticeMonths ≥ 36 ∧ gapMonths ≤ 12) := by
+  unfold solicitorTransferQualified solicitorTransferMinMonths solicitorTransferMinActiveMonths solicitorTransferMaxGapMonths
+  simp [Bool.and_eq_true, and_assoc]
+
+theorem s7_bqe_resit_afresh_and_full_exemption (exempt passed failedSitting elapsedM : Nat) :
+    (exempt ≥ 5 → bqeSatisfied exempt passed failedSitting elapsedM = true ∧
+      bqeResitAfreshRequired exempt failedSitting elapsedM = false) ∧
+    (exempt < 5 → (failedSitting > 2 ∨ elapsedM > 36) →
+      bqeResitAfreshRequired exempt failedSitting elapsedM = true ∧
+      bqeSatisfied exempt passed failedSitting elapsedM = false) := by
+  unfold bqeSatisfied bqeResitAfreshRequired bqePapersRequired bqeTotalPapers
+  unfold bqeMaxPartialResitFails bqeWindowMonths
+  constructor
+  · intro hge
+    have hz : 5 - min exempt 5 = 0 := by omega
+    simp [hz]
+  · intro hlt hfail
+    have hnz : 5 - min exempt 5 ≠ 0 := by omega
+    have hbeq : (5 - min exempt 5 == 0) = false := by
+      cases h : (5 - min exempt 5 == 0)
+      · rfl
+      · exfalso; exact hnz (beq_iff_eq.mp h)
+    cases hfail with
+    | inl hf =>
+      have hgt : 2 < failedSitting := by omega
+      simp [hbeq, hgt]
+    | inr he =>
+      have hgt : 36 < elapsedM := by omega
+      simp [hbeq, hgt]
 
 theorem s10_5_pre_certificate_work_zero_credit
     (track : PupillageTrack)
@@ -391,6 +477,19 @@ theorem s10_1b_lad_secondment_capped_at_3m (dojMonths ladMonths : Nat) (h : ladM
     creditedDojMonths dojMonths ladMonths = (dojMonths - ladMonths) + min ladMonths 3 := by
   unfold creditedDojMonths ladMaxSecondmentMonths
   omega
+
+theorem s10_1b_2_doj_marshall_combined_iff (qualChambers creditedDoj creditedMarshall : Nat) :
+    (dojCombinedStructureMet qualChambers creditedDoj creditedMarshall = true ↔
+      (creditedDoj + creditedMarshall ≥ 9 ∧ qualChambers ≥ 3 ∧
+        qualChambers + creditedDoj + creditedMarshall ≥ 12)) ∧
+    (creditedMarshall ≤ 1 → dojCombinedStructureMet qualChambers creditedDoj creditedMarshall = true →
+      creditedDoj ≥ 8) := by
+  unfold dojCombinedStructureMet dojMinMonths dojMinChambersMonths standardPupillageMonths
+  constructor
+  · simp [Bool.and_eq_true, and_assoc]
+  · intro hmar hok
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hok
+    omega
 
 theorem s10_2_judges_marshall_capped_at_1m (marshallMonths : Nat) (approved : Bool) :
     creditedMarshallMonths marshallMonths approved ≤ 1 ∧
@@ -430,11 +529,18 @@ theorem hkba_11_9a_honorarium_cutoff_and_doj_carveout
     · simp
     · simp; omega
 
-theorem doj_cj_reduction_steps_down_tier (r : Nat) (h : r > 0) :
-    pupillageVerificationTier .dojCombined r = .tier1OfficialVectors := by
-  unfold pupillageVerificationTier effectiveCjReduction s16MaxReductionMonths
-  have hpos : min r 9 > 0 := by omega
-  simp [hpos]
+theorem pupillage_discretionary_exception_steps_down_tier
+    (r : Nat) (startDate : YMD) (intakeExemption : Bool) :
+    (r > 0 → pupillageVerificationTier r startDate intakeExemption = .tier1OfficialVectors) ∧
+    (hkbaIntakeRuleApplies startDate = true → isStandardHkbaIntake startDate = false → intakeExemption = true →
+      pupillageVerificationTier r startDate intakeExemption = .tier1OfficialVectors) := by
+  unfold pupillageVerificationTier pupillageDiscretionaryStepdown effectiveCjReduction s16MaxReductionMonths
+  constructor
+  · intro hpos
+    have hm : min r 9 > 0 := by omega
+    simp [hm]
+  · intro happ hnot hex
+    simp [happ, hnot, hex]
 
 theorem s31_2_limited_practice_window_6m_to_required (completedMonths requestedReduction : Nat) :
     limitedPracticeWindowActive completedMonths requestedReduction = true ↔
@@ -574,12 +680,6 @@ private def jOptBool : Option Bool → String
 private def jStrList (xs : List String) : String :=
   jArr (xs.map jStr)
 
-private def isStandardHkbaIntake (d : YMD) : Bool :=
-  (d.month == 4 && d.day == 1) ||
-    (d.month == 7 && d.day == 2) ||
-    (d.month == 9 && d.day == 1) ||
-    (d.month == 12 && d.day == 1)
-
 private def parseScCategory (s : String) : Except String ScApplicantCategory :=
   match s with
   | "barrister" => .ok .barrister
@@ -612,7 +712,8 @@ private def evalAdmissionCli (args : List String) : Except String String :=
     let nsGateApplies := nsInForce && nsCase
     let nsGateSat := (!nsGateApplies) || (ceNotice && ceCert)
     let eligible := adHocAdmissionEligible appDate activeSol equiv adv nsCase ceNotice ceCert
-    let earliest := (addDays appDate motionMinNoticeDays).toISO
+    let noticeDays := motionNoticeDays .adHocOverseas appDate
+    let earliest := (addDays appDate noticeDays).toISO
     let regime :=
       if nsGateApplies then "cap159_s27_4_ad_hoc_ns_s27b_post_2023_05_12"
       else if nsInForce then "cap159_s27_4_ad_hoc_post_2023_05_12"
@@ -643,12 +744,12 @@ private def evalAdmissionCli (args : List String) : Except String String :=
       ("ns_gate_satisfied", jBool nsGateSat),
       ("cert_qualification_validity_months", jOptNat none),
       ("cert_extension_lead_months", jOptNat none),
-      ("motion_hearing_min_notice_days", jNat motionMinNoticeDays),
+      ("motion_hearing_min_notice_days", jNat noticeDays),
       ("earliest_motion_hearing_date", jStr earliest),
       ("eligible", jBool eligible),
       ("verification_tier", jStr VerificationTier.tier3Lean4Proved.toSlug),
       ("lean_theorems", jStrList admissionTheorems),
-      ("statutory_citation", jStr "Cap. 159 ss. 27(2)(a), 27(4), 27(4A), 27AA, 27B-27D, 29(2B) (Ord. No. 7 of 2023 eff. 2023-05-12; old s. 27A repealed by Ord. No. 42 of 2000 s. 8) & Cap. 159AA s. 2(2),(4)")
+      ("statutory_citation", jStr "Cap. 159 ss. 27(2)(a), 27(4), 27(4A), 27AA, 27B-27D, 29(2B) (Ord. No. 7 of 2023 eff. 2023-05-12; old s. 27A repealed by Ord. No. 42 of 2000 s. 8) & Cap. 159AA s. 2(2)(b),(4)")
     ]
   | "pcll" :: [appStr, activeSolStr, compPupStr, cjRedStr, consecStr, ordStr, presStr, minDaysStr, pcllStr] => do
     let appDate ← parseIsoStrict "application_date" appStr cap159acEffectiveCutoff lastAllowedDate
@@ -665,7 +766,8 @@ private def evalAdmissionCli (args : List String) : Except String String :=
     let preMet := decide (compPup ≥ reqPre)
     let hkConn := satisfiesHkConnection consecM ordY presY minDays
     let eligible := generalAdmissionEligible activeSol hkConn preMet holdsPcll
-    let earliest := (addDays appDate motionMinNoticeDays).toISO
+    let noticeDays := motionNoticeDays .pcll appDate
+    let earliest := (addDays appDate noticeDays).toISO
     return jObj [
       ("ok", jBool true),
       ("rule_id", jStr ruleId),
@@ -692,14 +794,14 @@ private def evalAdmissionCli (args : List String) : Except String String :=
       ("ns_gate_satisfied", jBool true),
       ("cert_qualification_validity_months", jOptNat (some certQualValidityMonths)),
       ("cert_extension_lead_months", jOptNat (some certQualExtLeadMonths)),
-      ("motion_hearing_min_notice_days", jNat motionMinNoticeDays),
+      ("motion_hearing_min_notice_days", jNat noticeDays),
       ("earliest_motion_hearing_date", jStr earliest),
       ("eligible", jBool eligible),
       ("verification_tier", jStr VerificationTier.tier3Lean4Proved.toSlug),
       ("lean_theorems", jStrList admissionTheorems),
-      ("statutory_citation", jStr "Cap. 159 s. 27(1)-(2), Cap. 159AC ss. 4(1)(a), 4(3), 8(4)-(6), 16(1) & Cap. 159AA s. 2(2)-(3)")
+      ("statutory_citation", jStr "Cap. 159 s. 27(1)-(2), Cap. 159AC ss. 4(1)(a), 4(3), 8(4)-(6), 16(1) & Cap. 159AA s. 2(2)(a),(3) (L.N. 168 of 2005 eff. 2005-12-09)")
     ]
-  | "hk_solicitor_transfer" :: [appStr, activeSolStr, compPupStr, cjRedStr, consecStr, ordStr, presStr, minDaysStr, admMStr, gapMStr, actLoStr] => do
+  | "hk_solicitor_transfer" :: [appStr, activeSolStr, compPupStr, cjRedStr, consecStr, ordStr, presStr, minDaysStr, admMStr, actMStr, gapMStr] => do
     let appDate ← parseIsoStrict "application_date" appStr cap159acEffectiveCutoff lastAllowedDate
     let activeSol ← parseBoolStrict "currently_practising_as_hk_solicitor" activeSolStr
     let compPup ← parseNatBounded "completed_approved_pupillage_months" compPupStr 0 60
@@ -709,15 +811,18 @@ private def evalAdmissionCli (args : List String) : Except String String :=
     let presY ← parseNatBounded "hk_180d_presence_years_in_last_10" presStr 0 10
     let minDays ← parseNatBounded "hk_min_days_per_qualifying_year" minDaysStr 0 366
     let admM ← parseNatBounded "hk_solicitor_admitted_months" admMStr 0 600
+    let actM ← parseNatBounded "hk_solicitor_active_practice_or_doj_months" actMStr 0 600
     let gapM ← parseNatBounded "months_since_last_solicitor_practice_or_doj" gapMStr 0 120
-    let actLo ← parseBoolStrict "active_solicitor_or_cap87_legal_officer" actLoStr
+    if actM + gapM > admM then
+      throw "hk_solicitor_active_practice_or_doj_months + months_since_last_solicitor_practice_or_doj cannot exceed hk_solicitor_admitted_months"
     let effPup := requiredTotalPupillageMonths cjRed
     let reqPre := requiredPreAdmissionMonths cjRed
     let preMet := decide (compPup ≥ reqPre)
     let hkConn := satisfiesHkConnection consecM ordY presY minDays
-    let routeQual := decide (admM ≥ solicitorTransferMinMonths) && decide (gapM ≤ solicitorTransferMaxGapMonths) && actLo
+    let routeQual := solicitorTransferQualified admM actM gapM
     let eligible := generalAdmissionEligible activeSol hkConn preMet routeQual
-    let earliest := (addDays appDate motionMinNoticeDays).toISO
+    let noticeDays := motionNoticeDays .hkSolicitorTransfer appDate
+    let earliest := (addDays appDate noticeDays).toISO
     return jObj [
       ("ok", jBool true),
       ("rule_id", jStr ruleId),
@@ -744,12 +849,12 @@ private def evalAdmissionCli (args : List String) : Except String String :=
       ("ns_gate_satisfied", jBool true),
       ("cert_qualification_validity_months", jOptNat (some certQualValidityMonths)),
       ("cert_extension_lead_months", jOptNat (some certQualExtLeadMonths)),
-      ("motion_hearing_min_notice_days", jNat motionMinNoticeDays),
+      ("motion_hearing_min_notice_days", jNat noticeDays),
       ("earliest_motion_hearing_date", jStr earliest),
       ("eligible", jBool eligible),
       ("verification_tier", jStr VerificationTier.tier3Lean4Proved.toSlug),
       ("lean_theorems", jStrList admissionTheorems),
-      ("statutory_citation", jStr "Cap. 159 s. 27(1)-(3), Cap. 159AC ss. 4(1)(b), 4(3), 8(4)-(6), 16(1) & Cap. 159AA s. 2(2)-(3)")
+      ("statutory_citation", jStr "Cap. 159 s. 27(1)-(3), Cap. 159AC ss. 4(1)(b), 4(3), 8(4)-(6), 16(1) & Cap. 159AA s. 2(2)(a),(3) (L.N. 168 of 2005 eff. 2005-12-09)")
     ]
   | "overseas_lawyer" :: [appStr, activeSolStr, compPupStr, cjRedStr, consecStr, ordStr, presStr, minDaysStr, validCertStr, osMStr, goodStr, exStr, passStr, failStr, elapStr] => do
     let appDate ← parseIsoStrict "application_date" appStr cap159acEffectiveCutoff lastAllowedDate
@@ -767,20 +872,24 @@ private def evalAdmissionCli (args : List String) : Except String String :=
     let passed ← parseNatBounded "bqe_passed_papers" passStr 0 bqeTotalPapers
     if passed + exempt > bqeTotalPapers then
       throw s!"bqe_passed_papers + bqe_exempt_papers cannot exceed {bqeTotalPapers}"
+    let papersReq := bqePapersRequired exempt
     let failed ← parseNatBounded "bqe_failed_papers_in_single_sitting" failStr 0 bqeTotalPapers
+    if failed > papersReq then
+      throw s!"bqe_failed_papers_in_single_sitting ({failed}) cannot exceed non-exempt BQE papers required ({papersReq})"
     let elapsed ← parseNatBounded "bqe_elapsed_months_since_first_sitting" elapStr 0 120
     let effPup := requiredTotalPupillageMonths cjRed
     let reqPre := requiredPreAdmissionMonths cjRed
     let preMet := decide (compPup ≥ reqPre)
     let hkConn := satisfiesHkConnection consecM ordY presY minDays
-    let papersReq := bqePapersRequired exempt
-    let allPassed := decide (passed = papersReq)
-    let bqeAfresh := (!allPassed) && (decide (failed > bqeMaxPartialResitFails) || decide (elapsed > bqeWindowMonths))
-    let bqePartial := (!allPassed) && (!bqeAfresh)
+    let bqeAfresh := bqeResitAfreshRequired exempt failed elapsed
+    let bqePartial :=
+      if papersReq == 0 then false
+      else (!(decide (passed = papersReq))) && (!bqeAfresh)
     let bqeSat := bqeSatisfied exempt passed failed elapsed
     let routeQual := validCert && decide (osM ≥ overseasMinPracticeMonths) && goodSt && bqeSat
     let eligible := generalAdmissionEligible activeSol hkConn preMet routeQual
-    let earliest := (addDays appDate motionMinNoticeDays).toISO
+    let noticeDays := motionNoticeDays .overseasLawyer appDate
+    let earliest := (addDays appDate noticeDays).toISO
     return jObj [
       ("ok", jBool true),
       ("rule_id", jStr ruleId),
@@ -807,18 +916,18 @@ private def evalAdmissionCli (args : List String) : Except String String :=
       ("ns_gate_satisfied", jBool true),
       ("cert_qualification_validity_months", jOptNat (some certQualValidityMonths)),
       ("cert_extension_lead_months", jOptNat (some certQualExtLeadMonths)),
-      ("motion_hearing_min_notice_days", jNat motionMinNoticeDays),
+      ("motion_hearing_min_notice_days", jNat noticeDays),
       ("earliest_motion_hearing_date", jStr earliest),
       ("eligible", jBool eligible),
       ("verification_tier", jStr VerificationTier.tier3Lean4Proved.toSlug),
       ("lean_theorems", jStrList admissionTheorems),
-      ("statutory_citation", jStr "Cap. 159 s. 27(1)-(2), Cap. 159AC ss. 4(1)(c), 4(2)-(5), 5, 7, 8(4)-(6), 16(1) & Cap. 159AA s. 2(2)-(3)")
+      ("statutory_citation", jStr "Cap. 159 s. 27(1)-(2), Cap. 159AC ss. 4(1)(c), 4(2)-(5), 5, 7, 8(4)-(6), 16(1) & Cap. 159AA s. 2(2)(a),(3) (L.N. 168 of 2005 eff. 2005-12-09)")
     ]
   | _ => .error "Unsupported route or wrong argument count for admission_eligibility"
 
 private def evalPupillageCli (args : List String) : Except String String :=
   match args with
-  | [trackStr, appStr, startStr, certStr, pmAppStr, pmStandStr, chStr, dojStr, ladStr, marStr, marAppStr, cjRedStr, disqStr, certsStr, scStr, minMStr, civStr, crimStr, feeStr, honStr] => do
+  | [trackStr, appStr, startStr, certStr, pmAppStr, pmStandStr, chStr, dojStr, ladStr, marStr, marAppStr, cjRedStr, disqStr, certsStr, scStr, minMStr, civStr, crimStr, feeStr, honStr, intakeExStr] => do
     let track ← match trackStr with
       | "private_chambers" => .ok PupillageTrack.privateChambers
       | "doj_combined" => .ok PupillageTrack.dojCombined
@@ -833,6 +942,8 @@ private def evalPupillageCli (args : List String) : Except String String :=
     let chM ← parseNatBounded "chambers_months" chStr 0 60
     let dojM ← parseNatBounded "doj_months" dojStr 0 60
     let ladM ← parseNatBounded "lad_secondment_months" ladStr 0 60
+    if track == .privateChambers && (dojM > 0 || ladM > 0) then
+      throw "doj_months and lad_secondment_months are only applicable to doj_combined"
     if ladM > dojM then
       throw "lad_secondment_months cannot exceed doj_months"
     let marM ← parseNatBounded "judges_marshall_months" marStr 0 12
@@ -841,11 +952,19 @@ private def evalPupillageCli (args : List String) : Except String String :=
     let s14Disq ← parseBoolStrict "s14_disqualified" disqStr
     let pmCerts ← parseBoolStrict "pupil_master_certificates_obtained" certsStr
     let scM ← parseNatBounded "senior_counsel_pupillage_months" scStr 0 12
+    if scM > chM then
+      throw "senior_counsel_pupillage_months cannot exceed chambers_months"
     let minMM ← parseNatBounded "min_single_master_months" minMStr 0 12
+    if minMM > chM then
+      throw "min_single_master_months cannot exceed chambers_months"
+    let totalRawM := chM + dojM + marM
     let civM ← parseNatBounded "civil_work_months" civStr 0 12
     let crimM ← parseNatBounded "criminal_work_months" crimStr 0 12
+    if civM + crimM > totalRawM then
+      throw "civil_work_months + criminal_work_months cannot exceed total pupillage months"
     let feeCents ← parseNatBounded "pupillage_fee_charged_cents" feeStr 0 100000000
     let honCents ← parseNatBounded "monthly_honorarium_cents" honStr 0 100000000
+    let intakeEx ← parseBoolStrict "bar_council_intake_exemption" intakeExStr
 
     let leadDays := toDayNum startDate - toDayNum appDate
     let noticeMet := s11NoticeMet appDate startDate
@@ -863,26 +982,32 @@ private def evalPupillageCli (args : List String) : Except String String :=
       | .dojCombined => ladM - min ladM ladMaxSecondmentMonths
       | .privateChambers => 0
     let creditedTotal := creditedStatutoryMonths track holdsCert pmApp pmStand chM dojM ladM marApp marM
-    let dojCjStepdown := decide (track = .dojCombined && effRed > 0)
     let trackStructMet := match track with
       | .privateChambers => decide (creditedTotal ≥ reqTotal)
       | .dojCombined =>
         if effRed > 0 then decide (creditedTotal ≥ reqTotal)
-        else decide (qDoj ≥ dojMinMonths) && decide (qCh ≥ dojMinChambersMonths) && decide (creditedTotal ≥ reqTotal)
+        else dojCombinedStructureMet qCh qDoj qMar
     let statCompliant := holdsCert && pmApp && pmStandMet && noticeMet && (!s14Disq) && pmCerts && trackStructMet
 
+    let intakeApplies := hkbaIntakeRuleApplies startDate
+    let intakeStd := isStandardHkbaIntake startDate
+    let intakeOk := (!intakeApplies) || intakeStd || intakeEx
     let honApplies := hkbaHonorariumApplies track startDate
     let honShortfall := hkbaHonorariumShortfall track startDate honCents
     let honOk := (!honApplies) || decide (honCents ≥ hkbaMinHonorariumCents)
     let scOk := decide (scM ≤ hkbaMaxScPupillageMonths)
     let singleOk := decide (minMM ≥ hkbaMinSingleMasterMonths)
-    let civCrimOk := decide (civM ≥ hkbaMinCivilMonths) && decide (crimM ≥ hkbaMinCriminalMonths)
+    let civCrimOk :=
+      if reqTotal < hkbaMinCivilMonths + hkbaMinCriminalMonths then
+        true
+      else
+        decide (civM ≥ hkbaMinCivilMonths) && decide (crimM ≥ hkbaMinCriminalMonths)
     let zeroFeeOk := decide (feeCents ≤ hkbaMaxPupillageFeeCents)
-    let intakeOk := isStandardHkbaIntake startDate
-    let hkbaCompliant := scOk && singleOk && civCrimOk && zeroFeeOk && honOk
-    let tier := pupillageVerificationTier track cjRed
-    let thms := if dojCjStepdown then [] else pupillageTheorems
-    let regime := s!"cap159ac_pupillage_{track.toSlug}" ++ (if dojCjStepdown then "_cj_reduced_stepdown" else "")
+    let hkbaCompliant := scOk && singleOk && civCrimOk && zeroFeeOk && honOk && intakeOk
+    let discStepdown := pupillageDiscretionaryStepdown cjRed startDate intakeEx
+    let tier := pupillageVerificationTier cjRed startDate intakeEx
+    let thms := if discStepdown then [] else pupillageTheorems
+    let regime := s!"cap159ac_pupillage_{track.toSlug}" ++ (if discStepdown then "_discretionary_stepdown" else "")
 
     return jObj [
       ("ok", jBool true),
@@ -925,15 +1050,18 @@ private def evalPupillageCli (args : List String) : Except String String :=
       ("hkba_single_master_3m_compliant", jBool singleOk),
       ("hkba_civil_criminal_balance_compliant", jBool civCrimOk),
       ("hkba_zero_pupillage_fee_compliant", jBool zeroFeeOk),
-      ("starts_on_standard_hkba_intake_date", jBool intakeOk),
+      ("hkba_intake_rule_applies", jBool intakeApplies),
+      ("starts_on_standard_hkba_intake_date", jBool intakeStd),
+      ("bar_council_intake_exemption", jBool intakeEx),
+      ("hkba_intake_date_compliant", jBool intakeOk),
       ("hkba_code_guidelines_compliant", jBool hkbaCompliant),
       ("overall_compliant", jBool (statCompliant && hkbaCompliant)),
-      ("stepped_down_for_cj_doj_conditions", jBool dojCjStepdown),
+      ("stepped_down_for_discretionary_exception", jBool discStepdown),
       ("verification_tier", jStr tier.toSlug),
       ("lean_theorems", jStrList thms),
       ("statutory_citation", jStr "Cap. 159AC ss. 9-18 (L.N. 92 of 2003 eff. 2003-03-28); non-statutory guidance: Non-statutory HKBA Code Ch. 11 guidelines (not Cap. 159AC text); para. 11.9A HK$6,000/m honorarium from 2019-09-01 excludes DoJ pupil masters.")
     ]
-  | _ => .error "Expected 20 arguments for pupillage_compliance"
+  | _ => .error "Expected 21 arguments for pupillage_compliance"
 
 private def evalPcCli (args : List String) : Except String String :=
   match args with

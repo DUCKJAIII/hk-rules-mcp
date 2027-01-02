@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
 
 from hk_rules_mcp.mcp_server import RATE_LIMITER, app, execute_tool
@@ -48,7 +47,34 @@ def test_all_vectors_pass() -> None:
             assert len(prov_files) == 1
 
 
-def test_admission_boundaries_s27_s4_s7_s16_and_ns_cutoff() -> None:
+def test_admission_boundaries_s27_s4_s7_s16_ln168_and_ns_cutoff() -> None:
+    # Cap. 159AA s. 2(2)(a) L.N. 168 of 2005 cutoff: 2005-12-08 (30d) vs 2005-12-09 (14d),
+    # while s. 2(2)(b) ad hoc stayed 14d throughout.
+    for app_d, exp_days, exp_earl in (
+        ("2005-12-08", 30, "2006-01-07"),
+        ("2005-12-09", 14, "2005-12-23"),
+    ):
+        res = _eval({
+            "mode": "admission_eligibility",
+            "admission_route": "pcll",
+            "application_date": app_d,
+            "holds_pcll": True,
+            "completed_approved_pupillage_months": 6,
+            "hk_consecutive_residence_months": 3,
+        })
+        assert res["motion_hearing_min_notice_days"] == exp_days
+        assert res["earliest_motion_hearing_date"] == exp_earl
+
+    adhoc_pre_2005 = _eval({
+        "mode": "admission_eligibility",
+        "admission_route": "ad_hoc_overseas",
+        "application_date": "2005-12-08",
+        "equivalent_overseas_advocacy_qualification": True,
+        "substantial_court_advocacy_experience": True,
+    })
+    assert adhoc_pre_2005["motion_hearing_min_notice_days"] == 14
+    assert adhoc_pre_2005["earliest_motion_hearing_date"] == "2005-12-22"
+
     # Pre-admission pupillage 5 / 6 / 7 months (s. 4(3))
     for months, expected in ((5, False), (6, True), (7, True)):
         out = _eval({
@@ -107,15 +133,15 @@ def test_admission_boundaries_s27_s4_s7_s16_and_ns_cutoff() -> None:
     assert blocked_adhoc["eligible"] is False
     assert blocked_adhoc["s27_2a_not_practising_solicitor_met"] is False
 
-    # Solicitor transfer: 35 / 36 / 37 months admitted & 11 / 12 / 13 months gap
-    for adm_m, exp in ((35, False), (36, True), (37, True)):
+    # Solicitor transfer: active practice 35 / 36 / 37m and gap 11 / 12 / 13m
+    for act_m, exp in ((35, False), (36, True), (37, True)):
         res = _eval({
             "mode": "admission_eligibility",
             "admission_route": "hk_solicitor_transfer",
             "application_date": "2026-06-01",
-            "hk_solicitor_admitted_months": adm_m,
+            "hk_solicitor_admitted_months": 60,
+            "hk_solicitor_active_practice_or_doj_months": act_m,
             "months_since_last_solicitor_practice_or_doj": 12,
-            "active_solicitor_or_cap87_legal_officer": True,
             "completed_approved_pupillage_months": 6,
             "hk_consecutive_residence_months": 3,
         })
@@ -125,16 +151,16 @@ def test_admission_boundaries_s27_s4_s7_s16_and_ns_cutoff() -> None:
             "mode": "admission_eligibility",
             "admission_route": "hk_solicitor_transfer",
             "application_date": "2026-06-01",
-            "hk_solicitor_admitted_months": 36,
+            "hk_solicitor_admitted_months": 60,
+            "hk_solicitor_active_practice_or_doj_months": 36,
             "months_since_last_solicitor_practice_or_doj": gap_m,
-            "active_solicitor_or_cap87_legal_officer": True,
             "completed_approved_pupillage_months": 6,
             "hk_consecutive_residence_months": 3,
         })
         assert res["route_qualification_met"] is exp
 
-    # Overseas lawyer BQE elapsed 35 / 36 / 37 months and failed papers 1 / 2 / 3
-    for elap, exp in ((35, True), (36, True), (37, False)):
+    # Overseas lawyer BQE elapsed 35 / 36 / 37m (even when all_passed=True -> afresh=True at 37m!)
+    for elap, exp_elig, exp_afresh in ((35, True, False), (36, True, False), (37, False, True)):
         res = _eval({
             "mode": "admission_eligibility",
             "admission_route": "overseas_lawyer",
@@ -148,7 +174,27 @@ def test_admission_boundaries_s27_s4_s7_s16_and_ns_cutoff() -> None:
             "completed_approved_pupillage_months": 6,
             "hk_consecutive_residence_months": 3,
         })
-        assert res["eligible"] is exp
+        assert res["eligible"] is exp_elig
+        assert res["bqe_resit_all_afresh_required"] is exp_afresh
+        assert res["bqe_partial_resit_permitted"] is False
+
+    # Full BQE exemption (exempt=5, papers_req=0) ignores elapsed > 36m
+    full_ex = _eval({
+        "mode": "admission_eligibility",
+        "admission_route": "overseas_lawyer",
+        "application_date": "2026-06-01",
+        "valid_overseas_admission_certificate": True,
+        "overseas_practice_months": 36,
+        "overseas_good_standing": True,
+        "bqe_exempt_papers": 5,
+        "bqe_passed_papers": 0,
+        "bqe_elapsed_months_since_first_sitting": 60,
+        "completed_approved_pupillage_months": 6,
+        "hk_consecutive_residence_months": 3,
+    })
+    assert full_ex["bqe_papers_required"] == 0
+    assert full_ex["bqe_resit_all_afresh_required"] is False
+    assert full_ex["eligible"] is True
 
     # Ad hoc NS cutoff: 2023-05-11 / 2023-05-12 / 2023-05-13
     for dt_s, exp_in_force, exp_elig in (
@@ -168,7 +214,7 @@ def test_admission_boundaries_s27_s4_s7_s16_and_ns_cutoff() -> None:
         assert res["eligible"] is exp_elig
 
 
-def test_pupillage_boundaries_s10_s11_s16_and_hkba_honorarium() -> None:
+def test_pupillage_boundaries_s10_s11_s16_doj_marshal_intake_and_hkba_honorarium() -> None:
     # s. 11(1) 21-day lead time: 20 / 21 / 22 days
     for app_d, exp in (("2026-08-12", False), ("2026-08-11", True), ("2026-08-10", True)):
         res = _eval({
@@ -195,7 +241,58 @@ def test_pupillage_boundaries_s10_s11_s16_and_hkba_honorarium() -> None:
         assert res["pupil_master_standing_met"] is exp
         assert res["qualifying_chambers_months"] == (12 if exp else 0)
 
-    # s. 16 Chief Judge reduction: 8 / 9 / 10 -> floor at 3 months
+    # DoJ Legal Trainee Scheme (Barrister Stream) s. 10(1)(b) & s. 10(2):
+    # 8m DoJ + 1m approved Marshal + 3m chambers = 12m PASS;
+    # 7m DoJ + 2m Marshal (capped at 1m) + 4m chambers = 12m FAIL (DoJ+Marshal = 8 < 9);
+    # 9m DoJ + 1m Marshal + 2m chambers = 12m FAIL (chambers = 2 < 3).
+    doj_ok = _eval({
+        "mode": "pupillage_compliance",
+        "pupillage_track": "doj_combined",
+        "application_date": "2026-08-01",
+        "pupillage_start_date": "2026-09-01",
+        "pupil_master_standing_months": 60,
+        "chambers_months": 3,
+        "doj_months": 8,
+        "judges_marshall_months": 1,
+        "marshall_bar_council_approved": True,
+        "monthly_honorarium_cents": 0,
+    })
+    assert doj_ok["statutory_pupillage_compliant"] is True
+    assert doj_ok["verification_tier"] == "tier3_lean4_proved"
+
+    doj_short = _eval({
+        "mode": "pupillage_compliance",
+        "pupillage_track": "doj_combined",
+        "application_date": "2026-08-01",
+        "pupillage_start_date": "2026-09-01",
+        "pupil_master_standing_months": 60,
+        "chambers_months": 4,
+        "doj_months": 7,
+        "judges_marshall_months": 2,
+        "marshall_bar_council_approved": True,
+        "monthly_honorarium_cents": 0,
+    })
+    assert doj_short["credited_marshall_months"] == 1
+    assert doj_short["track_structure_met"] is False
+    assert doj_short["statutory_pupillage_compliant"] is False
+
+    doj_short_ch = _eval({
+        "mode": "pupillage_compliance",
+        "pupillage_track": "doj_combined",
+        "application_date": "2026-08-01",
+        "pupillage_start_date": "2026-09-01",
+        "pupil_master_standing_months": 60,
+        "chambers_months": 2,
+        "doj_months": 9,
+        "judges_marshall_months": 1,
+        "marshall_bar_council_approved": True,
+        "monthly_honorarium_cents": 0,
+    })
+    assert doj_short_ch["track_structure_met"] is False
+    assert doj_short_ch["statutory_pupillage_compliant"] is False
+
+    # s. 16 Chief Judge reduction on private_chambers: 8 / 9 / 10 -> floor at 3 months,
+    # handles req < 6 without impossible 3+3 failure, and steps down honestly to Tier 1!
     for red, exp_req, exp_capped in ((8, 4, False), (9, 3, False), (10, 3, True)):
         res = _eval({
             "mode": "pupillage_compliance",
@@ -209,6 +306,41 @@ def test_pupillage_boundaries_s10_s11_s16_and_hkba_honorarium() -> None:
         assert res["required_total_pupillage_months"] == exp_req
         assert res["reduction_capped_by_s16_3m_floor"] is exp_capped
         assert res["statutory_pupillage_compliant"] is (3 >= exp_req)
+        assert res["hkba_civil_criminal_balance_compliant"] is True
+        assert res["stepped_down_for_discretionary_exception"] is True
+        assert res["verification_tier"] == "tier1_official_vectors"
+        assert res["lean_theorems"] == []
+
+    # HKBA para. 11.1(d) intake dates (eff. 2018-11-15):
+    # pre-cutoff non-standard passes at Tier 3; post-cutoff non-standard without exemption fails HKBA at Tier 3;
+    # post-cutoff non-standard with exemption passes at Tier 1.
+    pre_2018 = _eval({
+        "mode": "pupillage_compliance",
+        "pupillage_track": "private_chambers",
+        "application_date": "2018-10-01",
+        "pupillage_start_date": "2018-11-14",
+        "pupil_master_standing_months": 60,
+        "chambers_months": 12,
+        "monthly_honorarium_cents": 0,
+    })
+    assert pre_2018["hkba_intake_rule_applies"] is False
+    assert pre_2018["hkba_intake_date_compliant"] is True
+    assert pre_2018["hkba_code_guidelines_compliant"] is True
+    assert pre_2018["verification_tier"] == "tier3_lean4_proved"
+
+    nonstd_no_ex = _eval({
+        "mode": "pupillage_compliance",
+        "pupillage_track": "private_chambers",
+        "application_date": "2026-07-01",
+        "pupillage_start_date": "2026-08-15",
+        "pupil_master_standing_months": 60,
+        "chambers_months": 12,
+        "monthly_honorarium_cents": 600000,
+    })
+    assert nonstd_no_ex["statutory_pupillage_compliant"] is True
+    assert nonstd_no_ex["hkba_intake_date_compliant"] is False
+    assert nonstd_no_ex["hkba_code_guidelines_compliant"] is False
+    assert nonstd_no_ex["verification_tier"] == "tier3_lean4_proved"
 
     # HKBA para. 11.9A honorarium cutoff 2019-08-31 / 2019-09-01 / 2019-09-02 and cents 599999 / 600000 / 600001
     for start_d, exp_applies in (("2019-08-31", False), ("2019-09-01", True), ("2019-09-02", True)):
@@ -340,6 +472,15 @@ def test_http_422_validation_and_strict_dates() -> None:
             "application_date": "2003-03-27",
             "holds_pcll": True,
         },
+        # Impossible solicitor chronology: active_practice + gap > admitted
+        {
+            "mode": "admission_eligibility",
+            "admission_route": "hk_solicitor_transfer",
+            "application_date": "2026-06-01",
+            "hk_solicitor_admitted_months": 36,
+            "hk_solicitor_active_practice_or_doj_months": 36,
+            "months_since_last_solicitor_practice_or_doj": 12,
+        },
         # Cross-route inapplicable field rejected
         {
             "mode": "admission_eligibility",
@@ -360,6 +501,18 @@ def test_http_422_validation_and_strict_dates() -> None:
             "bqe_exempt_papers": 2,
             "bqe_passed_papers": 4,
         },
+        # BQE failed > non-exempt papers required rejected
+        {
+            "mode": "admission_eligibility",
+            "admission_route": "overseas_lawyer",
+            "application_date": "2026-05-01",
+            "valid_overseas_admission_certificate": True,
+            "overseas_practice_months": 36,
+            "overseas_good_standing": True,
+            "bqe_exempt_papers": 1,
+            "bqe_passed_papers": 0,
+            "bqe_failed_papers_in_single_sitting": 5,
+        },
         # pupillage_start_date < application_date rejected
         {
             "mode": "pupillage_compliance",
@@ -368,6 +521,36 @@ def test_http_422_validation_and_strict_dates() -> None:
             "pupillage_start_date": "2026-09-01",
             "pupil_master_standing_months": 60,
             "chambers_months": 12,
+        },
+        # Impossible sub-durations: civil + criminal > total pupillage
+        {
+            "mode": "pupillage_compliance",
+            "pupillage_track": "private_chambers",
+            "application_date": "2026-08-01",
+            "pupillage_start_date": "2026-09-01",
+            "pupil_master_standing_months": 60,
+            "chambers_months": 0,
+            "civil_work_months": 12,
+        },
+        # Impossible sub-duration: senior_counsel_pupillage_months > chambers_months
+        {
+            "mode": "pupillage_compliance",
+            "pupillage_track": "private_chambers",
+            "application_date": "2026-08-01",
+            "pupillage_start_date": "2026-09-01",
+            "pupil_master_standing_months": 60,
+            "chambers_months": 2,
+            "senior_counsel_pupillage_months": 3,
+        },
+        # Impossible sub-duration: min_single_master_months > chambers_months
+        {
+            "mode": "pupillage_compliance",
+            "pupillage_track": "private_chambers",
+            "application_date": "2026-08-01",
+            "pupillage_start_date": "2026-09-01",
+            "pupil_master_standing_months": 60,
+            "chambers_months": 2,
+            "min_single_master_months": 3,
         },
         # lad_secondment_months > doj_months rejected
         {

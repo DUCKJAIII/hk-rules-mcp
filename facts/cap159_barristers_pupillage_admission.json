@@ -12,18 +12,20 @@
     "Cap. 159 ss. 27, 27AA, 27B-27F (Ord. 7 of 2023 eff. 2023-05-12; old s. 27A repealed by 42 of 2000)",
     "Cap. 159 ss. 29(2B), 30, 31(1)-(2), 31A (Ord. 24 of 2021 eff. 2021-09-03), 31B, 31C",
     "Cap. 159AC ss. 4-18 (L.N. 92 of 2003 eff. 2003-03-28: admission, BQE, pupillage, s. 16 3m floor)",
-    "Cap. 159AA s. 2(2)-(4) (14d motion hearing; NS permission notice), Cap. 159AB ss. 4, 7-8 (14 ALE pts), Cap. 159K rr. 2-3"
+    "Cap. 159AA s. 2(2)-(4) (s. 2(2)(a) 30d->14d via L.N. 168 of 2005 eff. 2005-12-09), Cap. 159AB (14 ALE pts), Cap. 159K"
   ],
   "retrieved_date": "2027-01-02",
   "cutoffs": {
     "s31a_baseline_from": "1997-07-01",
     "cap159ac_rules_effective": "2003-03-28",
+    "cap159aa_s2_2a_14d_notice_effective": "2005-12-09",
     "s31a_legal_officer_sc_effective": "2021-09-03",
     "s27b_ns_ad_hoc_effective": "2023-05-12",
     "last_allowed_date": "2099-12-31"
   },
   "admission": {
     "solicitor_transfer_min_admitted_months": 36,
+    "solicitor_transfer_min_active_practice_months": 36,
     "solicitor_transfer_max_gap_months": 12,
     "overseas_min_practice_months": 36,
     "bqe_total_papers": 5,
@@ -38,6 +40,7 @@
     "hk_presence_min_days_per_year": 180,
     "cert_qualification_validity_months": 12,
     "cert_extension_lead_months": 2,
+    "general_motion_hearing_min_notice_days_pre_2005_12_09": 30,
     "motion_hearing_min_notice_days": 14
   },
   "pupillage": {

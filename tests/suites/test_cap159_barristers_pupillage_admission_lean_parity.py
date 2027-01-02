@@ -101,8 +101,8 @@ def _to_cli_args(payload: dict[str, Any]) -> list[str]:
                 route,
                 *common,
                 _s(payload.get("hk_solicitor_admitted_months")),
+                _s(payload.get("hk_solicitor_active_practice_or_doj_months")),
                 _s(payload.get("months_since_last_solicitor_practice_or_doj", 0)),
-                _b(bool(payload.get("active_solicitor_or_cap87_legal_officer"))),
             ]
         common_law = bool(payload.get("is_common_law_jurisdiction", False))
         exempt = payload.get("bqe_exempt_papers", 1 if common_law else 0)
@@ -121,6 +121,13 @@ def _to_cli_args(payload: dict[str, Any]) -> list[str]:
         ]
 
     if mode == "pupillage_compliance":
+        ch_m = int(payload.get("chambers_months", 0))
+        doj_m = int(payload.get("doj_months", 0))
+        mar_m = int(payload.get("judges_marshall_months", 0))
+        total_raw = ch_m + doj_m + mar_m
+        def_single = min(3, ch_m)
+        def_civ = min(3, total_raw // 2)
+        def_crim = min(3, total_raw - def_civ)
         return [
             "cap159-barristers",
             mode,
@@ -130,20 +137,21 @@ def _to_cli_args(payload: dict[str, Any]) -> list[str]:
             _b(bool(payload.get("holds_valid_pupillage_eligibility_cert", True))),
             _b(bool(payload.get("bar_council_approved_pupil_master", True))),
             _s(payload.get("pupil_master_standing_months")),
-            _s(payload.get("chambers_months")),
-            _s(payload.get("doj_months", 0)),
+            _s(ch_m),
+            _s(doj_m),
             _s(payload.get("lad_secondment_months", 0)),
-            _s(payload.get("judges_marshall_months", 0)),
+            _s(mar_m),
             _b(bool(payload.get("marshall_bar_council_approved", True))),
             _s(payload.get("cj_pupillage_reduction_months", 0)),
             _b(bool(payload.get("s14_disqualified", False))),
             _b(bool(payload.get("pupil_master_certificates_obtained", True))),
             _s(payload.get("senior_counsel_pupillage_months", 0)),
-            _s(payload.get("min_single_master_months", 3)),
-            _s(payload.get("civil_work_months", 3)),
-            _s(payload.get("criminal_work_months", 3)),
+            _s(payload.get("min_single_master_months", def_single)),
+            _s(payload.get("civil_work_months", def_civ)),
+            _s(payload.get("criminal_work_months", def_crim)),
             _s(payload.get("pupillage_fee_charged_cents", 0)),
             _s(payload.get("monthly_honorarium_cents", 600000)),
+            _b(bool(payload.get("bar_council_intake_exemption", False))),
         ]
 
     if mode == "practising_certificate":
@@ -251,59 +259,92 @@ def test_lean_parity_all_vectors() -> None:
         RATE_LIMITER.configure(limit_rpm=None)
 
 
-def test_lean_parity_boundary_sweeps_and_whitespace_rejection() -> None:
+def test_lean_parity_boundary_sweeps_and_rejection_parity() -> None:
     binary = _require_binary()
     RATE_LIMITER.configure(limit_rpm=None)
     cases: list[tuple[str, dict[str, Any]]] = [
         (
-            "sc_cutoff_2021_09_02",
+            "adm_ln168_2005_12_08_general_30d",
             {
-                "mode": "senior_counsel",
-                "appointment_date": "2021-09-02",
-                "applicant_category": "non_barrister_cap87_legal_officer",
-                "cap87_legal_officer_advocate_months": 120,
-                "currently_practising_hk_bar_or_legal_officer_advocate": True,
+                "mode": "admission_eligibility",
+                "admission_route": "pcll",
+                "application_date": "2005-12-08",
+                "holds_pcll": True,
+                "completed_approved_pupillage_months": 6,
+                "hk_consecutive_residence_months": 3,
             },
         ),
         (
-            "sc_cutoff_2021_09_03",
+            "adm_ln168_2005_12_09_general_14d",
             {
-                "mode": "senior_counsel",
-                "appointment_date": "2021-09-03",
-                "applicant_category": "non_barrister_cap87_legal_officer",
-                "cap87_legal_officer_advocate_months": 120,
-                "currently_practising_hk_bar_or_legal_officer_advocate": True,
+                "mode": "admission_eligibility",
+                "admission_route": "pcll",
+                "application_date": "2005-12-09",
+                "holds_pcll": True,
+                "completed_approved_pupillage_months": 6,
+                "hk_consecutive_residence_months": 3,
             },
         ),
         (
-            "sc_119m_floor",
+            "adm_ln168_2005_12_08_adhoc_14d",
             {
-                "mode": "senior_counsel",
-                "appointment_date": "2026-01-01",
-                "applicant_category": "barrister",
-                "hk_bar_practice_months": 119,
-                "currently_practising_hk_bar_or_legal_officer_advocate": True,
+                "mode": "admission_eligibility",
+                "admission_route": "ad_hoc_overseas",
+                "application_date": "2005-12-08",
+                "equivalent_overseas_advocacy_qualification": True,
+                "substantial_court_advocacy_experience": True,
             },
         ),
         (
-            "sc_private_non_barrister",
+            "adm_bqe_all_passed_but_elapsed_37m_afresh",
             {
-                "mode": "senior_counsel",
-                "appointment_date": "2026-01-01",
-                "applicant_category": "other_non_barrister",
-                "cap87_legal_officer_advocate_months": 200,
-                "currently_practising_hk_bar_or_legal_officer_advocate": True,
+                "mode": "admission_eligibility",
+                "admission_route": "overseas_lawyer",
+                "application_date": "2026-06-01",
+                "valid_overseas_admission_certificate": True,
+                "overseas_practice_months": 36,
+                "overseas_good_standing": True,
+                "is_common_law_jurisdiction": True,
+                "bqe_passed_papers": 4,
+                "bqe_elapsed_months_since_first_sitting": 37,
+                "completed_approved_pupillage_months": 6,
+                "hk_consecutive_residence_months": 3,
             },
         ),
         (
-            "hon_sc_legal_officer_rejected",
+            "pup_private_cj_reduced_4m_tier1_stepdown",
             {
-                "mode": "senior_counsel",
-                "appointment_kind": "honorary_sc",
-                "appointment_date": "2026-01-01",
-                "applicant_category": "non_barrister_cap87_legal_officer",
-                "honorary_qualifying_office": "legal_aid_directorate",
-                "distinguished_service_satisfied": True,
+                "mode": "pupillage_compliance",
+                "pupillage_track": "private_chambers",
+                "application_date": "2026-08-01",
+                "pupillage_start_date": "2026-09-01",
+                "pupil_master_standing_months": 60,
+                "chambers_months": 4,
+                "cj_pupillage_reduction_months": 8,
+            },
+        ),
+        (
+            "pup_nonstandard_intake_no_exemption_tier3_fail",
+            {
+                "mode": "pupillage_compliance",
+                "pupillage_track": "private_chambers",
+                "application_date": "2026-07-01",
+                "pupillage_start_date": "2026-08-15",
+                "pupil_master_standing_months": 60,
+                "chambers_months": 12,
+                "monthly_honorarium_cents": 600000,
+            },
+        ),
+        (
+            "pup_pre_2018_11_15_intake_rule_not_applied",
+            {
+                "mode": "pupillage_compliance",
+                "pupillage_track": "private_chambers",
+                "application_date": "2018-10-01",
+                "pupillage_start_date": "2018-11-14",
+                "pupil_master_standing_months": 60,
+                "chambers_months": 12,
+                "monthly_honorarium_cents": 0,
             },
         ),
         (
@@ -331,6 +372,26 @@ def test_lean_parity_boundary_sweeps_and_whitespace_rejection() -> None:
             },
         ),
         (
+            "sc_cutoff_2021_09_02",
+            {
+                "mode": "senior_counsel",
+                "appointment_date": "2021-09-02",
+                "applicant_category": "non_barrister_cap87_legal_officer",
+                "cap87_legal_officer_advocate_months": 120,
+                "currently_practising_hk_bar_or_legal_officer_advocate": True,
+            },
+        ),
+        (
+            "sc_cutoff_2021_09_03",
+            {
+                "mode": "senior_counsel",
+                "appointment_date": "2021-09-03",
+                "applicant_category": "non_barrister_cap87_legal_officer",
+                "cap87_legal_officer_advocate_months": 120,
+                "currently_practising_hk_bar_or_legal_officer_advocate": True,
+            },
+        ),
+        (
             "pc_ad_hoc_ns_2023_05_12_no_ce",
             {
                 "mode": "practising_certificate",
@@ -350,37 +411,64 @@ def test_lean_parity_boundary_sweeps_and_whitespace_rejection() -> None:
                 "ce_art47_certificate_in_effect": True,
             },
         ),
+    ]
+    bad_cli_cases: list[tuple[str, list[str]]] = [
+        # Whitespace-padded ISO date
         (
-            "pc_full_practice_14_ale_ok",
-            {
-                "mode": "practising_certificate",
-                "certificate_type": "full_practice",
-                "application_date": "2026-09-01",
-                "completed_approved_pupillage_months": 12,
-                "ale_points_earned": 14,
-            },
+            "whitespace_date",
+            ["cap159-barristers", "senior_counsel", "substantive_sc", " 2026-05-01 ", "barrister", "120", "0", "true", "true"],
+        ),
+        # private_chambers with non-zero doj_months
+        (
+            "private_chambers_nonzero_doj",
+            [
+                "cap159-barristers", "pupillage_compliance", "private_chambers",
+                "2026-08-01", "2026-09-01", "true", "true", "60", "12", "1", "0",
+                "0", "true", "0", "false", "true", "0", "3", "3", "3", "0", "600000", "false",
+            ],
+        ),
+        # private_chambers with non-zero lad_secondment_months
+        (
+            "private_chambers_nonzero_lad",
+            [
+                "cap159-barristers", "pupillage_compliance", "private_chambers",
+                "2026-08-01", "2026-09-01", "true", "true", "60", "12", "0", "1",
+                "0", "true", "0", "false", "true", "0", "3", "3", "3", "0", "600000", "false",
+            ],
+        ),
+        # Impossible sub-duration: chambers=0, civil=12
+        (
+            "impossible_civil_exceeds_total",
+            [
+                "cap159-barristers", "pupillage_compliance", "private_chambers",
+                "2026-08-01", "2026-09-01", "true", "true", "60", "0", "0", "0",
+                "0", "true", "0", "false", "true", "0", "0", "12", "0", "0", "600000", "false",
+            ],
+        ),
+        # Impossible solicitor chronology: active(36) + gap(12) > admitted(36)
+        (
+            "impossible_solicitor_chronology",
+            [
+                "cap159-barristers", "admission_eligibility", "hk_solicitor_transfer",
+                "2026-06-01", "false", "6", "0", "3", "0", "0", "180", "36", "36", "12",
+            ],
+        ),
+        # Impossible BQE failed(5) > papers_req(4)
+        (
+            "impossible_bqe_failed_gt_req",
+            [
+                "cap159-barristers", "admission_eligibility", "overseas_lawyer",
+                "2026-06-01", "false", "6", "0", "3", "0", "0", "180", "true", "36", "true", "1", "0", "5", "0",
+            ],
         ),
     ]
     try:
         for label, payload in cases:
             _assert_parity(binary, payload, label)
 
-        # Strict whitespace & invalid date parity: Lean CLI must reject whitespace-padded ISO dates
-        bad_proc = _run_lean(
-            binary,
-            [
-                "cap159-barristers",
-                "senior_counsel",
-                "substantive_sc",
-                " 2026-05-01 ",
-                "barrister",
-                "120",
-                "0",
-                "true",
-                "true",
-            ],
-        )
-        assert bad_proc.returncode == 1
-        assert json.loads(bad_proc.stdout)["ok"] is False
+        for label, cli_args in bad_cli_cases:
+            proc = _run_lean(binary, cli_args)
+            assert proc.returncode == 1, f"{label}: expected exit 1, got {proc.returncode}: {proc.stdout!r}"
+            assert json.loads(proc.stdout)["ok"] is False, f"{label}: expected ok=false: {proc.stdout!r}"
     finally:
         RATE_LIMITER.configure(limit_rpm=None)

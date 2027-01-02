@@ -3,18 +3,22 @@
 Covers:
 - Mode `admission_eligibility`: Cap. 159 s. 27(1)/(2)/(3)/(4)/(4A), ss. 27AA & 27B-27D (Ord. No. 7
   of 2023 effective 2023-05-12; old s. 27A repealed by Ord. No. 42 of 2000 s. 8), Cap. 159AA s. 2
-  (14-day motion hearing notice), and Cap. 159AC ss. 4-8 & 16 (PCLL, HK solicitor transfer >= 3y
-  within <= 12m gap, overseas lawyer >= 3y + 5-paper BQE with common-law Paper I exemption & <= 2
-  failed papers / 3-year resit window, s. 4(3) 6-month pre-admission pupillage subject to s. 16
-  3-month statutory floor).
+  (s. 2(2)(a) general motion notice 30d pre-2005-12-09 vs 14d from 2005-12-09 per L.N. 168 of 2005;
+  s. 2(2)(b) ad hoc 14d), and Cap. 159AC ss. 4-8 & 16 (PCLL, HK solicitor transfer >= 3y admitted &
+  >= 3y active HK practice/Cap. 87 legal officer within <= 12m gap, overseas lawyer >= 3y + 5-paper
+  BQE with common-law Paper I exemption, s. 4(4) full-exemption handling & s. 7 <= 2 failed papers /
+  3-year resit window, s. 4(3) 6-month pre-admission pupillage subject to s. 16 3-month floor).
 - Mode `pupillage_compliance`: Cap. 159AC ss. 9-18 (12m private chambers with >= 5y standing
-  barrister vs 9m DoJ [<= 3m LAD secondment cap] + 3m chambers, <= 1m judge's marshall credit,
-  s. 10(5)-(6) pre-certificate zero-credit bar, s. 11(1) >= 21d Form 5 notice, s. 14 disqualifications,
-  s. 16 Chief Judge reduction subject to 3m absolute floor; honest Tier 1 step-down when CJ reduction
-  is combined with DoJ track) separated cleanly from non-statutory HKBA Code of Conduct Ch. 11
-  guidelines (para. 11.1(b)(ii) <= 3m Senior Counsel cap, para. 11.2(a) >= 3m single-master norm,
-  para. 11.3 >= 3m civil & >= 3m criminal, para. 11.8 zero pupillage fee, para. 11.9A minimum
-  HK$6,000/month honorarium effective 2019-09-01 excluding DoJ pupil masters).
+  barrister vs DoJ combined route: >= 9m DoJ + Bar-approved judge's marshall [<= 1m, LAD secondment
+  <= 3m] + >= 3m private chambers = 12m, supporting the 8m DoJ + 1m Marshal + 3m chambers DoJ Legal
+  Trainee Scheme curriculum; s. 10(5)-(6) pre-certificate zero-credit bar; s. 11(1) >= 21d Form 5
+  notice; s. 14 disqualifications; s. 16 Chief Judge reduction subject to 3m absolute floor)
+  separated cleanly from non-statutory HKBA Code of Conduct Ch. 11 guidelines (para. 11.1(b)(ii)
+  <= 3m Senior Counsel cap, para. 11.1(d) standard intake dates from 2018-11-15, para. 11.2(a) >= 3m
+  single-master norm, para. 11.3 >= 3m civil & >= 3m criminal when required pupillage >= 6m,
+  para. 11.8 zero pupillage fee, para. 11.9A minimum HK$6,000/month honorarium effective 2019-09-01
+  excluding DoJ pupil masters), with honest Tier 1 step-down whenever discretionary Chief Judge s. 16
+  reduction or Bar Council intake exemption is invoked.
 - Mode `practising_certificate`: Cap. 159 ss. 30, 31(1)-(2), 31C, Cap. 159K rr. 2-3 (Forms 1/1A/1B/1C
   & 2/3/4/5), Cap. 159AB ss. 4, 7-8 (14 ALE points or Bar Council exemption): full practice,
   limited practice (after first 6m of approved pupillage & before completion), ad hoc case PC
@@ -53,6 +57,8 @@ TIER3 = "tier3_lean4_proved"
 
 STATUTORY_CUTOFFS: dict[str, str] = {
     "cap159ac_barristers_rules_effective": "2003-03-28",
+    "cap159aa_s2_2a_14d_notice_effective": "2005-12-09",
+    "cap159_hkba_intake_dates_effective": "2018-11-15",
     "cap159_hkba_honorarium_effective": "2019-09-01",
     "cap159_s31a_legal_officer_sc_effective": "2021-09-03",
     "cap159_s27b_ns_ad_hoc_effective": "2023-05-12",
@@ -111,18 +117,21 @@ ADMISSION_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap159.BarristersPupillageAdmission.s27_2a_active_solicitor_blocks_all_admission_routes",
     "HKRules.Rules.Cap159.BarristersPupillageAdmission.s27_2b_hk_connection_three_branches_iff",
     "HKRules.Rules.Cap159.BarristersPupillageAdmission.s27b_ns_ad_hoc_cutoff_and_dual_ce_gate",
-    "HKRules.Rules.Cap159.BarristersPupillageAdmission.s7_bqe_resit_afresh_on_gt2_fail_or_gt36m",
+    "HKRules.Rules.Cap159.BarristersPupillageAdmission.s2_2a_motion_notice_ln168_2005_cutoff",
+    "HKRules.Rules.Cap159.BarristersPupillageAdmission.s4_1b_solicitor_transfer_requires_36m_active_and_le12m_gap",
+    "HKRules.Rules.Cap159.BarristersPupillageAdmission.s7_bqe_resit_afresh_and_full_exemption",
 )
 
 PUPILLAGE_THEOREMS: tuple[str, ...] = (
     "HKRules.Rules.Cap159.BarristersPupillageAdmission.s16_reduced_pupillage_floor_3m",
     "HKRules.Rules.Cap159.BarristersPupillageAdmission.s10_5_pre_certificate_work_zero_credit",
     "HKRules.Rules.Cap159.BarristersPupillageAdmission.s10_1b_lad_secondment_capped_at_3m",
+    "HKRules.Rules.Cap159.BarristersPupillageAdmission.s10_1b_2_doj_marshall_combined_iff",
     "HKRules.Rules.Cap159.BarristersPupillageAdmission.s10_2_judges_marshall_capped_at_1m",
     "HKRules.Rules.Cap159.BarristersPupillageAdmission.s11_1_three_week_lead_time_iff",
     "HKRules.Rules.Cap159.BarristersPupillageAdmission.s10_1a_pupil_master_5y_standing_required",
     "HKRules.Rules.Cap159.BarristersPupillageAdmission.hkba_11_9a_honorarium_cutoff_and_doj_carveout",
-    "HKRules.Rules.Cap159.BarristersPupillageAdmission.doj_cj_reduction_steps_down_tier",
+    "HKRules.Rules.Cap159.BarristersPupillageAdmission.pupillage_discretionary_exception_steps_down_tier",
 )
 
 PC_THEOREMS: tuple[str, ...] = (
@@ -162,8 +171,8 @@ _ADMISSION_ROUTE_ALLOWED: dict[str, frozenset[str]] = {
         "application_date",
         "currently_practising_as_hk_solicitor",
         "hk_solicitor_admitted_months",
+        "hk_solicitor_active_practice_or_doj_months",
         "months_since_last_solicitor_practice_or_doj",
-        "active_solicitor_or_cap87_legal_officer",
     })
     | _ADMISSION_GENERAL_FIELDS,
     "overseas_lawyer": frozenset({
@@ -214,6 +223,7 @@ _PUPILLAGE_COMMON_ALLOWED = frozenset({
     "criminal_work_months",
     "pupillage_fee_charged_cents",
     "monthly_honorarium_cents",
+    "bar_council_intake_exemption",
 })
 
 _PUPILLAGE_TRACK_ALLOWED: dict[str, frozenset[str]] = {
@@ -295,12 +305,13 @@ TOOLS: list[dict[str, Any]] = [
             "(Qualification for Admission and Pupillage) Rules, Cap. 159AA, Cap. 159AB, Cap. 159K, "
             "and non-statutory HKBA Code of Conduct Ch. 11 gates: "
             "(1) admission_eligibility (s. 27(1)/(2)/(3)/(4)/(4A), ss. 27B-27D 2023-05-12 national "
-            "security ad hoc gate, Cap. 159AC s. 4 PCLL / HK solicitor >= 3y / overseas >= 3y + BQE, "
+            "security ad hoc gate, Cap. 159AA s. 2(2)(a) 30d pre-2005-12-09 vs 14d notice, Cap. 159AC "
+            "s. 4 PCLL / HK solicitor >= 3y active practice within <= 12m gap / overseas >= 3y + BQE, "
             "s. 4(3) 6m pre-admission pupillage & s. 16 3m floor); "
-            "(2) pupillage_compliance (Cap. 159AC ss. 9-18 12m chambers with >= 5y master vs 9m DoJ "
-            "[<= 3m LAD] + 3m chambers, <= 1m judge's marshall, >= 21d Form 5 notice, pre-certificate "
-            "zero-credit bar, s. 16 3m floor, plus separate HKBA Code Ch. 11 & para. 11.9A HK$6,000/m "
-            "honorarium from 2019-09-01 excluding DoJ); "
+            "(2) pupillage_compliance (Cap. 159AC ss. 9-18 12m chambers with >= 5y master vs DoJ "
+            "combined >= 9m DoJ+approved marshal [<= 1m, LAD <= 3m] + >= 3m chambers, >= 21d Form 5 "
+            "notice, pre-certificate zero-credit bar, s. 16 3m floor, plus separate HKBA Code Ch. 11 "
+            "intake dates from 2018-11-15 & para. 11.9A HK$6,000/m honorarium from 2019-09-01 excluding DoJ); "
             "(3) practising_certificate (ss. 30, 31(1)-(2), 31C, 6m limited practice vs full practice, "
             "14 ALE points Cap. 159AB, ad hoc s. 31(1)(ba) CE cert, employed barrister s. 31C 12m & "
             "PII carve-out); "
@@ -332,8 +343,13 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "holds_pcll": {"type": "boolean", "description": "Holds Postgraduate Certificate in Laws (Cap. 159AC s. 4(1)(a))."},
                 "hk_solicitor_admitted_months": {"type": "integer", "minimum": 0, "maximum": 600},
+                "hk_solicitor_active_practice_or_doj_months": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 600,
+                    "description": "Months in active HK solicitor practice or Cap. 87 legal officer service (Cap. 159AC s. 4(1)(b); requires >= 36).",
+                },
                 "months_since_last_solicitor_practice_or_doj": {"type": "integer", "minimum": 0, "maximum": 120},
-                "active_solicitor_or_cap87_legal_officer": {"type": "boolean"},
                 "valid_overseas_admission_certificate": {"type": "boolean"},
                 "overseas_practice_months": {"type": "integer", "minimum": 0, "maximum": 600},
                 "overseas_good_standing": {"type": "boolean"},
@@ -371,6 +387,10 @@ TOOLS: list[dict[str, Any]] = [
                 "criminal_work_months": {"type": "integer", "minimum": 0, "maximum": 12},
                 "pupillage_fee_charged_cents": {"type": "integer", "minimum": 0, "maximum": 100_000_000},
                 "monthly_honorarium_cents": {"type": "integer", "minimum": 0, "maximum": 100_000_000},
+                "bar_council_intake_exemption": {
+                    "type": "boolean",
+                    "description": "True if Bar Council granted a discretionary exemption from HKBA Code para. 11.1(d) standard intake dates (steps down to tier1_official_vectors when relied upon).",
+                },
                 "certificate_type": {"type": "string", "enum": list(CERTIFICATE_TYPES)},
                 "admitted_as_barrister": {"type": "boolean"},
                 "membership_subscription_paid_or_exempt": {"type": "boolean"},
@@ -451,7 +471,11 @@ def _eval_admission_eligibility(arguments: dict[str, Any], facts: dict[str, Any]
         str(cutoffs["last_allowed_date"]),
     )
     active_solicitor = req_bool(arguments, "currently_practising_as_hk_solicitor", default=False)
-    notice_days = int(adm["motion_hearing_min_notice_days"])
+    ln168_cutoff = str(cutoffs["cap159aa_s2_2a_14d_notice_effective"])
+    if route == "ad_hoc_overseas" or app_date.isoformat() >= ln168_cutoff:
+        notice_days = int(adm["motion_hearing_min_notice_days"])
+    else:
+        notice_days = int(adm["general_motion_hearing_min_notice_days_pre_2005_12_09"])
     earliest_hearing = (app_date + dt.timedelta(days=notice_days)).isoformat()
     ns_cutoff = str(cutoffs["s27b_ns_ad_hoc_effective"])
 
@@ -503,7 +527,7 @@ def _eval_admission_eligibility(arguments: dict[str, Any], facts: dict[str, Any]
             "lean_theorems": list(ADMISSION_THEOREMS),
             "statutory_citation": (
                 "Cap. 159 ss. 27(2)(a), 27(4), 27(4A), 27AA, 27B-27D, 29(2B) (Ord. No. 7 of 2023 eff. "
-                "2023-05-12; old s. 27A repealed by Ord. No. 42 of 2000 s. 8) & Cap. 159AA s. 2(2),(4)"
+                "2023-05-12; old s. 27A repealed by Ord. No. 42 of 2000 s. 8) & Cap. 159AA s. 2(2)(b),(4)"
             ),
         }
 
@@ -524,7 +548,13 @@ def _eval_admission_eligibility(arguments: dict[str, Any], facts: dict[str, Any]
         min_val=0,
         max_val=int(adm["hk_presence_window_years"]),
     )
-    min_days = req_int(arguments, "hk_min_days_per_qualifying_year", default=int(adm["hk_presence_min_days_per_year"]), min_val=0, max_val=366)
+    min_days = req_int(
+        arguments,
+        "hk_min_days_per_qualifying_year",
+        default=int(adm["hk_presence_min_days_per_year"]),
+        min_val=0,
+        max_val=366,
+    )
 
     hk_conn_met = (
         (consec_m >= int(adm["hk_consecutive_residence_min_months"]))
@@ -542,18 +572,23 @@ def _eval_admission_eligibility(arguments: dict[str, Any], facts: dict[str, Any]
 
     if route == "pcll":
         route_qual_met = _require_bool_present(arguments, "holds_pcll")
-        citation = "Cap. 159 s. 27(1)-(2), Cap. 159AC ss. 4(1)(a), 4(3), 8(4)-(6), 16(1) & Cap. 159AA s. 2(2)-(3)"
+        citation = "Cap. 159 s. 27(1)-(2), Cap. 159AC ss. 4(1)(a), 4(3), 8(4)-(6), 16(1) & Cap. 159AA s. 2(2)(a),(3) (L.N. 168 of 2005 eff. 2005-12-09)"
     elif route == "hk_solicitor_transfer":
         adm_months = req_int(arguments, "hk_solicitor_admitted_months", min_val=0, max_val=600)
+        active_practice_m = req_int(arguments, "hk_solicitor_active_practice_or_doj_months", min_val=0, max_val=600)
         gap_months = req_int(arguments, "months_since_last_solicitor_practice_or_doj", default=0, min_val=0, max_val=120)
-        active_or_lo = _require_bool_present(arguments, "active_solicitor_or_cap87_legal_officer")
+        if active_practice_m + gap_months > adm_months:
+            raise ValueError(
+                "hk_solicitor_active_practice_or_doj_months + months_since_last_solicitor_practice_or_doj "
+                "cannot exceed hk_solicitor_admitted_months."
+            )
         route_qual_met = (
             adm_months >= int(adm["solicitor_transfer_min_admitted_months"])
+            and active_practice_m >= int(adm["solicitor_transfer_min_active_practice_months"])
             and gap_months <= int(adm["solicitor_transfer_max_gap_months"])
-            and active_or_lo
         )
         roll_removal = True
-        citation = "Cap. 159 s. 27(1)-(3), Cap. 159AC ss. 4(1)(b), 4(3), 8(4)-(6), 16(1) & Cap. 159AA s. 2(2)-(3)"
+        citation = "Cap. 159 s. 27(1)-(3), Cap. 159AC ss. 4(1)(b), 4(3), 8(4)-(6), 16(1) & Cap. 159AA s. 2(2)(a),(3) (L.N. 168 of 2005 eff. 2005-12-09)"
     else:
         # overseas_lawyer
         valid_cert = _require_bool_present(arguments, "valid_overseas_admission_certificate")
@@ -566,23 +601,32 @@ def _eval_admission_eligibility(arguments: dict[str, Any], facts: dict[str, Any]
         passed_papers = req_int(arguments, "bqe_passed_papers", min_val=0, max_val=total_papers)
         if passed_papers + exempt_papers > total_papers:
             raise ValueError(f"bqe_passed_papers + bqe_exempt_papers cannot exceed {total_papers}.")
+        bqe_papers_req = total_papers - exempt_papers
         failed_sitting = req_int(arguments, "bqe_failed_papers_in_single_sitting", default=0, min_val=0, max_val=total_papers)
+        if failed_sitting > bqe_papers_req:
+            raise ValueError(
+                f"bqe_failed_papers_in_single_sitting ({failed_sitting}) cannot exceed non-exempt BQE papers required ({bqe_papers_req})."
+            )
         elapsed_m = req_int(arguments, "bqe_elapsed_months_since_first_sitting", default=0, min_val=0, max_val=120)
 
         max_fail_partial = int(adm["bqe_max_partial_resit_failed_papers"])
         bqe_window_m = int(adm["bqe_completion_window_months"])
-        bqe_papers_req = total_papers - exempt_papers
-        all_passed = passed_papers == bqe_papers_req
-        bqe_afresh = (not all_passed) and ((failed_sitting > max_fail_partial) or (elapsed_m > bqe_window_m))
-        bqe_partial = (not all_passed) and (not bqe_afresh)
-        bqe_sat = all_passed and (failed_sitting <= max_fail_partial) and (elapsed_m <= bqe_window_m)
+        if bqe_papers_req == 0:
+            bqe_afresh = False
+            bqe_partial = False
+            bqe_sat = True
+        else:
+            all_passed = passed_papers == bqe_papers_req
+            bqe_afresh = (failed_sitting > max_fail_partial) or (elapsed_m > bqe_window_m)
+            bqe_partial = (not all_passed) and (not bqe_afresh)
+            bqe_sat = all_passed and (not bqe_afresh)
         route_qual_met = (
             valid_cert
             and (os_months >= int(adm["overseas_min_practice_months"]))
             and good_standing
             and bqe_sat
         )
-        citation = "Cap. 159 s. 27(1)-(2), Cap. 159AC ss. 4(1)(c), 4(2)-(5), 5, 7, 8(4)-(6), 16(1) & Cap. 159AA s. 2(2)-(3)"
+        citation = "Cap. 159 s. 27(1)-(2), Cap. 159AC ss. 4(1)(c), 4(2)-(5), 5, 7, 8(4)-(6), 16(1) & Cap. 159AA s. 2(2)(a),(3) (L.N. 168 of 2005 eff. 2005-12-09)"
 
     eligible = (not active_solicitor) and hk_conn_met and pre_adm_met and route_qual_met
     return {
@@ -655,12 +699,30 @@ def _eval_pupillage_compliance(
     cj_red_in = req_int(arguments, "cj_pupillage_reduction_months", default=0, min_val=0, max_val=12)
     s14_disq = req_bool(arguments, "s14_disqualified", default=False)
     pm_certs = req_bool(arguments, "pupil_master_certificates_obtained", default=True)
+    intake_exemption = req_bool(arguments, "bar_council_intake_exemption", default=False)
 
-    # HKBA Code of Conduct Ch. 11 inputs (non-statutory)
+    # HKBA Code of Conduct Ch. 11 inputs (non-statutory) with physically valid defaults & bounds
+    total_raw_m = chambers_m + doj_m + marshall_m
+    min_single_norm = int(hkba["min_single_pupil_master_months"])
+    min_civil_norm = int(hkba["min_civil_work_months"])
+    min_crim_norm = int(hkba["min_criminal_work_months"])
+
     sc_months = req_int(arguments, "senior_counsel_pupillage_months", default=0, min_val=0, max_val=12)
-    min_master_m = req_int(arguments, "min_single_master_months", default=int(hkba["min_single_pupil_master_months"]), min_val=0, max_val=12)
-    civil_m = req_int(arguments, "civil_work_months", default=int(hkba["min_civil_work_months"]), min_val=0, max_val=12)
-    crim_m = req_int(arguments, "criminal_work_months", default=int(hkba["min_criminal_work_months"]), min_val=0, max_val=12)
+    if sc_months > chambers_m:
+        raise ValueError("senior_counsel_pupillage_months cannot exceed chambers_months.")
+
+    default_single = min(min_single_norm, chambers_m)
+    min_master_m = req_int(arguments, "min_single_master_months", default=default_single, min_val=0, max_val=12)
+    if min_master_m > chambers_m:
+        raise ValueError("min_single_master_months cannot exceed chambers_months.")
+
+    default_civil = min(min_civil_norm, total_raw_m // 2)
+    default_crim = min(min_crim_norm, total_raw_m - default_civil)
+    civil_m = req_int(arguments, "civil_work_months", default=default_civil, min_val=0, max_val=12)
+    crim_m = req_int(arguments, "criminal_work_months", default=default_crim, min_val=0, max_val=12)
+    if civil_m + crim_m > total_raw_m:
+        raise ValueError("civil_work_months + criminal_work_months cannot exceed total pupillage months.")
+
     fee_cents = req_int(arguments, "pupillage_fee_charged_cents", default=0, min_val=0, max_val=100_000_000)
     hon_cents = req_int(arguments, "monthly_honorarium_cents", default=int(hkba["min_monthly_honorarium_cents"]), min_val=0, max_val=100_000_000)
 
@@ -685,12 +747,13 @@ def _eval_pupillage_compliance(
         credited_doj = non_lad_doj + credited_lad
         excess_lad = max(0, lad_m - max_lad)
         credited_total = qual_chambers + credited_doj + credited_marshall
-        doj_cj_stepdown = eff_red > 0
-        if doj_cj_stepdown:
+        if eff_red > 0:
             track_structure_met = credited_total >= req_total_m
         else:
+            # Cap. 159AC s. 10(1)(b) & s. 10(2): Bar-approved judge's marshall (<= 1m) may count toward
+            # the 9m DoJ/non-chambers portion (e.g., 8m DoJ + 1m Marshal + 3m private chambers = 12m).
             track_structure_met = (
-                credited_doj >= int(pup["doj_route_min_doj_months"])
+                (credited_doj + credited_marshall) >= int(pup["doj_route_min_doj_months"])
                 and qual_chambers >= int(pup["doj_route_min_chambers_months"])
                 and credited_total >= req_total_m
             )
@@ -698,7 +761,6 @@ def _eval_pupillage_compliance(
         credited_doj = 0
         excess_lad = 0
         credited_total = qual_chambers + credited_marshall
-        doj_cj_stepdown = False
         track_structure_met = credited_total >= req_total_m
 
     statutory_compliant = (
@@ -712,6 +774,12 @@ def _eval_pupillage_compliance(
     )
 
     # Non-statutory HKBA Code of Conduct Ch. 11 calculations
+    intake_cutoff = str(hkba["intake_rule_effective_date"])
+    intake_rule_applies = start_date.isoformat() >= intake_cutoff
+    starts_on_intake = start_date.isoformat()[5:] in set(hkba["standard_intake_dates_mm_dd"])
+    intake_compliant = (not intake_rule_applies) or starts_on_intake or intake_exemption
+    intake_exemption_relied = intake_rule_applies and (not starts_on_intake) and intake_exemption
+
     hon_cutoff = str(hkba["honorarium_effective_date"])
     min_hon_cents = int(hkba["min_monthly_honorarium_cents"])
     doj_excluded = bool(hkba["doj_pupil_master_honorarium_excluded"])
@@ -721,20 +789,31 @@ def _eval_pupillage_compliance(
     hon_shortfall = max(0, min_hon_cents - hon_cents) if hon_mandate_applies else 0
     hon_compliant = (not hon_mandate_applies) or (hon_cents >= min_hon_cents)
     sc_cap_ok = sc_months <= int(hkba["max_senior_counsel_pupillage_months"])
-    single_master_ok = min_master_m >= int(hkba["min_single_pupil_master_months"])
-    civil_crim_ok = (civil_m >= int(hkba["min_civil_work_months"])) and (crim_m >= int(hkba["min_criminal_work_months"]))
+    single_master_ok = min_master_m >= min_single_norm
+    civil_crim_ok = (
+        True
+        if req_total_m < (min_civil_norm + min_crim_norm)
+        else ((civil_m >= min_civil_norm) and (crim_m >= min_crim_norm))
+    )
     zero_fee_ok = fee_cents <= int(hkba["max_pupillage_fee_cents"])
-    starts_on_intake = start_date.isoformat()[5:] in set(hkba["standard_intake_dates_mm_dd"])
 
-    hkba_compliant = sc_cap_ok and single_master_ok and civil_crim_ok and zero_fee_ok and hon_compliant
-    tier = TIER1 if doj_cj_stepdown else TIER3
-    theorems = [] if doj_cj_stepdown else list(PUPILLAGE_THEOREMS)
+    hkba_compliant = (
+        sc_cap_ok
+        and single_master_ok
+        and civil_crim_ok
+        and zero_fee_ok
+        and hon_compliant
+        and intake_compliant
+    )
+    discretionary_stepdown = (eff_red > 0) or intake_exemption_relied
+    tier = TIER1 if discretionary_stepdown else TIER3
+    theorems = [] if discretionary_stepdown else list(PUPILLAGE_THEOREMS)
 
     return {
         "rule_id": RULE_ID,
         "mode": "pupillage_compliance",
         "pupillage_track": track,
-        "regime_applied": f"cap159ac_pupillage_{track}" + ("_cj_reduced_stepdown" if doj_cj_stepdown else ""),
+        "regime_applied": f"cap159ac_pupillage_{track}" + ("_discretionary_stepdown" if discretionary_stepdown else ""),
         "application_date": app_date.isoformat(),
         "pupillage_start_date": start_date.isoformat(),
         "application_lead_days": lead_days,
@@ -770,10 +849,13 @@ def _eval_pupillage_compliance(
         "hkba_single_master_3m_compliant": single_master_ok,
         "hkba_civil_criminal_balance_compliant": civil_crim_ok,
         "hkba_zero_pupillage_fee_compliant": zero_fee_ok,
+        "hkba_intake_rule_applies": intake_rule_applies,
         "starts_on_standard_hkba_intake_date": starts_on_intake,
+        "bar_council_intake_exemption": intake_exemption,
+        "hkba_intake_date_compliant": intake_compliant,
         "hkba_code_guidelines_compliant": hkba_compliant,
         "overall_compliant": statutory_compliant and hkba_compliant,
-        "stepped_down_for_cj_doj_conditions": doj_cj_stepdown,
+        "stepped_down_for_discretionary_exception": discretionary_stepdown,
         "verification_tier": tier,
         "lean_theorems": theorems,
         "statutory_citation": (
