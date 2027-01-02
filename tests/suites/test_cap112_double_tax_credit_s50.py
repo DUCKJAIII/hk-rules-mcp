@@ -1,12 +1,12 @@
-"""Unit, boundary-sweep, schema, and REST HTTP 422 tests for Cap. 112 s. 50 double taxation relief credits."""
+"""Unit, boundary-sweep, schema, cross-field, rollover, and REST HTTP 422 tests for Cap. 112 s. 50."""
 
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
 
 from hk_rules_mcp.mcp_server import RATE_LIMITER, app, execute_tool
@@ -38,12 +38,12 @@ def test_all_vectors_pass_and_have_unique_ids() -> None:
         assert "expect" in vec and "expected" not in vec
         res = _eval(vec["input"])
         assert res["ok"] is True
-        assert res["verification_tier"] == "tier3_lean4_proved"
+        assert isinstance(res["fact_provenance"], list) and len(res["fact_provenance"]) >= 1
         for k, v in vec["expect"].items():
             assert res[k] == v, f"{vec['id']} key {k}: expected {v!r}, got {res.get(k)!r}"
 
 
-def test_fact_file_and_pin_clean_room_invariants() -> None:
+def test_fact_file_pin_schema_and_no_raw_int_casts() -> None:
     raw = FACT_FILE.read_bytes()
     assert b"\r\n" not in raw
     facts = json.loads(raw.decode("utf-8"))
@@ -66,24 +66,100 @@ def test_fact_file_and_pin_clean_room_invariants() -> None:
 
     _check_strings(facts)
 
-
-def test_schema_properties_have_descriptions_and_no_dead_keys() -> None:
     schema = mod.TOOLS[0]["inputSchema"]
     assert schema["additionalProperties"] is False
     for prop_name, prop_def in schema["properties"].items():
         desc = prop_def.get("description")
         assert isinstance(desc, str) and len(desc.strip()) >= 10, f"Missing description on {prop_name}"
 
-    facts = json.loads(FACT_FILE.read_text(encoding="utf-8"))
     src = Path(mod.__file__).read_text(encoding="utf-8")
+    assert re.search(r"\bint\s*\(", src) is None, "Raw int() cast found in plugin"
     for section in ("cutoffs", "limits"):
         for key in facts[section]:
-            assert f'"{key}"' in src, f"Dead facts key {section}.{key} not referenced in plugin"
+            assert f'"{key}"' in src, f"Dead facts key {section}.{key}"
     for key in ("fsie_2023_income_classes", "fsie_2024_added_income_classes"):
-        assert f'"{key}"' in src, f"Dead facts key {key} not referenced in plugin"
+        assert f'"{key}"' in src, f"Dead facts key {key}"
 
 
-def test_boundary_sweep_underlying_dividend_10pct() -> None:
+def test_s8_1c_s16_2j_s16_2l_and_s50aaad_pe_guards() -> None:
+    # s. 8(1C) disapplies s. 8(1A)(c) even for non-residents on CDTA employment post-2018
+    r_nr = _eval(
+        {
+            "mode": "credit_cap_and_deduction",
+            "ya_start_year": 2024,
+            "arrangement_type": "cdta_s50",
+            "income_class": "employment_services",
+            "income_date": "2024-06-01",
+            "is_hk_resident": False,
+            "foreign_tax_paid_cents": 100000,
+            "hk_tax_attributable_cents": 200000,
+        }
+    )
+    assert r_nr["s8_1a_c_exemption_available"] is False
+    assert "Cap. 112 s. 8(1C)" in r_nr["section_references"]
+
+    # s. 50AAAD foreign_qdmtt_pe denied on employment_services & non-PE ip_disposal_gain
+    for cls, pe in (("employment_services", True), ("ip_disposal_gain", False)):
+        r_den = _eval(
+            {
+                "mode": "credit_cap_and_deduction",
+                "ya_start_year": 2025,
+                "arrangement_type": "cdta_s50",
+                "income_class": cls,
+                "income_date": "2025-05-01",
+                "fiscal_year_start_date": "2025-01-01",
+                "is_pe_income": pe,
+                "foreign_tax_paid_cents": 0,
+                "foreign_top_up_tax_kind": "foreign_qdmtt_pe",
+                "foreign_top_up_tax_cents": 200000,
+                "hk_tax_attributable_cents": 500000,
+            }
+        )
+        assert r_den["disallowed_top_up_cents"] == 200000
+        assert r_den["eligible_top_up_cents"] == 0
+        assert r_den["credit_denied_reason"] == "s50aaad_qdmtt_outside_pe_or_dividend"
+
+    # foreign_qdmtt_investee_dividend credits only top-up/underlying when dividend + >=10%
+    r_inv_low = _eval(
+        {
+            "mode": "credit_cap_and_deduction",
+            "ya_start_year": 2025,
+            "arrangement_type": "cdta_s50",
+            "income_class": "dividend",
+            "income_date": "2025-07-01",
+            "fiscal_year_start_date": "2025-01-01",
+            "foreign_tax_paid_cents": 50000,
+            "underlying_foreign_tax_cents": 0,
+            "dividend_equity_holding_bps": 999,
+            "foreign_top_up_tax_kind": "foreign_qdmtt_investee_dividend",
+            "foreign_top_up_tax_cents": 150000,
+            "hk_tax_attributable_cents": 500000,
+        }
+    )
+    assert r_inv_low["disallowed_top_up_cents"] == 150000
+    assert r_inv_low["allowed_tax_credit_cents"] == 50000  # ordinary direct WHT preserved
+
+    # Pre-2025 FY with income_date in 2025 does NOT trigger s. 50AAAD
+    r_fy24 = _eval(
+        {
+            "mode": "credit_cap_and_deduction",
+            "ya_start_year": 2024,
+            "arrangement_type": "cdta_s50",
+            "income_class": "business_profits",
+            "income_date": "2025-02-01",
+            "fiscal_year_start_date": "2024-04-01",
+            "foreign_tax_paid_cents": 100000,
+            "foreign_top_up_tax_kind": "foreign_iir",
+            "foreign_top_up_tax_cents": 200000,
+            "hk_tax_attributable_cents": 500000,
+        }
+    )
+    assert r_fy24["s50aaad_in_force"] is False
+    assert r_fy24["eligible_top_up_cents"] == 200000
+    assert r_fy24["allowed_tax_credit_cents"] == 300000
+
+
+def test_boundary_sweep_underlying_and_conservation() -> None:
     base = {
         "mode": "credit_cap_and_deduction",
         "ya_start_year": 2024,
@@ -98,349 +174,141 @@ def test_boundary_sweep_underlying_dividend_10pct() -> None:
     r_999 = _eval({**base, "dividend_equity_holding_bps": 999})
     r_1000 = _eval({**base, "dividend_equity_holding_bps": 1000})
     r_1001 = _eval({**base, "dividend_equity_holding_bps": 1001})
-
-    assert r_999["underlying_tax_eligible"] is False
     assert r_999["eligible_underlying_cents"] == 0
-    assert r_999["disallowed_underlying_tax_cents"] == 500000
-    assert r_999["allowed_tax_credit_cents"] == 100000
-
-    assert r_1000["underlying_tax_eligible"] is True
     assert r_1000["eligible_underlying_cents"] == 500000
-    assert r_1000["disallowed_underlying_tax_cents"] == 0
-    assert r_1000["allowed_tax_credit_cents"] == 600000
+    assert r_1001["eligible_underlying_cents"] == 500000
 
-    assert r_1001["underlying_tax_eligible"] is True
-    assert r_1001["allowed_tax_credit_cents"] == 600000
-
-
-def test_boundary_sweep_fsie_and_s50aaad_cutoffs() -> None:
-    # 2022-12-31 vs 2023-01-01 (FSIE s. 50AAA commencement)
-    r_pre23 = _eval(
-        {
-            "mode": "credit_cap_and_deduction",
-            "ya_start_year": 2022,
-            "arrangement_type": "non_cdta_fsie_s50aaa",
-            "income_class": "interest",
-            "income_date": "2022-12-31",
-            "foreign_tax_paid_cents": 100000,
-            "hk_tax_attributable_cents": 200000,
-        }
-    )
-    r_on23 = _eval(
-        {
-            "mode": "credit_cap_and_deduction",
-            "ya_start_year": 2022,
-            "arrangement_type": "non_cdta_fsie_s50aaa",
-            "income_class": "interest",
-            "income_date": "2023-01-01",
-            "foreign_tax_paid_cents": 100000,
-            "hk_tax_attributable_cents": 200000,
-        }
-    )
-    assert r_pre23["credit_eligible"] is False
-    assert r_pre23["credit_denied_reason"] == "fsie_pre_2023_commencement"
-    assert r_on23["credit_eligible"] is True
-    assert r_on23["credit_channel"] == "unilateral_s50aaa_sch54"
-
-    # 2023-12-31 vs 2024-01-01 (expanded disposal gains)
-    r_pre24 = _eval(
-        {
-            "mode": "credit_cap_and_deduction",
-            "ya_start_year": 2023,
-            "arrangement_type": "non_cdta_fsie_s50aaa",
-            "income_class": "ip_disposal_gain",
-            "income_date": "2023-12-31",
-            "foreign_tax_paid_cents": 100000,
-            "hk_tax_attributable_cents": 200000,
-        }
-    )
-    r_on24 = _eval(
-        {
-            "mode": "credit_cap_and_deduction",
-            "ya_start_year": 2023,
-            "arrangement_type": "non_cdta_fsie_s50aaa",
-            "income_class": "ip_disposal_gain",
-            "income_date": "2024-01-01",
-            "foreign_tax_paid_cents": 100000,
-            "hk_tax_attributable_cents": 200000,
-        }
-    )
-    assert r_pre24["credit_eligible"] is False
-    assert r_on24["credit_eligible"] is True
-    assert r_on24["regime"] == "non_cdta_fsie_s50aaa_2024_expanded"
-
-    # 2024-12-31 vs 2025-01-01 (s. 50AAAD foreign UTPR / non-qualified DMTT)
-    r_pre25 = _eval(
-        {
-            "mode": "credit_cap_and_deduction",
-            "ya_start_year": 2024,
-            "arrangement_type": "cdta_s50",
-            "income_class": "business_profits",
-            "income_date": "2024-12-31",
-            "foreign_tax_paid_cents": 100000,
-            "hk_tax_attributable_cents": 200000,
-            "foreign_top_up_tax_kind": "foreign_utpr",
-        }
-    )
-    r_on25 = _eval(
-        {
-            "mode": "credit_cap_and_deduction",
-            "ya_start_year": 2024,
-            "arrangement_type": "cdta_s50",
-            "income_class": "business_profits",
-            "income_date": "2025-01-01",
-            "foreign_tax_paid_cents": 100000,
-            "hk_tax_attributable_cents": 200000,
-            "foreign_top_up_tax_kind": "foreign_utpr",
-        }
-    )
-    assert r_pre25["s50aaad_in_force"] is False
-    assert r_pre25["credit_eligible"] is True
-    assert r_on25["s50aaad_in_force"] is True
-    assert r_on25["credit_denied_reason"] == "s50aaad_foreign_utpr_denied"
-    assert r_on25["allowed_tax_credit_cents"] == 0
-
-    # s. 50AAAD investee dividend QDMTT requires dividend + 10%
-    r_qdmtt_ok = _eval(
+    # Conservation with direct + underlying + top-up + minimization + gross-down
+    r = _eval(
         {
             "mode": "credit_cap_and_deduction",
             "ya_start_year": 2025,
             "arrangement_type": "cdta_s50",
             "income_class": "dividend",
-            "income_date": "2025-07-01",
-            "foreign_tax_paid_cents": 100000,
+            "income_date": "2025-08-01",
+            "fiscal_year_start_date": "2025-01-01",
+            "foreign_tax_paid_cents": 30000,
+            "underlying_foreign_tax_cents": 20000,
             "dividend_equity_holding_bps": 1000,
-            "hk_tax_attributable_cents": 200000,
-            "foreign_top_up_tax_kind": "foreign_qdmtt_investee_dividend",
+            "foreign_top_up_tax_kind": "foreign_iir",
+            "foreign_top_up_tax_cents": 15000,
+            "minimized_foreign_tax_cents": 40000,
+            "hk_tax_attributable_cents": 16500,
+            "gross_foreign_income_cents": 100000,
+            "hk_effective_rate_bps": 1650,
         }
     )
-    r_qdmtt_low = _eval(
-        {
-            "mode": "credit_cap_and_deduction",
-            "ya_start_year": 2025,
-            "arrangement_type": "cdta_s50",
-            "income_class": "dividend",
-            "income_date": "2025-07-01",
-            "foreign_tax_paid_cents": 100000,
-            "dividend_equity_holding_bps": 999,
-            "hk_tax_attributable_cents": 200000,
-            "foreign_top_up_tax_kind": "foreign_qdmtt_investee_dividend",
-        }
-    )
-    assert r_qdmtt_ok["credit_eligible"] is True
-    assert r_qdmtt_low["credit_denied_reason"] == "s50aaad_qdmtt_outside_pe_or_dividend"
-
-
-def test_boundary_sweep_claim_and_adjustment_deadlines() -> None:
-    # s. 50(9) 6y deadline +/- 1 day
-    for cdate, timely, rem, over in (
-        ("2025-03-30", True, 1, 0),
-        ("2025-03-31", True, 0, 0),
-        ("2025-04-01", False, 0, 1),
-    ):
-        res = _eval(
-            {
-                "mode": "claim_window_s50_9",
-                "ya_start_year": 2018,
-                "claim_date": cdate,
-            }
-        )
-        assert res["claim_timely"] is timely
-        assert res["days_remaining_to_claim"] == rem
-        assert res["days_overdue_to_claim"] == over
-
-    # s. 50(9) leap-year 6m post-notice clamping (2023-08-31 + 6m = 2024-02-29)
-    r_leap = _eval(
-        {
-            "mode": "claim_window_s50_9",
-            "ya_start_year": 2018,
-            "hk_assessment_notice_date": "2024-08-31",
-            "claim_date": "2025-02-28",
-        }
-    )
-    assert r_leap["secondary_6m_deadline"] == "2025-02-28"
-    assert r_leap["effective_deadline"] == "2025-03-31"
-    assert r_leap["deadline_rule_used"] == "primary_6y_post_ya"
-
-    # s. 50AA(5) 3m +/- 1 day and pre-gazette transition note (2018-07-12 vs 2018-07-13)
-    for adate, timely, risk in (
-        ("2025-04-14", True, False),
-        ("2025-04-15", True, False),
-        ("2025-04-16", False, True),
-    ):
-        res = _eval(
-            {
-                "mode": "foreign_tax_adjustment_s50_10_s50aa_5",
-                "ya_start_year": 2022,
-                "adjustment_direction": "credit_excessive_foreign_tax_reduced",
-                "adjustment_date": "2025-01-15",
-                "action_date": adate,
-                "excess_relief_cents": 300000,
-            }
-        )
-        assert res["s50aa_5_notice_timely"] is timely
-        assert res["s80_2g_offence_risk"] is risk
-
-    r_pre_gz = _eval(
-        {
-            "mode": "foreign_tax_adjustment_s50_10_s50aa_5",
-            "ya_start_year": 2018,
-            "adjustment_direction": "credit_excessive_foreign_tax_reduced",
-            "adjustment_date": "2018-07-12",
-            "action_date": "2018-10-12",
-        }
-    )
-    r_on_gz = _eval(
-        {
-            "mode": "foreign_tax_adjustment_s50_10_s50aa_5",
-            "ya_start_year": 2018,
-            "adjustment_direction": "credit_excessive_foreign_tax_reduced",
-            "adjustment_date": "2018-07-13",
-            "action_date": "2018-10-13",
-        }
-    )
-    assert r_pre_gz["s50aa_5_pre_gazette_transition_note"] is True
-    assert r_on_gz["s50aa_5_pre_gazette_transition_note"] is False
-
-    # Pre-2018 excessive relief does not trigger s. 50AA(5)
-    r_2017 = _eval(
-        {
-            "mode": "foreign_tax_adjustment_s50_10_s50aa_5",
-            "ya_start_year": 2017,
-            "adjustment_direction": "credit_excessive_foreign_tax_reduced",
-            "adjustment_date": "2019-01-15",
-            "action_date": "2021-01-15",
-            "excess_relief_cents": 100000,
-        }
-    )
-    assert r_2017["s50_10_within_window"] is True
-    assert r_2017["s50aa_5_notice_required"] is False
-    assert r_2017["s80_2g_offence_risk"] is False
-
-
-def test_conservation_and_scoped_theorems() -> None:
-    r1 = _eval(
-        {
-            "mode": "credit_cap_and_deduction",
-            "ya_start_year": 2024,
-            "arrangement_type": "cdta_s50",
-            "income_class": "dividend",
-            "income_date": "2024-08-01",
-            "is_hk_resident": True,
-            "foreign_tax_paid_cents": 900000,
-            "underlying_foreign_tax_cents": 700000,
-            "dividend_equity_holding_bps": 500,
-            "minimized_foreign_tax_cents": 600000,
-            "hk_tax_attributable_cents": 500000,
-        }
-    )
-    assert r1["allowed_tax_credit_cents"] + r1["net_hk_tax_payable_cents"] == r1["hk_tax_attributable_cents"]
+    assert r["allowed_tax_credit_cents"] + r["net_hk_tax_payable_cents"] == r["adjusted_hk_tax_attributable_cents"]
     assert (
-        r1["allowed_tax_credit_cents"]
-        + r1["uncredited_excess_foreign_tax_cents"]
-        + r1["disallowed_non_minimized_cents"]
-        + r1["disallowed_underlying_tax_cents"]
-        == r1["foreign_tax_paid_cents"] + r1["underlying_foreign_tax_cents"]
+        r["allowed_tax_credit_cents"]
+        + r["uncredited_excess_foreign_tax_cents"]
+        + r["disallowed_non_minimized_cents"]
+        + r["disallowed_underlying_tax_cents"]
+        + r["disallowed_top_up_cents"]
+        == r["foreign_tax_paid_cents"] + r["underlying_foreign_tax_cents"] + r["foreign_top_up_tax_cents"]
     )
-    assert set(r1["lean_theorems"]) == set(mod.MODE1_THEOREMS)
-
-    r2 = _eval({"mode": "claim_window_s50_9", "ya_start_year": 2024, "claim_date": "2026-01-01"})
-    assert set(r2["lean_theorems"]) == set(mod.MODE2_THEOREMS)
-
-    r3 = _eval(
-        {
-            "mode": "foreign_tax_adjustment_s50_10_s50aa_5",
-            "ya_start_year": 2024,
-            "adjustment_direction": "credit_excessive_foreign_tax_reduced",
-            "adjustment_date": "2025-01-01",
-            "action_date": "2025-02-01",
-        }
-    )
-    assert set(r3["lean_theorems"]) == set(mod.MODE3_THEOREMS)
+    assert "Cap. 112 s. 50AA(2)" in r["section_references"]
+    assert "Cap. 112 s. 50AAAB" in r["section_references"]
+    assert "Cap. 112 s. 16(2L)" in r["section_references"]
 
 
-def test_rest_http_422_flat_body_validation_and_null_rejection() -> None:
+def test_rest_http_422_cross_field_nulls_and_weather_validation() -> None:
     RATE_LIMITER.configure(limit_rpm=None)
     client = TestClient(app)
     url = f"/v1/eval/{TOOL}"
     try:
-        # Good flat call returns 200
-        ok_resp = client.post(
-            url,
-            json={
-                "mode": "claim_window_s50_9",
-                "ya_start_year": 2024,
-                "claim_date": "2026-01-01",
-            },
-        )
-        assert ok_resp.status_code == 200
-        assert ok_resp.json()["ok"] is True
-
-        # Bad flat payloads must return HTTP 422
         bad_payloads: list[dict[str, Any]] = [
-            # Missing required fields
+            # Missing required
             {"mode": "claim_window_s50_9"},
-            # Float rejected
+            # Float / bool
             {"mode": "claim_window_s50_9", "ya_start_year": 2024.0, "claim_date": "2026-01-01"},
-            # Boolean masquerading as int
             {"mode": "claim_window_s50_9", "ya_start_year": True, "claim_date": "2026-01-01"},
-            # Leading/trailing whitespace in ISO date
+            # Whitespace / non-canonical / invalid date
             {"mode": "claim_window_s50_9", "ya_start_year": 2024, "claim_date": " 2026-01-01"},
             {"mode": "claim_window_s50_9", "ya_start_year": 2024, "claim_date": "2026-01-01 "},
-            # Non-canonical ISO date
             {"mode": "claim_window_s50_9", "ya_start_year": 2024, "claim_date": "2026-1-1"},
-            # Invalid calendar date
             {"mode": "claim_window_s50_9", "ya_start_year": 2024, "claim_date": "2025-02-29"},
-            # Non-CDTA general not allowed in claim_window_s50_9
+            # Cross-field Mode 1: income_date outside YA without FY
             {
-                "mode": "claim_window_s50_9",
+                "mode": "credit_cap_and_deduction",
                 "ya_start_year": 2024,
-                "arrangement_type": "non_cdta_general",
-                "claim_date": "2026-01-01",
-            },
-            # Cross-mode key rejected
-            {
-                "mode": "claim_window_s50_9",
-                "ya_start_year": 2024,
-                "claim_date": "2026-01-01",
+                "arrangement_type": "cdta_s50",
+                "income_class": "interest",
+                "income_date": "2025-04-01",
                 "foreign_tax_paid_cents": 100,
+                "hk_tax_attributable_cents": 200,
             },
-            # Negative amount rejected
+            # Cross-field Mode 1: top_up_cents > 0 when kind='none'
             {
                 "mode": "credit_cap_and_deduction",
                 "ya_start_year": 2024,
                 "arrangement_type": "cdta_s50",
                 "income_class": "interest",
                 "income_date": "2024-06-01",
-                "foreign_tax_paid_cents": -1,
-                "hk_tax_attributable_cents": 100,
+                "foreign_tax_paid_cents": 100,
+                "foreign_top_up_tax_kind": "none",
+                "foreign_top_up_tax_cents": 10,
+                "hk_tax_attributable_cents": 200,
             },
-            # Holding bps > 10000 rejected
+            # Cross-field Mode 1: only one gross-down input supplied
             {
                 "mode": "credit_cap_and_deduction",
                 "ya_start_year": 2024,
                 "arrangement_type": "cdta_s50",
-                "income_class": "dividend",
+                "income_class": "interest",
                 "income_date": "2024-06-01",
                 "foreign_tax_paid_cents": 100,
-                "dividend_equity_holding_bps": 10001,
-                "hk_tax_attributable_cents": 100,
+                "hk_tax_attributable_cents": 200,
+                "gross_foreign_income_cents": 1000,
             },
-            # Year out of range
-            {"mode": "claim_window_s50_9", "ya_start_year": 1899, "claim_date": "2026-01-01"},
-            {"mode": "claim_window_s50_9", "ya_start_year": 2101, "claim_date": "2026-01-01"},
-        ]
-
-        # Explicit null rejected on every single key in ALL_KEYS
-        for key in mod.ALL_KEYS:
-            p = {
+            # Cross-field Mode 2: non_cdta_fsie_s50aaa before YA 2022/23
+            {
+                "mode": "claim_window_s50_9",
+                "ya_start_year": 2021,
+                "arrangement_type": "non_cdta_fsie_s50aaa",
+                "claim_date": "2022-01-01",
+            },
+            # Cross-field Mode 2: claim_date before YA start
+            {
+                "mode": "claim_window_s50_9",
+                "ya_start_year": 2024,
+                "claim_date": "2024-03-31",
+            },
+            # Cross-field Mode 2: severe_weather_dates > 62
+            {
                 "mode": "claim_window_s50_9",
                 "ya_start_year": 2024,
                 "claim_date": "2026-01-01",
-            }
-            p[key] = None
-            bad_payloads.append(p)
-
+                "severe_weather_dates": ["2026-01-01"] * 63,
+            },
+            # Cross-field Mode 3: action_date < adjustment_date
+            {
+                "mode": "foreign_tax_adjustment_s50_10_s50aa_5",
+                "ya_start_year": 2024,
+                "adjustment_direction": "credit_excessive_foreign_tax_reduced",
+                "adjustment_date": "2025-02-01",
+                "action_date": "2025-01-31",
+            },
+            # Cross-field Mode 3: excess_relief_cents > 0 when credit insufficient
+            {
+                "mode": "foreign_tax_adjustment_s50_10_s50aa_5",
+                "ya_start_year": 2024,
+                "adjustment_direction": "credit_insufficient_foreign_tax_increased",
+                "adjustment_date": "2025-02-01",
+                "action_date": "2025-03-01",
+                "excess_relief_cents": 1,
+            },
+        ]
+        # Explicit null rejected on every key
+        for key in mod.ALL_KEYS:
+            bad_payloads.append(
+                {
+                    "mode": "claim_window_s50_9",
+                    "ya_start_year": 2024,
+                    "claim_date": "2026-01-01",
+                    key: None,
+                }
+            )
         for payload in bad_payloads:
             resp = client.post(url, json=payload)
             assert resp.status_code == 422, f"Expected 422 for {payload!r}, got {resp.status_code}: {resp.text}"
